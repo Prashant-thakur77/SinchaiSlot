@@ -11,6 +11,9 @@ What is modelled
   * dry run: an injected dry-well event drops the hydraulic load; after ULT seconds below LUL the
     drive trips ULF (process underload, PKR47019 p.119-120)
   * fault injection of any documented fault; LFT (7121) and DP1..DP8 history
+  * multimotor mode (CHM, NVE41295 p.290-294): configuration 0 = pump, 1 = flour mill, 2 = chaff cutter,
+    selected by Modbus control-word bits 12/13 (CNF1 = C112, CNF2 = C113). The switch happens only at
+    standstill; a request made while running waits for the next stop. CNFS (8020) reads 0 while it changes.
 
 Values that the manuals do not expose over Modbus (PV voltage, PV power, MPPT state, estimated flow)
 are NOT given register addresses; the model keeps them as Python attributes for the UI only.
@@ -55,6 +58,10 @@ class AltivarModel:
     fault: str | None = None
     history: list[str] = field(default_factory=list)
     low_light: bool = False
+    config: int = 0
+    config_req: int = 0
+    config_kw: tuple[float, ...] = (0.0, 3.7, 1.5)  # rated kW of motor 1 (mill) and motor 2 (chaff); motor 0 is the pump
+    _cnf_changing: bool = False
 
     def __post_init__(self) -> None:
         A = M.addr
@@ -66,6 +73,9 @@ class AltivarModel:
             A("NCR"): _u16(self._current(self.pump.rated_kw) * 10),
             A("ULT"): 20, A("LUL"): 60, A("LUN"): 50, A("UDL"): 1, A("FTU"): 10,
             A("LFR"): 500, A("CMD"): 0,
+            # Commissioning settings for one drive and three motors (not factory values):
+            A("CHM"): 1, A("CNF1"): 188, A("CNF2"): 189,  # multimotor mode; C112 / C113 select the configuration
+            A("DBS"): 15, A("DAS"): 10,  # factory delays for the output contactor checks (0.15 s, 0.10 s)
         }
         self.regs.update(defaults)
         self._publish()
@@ -98,7 +108,10 @@ class AltivarModel:
     def write(self, address: int, value: int) -> None:
         self.regs[address] = value & 0xFFFF
         if address == M.addr("CMD"):
-            self._on_cmd(value & 0xFFFF)
+            v = value & 0xFFFF
+            if self.regs.get(M.addr("CHM"), 0):
+                self.config_req = 2 if v & (1 << 13) else (1 if v & (1 << 12) else 0)
+            self._on_cmd(v)
         elif address == M.addr("LFR"):
             v = value - 0x10000 if value & 0x8000 else value
             self.ref_hz = max(0.0, min(v / 10.0, self.regs.get(M.addr("HSP"), 500) / 10.0))
@@ -139,20 +152,31 @@ class AltivarModel:
         pv = max(float(self.pv_kw(now)), 0.0)
         target = 0.0
         self.low_light = False
-        if self.state == "operation_enabled":
+        # Configuration switching: only at standstill, one tick "in progress" (CNFS = 0), then active.
+        if self.config_req != self.config and self.state != "operation_enabled" and self.freq_hz == 0.0:
+            if self._cnf_changing:
+                self.config, self._cnf_changing = self.config_req, False
+            else:
+                self._cnf_changing = True
+        if self.state == "operation_enabled" and self.config == 0:
             n_avail = float(self.pump.speed_for_power(min(pv, self.pump.rated_kw)))
             f_avail = n_avail * self.pump.f_nom_hz
             if n_avail <= self.pump.n_cutoff + 0.01:
                 self.low_light = True
                 f_avail = 0.0
             target = min(self.ref_hz, f_avail)
+        elif self.state == "operation_enabled":
+            target = min(self.ref_hz, 50.0 * min(pv / self.config_kw[self.config], 1.0))
         if self.freq_hz < target:
             self.freq_hz = min(target, self.freq_hz + self._accel_hz_per_s() * dt)
         else:
             self.freq_hz = max(target, self.freq_hz - self._decel_hz_per_s() * dt)
         n = self.freq_hz / self.pump.f_nom_hz
-        p = float(self.pump.power_at_speed(n)) if n > 0 else 0.0
-        q = float(self.pump.flow_at_speed(n)) if n > 0 else 0.0
+        if self.config == 0:
+            p = float(self.pump.power_at_speed(n)) if n > 0 else 0.0
+            q = float(self.pump.flow_at_speed(n)) if n > 0 else 0.0
+        else:  # mill or chaff cutter: constant-torque load, power grows with speed; no water
+            p, q = self.config_kw[self.config] * n, 0.0
         if self.dry_run and n > 0:
             p *= 0.35  # no water: the impeller churns air, load collapses
             q = 0.0
@@ -164,7 +188,7 @@ class AltivarModel:
         load = self.power_kw / self.pump.rated_kw
         self.thermal_pct += (30 + 70 * load - self.thermal_pct) * min(dt / 600, 1)
         # Process underload (dry run): ULF after ULT seconds below LUL % of expected load.
-        if self.state == "operation_enabled" and n > self.pump.n_cutoff + 0.02:
+        if self.state == "operation_enabled" and self.config == 0 and n > self.pump.n_cutoff + 0.02:
             expected = float(self.pump.power_at_speed(n))
             lul = self.regs.get(M.addr("LUL"), 60) / 100
             if self.regs.get(M.addr("UDL"), 1) and self.power_kw < lul * expected:
@@ -221,6 +245,7 @@ class AltivarModel:
             A("UNT"): 0b01 | (0b10 << 4) | (0b10 << 2),  # APH kWh, PTH h, RTH h
             A("RTH"): _u16(self.run_s / 3600),
             A("LFT"): lft,
+            A("CNFS"): 0 if self._cnf_changing else self.config + 1,
         }
         for i, mn in enumerate(self.history[:8]):
             v = M.faults()[mn].lft_value

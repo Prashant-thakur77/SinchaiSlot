@@ -1791,3 +1791,132 @@ registers:
   - PKR47019.03 (Altivar Solar ATV320 User Manual, 11/2024), p.122
   verified: false
   note: 'UNVERIFIED: no register documented.'
+- name: Active configuration
+  mnemonic: CNFS
+  address: 8020
+  address_hex: '0x1F54'
+  access: R
+  type: WORD (Enumeration)
+  unit: null
+  scale: null
+  description: 0 = in progress (configuration changing), 1 = configuration 0 active, 2 = configuration 1 active, 3 = configuration
+    2 active.
+  group: multimotor
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters, row 15
+  - NVE41316 V3.5, sheet Enumerations (CNFS)
+  - NVE41295.06 (ATV320 Programming Manual), p.290-294 ([Multimotors config] MMC)
+  verified: true
+- name: 2 configurations assignment
+  mnemonic: CNF1
+  address: 8021
+  address_hex: '0x1F55'
+  access: RW
+  type: WORD (Enumeration)
+  unit: null
+  scale: null
+  description: Source that selects configuration 1 (PSLIN). 188 = C112, bit 12 of the Modbus control word. Writable only when
+    the motor is stopped (R/WS).
+  group: multimotor
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (CNF1)
+  - NVE41316 V3.5, sheet Enumerations (PSLIN, value 188 = C112)
+  - NVE41295.06 (ATV320 Programming Manual), p.292, p.294
+  verified: true
+  write_condition: 'R/WS: writable only when the motor is stopped'
+- name: 3 configurations assignment
+  mnemonic: CNF2
+  address: 8022
+  address_hex: '0x1F56'
+  access: RW
+  type: WORD (Enumeration)
+  unit: null
+  scale: null
+  description: Source that selects configuration 2 (PSLIN). 189 = C113, bit 13 of the Modbus control word. CNF1 must also be
+    assigned to obtain 3 configurations.
+  group: multimotor
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters, row 579
+  - NVE41316 V3.5, sheet Enumerations (PSLIN, value 189 = C113)
+  - NVE41295.06 (ATV320 Programming Manual), p.294
+  verified: true
+  write_condition: 'R/WS: writable only when the motor is stopped'
+- name: Multimotors selection
+  mnemonic: CHM
+  address: 8025
+  address_hex: '0x1F59'
+  access: RW
+  type: WORD (Enumeration)
+  unit: null
+  scale: null
+  description: Multimotor mode (one configuration per motor) instead of multiconfiguration mode. Switching takes place only
+    when the drive is stopped; a request sent while running is executed at the next stop.
+  group: multimotor
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (CHM)
+  - NVE41295.06 (ATV320 Programming Manual), p.290, p.294
+  - PKR47019.03 (Altivar Solar ATV320 User Manual, 11/2024), p.155 (Multi-Motors, Multi-Configurations on ATV320 Solar)
+  verified: true
+  write_condition: 'R/WS: writable only when the motor is stopped'
+- name: Delay to close output contactor
+  mnemonic: DBS
+  address: 13101
+  address_hex: '0x332D'
+  access: RW
+  type: UINT (Unsigned16)
+  unit: s
+  scale: 0.01
+  description: Delay between a run command and motor control; if the contactor feedback does not show closed at the end of
+    it, the drive locks in FCF2. 0.05 to 60 s, factory 0.15 s.
+  group: output_contactor
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (DBS)
+  - NVE41295.06 (ATV320 Programming Manual), p.277-278
+  verified: true
+- name: Delay to open output contactor
+  mnemonic: DAS
+  address: 13102
+  address_hex: '0x332E'
+  access: RW
+  type: UINT (Unsigned16)
+  unit: s
+  scale: 0.01
+  description: Delays the FCF1 check after a stop command. 0.00 to 5.00 s, factory 0.10 s.
+  group: output_contactor
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (DAS)
+  - NVE41295.06 (ATV320 Programming Manual), p.277-278
+  verified: true
+- name: Output contactor feedback assignment
+  mnemonic: RCA
+  address: 13103
+  address_hex: '0x332F'
+  access: RW
+  type: WORD (Enumeration)
+  unit: null
+  scale: null
+  description: Logic input wired to the contactor feedback; 1 with no run command, 0 during operation. Inconsistency trips
+    FCF2 (did not close) or FCF1 (stuck closed).
+  group: output_contactor
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (RCA)
+  - NVE41295.06 (ATV320 Programming Manual), p.277-278
+  verified: true
+  write_condition: 'R/WS: writable only when the motor is stopped'
+- name: Output contactor control assignment
+  mnemonic: OCC
+  address: 13104
+  address_hex: '0x3330'
+  access: RW
+  type: WORD (Enumeration)
+  unit: null
+  scale: null
+  description: Output (LO1, R2 or DQ1) that drives a contactor between drive and motor; closed on a run command, opened when
+    there is no motor current.
+  group: output_contactor
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (OCC)
+  - NVE41295.06 (ATV320 Programming Manual), p.277
+  - PKR47019.03 (Altivar Solar ATV320 User Manual, 11/2024), p.156 (Output contactor control on ATV320 Solar)
+  verified: true
+  write_condition: 'R/WS: writable only when the motor is stopped'

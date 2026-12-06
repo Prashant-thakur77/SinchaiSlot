@@ -5,6 +5,7 @@ Implementations
   * InProcessAltivar       - the AltivarModel in the same process (tests, Prayogshala, offline demo)
 
 Both read and write only registers marked verified in docs/schneider/register_map.yaml.
+A controller-agnostic adapter for pumps without an Altivar is in edge_kit.py.
 """
 
 from __future__ import annotations
@@ -46,6 +47,19 @@ class DriveAdapter(Protocol):
     def set_reference(self, freq_hz: float) -> None: ...
     def reset_fault(self) -> None: ...
     def close(self) -> None: ...
+    def select_configuration(self, n: int) -> None: ...
+    def active_configuration(self) -> int | None: ...
+
+
+def config_bits(n: int) -> int:
+    """Control-word bits that select configuration n in multimotor mode: CNF1 = C112 (bit 12), CNF2 = C113 (bit 13).
+    NVE41295 p.292: CNF1=1, CNF2=0 gives configuration 1; CNF2=1 gives configuration 2."""
+    return {0: 0, 1: 1 << 12, 2: 1 << 13}[n]
+
+
+def decode_cnfs(v: int) -> int | None:
+    """CNFS (8020): 0 = changing, 1..3 = configuration 0..2 active."""
+    return None if v == 0 else v - 1
 
 
 def _decode(regs: dict[int, int], rated_kw: float, source: str) -> DriveTelemetry:
@@ -75,6 +89,7 @@ class InProcessAltivar:
     def __init__(self, model: AltivarModel | None = None, rated_kw: float | None = None):
         self.model = model or AltivarModel()
         self.rated_kw = rated_kw or self.model.pump.rated_kw
+        self.cfg_bits = 0
 
     def _regs(self) -> dict[int, int]:
         self.model.tick()
@@ -84,7 +99,7 @@ class InProcessAltivar:
         return _decode(self._regs(), self.rated_kw, "Schneider Altivar Solar - simulated")
 
     def _w(self, mn: str, v: int) -> None:
-        self.model.write(M.addr(mn), v)
+        self.model.write(M.addr(mn), v | self.cfg_bits if mn == "CMD" else v)
 
     def start(self, freq_ref_hz: float = 50.0) -> None:
         self._w("CMD", M.CMD_SHUTDOWN)
@@ -104,6 +119,14 @@ class InProcessAltivar:
     def close(self) -> None:
         pass
 
+    def select_configuration(self, n: int) -> None:
+        self.cfg_bits = config_bits(n)
+        self._w("CMD", self.model.regs.get(M.addr("CMD"), 0) & 0x000F)
+
+    def active_configuration(self) -> int | None:
+        self.model.tick()
+        return decode_cnfs(self.model.regs.get(M.addr("CNFS"), 1))
+
 
 class AltivarModbusAdapter:
     """Real drive over Modbus TCP (e.g. through a TCP/RTU gateway) or RTU.
@@ -118,6 +141,7 @@ class AltivarModbusAdapter:
 
         self.unit = unit
         self.rated_kw = rated_kw
+        self.cfg_bits = 0
         if serial_port:
             self.client = ModbusSerialClient(port=serial_port, baudrate=baudrate, parity="E", stopbits=1,
                                              bytesize=8, timeout=timeout_s)
@@ -135,6 +159,8 @@ class AltivarModbusAdapter:
         return list(rr.registers)
 
     def _write(self, mn: str, value: int) -> None:
+        if mn == "CMD":
+            value |= self.cfg_bits  # configuration-select bits are live inputs: keep them on every command
         rr = self.client.write_register(M.addr(mn), value & 0xFFFF, device_id=self.unit)
         if rr.isError():
             raise OSError(f"Modbus write {mn} failed: {rr}")
@@ -181,3 +207,11 @@ class AltivarModbusAdapter:
 
     def close(self) -> None:
         self.client.close()
+
+    def select_configuration(self, n: int) -> None:
+        # Needs CHM = Multimotors, CNF1 = C112 and CNF2 = C113 set once at commissioning (R/WS: drive stopped).
+        self.cfg_bits = config_bits(n)
+        self._write("CMD", self._read(M.addr("CMD"), 1)[0] & 0x000F)
+
+    def active_configuration(self) -> int | None:
+        return decode_cnfs(self._read(M.addr("CNFS"), 1)[0])

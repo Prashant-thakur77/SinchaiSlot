@@ -1,0 +1,193 @@
+"""One Altivar Solar drive, three motors: the output changeover sequence.
+
+Wiring (single-line, see LOADS and SLD below):
+
+    PV array ── DC isolator ──┬── ATV320 Solar (DC input) ── U V W ──┬── K1 ── pump motor   (configuration 0)
+                              │                                     ├── K2 ── flour mill   (configuration 1)
+                              │                                     └── K3 ── chaff cutter (configuration 2)
+                              └── DC MPPT charge controller ── battery-pack charging bay
+
+  * K1, K2 and K3 are mechanically interlocked and each coil runs through the normally-closed auxiliary
+    contacts of the other two, so two motors can never be on the drive output at once.
+  * Battery packs are charged on the DC side, from the PV bus upstream of the drive, by their own charge
+    controller. They are never fed from the drive's AC output. The charger takes only sun the drive is not
+    using (pump at full speed, or the drive stopped).
+  * The drive runs in multimotor mode (CHM, NVE41295 p.290-294; ATV320 Solar function table PKR47019 p.155):
+    one stored configuration per motor, each with its own motor data, auto-tune and ramps.
+
+The sequence (one step per state; the Edge runs it, the drive enforces its own checks too):
+  1. stop      ramp stop (CMD = switch on); the drive decelerates at DEC
+  2. zero      wait until output frequency RFR (3202) reads 0.0 Hz and the drive is not running
+  3. open      open the present contactor; its feedback must read open (else: stuck closed, FCF1)
+  4. select    set control-word bits 12/13 for the new configuration; wait for CNFS (8020) to report it.
+               The drive only switches at standstill (NVE41295 p.290)
+  5. interlock every contactor feedback must read open before any coil is energised
+  6. close     close the new contactor; feedback must read closed within DBS (else: did not close, FCF2)
+  7. start     run command with the new configuration's ramp. The mill starts with its hopper shut and
+               only opens it at speed, so it starts unloaded
+  8. running   at speed
+
+Timings come from the drive's own settings (DEC, ACC, DBS, DAS); nothing here has run on hardware yet.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Protocol
+
+from .adapter import DriveAdapter
+
+LOADS: dict[str, dict] = {
+    "pump": {"config": 0, "contactor": "K1", "label": "Pump", "kw": 3.7, "start": "Pump curve; no special start"},
+    "mill": {"config": 1, "contactor": "K2", "label": "Flour mill", "kw": 3.7,
+             "start": "Starts with the hopper shut; grain is fed only once the mill is at speed"},
+    "chaff": {"config": 2, "contactor": "K3", "label": "Chaff cutter", "kw": 1.5,
+              "start": "Starts with the feed rollers idle"},
+}
+DC_SIDE = {"battery": {"label": "Battery packs", "device": "DC MPPT charge controller on the PV bus",
+                       "rule": "Takes only sun the drive is not using; never fed from the drive output"}}
+
+STEPS = [
+    ("stop", "Ramp stop", "CMD 8501 = switch on (disable operation)", "NVE41308 p.46, p.51"),
+    ("zero", "Verify 0 Hz", "RFR 3202 = 0.0 Hz and the drive is not running", "NVE41295 p.290"),
+    ("open", "Open the present contactor", "Feedback must read open; stuck closed = FCF1", "NVE41295 p.277; fault FCF1"),
+    ("select", "Load the next motor configuration", "CMD bits 12/13 (CNF1 = C112, CNF2 = C113); CNFS 8020 confirms",
+     "NVE41295 p.290-294; PKR47019 p.155"),
+    ("interlock", "Check the interlock", "All three contactor feedbacks read open", "Mechanical + electrical interlock"),
+    ("close", "Close the next contactor", "Feedback must read closed within DBS; did not close = FCF2",
+     "NVE41295 p.277-278; fault FCF2"),
+    ("start", "Restart on the new ramp", "CMD 8501 = enable operation; ACC of the new configuration", "NVE41308 p.51-52"),
+    ("running", "At speed", "Mill: open the hopper now", ""),
+]
+
+
+class Contactors(Protocol):
+    def set(self, name: str, closed: bool) -> None: ...
+    def feedback(self, name: str) -> bool: ...  # True = closed (auxiliary contact)
+
+
+@dataclass
+class SimContactors:
+    """Three interlocked contactors with auxiliary feedback. `stuck_closed` / `fails_to_close` inject faults."""
+
+    closed: dict[str, bool] = field(default_factory=lambda: {"K1": True, "K2": False, "K3": False})
+    stuck_closed: str | None = None
+    fails_to_close: str | None = None
+
+    def set(self, name: str, closed: bool) -> None:
+        if closed and any(v for k, v in self.closed.items() if k != name):
+            return  # electrical interlock: the coil circuit is open while another contactor is closed
+        if not closed and name == self.stuck_closed:
+            return
+        if closed and name == self.fails_to_close:
+            return
+        self.closed[name] = closed
+
+    def feedback(self, name: str) -> bool:
+        return self.closed[name]
+
+
+@dataclass
+class Changeover:
+    """Tick-driven state machine. Call request(load), then step(t) every tick until done or failed."""
+
+    drive: DriveAdapter
+    contactors: Contactors
+    current: str = "pump"
+    stop_timeout_s: float = 30.0
+    select_timeout_s: float = 2.0
+    close_timeout_s: float = 0.15  # DBS factory setting
+    start_ref_hz: float = 50.0
+    state: str = "idle"
+    target: str | None = None
+    failed: str | None = None
+    log: list[dict] = field(default_factory=list)
+    _t0: float = 0.0
+    _since: float = 0.0
+
+    def request(self, load: str, t: float) -> None:
+        if load not in LOADS:
+            raise KeyError(f"{load} is not on the drive output (batteries charge on the DC side)")
+        if load == self.current and self.state == "idle":
+            return
+        self.target, self.failed, self.log = load, None, []
+        self._t0 = t
+        self._go("stop", t, f"{LOADS[self.current]['label']} → {LOADS[load]['label']}")
+        self.drive.stop()
+
+    @property
+    def done(self) -> bool:
+        return self.state == "idle" and self.target is None
+
+    def _go(self, state: str, t: float, detail: str) -> None:
+        self.state, self._since = state, t
+        self.log.append({"t": round(t - self._t0, 2), "step": state, "detail": detail})
+
+    def _fail(self, t: float, why: str) -> None:
+        self.failed = why
+        self.drive.stop()
+        for k in ("K1", "K2", "K3"):
+            self.contactors.set(k, False)
+        self._go("failed", t, why)
+        self.state, self.target = "idle", None
+
+    def step(self, t: float) -> None:
+        if self.target is None:
+            return
+        tel = self.drive.read_telemetry()
+        old, new = LOADS[self.current], LOADS[self.target]
+        waited = t - self._since
+        if self.state == "stop":
+            self._go("zero", t, f"decelerating from {tel.freq_hz:.1f} Hz")
+        elif self.state == "zero":
+            if tel.freq_hz == 0.0 and tel.state != "operation_enabled":
+                self.contactors.set(old["contactor"], False)
+                self._go("open", t, f"RFR = 0.0 Hz, drive {tel.state.replace('_', ' ')}; opening {old['contactor']}")
+            elif waited > self.stop_timeout_s:
+                self._fail(t, f"drive did not reach 0 Hz in {self.stop_timeout_s:.0f} s (RFR {tel.freq_hz:.1f} Hz)")
+        elif self.state == "open":
+            if self.contactors.feedback(old["contactor"]):
+                self._fail(t, f"{old['contactor']} stuck closed (FCF1): changeover stopped, all coils off")
+                return
+            self.drive.select_configuration(new["config"])
+            self._go("select", t, f"{old['contactor']} open; requesting configuration {new['config']}")
+        elif self.state == "select":
+            got = self.drive.active_configuration()
+            if got == new["config"]:
+                self._go("interlock", t, f"CNFS = {got + 1}: configuration {got} ({new['label'].lower()}) active")
+            elif waited > self.select_timeout_s:
+                self._fail(t, f"configuration {new['config']} not confirmed (CNFS {'changing' if got is None else got + 1})")
+        elif self.state == "interlock":
+            if any(self.contactors.feedback(k) for k in ("K1", "K2", "K3")):
+                self._fail(t, "interlock: a contactor still reads closed")
+                return
+            self.contactors.set(new["contactor"], True)
+            self._go("close", t, f"all open; closing {new['contactor']}")
+        elif self.state == "close":
+            if self.contactors.feedback(new["contactor"]):
+                self.drive.start(self.start_ref_hz)
+                self._go("start", t, f"{new['contactor']} closed; run command. {new['start']}")
+            elif waited > self.close_timeout_s:
+                self._fail(t, f"{new['contactor']} did not close within DBS (FCF2)")
+        elif self.state == "start" and (tel.freq_hz >= 0.9 * self.start_ref_hz
+                                        or (tel.state == "operation_enabled" and waited > 30)):
+            self.current = self.target
+            self._go("running", t, f"{tel.freq_hz:.1f} Hz, {tel.power_kw:.2f} kW"
+                     + (". Hopper opens" if self.target == "mill" else ""))
+            self.state, self.target = "idle", None
+
+    def run(self, load: str, clock: list[float], dt: float = 0.1, limit_s: float = 120.0) -> list[dict]:
+        """Run the whole sequence on a simulated clock (clock[0] is advanced in place). Returns the log."""
+        self.request(load, clock[0])
+        end = clock[0] + limit_s
+        while self.target is not None and clock[0] < end:
+            clock[0] += dt
+            self.step(clock[0])
+        return self.log
+
+
+def changeovers(actions: list[str]) -> int:
+    """How many output changeovers a day's slot plan needs. Battery and idle slots do not touch the drive
+    output, so they neither count nor break a run of the same motor."""
+    on_drive = [{"water": "pump", "req": "pump"}.get(a, a) for a in actions if a in ("water", "req", "mill", "chaff")]
+    return sum(1 for a, b in zip(on_drive, on_drive[1:], strict=False) if a != b)
