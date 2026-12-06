@@ -99,3 +99,16 @@ export const fmt = {
     x === null || x === undefined ? "–" : `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(d)}%`,
   rs: (x: number | null | undefined, d = 0) => (x === null || x === undefined ? "–" : `₹${fmt.n(x, d)}`),
 };
+
+/** One entry of reports/numbers.json: the canonical value, its sentence and where it came from. */
+export type CanonNumber = { label: string; value: number | Record<string, number>; unit: string; text: string; source: string; how: string; baseline?: number; baseline_text?: string };
+export type CanonNumbers = { about: string; proof_generated_at: string; numbers: Record<string, CanonNumber> };
+
+/** The canonical numbers, fetched once. Every price and impact sentence in the app reads from here. */
+export function useNumbers() {
+  const [n, setN] = useState<Record<string, CanonNumber> | null>(null);
+  useEffect(() => {
+    getJSON<CanonNumbers>("/api/numbers").then((d) => setN(d.numbers)).catch(() => {});
+  }, []);
+  return n;
+}

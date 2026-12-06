@@ -38,7 +38,7 @@ export default function HisaabPage() {
   const numericCol = a?.columns && a.rows?.length ? a.columns.findLastIndex((_, i) => typeof a.rows![0][i] === "number") : -1;
   const max = numericCol >= 0 ? Math.max(...a!.rows!.map((r) => Number(r[numericCol]) || 0), 1e-9) : 1;
   return (
-    <Shell title="Hisaab: ask the ledger">
+    <Shell title="Ask the accounts (Hisaab)">
       <div className="mx-auto flex max-w-4xl flex-col gap-4">
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
           <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Question about the ledger" className="deva min-w-0 flex-1 border-b-2 border-sun/60 bg-transparent px-1 py-2.5 text-[clamp(1.1rem,2.2vw,1.6rem)] outline-none focus:border-sun" />

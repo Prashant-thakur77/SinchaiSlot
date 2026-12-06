@@ -38,7 +38,7 @@ export default function LabPage() {
   const ablate = ["D", "D-nobudget", "D-persistence", "D-oracle", "D-noisy"].filter((k) => pol?.[k]);
   const g = p?.gains;
   return (
-    <Shell title="Prayogshala: the proof">
+    <Shell title="Proof lab (Prayogshala)">
       <ErrorNote error={error} />
       {p && pol && (
         <div className="grid min-w-0 gap-4">
@@ -56,6 +56,10 @@ export default function LabPage() {
                 <div className="mt-3 text-[13px] text-fog">
                   vs <span className="num text-ink">{fmt.n(pol.B.utilisation_kwh_per_kwp.p50)}</span> for first-come hourly sales (Chakhaji baseline):{" "}
                   <span className="num text-sun-ink">{fmt.signedPct(g?.utilisation_D_vs_B.p50)}</span> <span className="text-mist">({bandTxt(g?.utilisation_D_vs_B, true)})</span>
+                </div>
+                <div className="mt-1 text-[13px] text-fog">
+                  That is <span className="num text-ink">{fmt.pct(pol.D.solar_share_used.p50)}</span> of all the sun the panels give, against{" "}
+                  <span className="num">{fmt.pct(pol.B.solar_share_used.p50)}</span> sold by the hour.
                 </div>
               </div>
               <dl className="grid grid-cols-1 divide-y divide-soil border-y border-soil sm:grid-cols-3 sm:divide-x sm:divide-y-0">
@@ -113,7 +117,20 @@ export default function LabPage() {
             <Panel title="Weekly solar used, one village, first held-out year">
               {p.weekly_example?.D && <Weekly p={p} />}
             </Panel>
-            <Panel title="Where the gain comes from (ablations)">
+            <Panel title={<Finding kicker="Where the gain comes from">The loads make the energy; the planner decides who gets the water.</Finding>}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="rounded-lg border border-soil p-3">
+                  <div className="text-[12px] text-mist">Energy: the mill, cutter and battery packs</div>
+                  <div className="num mt-1 text-2xl text-sun-ink">{fmt.signedPct(g?.utilisation_D_vs_B.p50)}</div>
+                  <div className="text-[12px] text-mist">solar used vs selling water by the hour. The same loads run greedily get the same sun ({fmt.signedPct(g?.utilisation_D_vs_Cloads.p50, 1)} for the planner).</div>
+                </div>
+                <div className="rounded-lg border border-soil p-3">
+                  <div className="text-[12px] text-mist">Access: the planner and the cap</div>
+                  <div className="num mt-1 text-2xl text-ink">Gini {pol.D.gini_solar_share_by_household.p50.toFixed(2)}</div>
+                  <div className="text-[12px] text-mist">vs {pol["C+loads"]?.gini_solar_share_by_household.p50.toFixed(2)} greedy and {pol.B.gini_solar_share_by_household.p50.toFixed(2)} by the hour; groundwater cap kept in {fmt.pct(1 - (pol.D.runs_exceeding_budget_share as unknown as number))} of runs vs {fmt.pct(1 - (pol["C+loads"]?.runs_exceeding_budget_share as unknown as number))}; about {fmt.n(pol.D.replans?.p50)} re-plans a year with a call to each farmer moved.</div>
+                </div>
+              </div>
+              <div className="mt-4 text-[12px] text-mist">Solar kWh per kWp a year, planner variants:</div>
               <Bars rows={ablate.map((k) => ({ k, b: pol[k].utilisation_kwh_per_kwp }))} digits={0} />
               <ul className="mt-3 flex flex-col gap-1 text-[13px]">
                 {g?.utilisation_D_vs_Cloads && <li>Planner vs the same loads run greedily: <b className="num">{fmt.signedPct(g.utilisation_D_vs_Cloads.p50, 1)}</b> <span className="text-mist">{bandTxt(g.utilisation_D_vs_Cloads, true)}</span></li>}

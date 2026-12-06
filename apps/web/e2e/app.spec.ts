@@ -120,6 +120,27 @@ test("Pump Doctor names the cause of each fault", async ({ page }) => {
   }
 });
 
+test("one drive switches from pump to mill in order, and a stuck contactor stops it", async ({ page }) => {
+  await page.goto("/drive#changeover");
+  const panel = page.locator("#changeover");
+  await panel.getByRole("button", { name: "Switch to flour mill" }).click();
+  await expect(panel.getByText("On the drive now: Flour mill.")).toBeVisible({ timeout: 15000 });
+  await expect(panel.getByText(/CNFS = 2: configuration 1/)).toBeVisible();
+  await expect(panel.getByText(/never fed from the drive output|not on the drive at all/)).toBeVisible();
+  await panel.getByRole("combobox").selectOption("stuck_closed");
+  await panel.getByRole("button", { name: "Switch to chaff cutter" }).click();
+  await expect(panel.getByRole("alert")).toContainText("FCF1", { timeout: 15000 });
+  await expect(page.locator("#retrofit").getByRole("table")).toContainText("Edge kit");
+});
+
+test("the 90-second tour quotes the canonical numbers", async ({ page, request }) => {
+  const n = (await (await request.get("/api/numbers")).json()).numbers;
+  await page.goto("/judge");
+  await expect(page.getByRole("heading", { name: "Five stops, 90 seconds" })).toBeVisible();
+  await expect(page.getByText(n.diesel_per_ha.text).first()).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /Receipts/ })).toBeVisible();
+});
+
 test("ledger chain verifies from the UI", async ({ page }) => {
   await page.goto("/ledger");
   await page.getByRole("button", { name: "Verify the whole chain" }).click();

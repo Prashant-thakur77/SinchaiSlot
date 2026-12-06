@@ -55,7 +55,7 @@ export default function LedgerPage() {
     scan === null ? (verify && !verify.ok ? "pending" : "verified") : i < scan ? "verified" : i === scan ? "checking" : "pending";
 
   return (
-    <Shell title="Rasid ledger">
+    <Shell title="Receipts ledger (Rasid)">
       <ErrorNote error={error} />
       <div className="grid min-w-0 gap-8 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         {/* Left: the books */}
@@ -111,7 +111,7 @@ export default function LedgerPage() {
           </section>
 
           <section aria-label="Claim pack for a funder">
-            <h2 className="text-[18px] font-semibold text-ink">Anudan Meter: turn receipts into a claim</h2>
+            <h2 className="text-[18px] font-semibold text-ink">Subsidy meter (Anudan Meter): turn receipts into a claim</h2>
             <form className="mt-2 flex flex-wrap items-end gap-3 text-[13px]" onSubmit={async (e) => { e.preventDefault(); setClaim(await getJSON<Claim>(`/api/ledger/claim?from_date=${from}&to_date=${to}`)); }}>
               <label className="flex flex-col gap-1 text-mist">From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="rounded border border-soil bg-night px-2 py-1 text-fog" /></label>
               <label className="flex flex-col gap-1 text-mist">To<input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="rounded border border-soil bg-night px-2 py-1 text-fog" /></label>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { skyAt } from "@/components/DayBar";
 import { EnergyFlow } from "@/components/EnergyFlow";
 import { CropLegend, type PlotFeature, PlotMosaic } from "@/components/PlotMosaic";
@@ -22,7 +23,18 @@ export default function TwinPage() {
   const { data: village } = useApi<Village>("/api/village", 5000);
   const [telLive, setTel] = useState<Telemetry | null>(null);
   const { data: drive } = useApi<Telemetry & { pv_kw_available: number; extras: { flow_m3h_true: number } }>("/api/drive", 3000);
-  const { data: ledger } = useApi<{ rows: { start: string; m3: number; diesel_l_avoided: number; kind: string }[] }>("/api/ledger?limit=200&kind=water", 4000);
+  const { data: ledger, reload: reloadLedger } = useApi<{ rows: { start: string; m3: number; diesel_l_avoided: number; kind: string }[] }>("/api/ledger?limit=200&kind=water", 4000);
+  // A receipt event means the ledger just changed: refetch soon instead of waiting for the next poll,
+  // so the counters never lag the feed (one fetch per burst of receipts).
+  const ledgerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshLedger = useCallback(() => {
+    if (ledgerTimer.current) return;
+    ledgerTimer.current = setTimeout(() => {
+      ledgerTimer.current = null;
+      reloadLedger();
+    }, 250);
+  }, [reloadLedger]);
+  useEffect(() => () => { if (ledgerTimer.current) clearTimeout(ledgerTimer.current); }, []);
   const tel: Telemetry | null = useMemo(
     () =>
       telLive && (!drive || telLive.ts >= drive.ts)
@@ -32,6 +44,7 @@ export default function TwinPage() {
           : null,
     [telLive, drive],
   );
+  const { data: change } = useApi<{ today: { changeovers: number } }>("/api/drive/changeover", 15000);
   const [feed, setFeed] = useState<Feed[]>([]);
   const [selected, setSelected] = useState<PlotFeature | null>(null);
 
@@ -45,6 +58,7 @@ export default function TwinPage() {
         return [{ ts, kind: e.kind, text }, ...f].slice(0, 30);
       });
     if (e.kind === "receipt") {
+      refreshLedger();
       const r = e as unknown as { m3: number; diesel_l_avoided: number; co2_kg_avoided: number; receipt_id: string; farmer_ref: string };
       push(`Receipt ${r.receipt_id}: ${r.m3.toFixed(1)} m³ to ${r.farmer_ref}, ${r.diesel_l_avoided.toFixed(2)} L diesel avoided`);
     }
@@ -62,7 +76,7 @@ export default function TwinPage() {
       if (ev.type === "slot_started") push(`Pump started for booking ${ev.booking_id}`);
       if (ev.type === "drive_fault") push(`Drive fault ${ev.fault}`);
     }
-  }, []);
+  }, [refreshLedger]);
   useEvents(onEvent, ["telemetry", "receipt", "plan", "nowcast", "callback", "edge"]);
   useEffect(() => {
     // Replay what already happened today so the feed is not empty when the page opens mid-day.
@@ -94,11 +108,17 @@ export default function TwinPage() {
   const zaidUsed = snap?.budget.used_m3?.zaid ?? 0;
   const zaidCap = snap ? snap.budget.annual_m3 * 0.4 : 1;
 
+  // The clock can jump (Jump to 13:45, a click on the day bar): refetch the ledger with it.
+  const clock = snap?.clock;
+  useEffect(() => {
+    if (clock) refreshLedger();
+  }, [clock, refreshLedger]);
+
   const nowMin = snap ? Number(snap.clock.slice(0, 2)) * 60 + Number(snap.clock.slice(3, 5)) : 360;
   const running = !!tel?.active_booking;
 
   return (
-    <Shell title="Village Twin">
+    <Shell title="Village twin">
       <ErrorNote error={error} />
       <div className="grid min-w-0 gap-x-6 gap-y-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         {/* Stage: the command area itself, lit by the hour */}
@@ -159,6 +179,10 @@ export default function TwinPage() {
               loadKw={loadKw} batteryKw={batKw} driveState={tel?.state ?? "–"} fault={tel?.fault ?? null} />
             </div>
           </div>
+          <p className="mt-2 text-[13px] text-mist">
+            One machine on the drive at a time{change ? <>; today&apos;s plan switches it <span className="num text-ink">{change.today.changeovers}</span> times</> : null}.{" "}
+            <Link href="/drive#changeover" className="text-fog underline underline-offset-4">How the switch is made</Link>
+          </p>
         </section>
 
         {/* Instrument strip */}

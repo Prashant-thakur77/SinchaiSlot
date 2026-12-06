@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { Shell } from "@/components/Shell";
+import { RetrofitTable } from "@/components/RetrofitTable";
 import { ErrorNote, Panel, SourceTag } from "@/components/ui";
 import { fmt, useApi } from "@/lib/api";
 import { type District, type Inputs, unitEconomics } from "@/lib/economics";
@@ -153,10 +154,11 @@ export default function RolloutPage() {
                 </dl>
               </Panel>
               <Panel title="How this is worked out">
-                <p className="text-[14px] text-fog">Starts from the simulated Samastipur pump in the <Link href="/lab" className="underline">Prayogshala</Link>, scaled by this district&apos;s real sun and your sliders. An estimate for choosing sites, not a second simulation. Sunnier places get no extra water, because the groundwater cap is kept. Check the block&apos;s groundwater category, well depth and local prices before any pilot.</p>
+                <p className="text-[14px] text-fog">Starts from the simulated Samastipur pump in the <Link href="/lab" className="underline">proof lab</Link>, scaled by this district&apos;s real sun and your sliders. An estimate for choosing sites, not a second simulation. Sunnier places get no extra water, because the groundwater cap is kept. Check the block&apos;s groundwater category, well depth and local prices before any pilot.</p>
               </Panel>
             </div>
           </div>
+          <div className="mt-6"><RetrofitTable /></div>
         </div>
       )}
     </Shell>

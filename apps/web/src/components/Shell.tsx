@@ -6,23 +6,23 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Motif } from "@/components/Art";
 import { DayBar } from "@/components/DayBar";
 
-type Item = { href: string; label: string; key: string; group: string; motif: string; what: string; icon: string };
+type Item = { href: string; label: string; hi?: string; key: string; group: string; motif: string; what: string; icon: string };
 
 export const NAV: Item[] = [
-  { href: "/twin", label: "Village Twin", key: "1", group: "The day", motif: "sun", what: "See the fields, the pump and where the sun is going right now.", icon: "M3 12h4l3-8 4 16 3-8h4" },
-  { href: "/planner", label: "Planner", key: "2", group: "The day", motif: "cloud", what: "Today's plan on the forecast. Drag a cloud across it to see what would move.", icon: "M4 6h16M4 12h10M4 18h6" },
+  { href: "/judge", label: "90-second tour", key: "j", group: "Start here", motif: "parrot", what: "Five stops in 90 seconds, then five questions with where to look and what each answer does not show.", icon: "M4 12l5 5L20 6" },
+  { href: "/twin", label: "Village twin", key: "1", group: "The day", motif: "sun", what: "See the fields, the pump and where the sun is going right now.", icon: "M3 12h4l3-8 4 16 3-8h4" },
+  { href: "/planner", label: "Day planner", key: "2", group: "The day", motif: "cloud", what: "Today's plan on the forecast. Drag a cloud across it to see what would move.", icon: "M4 6h16M4 12h10M4 18h6" },
   { href: "/cluster", label: "Pump cluster", key: "0", group: "The day", motif: "lotus", what: "Three pumps, one water table. Move a booking when one falls short.", icon: "M5 17a2 2 0 104 0 2 2 0 00-4 0M15 17a2 2 0 104 0 2 2 0 00-4 0M10 6a2 2 0 104 0 2 2 0 00-4 0M7 15l4-7M17 15l-4-7" },
-  { href: "/phone", label: "Saathi phone", key: "3", group: "Farmers", motif: "parrot", what: "Give a missed call. Saathi calls back and books in the farmer's language.", icon: "M8 3h8v18H8zM11 18h2" },
-  { href: "/mitra", label: "Saur Mitra app", key: "9", group: "Farmers", motif: "pump", what: "The operator's phone app.", icon: "M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2" },
-  { href: "/hisaab", label: "Hisaab", key: "8", group: "Farmers", motif: "pot", what: "Ask the accounts a question in plain words.", icon: "M4 19h16M7 15V9M12 15V5M17 15v-4" },
-  { href: "/judge", label: "Check it yourself", key: "j", group: "Proof", motif: "parrot", what: "Five questions, where to look, and what each answer does not show.", icon: "M4 12l5 5L20 6" },
+  { href: "/phone", label: "Farmer phone", hi: "Saathi", key: "3", group: "Farmers", motif: "parrot", what: "Give a missed call. Saathi calls back and books in the farmer's language.", icon: "M8 3h8v18H8zM11 18h2" },
+  { href: "/mitra", label: "Operator app", hi: "Saur Mitra", key: "9", group: "Farmers", motif: "pump", what: "The operator's phone app.", icon: "M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2" },
+  { href: "/hisaab", label: "Ask the accounts", hi: "Hisaab", key: "8", group: "Farmers", motif: "pot", what: "Ask the accounts a question in plain words.", icon: "M4 19h16M7 15V9M12 15V5M17 15v-4" },
   { href: "/rollout", label: "Will it pay here?", key: "r", group: "Proof", motif: "pot", what: "Pick a district, change the costs, see who earns what.", icon: "M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11zM12 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" },
-  { href: "/ledger", label: "Rasid ledger", key: "5", group: "Proof", motif: "fish", what: "Every litre has a receipt. Check the whole chain yourself.", icon: "M6 3h12v18l-3-2-3 2-3-2-3 2z" },
+  { href: "/ledger", label: "Receipts", hi: "Rasid", key: "5", group: "Proof", motif: "fish", what: "Every litre has a receipt. Check the whole chain yourself.", icon: "M6 3h12v18l-3-2-3 2-3-2-3 2z" },
   { href: "/drive", label: "Altivar drive", key: "4", group: "Proof", motif: "wheel", what: "The drive that runs and meters the pump. Inject a fault and watch the response.", icon: "M4 5h16v14H4zM8 9h8M8 13h4" },
-  { href: "/lab", label: "Prayogshala", key: "6", group: "Proof", motif: "tree", what: "How every number was tested, including what did not help.", icon: "M9 3v6L4 19h16L15 9V3" },
+  { href: "/lab", label: "Proof lab", hi: "Prayogshala", key: "6", group: "Proof", motif: "tree", what: "How every number was tested, including what did not help.", icon: "M9 3v6L4 19h16L15 9V3" },
   { href: "/trace", label: "Agent trace", key: "7", group: "Proof", motif: "vine", what: "Every step the agents took, and what waited for a yes.", icon: "M5 5h4v4H5zM15 15h4v4h-4zM9 7h6v10" },
 ];
-const GROUPS = ["The day", "Farmers", "Proof"];
+const GROUPS = ["Start here", "The day", "Farmers", "Proof"];
 
 function Icon({ d }: { d: string }) {
   return (
@@ -56,7 +56,7 @@ export function Shell({ title, children, actions }: { title: string; children: R
   }, [router]);
 
   const here = NAV.find((n) => n.href === path) ?? (path.startsWith("/passport") ? { motif: "lotus", what: "One pump on one page, for a lender or a funder." } : undefined);
-  const items = NAV.filter((n) => n.label.toLowerCase().includes(q.toLowerCase()));
+  const items = NAV.filter((n) => `${n.label} ${n.hi ?? ""}`.toLowerCase().includes(q.toLowerCase()));
 
   return (
     <div className="flex min-h-dvh">
@@ -83,7 +83,10 @@ export function Shell({ title, children, actions }: { title: string; children: R
                         className={`flex items-center gap-2.5 rounded-full px-3 py-1.5 text-[14px] transition-colors ${on ? "bg-sun/35 font-medium text-ink" : "text-fog hover:bg-night-3"}`}
                       >
                         <Icon d={n.icon} />
-                        <span className="flex-1">{n.label}</span>
+                        <span className="flex-1 leading-tight">
+                          {n.label}
+                          {n.hi && <span className="block text-[11px] text-mist" lang="hi">{n.hi}</span>}
+                        </span>
                       </Link>
                     </li>
                   );

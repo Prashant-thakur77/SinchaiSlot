@@ -4,7 +4,9 @@ import { scaleLinear } from "d3-scale";
 import { line } from "d3-shape";
 import { useState } from "react";
 import { Shell } from "@/components/Shell";
+import { Changeover } from "@/components/Changeover";
 import { PumpDoctor } from "@/components/PumpDoctor";
+import { RetrofitTable } from "@/components/RetrofitTable";
 import { Btn, ErrorNote, Panel, SourceTag } from "@/components/ui";
 import { postJSON, useApi } from "@/lib/api";
 import type { Telemetry } from "@/lib/types";
@@ -184,7 +186,9 @@ export default function DrivePage() {
           </Panel>
         </div>
       </div>
+      <div className="mt-4"><Changeover /></div>
       <PumpDoctor />
+      <div className="mt-4"><RetrofitTable /></div>
     </Shell>
   );
 }

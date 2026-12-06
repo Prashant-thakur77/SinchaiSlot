@@ -3,7 +3,9 @@
 import { SunFace } from "@/components/Art";
 
 /**
- * Energy flow, sun -> Altivar Solar drive -> pump (water) / flour mill / chaff cutter / battery packs.
+ * Energy flow as wired: sun -> DC bus. The bus feeds the Altivar Solar drive, whose output goes through
+ * interlocked contactors to the pump (K1) or the flour mill / chaff cutter (K2 / K3), one at a time; and,
+ * separately, a DC charger that fills battery packs with sun the drive leaves unused.
  * Dash speed is proportional to the power on each path; idle paths are drawn faint and still.
  */
 export function EnergyFlow({
@@ -57,8 +59,8 @@ export function EnergyFlow({
     </g>
   );
   return (
-    <svg viewBox="0 0 820 340" className="block h-auto w-full" role="img"
-      aria-label={`Energy flow: ${pvKw.toFixed(2)} kW solar, ${pumpKw.toFixed(2)} kW to the pump, ${loadKw.toFixed(2)} kW to ${activeLoad ?? "no load"}, ${batteryKw.toFixed(2)} kW to batteries`}>
+    <svg viewBox="0 0 820 330" className="block h-auto w-full" role="img"
+      aria-label={`Energy flow: ${pvKw.toFixed(2)} kW solar on the DC bus; through the drive ${pumpKw.toFixed(2)} kW to the pump and ${loadKw.toFixed(2)} kW to ${activeLoad ?? "no machine"}; ${batteryKw.toFixed(2)} kW through the DC charger to batteries`}>
       {/* sun */}
       <g transform="translate(90,165)">
         <circle r="44" fill="var(--sun)" opacity={0.18 + Math.min(pvKw / 5, 1) * 0.6} />
@@ -66,7 +68,17 @@ export function EnergyFlow({
         <text y="74" textAnchor="middle" fontSize="15" fill="var(--mist)">Solar array 5 kWp</text>
         <text y="98" textAnchor="middle" fontSize="21" fill="var(--ink)" className="num">{pvKw.toFixed(2)} kW</text>
       </g>
-      {path("M 136 165 L 270 165", pvKw, "var(--sun)")}
+      {path("M 136 165 L 196 165", pvKw, "var(--sun)")}
+      {path("M 204 165 L 264 165", pumpKw + loadKw, "var(--sun)")}
+      {path("M 200 169 L 200 290 L 264 290", batteryKw, "var(--se)")}
+      <circle cx="200" cy="165" r="5" fill="var(--ink)" />
+      <text x="200" y="150" textAnchor="middle" fontSize="12" fill="var(--mist)">DC bus</text>
+      {/* DC charger: batteries never sit on the drive's AC output */}
+      <g transform="translate(330,290)">
+        <rect x="-66" y="-26" width="132" height="52" rx="8" fill="var(--night-3)" stroke="var(--se)" strokeOpacity="0.7" />
+        <text y="-4" textAnchor="middle" fontSize="14" fill="var(--ink)">DC charger</text>
+        <text y="15" textAnchor="middle" fontSize="12" fill="var(--mist)">spare sun only</text>
+      </g>
       {/* drive */}
       <g transform="translate(330,165)">
         <rect x="-66" y="-52" width="132" height="104" rx="8" fill="var(--night-3)" stroke={fault ? "var(--fault)" : "var(--se)"} strokeWidth="2" />
@@ -79,10 +91,12 @@ export function EnergyFlow({
       </g>
       {path("M 396 140 C 470 140 470 60 510 60", pumpKw, "var(--water)")}
       {path("M 396 165 C 470 165 470 165 510 165", loadKw, "var(--sun)")}
-      {path("M 396 190 C 470 190 470 275 510 275", batteryKw, "var(--se)")}
+      {path("M 396 290 L 510 290", batteryKw, "var(--se)")}
+      <text x="452" y="88" textAnchor="middle" fontSize="12" fill={pumpKw > 0.05 ? "var(--ink)" : "var(--mist)"}>K1</text>
+      <text x="452" y="156" textAnchor="middle" fontSize="12" fill={loadKw > 0.05 ? "var(--ink)" : "var(--mist)"}>{activeLoad === "chaff" ? "K3" : "K2"}</text>
       {node(610, 60, "Pump: water", `${flowM3h.toFixed(1)} m³/h`, "var(--water)", `${pumpKw.toFixed(1)} kW in`)}
       {node(610, 165, activeLoad === "chaff" ? "Chaff cutter" : "Flour mill", `${loadKw.toFixed(2)} kW`, "var(--sun)", activeLoad ? "on" : "idle")}
-      {node(610, 275, "Battery packs", `${batteryKw.toFixed(2)} kW`, "var(--se)")}
+      {node(610, 290, "Battery packs", `${batteryKw.toFixed(2)} kW`, "var(--se)")}
     </svg>
   );
 }

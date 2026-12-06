@@ -67,7 +67,7 @@ export default function PlannerPage() {
   const rightPct = ((38 + (Math.max(0, Math.min(23, toI)) / 23) * 954) / 1000) * 100;
 
   return (
-    <Shell title="Surya Planner">
+    <Shell title="Day planner (Surya)">
       <ErrorNote error={error} />
       <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
         <section aria-label="Today's plan" className="min-w-0">
@@ -163,6 +163,35 @@ export default function PlannerPage() {
           </ol>
         </aside>
       </div>
+      <OwnerRules />
     </Shell>
+  );
+}
+
+/** The rules the planner follows when sun is short, so the pump owner and every farmer can check them. */
+function OwnerRules() {
+  const rules: [string, string][] = [
+    ["Water comes first", "The mill, chaff cutter and battery packs only get sun the bookings cannot use. In the optimiser, a cubic metre of water outweighs any kilowatt-hour sold."],
+    ["Everyone due today gets a turn", "Every household with a booking due today gets at least one slot. If there are fewer good slots than households, tenants are seated first."],
+    ["No one is starved", "Each household has a fair share of today's forecast water; falling below it costs the plan, so one large booking cannot take the whole day."],
+    ["What moves you up", "A crop at its most water-sensitive stage (+0.5), a booking paid in advance (+0.5). In the year-long simulation, each day waited adds +0.5 and a missed deadline +1.5."],
+    ["What does not", "Who you are. The owner has no queue jump: their own water is free and they take the largest share of the income, but their bookings wait in the same plan as everyone else's."],
+    ["Nobody is moved at the last moment", "The running slot and the next 60 minutes are frozen when the plan changes; every move is explained and the farmer is called."],
+    ["The cap is hard", "The cluster's groundwater budget is a limit in every scenario, not a weight. The owner cannot sell past it."],
+  ];
+  return (
+    <section aria-labelledby="t-rules" className="mt-8 border-t border-soil pt-6">
+      <h2 id="t-rules" className="text-[18px] font-semibold text-ink">Who goes first when the sun is short</h2>
+      <p className="mt-1 max-w-[70ch] text-[14px] text-mist">The same rules for the owner and every farmer, printed here so anyone can check a plan against them.</p>
+      <dl className="mt-4 grid gap-x-8 gap-y-4 md:grid-cols-2">
+        {rules.map(([t, d]) => (
+          <div key={t} className="min-w-0">
+            <dt className="text-[15px] font-medium text-ink">{t}</dt>
+            <dd className="mt-0.5 text-[14px] leading-relaxed text-fog">{d}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-4 text-[12px] text-mist">Source: services/planner/sinchai_planner/optimizer.py (objective and constraints), services/api/sinchai_api/state.py (weights in the live demo), services/sim/sinchai_sim/policies.py (weights in the simulation).</p>
+    </section>
   );
 }

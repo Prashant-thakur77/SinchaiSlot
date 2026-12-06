@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { Btn, Panel, SourceTag } from "@/components/ui";
-import { postJSON, type ServerEvent, useApi, useEvents } from "@/lib/api";
+import { postJSON, type ServerEvent, useApi, useEvents, useNumbers } from "@/lib/api";
 import { ToolList } from "@/components/ToolList";
 import { TypeOut } from "@/components/TypeOut";
 import { useVoice } from "@/lib/voice";
@@ -22,6 +22,7 @@ const QUICK: Record<string, string[]> = {
 
 export default function PhonePage() {
   const { data: village } = useApi<{ farmers: Farmer[] }>("/api/village");
+  const nums = useNumbers();
   const [fid, setFid] = useState("H01");
   const farmer = village?.farmers.find((f) => f.id === fid);
   const [call, setCall] = useState<{ session: string; turns: Turn[]; closed: boolean } | null>(null);
@@ -102,7 +103,7 @@ export default function PhonePage() {
     listen((t) => answer(t), (err) => setHearing(err === "not-allowed" ? "The browser blocked the microphone." : err ? "Did not catch that. Try again or type." : null));
   };
   return (
-    <Shell title="Saathi: farmer phone">
+    <Shell title="Farmer phone (Saathi)">
       <div className="mb-4 flex flex-wrap items-center gap-3 text-[13px]">
         <label className="flex items-center gap-2">
           Farmer
@@ -219,6 +220,14 @@ export default function PhonePage() {
                 <ToolList calls={last.tool_calls} />
               </div>
             )}
+          </Panel>
+          <Panel title="Rules first, on purpose">
+            <p className="text-[14px] leading-relaxed text-fog">
+              Saathi understands bookings with word rules in Maithili, Bhojpuri, Hindi and English, not a cloud model. It answers in{" "}
+              {nums?.nlu_latency ? nums.nlu_latency.text : "a few milliseconds"}. It needs no network, so it keeps working on a weak 2G line
+              and costs nothing per call. A language model can be switched on in settings for open questions; it calls the same typed tools and
+              waits for the same yes.
+            </p>
           </Panel>
           <Panel title="Plan-change calls" right={<span className="text-[12px] text-mist">sent when the planner moves a slot</span>}>
             {allCalls.length === 0 && <p className="text-sm text-mist">None yet. Use “Jump to 13:45” in the top bar: the cloud moves slots and Saathi calls each affected farmer.</p>}

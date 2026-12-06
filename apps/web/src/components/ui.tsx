@@ -4,7 +4,7 @@ export type Source = "real" | "simulated" | "published" | "assumption" | "model"
 
 const SRC: Record<Source, { label: string; cls: string; title: string }> = {
   real: { label: "REAL", cls: "text-leaf-ink border-leaf/40", title: "Measured data (NASA POWER, Open-Meteo)" },
-  simulated: { label: "SIMULATED", cls: "text-water-ink border-water/40", title: "Produced by the Prayogshala simulation or a device simulator" },
+  simulated: { label: "SIMULATED", cls: "text-water-ink border-water/40", title: "Produced by the proof-lab simulation or a device simulator" },
   published: { label: "PUBLISHED", cls: "text-sun-ink border-sun/40", title: "Taken from a cited publication" },
   assumption: { label: "ASSUMPTION", cls: "text-mist border-mist/40", title: "Modelling assumption; see constants.yaml" },
   model: { label: "MODEL", cls: "text-fog border-fog/40", title: "Model output on real inputs" },

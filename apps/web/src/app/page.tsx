@@ -9,7 +9,7 @@ import type { PlotFeature } from "@/components/PlotMosaic";
 import { Receipt } from "@/components/Receipt";
 import { Mark, NAV } from "@/components/Shell";
 import { SourceTag } from "@/components/ui";
-import { fmt, getJSON } from "@/lib/api";
+import { fmt, getJSON, useNumbers } from "@/lib/api";
 import type { LedgerRow, Proof } from "@/lib/types";
 
 type Motion = { gsap: typeof import("gsap").gsap; ScrollTrigger: typeof import("gsap/ScrollTrigger").ScrollTrigger; Lenis: typeof import("lenis").default };
@@ -62,6 +62,7 @@ export default function Home() {
   const root = useRef<HTMLDivElement>(null);
   const [proof, setProof] = useState<Proof | null>(null);
   const [c, setC] = useState<Constants | null>(null);
+  const nums = useNumbers();
   const [story, setStory] = useState<Story | null>(null);
   const [plots, setPlots] = useState<PlotFeature[]>([]);
   const [motion, setMotion] = useState<Motion | null>(null);
@@ -215,7 +216,7 @@ export default function Home() {
             One solar pump, shared well, waters a whole village.
           </h1>
           <p className="mt-5 max-w-[46ch] text-[17px] leading-relaxed text-fog md:text-[19px]">
-            SinchaiSlot plans each day of sun: water first for the farmers who book it, then the mill and batteries with what is left.
+            Ride-sharing for solar pumps: water rides first, for the farmers who book it. The empty seats go to the flour mill and battery packs.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link href="/twin" className="rounded-full bg-ink px-6 py-3 text-[16px] font-medium text-paper hover:bg-fog">See today live</Link>
@@ -242,7 +243,7 @@ export default function Home() {
             <span className="num text-2xl text-fog">{dieselShare ? fmt.pct(dieselShare.value) : "…"}</span><br />of Bihar&apos;s groundwater structures run on diesel <SourceTag kind="published" />
           </p>
           <p>
-            <span className="num text-2xl text-fog">₹{dieselRate?.value ?? "…"}/h</span><br />diesel water in Chakhaji, Samastipur, against ₹{c?.solar_water_rs_per_hour?.value ?? "…"}/h solar <SourceTag kind="published" />
+            <span className="num text-2xl text-fog">₹{dieselRate?.value ?? "…"}/h</span><br />diesel water in Chakhaji, Samastipur: {nums ? `₹${(nums.price_diesel.value as number).toFixed(2)}` : "…"} a cubic metre at 30 m³/h <SourceTag kind="published" />
           </p>
         </div>
       </section>
@@ -259,7 +260,7 @@ export default function Home() {
             </h2>
             <p className="mt-6 max-w-xl text-[16px] leading-relaxed">
               The booking is sized to the crop by the FAO-56 water balance on today&apos;s weather, so nobody books more than the field can use.
-              Saathi reads the offer back and books only after he says yes. Price per cubic metre, under diesel.
+              Saathi reads the offer back and books only after he says yes. He pays {nums ? nums.price_solar.text : "…"}, {nums ? `${Math.round((nums.price_cheaper.value as number) * 100)}%` : "…"} under diesel.
             </p>
           </div>
           <div className="phone-card mx-auto w-full max-w-sm rounded-[28px] border-2 border-ink bg-paper p-5 text-ink shadow-[8px_8px_0_rgba(43,42,27,.16)]">
@@ -392,9 +393,9 @@ export default function Home() {
         </div>
         {h && pol && (
           <ol className="mt-12 border-t border-dashed border-fog/25">
-            <Row what="Sun put to work" to={h.utilisation_D_kwh_per_kwp} unit="kWh per kWp a year" base={`first-come hourly sales: ${fmt.n(h.utilisation_B_kwh_per_kwp)}`} />
-            <Row what="More solar used" to={h.utilisation_gain_vs_B * 100} prefix="+" unit="%" base={`P10 ${fmt.signedPct(proof!.gains.utilisation_D_vs_B.p10)} to P90 ${fmt.signedPct(proof!.gains.utilisation_D_vs_B.p90)} across runs`} />
-            <Row what="Farmer pays" to={h.farmer_rs_per_m3_D} dec={2} prefix="₹" unit="per m³" base={`baseline ₹${h.farmer_rs_per_m3_B.toFixed(2)} · diesel ₹${h.diesel_rs_per_m3.toFixed(2)}`} tone="text-water-ink" />
+            <Row what="Sun put to work" to={pol.D.solar_share_used.p50 * 100} unit="% of the sun the panels give" base={`selling by the hour: ${fmt.pct(pol.B.solar_share_used.p50)} · published pumps: ${ceew ? fmt.pct(ceew.value) : "…"} · ${fmt.n(h.utilisation_D_kwh_per_kwp)} kWh/kWp a year`} />
+            <Row what="More solar used" to={h.utilisation_gain_vs_B * 100} prefix="+" unit="%" base={`from the mill, cutter and batteries · P10 ${fmt.signedPct(proof!.gains.utilisation_D_vs_B.p10)} to P90 ${fmt.signedPct(proof!.gains.utilisation_D_vs_B.p90)}`} />
+            <Row what="Farmer pays" to={h.farmer_rs_per_m3_D} dec={2} prefix="₹" unit="per m³" base={`diesel ₹${h.diesel_rs_per_m3.toFixed(2)} · ₹100 an hour of solar works out to ₹${h.farmer_rs_per_m3_B.toFixed(2)}, because a weak-sun hour gives less water`} tone="text-water-ink" />
           </ol>
         )}
         {h && pol && (
@@ -402,15 +403,20 @@ export default function Home() {
             <summary className="cursor-pointer py-2 text-[16px] underline underline-offset-4">Three more measurements</summary>
             <ol className="mt-2 border-t border-dashed border-fog/25">
             <Row what="Tenants' need met by solar" to={h.tenant_share_D * 100} unit="%" base={`baseline ${fmt.pct(h.tenant_share_B)} · Gini ${h.gini_D.toFixed(2)} vs ${h.gini_B.toFixed(2)}`} />
-            <Row what="Diesel avoided" to={h.diesel_l_avoided_D} unit="litres a year" base={`${fmt.n(h.co2_kg_avoided_D)} kg CO₂ at 2.6444 kg/L`} />
+            <Row what="Diesel avoided" to={h.diesel_l_avoided_D} unit="litres a year per pump" base={`${nums ? nums.diesel_per_ha.text : "…"} · ${fmt.n(h.co2_kg_avoided_D)} kg CO₂ at 2.6444 kg/L`} />
             <Row what="Forecast skill" to={h.forecast_skill_vs_persistence * 100} unit="% over yesterday's sun" base={`held-out ${proof!.forecast.test_years.join("–")} · ${fmt.pct(h.forecast_skill_vs_climatology)} over climatology`} />
             </ol>
           </details>
         )}
-        {proof?.negative_results?.explanation && (
+        {nums && (
           <div className="mt-14 max-w-3xl border-l-2 border-sun/60 pl-5">
-            <div className="text-[13px] text-sun-ink">What the planner does not add</div>
-            <p className="mt-2 font-serif text-[19px] leading-relaxed text-fog">{proof.negative_results.explanation}</p>
+            <div className="text-[13px] text-sun-ink">Where the gain comes from</div>
+            <p className="mt-2 font-serif text-[19px] leading-relaxed text-fog">
+              The mill, chaff cutter and battery packs make the {nums.gain_from_loads.text.split(" ")[0]}. Run greedily, the same loads use about as much
+              sun ({fmt.signedPct(nums.planner_vs_greedy.value as number, 1)} with the planner). What the planner decides is who gets the water: access
+              fairness (Gini) {nums.fairness.text}, the groundwater cap held in {nums.cap_held.text}, and a re-plan with a call to each farmer when a
+              cloud comes at 13:40.
+            </p>
           </div>
         )}
         <Link href="/lab" className="mt-10 inline-block rounded-full border border-fog/40 px-5 py-2.5 text-[14px] hover:bg-ink/5">Every number, every band, every ablation →</Link>
@@ -421,14 +427,14 @@ export default function Home() {
       <section id="schneider" className="relative z-10 bg-night-2" aria-labelledby="t-se">
         <div className="mx-auto max-w-[1400px] px-5 py-[12vh] md:px-10">
           <h2 id="t-se" className="h-chapter ">
-            Remove the <span className="text-se-ink">Altivar Solar</span> drive and nothing works.
+            Built on the <span className="text-se-ink">Altivar Solar</span> drive. Ready for the pumps already in the field.
           </h2>
           <ol className="relative mt-12 grid gap-10 md:grid-cols-3 md:gap-0">
             <div className="absolute left-[7px] top-2 bottom-2 w-[2px] bg-gradient-to-b from-se via-sun to-water md:left-0 md:right-0 md:top-[7px] md:bottom-auto md:h-[2px] md:w-auto md:bg-gradient-to-r" aria-hidden />
             {[
-              ["Connected product", "Altivar Solar ATV320", "Actuator and meter. The plan becomes start, stop and speed over Modbus; frequency and power become water, with a flow meter only to calibrate. Fault codes drive the Copilot.", "bg-se"],
-              ["Edge control", "SinchaiSlot Edge", "ESP32 or Linux beside the drive. Holds tomorrow's plan offline, checks unlock codes, meters each booking, enforces the water budget and the dry-run cut-off.", "bg-sun"],
-              ["Apps and analytics", "Planner · Saathi · Rasid", "Forecast and stochastic optimiser, the farmer voice agent, verified receipts, the groundwater guard and the funder ledger.", "bg-water"],
+              ["Connected product", "Altivar Solar ATV320", "Actuator and meter. The plan becomes start, stop and speed over Modbus; frequency and power become water. One motor configuration each for the pump, mill and chaff cutter, switched through interlocked contactors.", "bg-se"],
+              ["Edge control", "SinchaiSlot Edge", "ESP32 beside the drive. Holds tomorrow's plan offline, checks unlock codes, meters each booking, enforces the water budget and the dry-run cut-off. On another vendor's controller, a meter and a relay stand in for the drive.", "bg-sun"],
+              ["Apps and analytics", "Planner · farmer phone · receipts", "Forecast and stochastic optimiser, the farmer voice agent, verified receipts, the groundwater guard and the funder ledger.", "bg-water"],
             ].map(([layer, name, text, dot]) => (
               <li key={layer} className="relative pl-8 md:pl-0 md:pr-10 md:pt-8">
                 <span className={`absolute left-0 top-0 h-4 w-4 rounded-full ring-4 ring-night-2 ${dot}`} aria-hidden />
