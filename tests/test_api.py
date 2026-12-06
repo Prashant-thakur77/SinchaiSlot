@@ -130,3 +130,19 @@ def test_planner_and_auditor_agents(client):
     assert "water" in r["reply"]
     a = client.post("/api/agents/auditor", json={"text": "audit"}).json()
     assert a["verify"]["ok"]
+
+
+def test_canonical_numbers_and_changeover_endpoints(client):
+    n = client.get("/api/numbers").json()["numbers"]
+    assert n["price_solar"]["value"] == 3.0 and n["price_diesel"]["value"] == 4.0
+    assert all(v["source"] and v["text"] for v in n.values())
+    co = client.get("/api/drive/changeover").json()
+    assert [s["key"] for s in co["steps"]][:3] == ["stop", "zero", "open"]
+    assert "battery" not in co["loads"] and "battery" in co["dc_side"]
+    assert co["today"]["changeovers"] >= 0
+    run = client.post("/api/drive/changeover", json={"start": "pump", "to": "mill"}).json()
+    assert run["ok"] and run["config"] == 1 and run["contactors"] == {"K1": False, "K2": True, "K3": False}
+    bad = client.post("/api/drive/changeover", json={"start": "mill", "to": "chaff", "fault": "stuck_closed"}).json()
+    assert not bad["ok"] and "FCF1" in bad["log"][-1]["detail"]
+    assert client.post("/api/drive/changeover", json={"start": "pump", "to": "battery"}).status_code == 400
+    assert len(client.get("/api/retrofit").json()["rows"]) >= 8

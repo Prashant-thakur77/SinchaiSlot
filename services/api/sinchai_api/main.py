@@ -501,6 +501,66 @@ def drive_reset() -> dict:
     return drive()
 
 
+class ChangeoverIn(BaseModel):
+    to: str = "mill"
+    start: str = "pump"
+    fault: str | None = None  # stuck_closed | fails_to_close
+
+
+@app.get("/api/drive/changeover")
+def drive_changeover() -> dict:
+    """How one drive runs the pump, mill and chaff cutter: wiring, the switching sequence, and today's count."""
+    from sinchai_devices import altivar_map as M
+    from sinchai_devices.changeover import DC_SIDE, LOADS, STEPS, changeovers
+    snap = state.get_state().snapshot()
+    actions = [s["action"] for s in snap["slots"]]
+    regs = M.registers()
+    return {
+        "loads": LOADS, "dc_side": DC_SIDE,
+        "steps": [{"key": k, "label": a, "check": b, "ref": c} for k, a, b, c in STEPS],
+        "registers": [{"mnemonic": m, "address": regs[m].address, "description": regs[m].description}
+                      for m in ("CHM", "CNF1", "CNF2", "CNFS", "OCC", "RCA", "DBS", "DAS")],
+        "today": {"day": snap["day"], "changeovers": changeovers(actions), "actions": actions},
+        "label": "Sequence and wiring as designed; run on the simulated drive. Not yet run on hardware.",
+    }
+
+
+@app.post("/api/drive/changeover")
+def drive_changeover_run(inp: ChangeoverIn) -> dict:
+    """Run one changeover on a separate simulated drive (the live pump is not touched) and return the step log."""
+    from sinchai_devices.adapter import InProcessAltivar
+    from sinchai_devices.altivar_model import AltivarModel
+    from sinchai_devices.changeover import LOADS, Changeover, SimContactors
+    if inp.to not in LOADS or inp.start not in LOADS or inp.to == inp.start:
+        raise HTTPException(400, "pick two different loads among pump, mill, chaff")
+    clock = [0.0]
+    model = AltivarModel(clock=lambda: clock[0], pv_kw=lambda t: 4.5)
+    drv = InProcessAltivar(model)
+    k = SimContactors(closed={v["contactor"]: n == inp.start for n, v in LOADS.items()})
+    if LOADS[inp.start]["config"]:
+        Changeover(drv, SimContactors()).run(inp.start, clock)  # bring the sandbox up on the starting motor
+    else:
+        drv.start(50)
+    for _ in range(150):
+        clock[0] += 0.1
+        drv.read_telemetry()
+    if inp.fault == "stuck_closed":
+        k.stuck_closed = LOADS[inp.start]["contactor"]
+    elif inp.fault == "fails_to_close":
+        k.fails_to_close = LOADS[inp.to]["contactor"]
+    c = Changeover(drv, k, current=inp.start)
+    log = c.run(inp.to, clock)
+    return {"log": log, "ok": c.failed is None, "contactors": k.closed, "config": model.config,
+            "seconds": log[-1]["t"] if log else 0, "label": "Simulated drive, 4.5 kW of sun"}
+
+
+@app.get("/api/retrofit")
+def retrofit() -> dict:
+    """What SinchaiSlot can do on an Altivar Solar drive vs the Edge kit on another vendor's controller."""
+    from sinchai_devices.edge_kit import CAPABILITIES
+    return {"rows": [{"what": a, "altivar": b, "kit": c} for a, b, c in CAPABILITIES]}
+
+
 # ---------------------------------------------------------------------------
 # Rasid ledger
 # ---------------------------------------------------------------------------
@@ -701,6 +761,12 @@ def doctor() -> dict:
 @app.get("/api/scale")
 def scale() -> dict:
     return json.loads((ROOT / "reports" / "scale.json").read_text())
+
+
+@app.get("/api/numbers")
+def canonical_numbers() -> dict:
+    """The canonical numbers (price, impact, fairness, business model), each with its source."""
+    return json.loads((ROOT / "reports" / "numbers.json").read_text())
 
 
 @app.get("/api/budget")

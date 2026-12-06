@@ -1,7 +1,8 @@
 # SinchaiSlot
 
 **Every shared solar pump in a Bihar village is a 5 kW power plant that sleeps most of the day.**
-SinchaiSlot runs it as a village micro-utility: water first for the farmers who book it, then the flour
+Ride-sharing for solar pumps: water rides first, the empty seats go to the mill and batteries.
+SinchaiSlot runs the pump as a village micro-utility: water first for the farmers who book it, then the flour
 mill, chaff cutter and battery packs with the sun that is left, all inside the village's groundwater
 budget. A Schneider Altivar Solar drive runs the pump and meters it; a forecast-driven optimiser plans
 tomorrow's sun; a Hindi, Maithili and Bhojpuri voice agent lets a farmer book with a free missed call;
@@ -10,7 +11,7 @@ and every booking leaves a verified receipt of water, diesel and CO₂ avoided.
 Schneider Electric Yuva Yodha Energy Tech Hackathon 2026 · Challenge 1: Sustainable Agriculture ·
 Pilot geography: Samastipur district, Bihar.
 
-**Live demo:** https://sinchaislot.prashantthakur.dev (start at [Check it yourself](https://sinchaislot.prashantthakur.dev/judge))
+**Live demo:** https://sinchaislot.prashantthakur.dev (start at the [90-second tour](https://sinchaislot.prashantthakur.dev/judge))
 
 ![architecture](docs/architecture.png)
 
@@ -20,21 +21,24 @@ NASA POWER sun and real archived forecasts. P50 with P10 to P90 across runs.
 
 | Metric | SinchaiSlot (D) | Chakhaji-style first-come (B, primary baseline) | Oorja-style (C) |
 |---|---|---|---|
+| Solar energy put to work | **94%** of what the panels give | 56% | 77% |
 | Solar kWh used per kWp per year | **1,163 (P10 1,148 to P90 1,183)** | 696 | 946 |
 | Gain in solar used vs B | **+68%** (P10 +59% to P90 +74%) | | +23% vs C |
-| Farmer price, solar water | **₹3.00/m³** | ₹5.38/m³ | ₹3.50/m³ (diesel ₹4.00) |
+| Farmer price, solar water | **₹3.00/m³ (₹90 an hour at 30 m³/h)** | ₹100 an hour, ₹5.38/m³ over the year | ₹3.50/m³ · diesel ₹4.00/m³ (₹120 an hour in Chakhaji, Samastipur) |
 | Share of tenant water need met by solar | **27%** | 19% | |
 | Fairness of access (Gini, lower is fairer) | **0.27** | 0.45 | |
-| Diesel avoided per pump-year | **1,018 L** (2,692 kg CO₂) | 1,016 L | 1,175 L (no cap) |
+| Diesel avoided per pump-year | **1,018 L** (2,692 kg CO₂; 126 L per hectare a year) | 1,016 L | 1,175 L (no cap) |
+| Wait for water, 95th percentile | **3 days** | 3 days | |
 | Seasons over the groundwater cap | **0% of runs** | 100% of runs | |
 | Pump revenue per year | **₹164,018** (mill ₹50,730, battery packs ₹22,985) | ₹111,448 | |
 | Saur Mitra income | **₹3,417/month** | | |
 
 Owner-only use of the pump (policy A, context): 213 kWh/kWp/yr.
 
-**Where the gain comes from, and where it does not (published on purpose).** Most of the gain over the
-baseline comes from giving the pump's spare sun somewhere useful to go (mill, chaff cutter, battery packs). The
-planner's own contribution is fairness of access and holding the groundwater cap, not extra sun:
+**Where the gain comes from (published on purpose).** The extra loads make the energy gain: the pump's spare
+sun goes to the mill, chaff cutter and battery packs. The planner decides who gets the water: fairness of access,
+the groundwater cap held in every run, and a re-plan with a call to each farmer when a cloud comes. All
+canonical numbers, with their sources, are in `reports/numbers.json` (served at `/api/numbers`).
 - Against the same mill, cutter and battery packs run greedily, SinchaiSlot with the groundwater cap uses -1.0% solar energy (P10 -1.2% to P90 -0.4%): the planner does not add sun on its own; the extra loads do. Its gains are elsewhere: Gini of access 0.27 vs 0.39, and the cap held in 100% of runs vs 0%.
 - Without the cap the planner uses +0.9% solar energy vs greedy dispatch and meets 31% of tenant need.
 - By season (one village, first held-out year): +2.4% vs greedy loads in monsoon weeks, -0.9% in the rest of the year, when water demand fills the pump and the cap holds water back.
@@ -48,7 +52,9 @@ planner's own contribution is fairness of access and holding the groundwater cap
 **Agent (Saathi).** First run on 204 held-out scripted conversations: 88.2% right,
 76.4% of bookings completed, 0.0% wrong bookings (met pre-set thresholds: no).
 After two fixes from that run (test set no longer strictly held-out): 98.5%, 100.0%,
-0.0%. Median reply 5 ms offline. Real Indic ASR word error rate is not measured (no
+0.0%. Median reply 5 ms offline: Saathi runs on word rules by design, so it works on a
+weak line with no per-call cost; a language model can be switched on for open questions behind the same tools and
+confirmation gate. Real Indic ASR word error rate is not measured (no
 hosted speech service configured); a simulated ASR-noise sweep is in `reports/evals.json`.
 
 ## Quickstart (no paid keys)
@@ -63,10 +69,11 @@ make test                           # Python tests + Playwright end-to-end and a
 ```
 Without Docker: `uv sync -p 3.12`, `make api`, and in `apps/web`: `pnpm install && pnpm dev`.
 
-Demo: open http://localhost:3000, press **Run 2 March live** or **Jump to 13:45**. Screens: Village
-Twin, Planner, Saathi phone (missed call → Maithili callback → press 1), Altivar drive (inject a fault,
-follow the Copilot), Rasid ledger (verify the chain, build a claim pack), Prayogshala (all numbers),
-Agent trace, Hisaab, Pump cluster (three pumps on a Sentinel-2 image, data health, move an overflow booking to a
+Demo: open http://localhost:3000, press **Run 2 March live** or **Jump to 13:45**. Screens: 90-second
+tour, Village twin, Day planner (with the priority rules), Farmer phone (missed call → Maithili callback →
+press 1), Altivar drive (switch the drive from pump to mill, inject a fault, follow the Copilot, the retrofit
+table), Receipts (verify the chain, build a claim pack), Proof lab (all numbers), Agent trace, Ask the accounts,
+Pump cluster (three pumps on a Sentinel-2 image, data health, move an overflow booking to a
 neighbour), Pump Passport (`/passport/P1`, one-page PDF), Saur Mitra app (`/mitra`: soil card, pay after harvest).
 
 ## What is in the box
@@ -77,6 +84,8 @@ neighbour), Pump Passport (`/passport/P1`, one-page PDF), Saur Mitra app (`/mitr
 | Rasid / Anudan Meter | Receipts, hash chain, Merkle proofs, anomaly audit, funder PDF, claim packs | `services/rasid` |
 | Schneider drive | Register map from Altivar manuals, Modbus adapter, drive simulator, drive-as-meter | `services/devices`, `docs/schneider` |
 | SinchaiSlot Edge | Offline plan, unlock codes, metering, cut-offs (Python + ESP32 firmware) | `services/edge` |
+| One drive, three motors | Pump, mill and chaff cutter on one Altivar output: multimotor configurations, interlocked contactors, changeover state machine; batteries on a DC-side charger | `services/devices/sinchai_devices/changeover.py` |
+| Edge kit | The same Edge on another vendor's controller: relay, energy meter, optional flow meter; capability table | `services/devices/sinchai_devices/edge_kit.py` |
 | Saathi, Copilot, Hisaab, Auditor | Agents over typed tools with confirmation gate and trace store; MCP server | `services/api` |
 | Channels and speech | IVR callback, WhatsApp, USSD, ASR/TTS, all with local simulators | `services/channels`, `services/speech` |
 | Paani Khata | Diesel and electric sellers as overflow agents | `services/api` |
