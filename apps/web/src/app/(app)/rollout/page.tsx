@@ -158,7 +158,7 @@ export default function RolloutPage() {
               </Panel>
             </div>
           </div>
-          <div className="mt-6"><RetrofitTable /></div>
+          <div className="min-w-0 xl:col-span-2"><RetrofitTable /></div>
         </div>
       )}
     </Shell>
