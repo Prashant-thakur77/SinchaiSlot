@@ -1,7 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" font-family="Helvetica, Arial, sans-serif">
-  <rect width="1600" height="1000" fill="#0E1512"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1260" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#9FB0A6"/>
+    </marker>
+    <marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#F5B83D"/>
+    </marker>
+  </defs>
+  <rect width="1600" height="1260" fill="#0E1512"/>
   <text x="60" y="70" font-size="34" font-weight="700" fill="#F5B83D">SinchaiSlot architecture</text>
-  <text x="60" y="104" font-size="17" fill="#9FB0A6">Agents plan, explain and talk. A deterministic optimiser and the edge controller execute. The Altivar Solar drive acts and meters.</text>
+  <text x="60" y="104" font-size="17" fill="#9FB0A6">Agents plan, explain and talk. A deterministic optimiser and the edge controller execute. One Altivar Solar drive runs the pump, the mill and the cutter, and meters the water.</text>
 
   <!-- users -->
   <g font-size="16">
@@ -17,8 +25,13 @@
 
     <rect x="1100" y="140" width="440" height="96" rx="12" fill="#142019" stroke="#5BBF6A"/>
     <text x="1120" y="174" font-size="19" font-weight="700" fill="#fff">FPO · funders · Schneider</text>
-    <text x="1120" y="200" fill="#C9D3CD">Village Twin · ledger · proof lab · Hisaab</text>
-    <text x="1120" y="222" fill="#9FB0A6">Web dashboards, MCP clients</text>
+    <text x="1120" y="200" fill="#C9D3CD">Next.js web app: Village Twin · ledger · proof lab</text>
+    <text x="1120" y="222" fill="#9FB0A6">Hisaab (ask the accounts) · MCP clients</text>
+  </g>
+  <g stroke="#9FB0A6" stroke-width="2" marker-end="url(#ah)">
+    <line x1="280" y1="236" x2="280" y2="276"/>
+    <line x1="800" y1="236" x2="800" y2="276"/>
+    <line x1="1320" y1="236" x2="1320" y2="276"/>
   </g>
 
   <!-- platform -->
@@ -27,9 +40,9 @@
   <g font-size="15">
     <rect x="90" y="335" width="340" height="150" rx="10" fill="#142019" stroke="#3BA7E5"/>
     <text x="108" y="364" font-size="18" font-weight="700" fill="#3BA7E5">Agents</text>
-    <text x="108" y="390" fill="#C9D3CD">Saathi (farmer) · Copilot (operator)</text>
-    <text x="108" y="412" fill="#C9D3CD">Surya Planner agent · Rasid Auditor</text>
-    <text x="108" y="434" fill="#C9D3CD">Hisaab (read-only SQL)</text>
+    <text x="108" y="390" fill="#C9D3CD">Saathi (farmer): rules-first NLU, offline</text>
+    <text x="108" y="412" fill="#C9D3CD">Copilot (operator) · Surya Planner agent</text>
+    <text x="108" y="434" fill="#C9D3CD">Rasid Auditor · Hisaab (read-only SQL)</text>
     <text x="108" y="462" fill="#9FB0A6">confirmation gate for money/water/energy</text>
 
     <rect x="460" y="335" width="380" height="150" rx="10" fill="#142019" stroke="#F5B83D"/>
@@ -37,11 +50,11 @@
     <text x="478" y="390" fill="#C9D3CD">Quantile solar forecast (LightGBM, 3 NWP)</text>
     <text x="478" y="412" fill="#C9D3CD">FAO-56 crop water need</text>
     <text x="478" y="434" fill="#C9D3CD">Stochastic MILP (HiGHS) · re-planner</text>
-    <text x="478" y="462" fill="#9FB0A6">plan diffs with reasons (en / hi)</text>
+    <text x="478" y="462" fill="#9FB0A6">water first, then mill · cutter · batteries</text>
 
     <rect x="870" y="335" width="300" height="150" rx="10" fill="#142019" stroke="#3BA7E5"/>
     <text x="888" y="364" font-size="18" font-weight="700" fill="#3BA7E5">Jal Prahari</text>
-    <text x="888" y="390" fill="#C9D3CD">Seasonal water budget (hard)</text>
+    <text x="888" y="390" fill="#C9D3CD">Seasonal water budget (hard cap)</text>
     <text x="888" y="412" fill="#C9D3CD">AWD rules for paddy</text>
     <text x="888" y="434" fill="#C9D3CD">Dry-run cut-off thresholds</text>
 
@@ -58,66 +71,127 @@
     <text x="108" y="616" fill="#C9D3CD">LLM: offline rules provider, or an optional hosted LLM</text>
 
     <rect x="680" y="510" width="400" height="140" rx="10" fill="#142019" stroke="#F5B83D"/>
-    <text x="698" y="540" font-size="18" font-weight="700" fill="#fff">Prayogshala</text>
+    <text x="698" y="540" font-size="18" font-weight="700" fill="#fff">Prayogshala (proof lab)</text>
     <text x="698" y="568" fill="#C9D3CD">Village digital twin, policies A-D</text>
     <text x="698" y="592" fill="#C9D3CD">Monte Carlo · sensitivity · ablations</text>
-    <text x="698" y="616" fill="#C9D3CD">make proof -> reports/proof.json</text>
+    <text x="698" y="616" fill="#C9D3CD">make proof -&gt; reports/proof.json, numbers.json</text>
 
     <rect x="1110" y="510" width="400" height="140" rx="10" fill="#142019" stroke="#2A3A30"/>
-    <text x="1128" y="540" font-size="18" font-weight="700" fill="#fff">Storage</text>
+    <text x="1128" y="540" font-size="18" font-weight="700" fill="#fff">Storage and messaging</text>
     <text x="1128" y="568" fill="#C9D3CD">Postgres 16 + TimescaleDB (telemetry)</text>
-    <text x="1128" y="592" fill="#C9D3CD">PostGIS (plots) · Redis</text>
+    <text x="1128" y="592" fill="#C9D3CD">PostGIS (plots) · Redis · Mosquitto MQTT</text>
     <text x="1128" y="616" fill="#C9D3CD">SQLite for offline runs and tests</text>
   </g>
 
-  <!-- arrows users->platform -->
-  <g stroke="#9FB0A6" stroke-width="2" fill="none" marker-end="url(#a)">
-    <path d="M280 236 V280"/><path d="M800 236 V280"/><path d="M1320 236 V280"/>
-    <path d="M760 720 V680"/>
-  </g>
-  <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10z" fill="#9FB0A6"/></marker></defs>
+  <!-- platform <-> field -->
+  <line x1="350" y1="684" x2="350" y2="726" stroke="#9FB0A6" stroke-width="2" marker-start="url(#ah)" marker-end="url(#ah)"/>
+  <text x="364" y="711" font-size="14" fill="#9FB0A6">MQTT: plans down, telemetry and receipts up</text>
+  <line x1="1375" y1="726" x2="1375" y2="684" stroke="#9FB0A6" stroke-width="2" marker-end="url(#ah)"/>
 
-  <!-- edge + drive -->
-  <rect x="380" y="720" width="760" height="230" rx="16" fill="#101a15" stroke="#2A3A30"/>
-  <text x="400" y="752" font-size="15" fill="#9FB0A6">FIELD (works offline)</text>
+  <!-- field -->
+  <rect x="60" y="730" width="1120" height="490" rx="16" fill="#101a15" stroke="#2A3A30"/>
+  <text x="80" y="760" font-size="15" fill="#9FB0A6">FIELD (works offline) · single line, one pump site</text>
   <g font-size="15">
-    <rect x="410" y="770" width="340" height="160" rx="10" fill="#142019" stroke="#F5B83D"/>
-    <text x="428" y="800" font-size="18" font-weight="700" fill="#F5B83D">SinchaiSlot Edge</text>
-    <text x="428" y="826" fill="#C9D3CD">ESP32 or Linux · Modbus RTU to drive</text>
-    <text x="428" y="848" fill="#C9D3CD">Holds the plan · unlock codes</text>
-    <text x="428" y="870" fill="#C9D3CD">Drive-as-meter · budget · dry run</text>
-    <text x="428" y="900" fill="#9FB0A6">MQTT: plans down, telemetry up</text>
+    <!-- PV and DC side -->
+    <rect x="90" y="790" width="150" height="76" rx="10" fill="#142019" stroke="#F5B83D"/>
+    <text x="108" y="820" font-size="17" font-weight="700" fill="#F5B83D">PV array</text>
+    <text x="108" y="845" fill="#C9D3CD">5 kWp</text>
+    <line x1="240" y1="828" x2="268" y2="828" stroke="#F5B83D" stroke-width="3"/>
+    <rect x="268" y="806" width="112" height="44" rx="8" fill="#142019" stroke="#2A3A30"/>
+    <text x="284" y="833" fill="#C9D3CD">DC isolator</text>
+    <line x1="380" y1="828" x2="410" y2="828" stroke="#F5B83D" stroke-width="3"/>
+    <line x1="410" y1="800" x2="410" y2="990" stroke="#F5B83D" stroke-width="5"/>
+    <text x="388" y="790" font-size="13" fill="#F5B83D">DC bus</text>
+    <line x1="410" y1="850" x2="440" y2="850" stroke="#F5B83D" stroke-width="3"/>
 
-    <rect x="790" y="770" width="320" height="160" rx="10" fill="#1d2b23" stroke="#3DCD58" stroke-width="2"/>
-    <text x="808" y="800" font-size="14" fill="#3DCD58">Schneider Electric</text>
-    <text x="808" y="824" font-size="18" font-weight="700" fill="#fff">Altivar Solar ATV320</text>
-    <text x="808" y="850" fill="#C9D3CD">Actuator: CMD 8501, LFR 8502</text>
-    <text x="808" y="872" fill="#C9D3CD">Meter: RFR 3202, OPR 3211, APH 3230</text>
-    <text x="808" y="894" fill="#C9D3CD">Faults: LFT 7121 -> Copilot</text>
-    <text x="808" y="916" fill="#9FB0A6">5 HP pump · 5 kWp array</text>
+    <!-- charger and batteries on the DC side -->
+    <line x1="410" y1="980" x2="397" y2="980" stroke="#F5B83D" stroke-width="3"/>
+    <rect x="255" y="952" width="142" height="56" rx="8" fill="#142019" stroke="#5BBF6A"/>
+    <text x="268" y="975" fill="#fff" font-weight="700">DC MPPT</text>
+    <text x="268" y="996" fill="#C9D3CD">charger</text>
+    <line x1="255" y1="980" x2="232" y2="980" stroke="#5BBF6A" stroke-width="3" marker-end="url(#ah)"/>
+    <rect x="90" y="952" width="140" height="56" rx="8" fill="#142019" stroke="#5BBF6A"/>
+    <text x="104" y="975" fill="#fff" font-weight="700">Battery packs</text>
+    <text x="104" y="996" fill="#C9D3CD">charging bay</text>
+    <text x="90" y="1030" font-size="13" fill="#9FB0A6">spare sun only · never fed from the drive output</text>
+
+    <!-- drive -->
+    <rect x="440" y="780" width="340" height="170" rx="10" fill="#15241b" stroke="#3DCD58" stroke-width="2.5"/>
+    <text x="458" y="806" font-size="14" fill="#3DCD58">Schneider Electric</text>
+    <text x="458" y="832" font-size="20" font-weight="700" fill="#fff">Altivar Solar ATV320</text>
+    <text x="458" y="858" fill="#C9D3CD">Actuator: CMD 8501, LFR 8502</text>
+    <text x="458" y="880" fill="#C9D3CD">Meter: RFR 3202, OPR 3211, APH 3230</text>
+    <text x="458" y="902" fill="#C9D3CD">Multimotor (CHM): config 0/1/2</text>
+    <text x="458" y="924" fill="#C9D3CD">Output contactor control · faults -&gt; Copilot</text>
+    <text x="458" y="942" font-size="13" fill="#9FB0A6">confirms the motor on CNFS 8020</text>
+
+    <!-- output bus and contactors -->
+    <line x1="780" y1="865" x2="812" y2="865" stroke="#3DCD58" stroke-width="3"/>
+    <line x1="812" y1="800" x2="812" y2="930" stroke="#3DCD58" stroke-width="3"/>
+    <g>
+      <line x1="812" y1="800" x2="840" y2="800" stroke="#3DCD58" stroke-width="3"/>
+      <rect x="840" y="784" width="44" height="32" rx="6" fill="#142019" stroke="#3BA7E5"/>
+      <text x="850" y="806" font-weight="700" fill="#fff">K1</text>
+      <line x1="884" y1="800" x2="904" y2="800" stroke="#3BA7E5" stroke-width="3"/>
+      <circle cx="912" cy="800" r="7" fill="#3BA7E5"/>
+      <text x="928" y="805" fill="#fff">Pump motor 3.7 kW · config 0</text>
+
+      <line x1="812" y1="865" x2="840" y2="865" stroke="#3DCD58" stroke-width="3"/>
+      <rect x="840" y="849" width="44" height="32" rx="6" fill="#142019" stroke="#F5B83D"/>
+      <text x="850" y="871" font-weight="700" fill="#fff">K2</text>
+      <line x1="884" y1="865" x2="904" y2="865" stroke="#F5B83D" stroke-width="3"/>
+      <circle cx="912" cy="865" r="7" fill="#F5B83D"/>
+      <text x="928" y="870" fill="#fff">Flour mill 3.7 kW · config 1</text>
+
+      <line x1="812" y1="930" x2="840" y2="930" stroke="#3DCD58" stroke-width="3"/>
+      <rect x="840" y="914" width="44" height="32" rx="6" fill="#142019" stroke="#5BBF6A"/>
+      <text x="850" y="936" font-weight="700" fill="#fff">K3</text>
+      <line x1="884" y1="930" x2="904" y2="930" stroke="#5BBF6A" stroke-width="3"/>
+      <circle cx="912" cy="930" r="7" fill="#5BBF6A"/>
+      <text x="928" y="935" fill="#fff">Chaff cutter 1.5 kW · config 2</text>
+    </g>
+    <line x1="862" y1="818" x2="862" y2="847" stroke="#C9D3CD" stroke-width="1.5" stroke-dasharray="4 4"/>
+    <line x1="862" y1="883" x2="862" y2="912" stroke="#C9D3CD" stroke-width="1.5" stroke-dasharray="4 4"/>
+    <text x="840" y="972" font-size="13" fill="#9FB0A6">K1-K3 interlocked: one motor on the drive at a time;</text>
+    <text x="840" y="990" font-size="13" fill="#9FB0A6">switched only at 0 Hz, each feedback checked</text>
+
+    <!-- edge controller -->
+    <line x1="610" y1="1046" x2="610" y2="954" stroke="#9FB0A6" stroke-width="2" marker-start="url(#ah)" marker-end="url(#ah)"/>
+    <text x="620" y="1006" font-size="13" fill="#9FB0A6">Modbus RTU (ESP32) / TCP</text>
+    <rect x="90" y="1050" width="560" height="150" rx="10" fill="#142019" stroke="#F5B83D"/>
+    <text x="108" y="1078" font-size="18" font-weight="700" fill="#F5B83D">SinchaiSlot Edge</text>
+    <text x="108" y="1104" fill="#C9D3CD">ESP32 or Linux · holds the day's plan, works offline</text>
+    <text x="108" y="1126" fill="#C9D3CD">Unlock codes checked offline (HMAC) · budget · dry-run cut-off</text>
+    <text x="108" y="1148" fill="#C9D3CD">Runs the changeover: stop · 0 Hz · open · select · close · start</text>
+    <text x="108" y="1170" fill="#C9D3CD">Drive-as-meter: speed and power -&gt; m³ via the pump curve</text>
+    <text x="108" y="1190" font-size="13" fill="#9FB0A6">MQTT up to the platform when the network is there</text>
+
+    <!-- edge kit -->
+    <rect x="680" y="1050" width="470" height="150" rx="10" fill="#142019" stroke="#C9D3CD" stroke-dasharray="7 5"/>
+    <text x="698" y="1078" font-size="18" font-weight="700" fill="#fff">Edge kit · pumps with other controllers</text>
+    <text x="698" y="1104" fill="#C9D3CD">Relay on the remote-stop / float input</text>
+    <text x="698" y="1126" fill="#C9D3CD">Energy meter or CT clamp · optional pulse flow meter</text>
+    <text x="698" y="1148" fill="#C9D3CD">Same booking, unlock codes, cap and receipts</text>
+    <text x="698" y="1170" fill="#9FB0A6">No speed control, no fault codes, no mill;</text>
+    <text x="698" y="1190" fill="#9FB0A6">dry-run detection needs the flow meter</text>
   </g>
-  <path d="M750 850 H790" stroke="#3DCD58" stroke-width="3"/>
 
-  <!-- data sources -->
-  <rect x="1180" y="720" width="360" height="230" rx="16" fill="#101a15" stroke="#2A3A30"/>
-  <text x="1200" y="752" font-size="15" fill="#9FB0A6">REAL DATA</text>
+  <!-- real data -->
+  <rect x="1210" y="730" width="330" height="490" rx="16" fill="#101a15" stroke="#2A3A30"/>
+  <text x="1230" y="760" font-size="15" fill="#9FB0A6">REAL DATA</text>
   <g font-size="15" fill="#C9D3CD">
-    <text x="1200" y="784">NASA POWER hourly, Samastipur 2016-2025</text>
-    <text x="1200" y="808">Open-Meteo archived forecasts</text>
-    <text x="1200" y="832">(ECMWF IFS, GFS, ICON) 2022-2025</text>
-    <text x="1200" y="856">FAO-56 crop coefficients</text>
-    <text x="1200" y="880">Published prices and factors</text>
-    <text x="1200" y="904">Altivar manuals (register map)</text>
+    <text x="1230" y="796">NASA POWER hourly,</text>
+    <text x="1230" y="818">Samastipur 2016-2025</text>
+    <text x="1230" y="852">Open-Meteo archived forecasts</text>
+    <text x="1230" y="874">(ECMWF IFS, GFS, ICON) 2022-2025</text>
+    <text x="1230" y="908">Sentinel-2 L2A (Earth Search STAC)</text>
+    <text x="1230" y="942">FAO-56 crop coefficients</text>
+    <text x="1230" y="976">Published prices and factors</text>
+    <text x="1230" y="998">(Chakhaji study, CEEW, IWMI)</text>
+    <text x="1230" y="1032">Altivar manuals (register map,</text>
+    <text x="1230" y="1054">multimotor, contactor control)</text>
+    <text x="1230" y="1100" fill="#9FB0A6">Village, households and the</text>
+    <text x="1230" y="1122" fill="#9FB0A6">drive are simulated and</text>
+    <text x="1230" y="1144" fill="#9FB0A6">labelled as such in the app.</text>
   </g>
-  <path d="M1360 720 V680" stroke="#9FB0A6" stroke-width="2" marker-end="url(#a)"/>
-
-  <rect x="60" y="720" width="290" height="230" rx="16" fill="#101a15" stroke="#2A3A30"/>
-  <text x="80" y="752" font-size="15" fill="#9FB0A6">LOADS ON THE SAME ARRAY</text>
-  <g font-size="16">
-    <circle cx="92" cy="790" r="9" fill="#3BA7E5"/><text x="112" y="796" fill="#fff">Water (first)</text>
-    <circle cx="92" cy="830" r="9" fill="#F5B83D"/><text x="112" y="836" fill="#fff">Flour mill</text>
-    <circle cx="92" cy="870" r="9" fill="#5BBF6A"/><text x="112" y="876" fill="#fff">Chaff cutter</text>
-    <circle cx="92" cy="910" r="9" fill="#3DCD58"/><text x="112" y="916" fill="#fff">Battery packs</text>
-  </g>
-  <path d="M410 850 H350" stroke="#9FB0A6" stroke-width="2" marker-end="url(#a)"/>
 </svg>
