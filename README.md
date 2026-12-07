@@ -19,7 +19,7 @@ Pilot geography: Samastipur district, Bihar.
 20 simulated years per policy (10 synthetic villages × held-out weather years 2024, 2025), real
 NASA POWER sun and real archived forecasts. P50 with P10 to P90 across runs.
 
-| Metric | SinchaiSlot (D) | Chakhaji-style first-come (B, primary baseline) | Oorja-style (C) |
+| Metric | SinchaiSlot (D) | Chakhaji-style first-come (B, primary baseline) | Per-m³ operator, first-come (C) |
 |---|---|---|---|
 | Solar energy put to work | **94%** of what the panels give | 56% | 77% |
 | Solar kWh used per kWp per year | **1,163 (P10 1,148 to P90 1,183)** | 696 | 946 |

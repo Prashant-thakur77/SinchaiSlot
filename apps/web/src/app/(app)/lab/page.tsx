@@ -10,7 +10,7 @@ import type { Band, Proof } from "@/lib/types";
 const NAMES: Record<string, string> = {
   A: "A · Owner-only",
   B: "B · Chakhaji first-come",
-  C: "C · Oorja-style",
+  C: "C · Per-m³ operator",
   "C+loads": "C + same loads, greedy",
   D: "D · SinchaiSlot",
   "D-nobudget": "D without water budget",

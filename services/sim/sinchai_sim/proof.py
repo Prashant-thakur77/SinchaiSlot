@@ -262,7 +262,7 @@ def figures(proof: dict, out_dir) -> list[str]:
     files = []
     pol = proof["policies"]
     keys = ["A", "B", "C", "C+loads", "D"]
-    labels = ["A Owner-only", "B Chakhaji", "C Oorja-style", "C + loads", "D SinchaiSlot"]
+    labels = ["A Owner-only", "B Chakhaji", "C Per-m³ operator", "C + loads", "D SinchaiSlot"]
     colors = ["#9AA59F", "#C9A86A", "#7FA3B8", "#6C8C9E", "#F5B83D"]
 
     def bar(metric: str, title: str, fname: str, fmt="{:.0f}"):
