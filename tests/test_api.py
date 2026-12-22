@@ -146,3 +146,19 @@ def test_canonical_numbers_and_changeover_endpoints(client):
     assert not bad["ok"] and "FCF1" in bad["log"][-1]["detail"]
     assert client.post("/api/drive/changeover", json={"start": "pump", "to": "battery"}).status_code == 400
     assert len(client.get("/api/retrofit").json()["rows"]) >= 8
+
+
+def test_policy_bom_hopper_overload_and_audio_endpoint(client):
+    pol = client.get("/api/policy").json()
+    assert pol["cgwb"]["category"] == "Safe"
+    assert "150%" in pol["pm_kusum"]["nise_2026_spec"]
+
+    ret = client.get("/api/retrofit").json()
+    assert sum(x["rs"] for x in ret["bom"]) == ret["bom_total_rs"] == 60000
+
+    loaded = client.post("/api/drive/changeover", json={"start": "pump", "to": "mill", "fault": "hopper_loaded"}).json()
+    assert not loaded["ok"] and "OLF" in loaded["log"][-1]["detail"]
+
+    call = client.post("/api/channels/ivr/missed_call", json={"farmer_id": "H01"}).json()
+    aud = client.post("/api/channels/ivr/audio", json={"session_id": call["session_id"], "audio_b64": "AAAA"}).json()
+    assert aud["status"] == "asr_not_configured"

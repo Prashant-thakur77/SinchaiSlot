@@ -37,6 +37,8 @@ sources:
   nasa_power: https://power.larc.nasa.gov/
   open_meteo: https://open-meteo.com/
   giz_uspc: https://www.giz.de/sites/default/files/media/pkb-document/2026-02/giz2023-en-productive-use-solar-water-pumps-uspc.pdf
+  nise_uspc_2026: https://www.energetica-india.net/news/nise-proposes-revised-solar-pump-controller-specifications
+  mnre_kusum_guidelines: https://mnre.gov.in/pm-kusum/
 
 constants:
   # ---- Prices and costs ----
@@ -145,6 +147,12 @@ constants:
     kind: published
     source: kusum_progress
     note: More than 10 lakh standalone solar pumps installed by March 2026.
+  pm_kusum_comp_b_max_hp:
+    value: 7.5
+    unit: HP
+    kind: published
+    source: mnre_kusum_guidelines
+    note: Standalone off-grid solar pumps up to 7.5 HP under PM-KUSUM Component B (30% CFA, >=30% state share; grid export excluded).
 
   # ---- Bihar diesel subsidy, Kharif 2026 ----
   bihar_diesel_subsidy_rs_per_l:
@@ -314,8 +322,9 @@ constants:
   samastipur_block_category:
     value: Safe
     unit: category
-    kind: assumption
-    note: UNVERIFIED. Most Samastipur blocks are assessed Safe; confirm the pilot block category from the CGWB dynamic groundwater assessment.
+    kind: published
+    source: cgwb_2025
+    note: Samastipur district and most blocks are assessed Safe in CGWB Dynamic Groundwater Resources (district extraction ~50-68%); confirm pilot block report and localized iron/arsenic status on site.
   households_per_pump:
     value: 50
     unit: households
@@ -384,11 +393,33 @@ constants:
     kind: published
     source: giz_uspc
     note: 5 HP set with universal controller Rs 247,666 vs Rs 229,706 with a normal controller.
+  uspc_torque_overload_pct:
+    value: 150
+    unit: "% rated torque"
+    kind: published
+    source: nise_uspc_2026
+    note: August 2026 NISE draft revised USPC specification for starting/impact farm loads.
+  uspc_torque_overload_s:
+    value: 30
+    unit: s
+    kind: published
+    source: nise_uspc_2026
+    note: Duration of 150% overload capability proposed in NISE Aug 2026 draft.
   retrofit_kit_rs:
     value: 60000
     unit: Rs
     kind: assumption
     note: Drive, edge controller and cabling on an existing pump. No vendor quote yet; adjustable in the rollout screen.
+  retrofit_kit_bom:
+    value:
+      - {item: "Altivar Solar ATV320 4 kW / 5 HP drive (or contactor-relay enclosure for Edge kit)", rs: 38000}
+      - {item: "SinchaiSlot Edge controller (ESP32 + RS-485 transceiver + PSU)", rs: 2500}
+      - {item: "DIN-rail Modbus energy meter + CT clamp (Edge kit retrofit)", rs: 3500}
+      - {item: "Interlocked output contactors (K1-K3) & IP65 enclosure + cabling", rs: 11000}
+      - {item: "Optional inline pulse flow meter (for dry-run on non-Altivar controllers)", rs: 5000}
+    unit: Rs itemized
+    kind: assumption
+    note: Estimated BOM summing to Rs 60,000; confirm with vendor quotes before procurement.
 
   # ---- Extras: cluster, health, credit, water quality, recharge, advisory ----
   cluster_pump_offsets_deg:

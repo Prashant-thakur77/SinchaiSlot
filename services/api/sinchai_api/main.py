@@ -314,6 +314,13 @@ class UssdPress(BaseModel):
     key: str
 
 
+class AudioIn(BaseModel):
+    session_id: str
+    audio_b64: str
+    language: str = "hi"
+    reference_text: str | None = None
+
+
 @app.post("/api/channels/ivr/missed_call")
 def ivr_missed(inp: MissedCallIn) -> dict:
     return IVR.missed_call(inp.farmer_id)
@@ -324,6 +331,24 @@ def ivr_say(inp: SayIn) -> dict:
     if inp.session_id not in IVR.calls:
         raise HTTPException(404, "no such call")
     return IVR.farmer_says(inp.session_id, inp.text, inp.dtmf)
+
+
+@app.post("/api/channels/ivr/audio")
+def ivr_audio(inp: AudioIn) -> dict:
+    """Transcribe a farmer voice clip when a hosted Indic ASR endpoint is configured, and advance the IVR call."""
+    if inp.session_id not in IVR.calls:
+        raise HTTPException(404, "no such call")
+    if S.speech_provider != "http" or not S.speech_asr_url:
+        return {"ok": False, "status": "asr_not_configured", "speech_provider": S.speech_provider,
+                "message": "Configure SPEECH_PROVIDER=http and SPEECH_ASR_URL for live Indic audio transcription."}
+    from sinchai_speech.adapters import make_asr, wer
+    asr = make_asr(S.speech_provider, S.speech_asr_url, S.speech_api_key)
+    tr = asr.transcribe(inp.audio_b64, inp.language)
+    reply = IVR.farmer_says(inp.session_id, tr["text"])
+    if inp.reference_text:
+        reply["asr_wer"] = round(wer(inp.reference_text, tr["text"]), 4)
+    reply["asr_engine"] = tr["engine"]
+    return reply
 
 
 @app.post("/api/channels/whatsapp")
@@ -504,7 +529,7 @@ def drive_reset() -> dict:
 class ChangeoverIn(BaseModel):
     to: str = "mill"
     start: str = "pump"
-    fault: str | None = None  # stuck_closed | fails_to_close
+    fault: str | None = None  # stuck_closed | fails_to_close | hopper_loaded
 
 
 @app.get("/api/drive/changeover")
@@ -519,7 +544,9 @@ def drive_changeover() -> dict:
         "loads": LOADS, "dc_side": DC_SIDE,
         "steps": [{"key": k, "label": a, "check": b, "ref": c} for k, a, b, c in STEPS],
         "registers": [{"mnemonic": m, "address": regs[m].address, "description": regs[m].description}
-                      for m in ("CHM", "CNF1", "CNF2", "CNFS", "OCC", "RCA", "DBS", "DAS")],
+                      for m in ("CHM", "CNF1", "CNF2", "CNFS", "OCC", "RCA", "DBS", "DAS", "OTR", "THR")],
+        "overload_envelope": f"{int(C.get('uspc_torque_overload_pct'))}% rated torque for "
+                             f"{int(C.get('uspc_torque_overload_s'))} s (NISE Aug 2026 USPC draft)",
         "today": {"day": snap["day"], "changeovers": changeovers(actions), "actions": actions},
         "label": "Sequence and wiring as designed; run on the simulated drive. Not yet run on hardware.",
     }
@@ -548,9 +575,24 @@ def drive_changeover_run(inp: ChangeoverIn) -> dict:
         k.stuck_closed = LOADS[inp.start]["contactor"]
     elif inp.fault == "fails_to_close":
         k.fails_to_close = LOADS[inp.to]["contactor"]
+    elif inp.fault == "hopper_loaded" and inp.to == "mill":
+        model.mill_hopper_loaded = True
     c = Changeover(drv, k, current=inp.start)
     log = c.run(inp.to, clock)
-    return {"log": log, "ok": c.failed is None, "contactors": k.closed, "config": model.config,
+    ok = c.failed is None
+    if ok and inp.fault == "hopper_loaded" and inp.to == "mill":
+        t0 = log[0]["t"] if log else 0.0
+        for _ in range(350):
+            clock[0] += 0.1
+            drv.read_telemetry()
+            if model.fault == "OLF":
+                break
+        if model.fault == "OLF":
+            ok = False
+            log.append({"t": round(t0 + 35.0, 2), "step": "failed",
+                        "detail": "OLF: mill started with hopper loaded (>150% torque for 30 s, NISE limit)"})
+    return {"log": log, "ok": ok, "contactors": k.closed, "config": model.config,
+            "torque_pct": round(model.motor_torque_pct, 1),
             "seconds": log[-1]["t"] if log else 0, "label": "Simulated drive, 4.5 kW of sun"}
 
 
@@ -558,7 +600,36 @@ def drive_changeover_run(inp: ChangeoverIn) -> dict:
 def retrofit() -> dict:
     """What SinchaiSlot can do on an Altivar Solar drive vs the Edge kit on another vendor's controller."""
     from sinchai_devices.edge_kit import CAPABILITIES
-    return {"rows": [{"what": a, "altivar": b, "kit": c} for a, b, c in CAPABILITIES]}
+    return {
+        "rows": [{"what": a, "altivar": b, "kit": c} for a, b, c in CAPABILITIES],
+        "bom": C.get("retrofit_kit_bom"),
+        "bom_total_rs": C.get("retrofit_kit_rs"),
+        "bom_note": "Estimated component breakdown (assumption until vendor quotes); adjustable in the rollout calculator.",
+    }
+
+
+@app.get("/api/policy")
+def policy() -> dict:
+    """Groundwater governance (CGWB) and PM-KUSUM / USPC compliance notes."""
+    return {
+        "cgwb": {
+            "district": "Samastipur, Bihar",
+            "category": C.get("samastipur_block_category"),
+            "extraction_stage_note": "District overall assessed Safe (~50-68% extraction stage in CGWB Dynamic Groundwater Resources); localized iron/arsenic pockets require borewell check on site.",
+            "cluster_cap_mm": C.get("seasonal_budget_mm"),
+            "source": C.entry("samastipur_block_category").source_url,
+            "note": C.entry("samastipur_block_category").note,
+        },
+        "pm_kusum": {
+            "component_b": "Funds standalone off-grid solar pumps (up to 7.5 HP). Grid electricity export is prohibited (reserved for Components A/C).",
+            "secondary_loads": "MNRE Universal Solar Pump Controller (USPC) guidelines explicitly endorse running secondary farm loads (mill, chaff cutter, battery charging) during non-pumping days.",
+            "water_service": "Shared water-as-a-service via FPOs/SHGs/entrepreneurs follows Bihar community irrigation practice (Chakhaji / IWMI / Oorja) and is governed by Jal Prahari extraction caps and Rasid hash-chained receipts.",
+            "nise_2026_spec": f"{int(C.get('uspc_torque_overload_pct'))}% torque overload for {int(C.get('uspc_torque_overload_s'))} s proposed in NISE Aug 2026 draft.",
+            "sources": [C.entry("uspc_owners_surveyed").source_url, C.entry("uspc_torque_overload_pct").source_url,
+                        C.entry("pm_kusum_comp_b_max_hp").source_url],
+        },
+        "decision_record": "docs/decisions/0010-pm-kusum-and-cgwb.md",
+    }
 
 
 # ---------------------------------------------------------------------------

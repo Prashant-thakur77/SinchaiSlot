@@ -21,7 +21,7 @@ class Settings(BaseSettings):
 
     # LLM: "rules" (offline, default) or "anthropic" (needs ANTHROPIC_API_KEY or an ant auth profile)
     llm_provider: str = "rules"
-    anthropic_model: str = "claude-opus-5-5"
+    anthropic_model: str = "claude-sonnet-4-20250514"
 
     # Speech: "text" (offline passthrough) or "http" (a hosted Indic ASR/TTS endpoint)
     speech_provider: str = "text"
