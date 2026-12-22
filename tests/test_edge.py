@@ -98,3 +98,14 @@ def test_older_plan_version_ignored():
     ec, model, up, clk = setup()
     ec.receive_plan({"pump_id": "P1", "version": 0, "budget_remaining_m3": 1, "slots": []})
     assert ec.plan.version == 1
+
+
+def test_run_make_adapter_supports_edge_kit_sim():
+    from sinchai_devices.edge_kit import EdgeKitAdapter
+    from sinchai_edge.run import make_adapter
+
+    a = make_adapter("edge-kit-sim", with_flow_meter=True)
+    assert isinstance(a, EdgeKitAdapter)
+    assert a.flow is not None
+    t = a.read_telemetry()
+    assert "Edge kit" in t.source

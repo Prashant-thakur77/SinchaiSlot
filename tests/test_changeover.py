@@ -141,3 +141,29 @@ def test_edge_kit_cannot_set_speed_or_switch_motors_and_needs_a_flow_meter_for_d
     no_meter = EdgeKitAdapter(meter=ctl, relay=ctl)
     assert no_meter.dry_run(clk["t"]) is None
     assert len(CAPABILITIES) >= 8 and all(len(r) == 3 for r in CAPABILITIES)
+
+
+def test_per_motor_parameters_and_mill_overload_envelope():
+    d, m, clock = running_drive()
+    assert m.regs[M.addr("ACC")] == 100
+    k = SimContactors()
+    assert Changeover(d, k).run("mill", clock)[-1]["step"] == "running"
+    assert m.regs[M.addr("ACC")] == 120, "mill configuration loads its own 12.0 s ramp"
+    assert m.motor_torque_pct <= 150.0 and m.fault is None
+
+    # Starting the mill with a loaded hopper sustains >150% torque and trips OLF after 30 s (NISE 2026 envelope).
+    d.stop()
+    for _ in range(120):
+        clock[0] += 0.1
+        d.read_telemetry()
+    m.mill_hopper_loaded = True
+    d.start(50)
+    for _ in range(350):
+        clock[0] += 0.1
+        d.read_telemetry()
+    assert m.fault == "OLF"
+    d.reset_fault()
+    assert m.fault == "OLF", "OLF cannot clear while the hopper is still loaded"
+    m.mill_hopper_loaded = False
+    d.reset_fault()
+    assert m.fault is None

@@ -38,10 +38,15 @@ from typing import Protocol
 from .adapter import DriveAdapter
 
 LOADS: dict[str, dict] = {
-    "pump": {"config": 0, "contactor": "K1", "label": "Pump", "kw": 3.7, "start": "Pump curve; no special start"},
-    "mill": {"config": 1, "contactor": "K2", "label": "Flour mill", "kw": 3.7,
+    "pump": {"config": 0, "contactor": "K1", "label": "Pump", "kw": 3.7, "acc_s": 10.0, "dec_s": 10.0,
+             "starting_torque_pct": 100, "auto_tune": "TUN stored in config 0",
+             "start": "Pump curve; no special start"},
+    "mill": {"config": 1, "contactor": "K2", "label": "Flour mill", "kw": 3.7, "acc_s": 12.0, "dec_s": 10.0,
+             "starting_torque_pct": 145, "auto_tune": "TUN stored in config 1",
+             "overload_envelope": "150% torque for 30 s (NISE Aug 2026 draft)",
              "start": "Starts with the hopper shut; grain is fed only once the mill is at speed"},
-    "chaff": {"config": 2, "contactor": "K3", "label": "Chaff cutter", "kw": 1.5,
+    "chaff": {"config": 2, "contactor": "K3", "label": "Chaff cutter", "kw": 1.5, "acc_s": 8.0, "dec_s": 8.0,
+              "starting_torque_pct": 125, "auto_tune": "TUN stored in config 2",
               "start": "Starts with the feed rollers idle"},
 }
 DC_SIDE = {"battery": {"label": "Battery packs", "device": "DC MPPT charge controller on the PV bus",

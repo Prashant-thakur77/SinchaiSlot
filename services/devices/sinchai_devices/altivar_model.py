@@ -32,6 +32,16 @@ from .physics import PumpModel, default_pump
 V_NOM = 380.0
 PF = 0.82
 NSP_RPM = 2880  # nominal motor speed of a 2-pole 50 Hz motor
+NISE_OVERLOAD_PCT = 150.0
+NISE_OVERLOAD_S = 30.0
+
+# Per-motor stored configurations (CHM multimotor mode): separate ACC/DEC (0.1 s), nameplate current (0.1 A),
+# starting torque envelope (%) and auto-tune flag.
+MOTOR_PROFILES: dict[int, dict[str, float | int | bool]] = {
+    0: {"acc_ds": 100, "dec_ds": 100, "rated_kw": 3.7, "starting_torque_pct": 100.0, "auto_tuned": True},  # pump
+    1: {"acc_ds": 120, "dec_ds": 100, "rated_kw": 3.7, "starting_torque_pct": 145.0, "auto_tuned": True},  # flour mill
+    2: {"acc_ds": 80, "dec_ds": 80, "rated_kw": 1.5, "starting_torque_pct": 125.0, "auto_tuned": True},    # chaff cutter
+}
 
 
 def _u16(v: float) -> int:
@@ -52,8 +62,13 @@ class AltivarModel:
     power_kw: float = 0.0
     flow_m3h: float = 0.0
     thermal_pct: float = 30.0
+    motor_thermal_pct: float = 30.0
+    motor_torque_pct: float = 0.0
     dry_run: bool = False
+    mill_hopper_loaded: bool = False
     _underload_s: float = 0.0
+    _overload_s: float = 0.0
+    _start_s: float = 0.0
     _last: float | None = None
     fault: str | None = None
     history: list[str] = field(default_factory=list)
@@ -62,6 +77,13 @@ class AltivarModel:
     config_req: int = 0
     config_kw: tuple[float, ...] = (0.0, 3.7, 1.5)  # rated kW of motor 1 (mill) and motor 2 (chaff); motor 0 is the pump
     _cnf_changing: bool = False
+
+    def _apply_motor_profile(self, cfg: int) -> None:
+        A = M.addr
+        prof = MOTOR_PROFILES.get(cfg, MOTOR_PROFILES[0])
+        self.regs[A("ACC")] = int(prof["acc_ds"])
+        self.regs[A("DEC")] = int(prof["dec_ds"])
+        self.regs[A("NCR")] = _u16(self._current(float(prof["rated_kw"])) * 10)
 
     def __post_init__(self) -> None:
         A = M.addr
@@ -78,6 +100,7 @@ class AltivarModel:
             A("DBS"): 15, A("DAS"): 10,  # factory delays for the output contactor checks (0.15 s, 0.10 s)
         }
         self.regs.update(defaults)
+        self._apply_motor_profile(self.config)
         self._publish()
 
     # ---------------- helpers ----------------
@@ -123,10 +146,14 @@ class AltivarModel:
     def _on_cmd(self, cmd: int) -> None:
         if self.state == "fault":
             if cmd & M.CMD_FAULT_RESET:
-                # Faults clear only once the cause is gone; dry run must have recovered.
+                # Faults clear only once the cause is gone; dry run and loaded-hopper overload must have recovered.
                 if self.fault == "ULF" and self.dry_run:
                     return
+                if self.fault == "OLF" and self.mill_hopper_loaded:
+                    return
                 self.fault = None
+                self._overload_s = 0.0
+                self.motor_thermal_pct = 30.0
                 self.state = "switch_on_disabled"
             return
         # CiA402 command decoding on bits 0-3 (NVE41308 p.46, p.51-52).
@@ -156,6 +183,7 @@ class AltivarModel:
         if self.config_req != self.config and self.state != "operation_enabled" and self.freq_hz == 0.0:
             if self._cnf_changing:
                 self.config, self._cnf_changing = self.config_req, False
+                self._apply_motor_profile(self.config)
             else:
                 self._cnf_changing = True
         if self.state == "operation_enabled" and self.config == 0:
@@ -185,8 +213,34 @@ class AltivarModel:
         self.energy_wh += self.power_kw * 1000 * dt / 3600
         if self.freq_hz > 0:
             self.run_s += dt
+        if self.state == "operation_enabled" and self.freq_hz > 0:
+            self._start_s += dt
+        else:
+            self._start_s = 0.0
+        prof = MOTOR_PROFILES.get(self.config, MOTOR_PROFILES[0])
+        if self.state != "operation_enabled" or n <= 0.01:
+            self.motor_torque_pct = 0.0
+        elif self.config == 0:
+            base_t = 100.0 * (p / self.pump.rated_kw) / max(n, 0.2)
+            self.motor_torque_pct = round(min(base_t * (0.35 if self.dry_run else 1.0), 120.0), 1)
+        elif self.config == 1 and self.mill_hopper_loaded:
+            # Grain in hopper before spin-up pushes starting/running torque past the 150% NISE limit.
+            self.motor_torque_pct = 165.0
+        else:
+            # Unloaded start peaks briefly within the 150% / 30 s envelope during ramp-up, then settles to 100%.
+            self.motor_torque_pct = float(prof["starting_torque_pct"]) if self._start_s < 5.0 else 100.0
         load = self.power_kw / self.pump.rated_kw
         self.thermal_pct += (30 + 70 * load - self.thermal_pct) * min(dt / 600, 1)
+        if self.motor_torque_pct > NISE_OVERLOAD_PCT:
+            self._overload_s += dt
+            self.motor_thermal_pct = min(130.0, self.motor_thermal_pct + (88.0 / NISE_OVERLOAD_S) * dt)
+        else:
+            self._overload_s = max(0.0, self._overload_s - dt)
+            self.motor_thermal_pct += (30 + 70 * min(self.motor_torque_pct / 100.0, 1.0) - self.motor_thermal_pct) * min(dt / 600, 1)
+        if self.state == "operation_enabled" and (self._overload_s >= NISE_OVERLOAD_S or self.motor_thermal_pct >= 118.0):
+            self._overload_s = 0.0
+            self.inject_fault("OLF")
+            return
         # Process underload (dry run): ULF after ULT seconds below LUL % of expected load.
         if self.state == "operation_enabled" and self.config == 0 and n > self.pump.n_cutoff + 0.02:
             expected = float(self.pump.power_at_speed(n))
@@ -236,11 +290,12 @@ class AltivarModel:
             A("RFR"): _u16(self.freq_hz * 10),
             A("RFRD"): _u16(self.freq_hz / 50 * NSP_RPM),
             A("LCR"): _u16(self._current(self.power_kw) * 10),
+            A("OTR"): _u16(self.motor_torque_pct * 10),
             A("OPR"): _u16(self.power_kw / self.pump.rated_kw * 100),
             A("UOP"): _u16(V_NOM * min(self.freq_hz / 50, 1.0)),
             A("ULN"): _u16(4200),  # mains-equivalent of the DC bus; simulated constant
             A("THD"): _u16(self.thermal_pct),
-            A("THR"): _u16(self.thermal_pct),
+            A("THR"): _u16(self.motor_thermal_pct),
             A("APH"): _u16(self.energy_wh / 1000),  # kWh with UNT bits 0-1 = 1
             A("UNT"): 0b01 | (0b10 << 4) | (0b10 << 2),  # APH kWh, PTH h, RTH h
             A("RTH"): _u16(self.run_s / 3600),
@@ -258,6 +313,12 @@ class AltivarModel:
     # ---------------- UI-only quantities (no Modbus register exists) ----------------
     def ui_extras(self, now: float | None = None) -> dict:
         now = self.clock() if now is None else now
+        prof = MOTOR_PROFILES.get(self.config, MOTOR_PROFILES[0])
         return {"pv_kw_available": round(float(self.pv_kw(now)), 3), "flow_m3h_true": round(self.flow_m3h, 2),
                 "low_light": self.low_light, "dry_run_injected": self.dry_run,
+                "motor_torque_pct": round(self.motor_torque_pct, 1),
+                "acc_s": round(self.regs.get(M.addr("ACC"), 100) / 10.0, 1),
+                "dec_s": round(self.regs.get(M.addr("DEC"), 100) / 10.0, 1),
+                "auto_tuned": bool(prof["auto_tuned"]),
+                "overload_envelope": f"{int(NISE_OVERLOAD_PCT)}% for {int(NISE_OVERLOAD_S)} s (NISE Aug 2026 draft)",
                 "note": "PV power, PV voltage and MPPT state have no documented Modbus register (UNVERIFIED)."}

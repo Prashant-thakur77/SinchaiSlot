@@ -149,3 +149,8 @@ Several single register writes (FC 06) or one FC 16 write starting at 8501 (CMD,
 - LUN factory value: 60 % in NVE41316, 50 % in PKR47019 p.119.
 - NC1..NC8 (12761..12768) are marked read-only in NVE41316 but are written by the master in the NVE41308 p.63 example.
 - NVE41316 V3.5 describes the standard ATV320 firmware. The CFG enumeration has no SUN value, and the solar parameters are missing. Check addresses against a real Altivar Solar drive (for example with SoMachine or DTM browsing) before relying on them for the solar-only functions.
+
+## Multimotor parameter sets & torque overload (NISE Aug 2026 draft)
+
+- In multimotor mode (`CHM = 1`), the drive stores separate motor parameter sets (acceleration `ACC`, deceleration `DEC`, nameplate current `NCR`, and auto-tune `TUN`) for configuration 0 (pump), 1 (flour mill, `ACC = 12.0 s`), and 2 (chaff cutter, `ACC = 8.0 s`).
+- The August 2026 NISE revised universal solar pump controller specification proposes **150% torque overload for 30 s** for auxiliary farm loads. `AltivarModel` models `OTR` (3205, 0.1%) and `THR` (9630, 118% = `OLF` trip): an unloaded mill start peaks at ~145% for 5 s inside this envelope, whereas starting with a loaded hopper sustains >150% and trips `OLF`.
