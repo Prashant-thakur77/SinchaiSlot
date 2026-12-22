@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { skyAt } from "@/components/DayBar";
+import { SingleLine } from "@/components/Changeover";
 import { EnergyFlow } from "@/components/EnergyFlow";
 import { CropLegend, type PlotFeature, PlotMosaic } from "@/components/PlotMosaic";
 import { Shell } from "@/components/Shell";
@@ -47,6 +48,7 @@ export default function TwinPage() {
   const { data: change } = useApi<{ today: { changeovers: number } }>("/api/drive/changeover", 15000);
   const [feed, setFeed] = useState<Feed[]>([]);
   const [selected, setSelected] = useState<PlotFeature | null>(null);
+  const [diagram, setDiagram] = useState<"flow" | "sld">("flow");
 
 
   const onEvent = useCallback((e: ServerEvent) => {
@@ -148,6 +150,12 @@ export default function TwinPage() {
                 <div className="rounded-lg border border-ink/10 bg-paper p-3 text-ink shadow-[0_10px_30px_rgba(110,80,30,.22)]">
                   <div className="deva text-[16px] font-semibold">{selected.properties.farmer}</div>
                   <div className="text-[12px] text-ink/70">{selected.properties.tenant ? "Tenant" : selected.properties.owner ? "Pump owner" : "Landholder"} · {selected.properties.language}</div>
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    <span className="rounded bg-ink/10 px-1.5 py-0.5 text-[11px] text-ink/80">
+                      {selected.properties.tenant ? "Tenant priority" : selected.properties.owner ? "Same queue as everyone" : "Fair-share queue"}
+                    </span>
+                    <span className="rounded bg-ink/10 px-1.5 py-0.5 text-[11px] text-ink/80">{selected.properties.stage} stage</span>
+                  </div>
                   <dl className="num mt-2 grid grid-cols-2 gap-y-1 border-t border-ink/10 pt-2 text-[12px]">
                     <dt className="text-ink/60">Crop</dt><dd>{selected.properties.crop} ({selected.properties.stage})</dd>
                     <dt className="text-ink/60">Area</dt><dd>{selected.properties.area_ha.toFixed(2)} ha</dd>
@@ -164,19 +172,38 @@ export default function TwinPage() {
 
         {/* Energy: where the sun is going right now */}
         <section aria-label="Energy now" className="flex min-w-0 flex-col rounded-[20px] border border-soil bg-night-2 p-4">
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-[18px] font-semibold text-ink">Where the sun is going</h2>
-            <span className="num text-[12px] text-mist">drive telemetry, 20 s steps</span>
+            <div className="flex items-center gap-2">
+              <div className="flex rounded-full border border-soil p-0.5 text-[12px]" role="group" aria-label="Electrical view">
+                <button type="button" onClick={() => setDiagram("flow")} aria-pressed={diagram === "flow"}
+                  className={`rounded-full px-2.5 py-0.5 ${diagram === "flow" ? "bg-sun text-ink font-medium" : "text-mist hover:text-ink"}`}>Flow</button>
+                <button type="button" onClick={() => setDiagram("sld")} aria-pressed={diagram === "sld"}
+                  className={`rounded-full px-2.5 py-0.5 ${diagram === "sld" ? "bg-sun text-ink font-medium" : "text-mist hover:text-ink"}`}>Single-line</button>
+              </div>
+              <span className="num hidden text-[12px] text-mist sm:inline">20 s steps</span>
+            </div>
           </div>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="text-[44px] leading-none text-sun-ink md:text-[56px]"><Roll value={pv.toFixed(2)} /></span>
             <span className="text-sm text-mist">kW of sun</span>
           </div>
-          <div className="mt-2 flex-1 overflow-x-auto" role="region" tabIndex={0} aria-label="Energy flow diagram">
+          <div className="mt-2 flex-1 overflow-x-auto" role="region" tabIndex={0} aria-label={diagram === "sld" ? "Single-line diagram" : "Energy flow diagram"}>
             <div className="min-w-[520px]">
-            <EnergyFlow pvKw={pv} pumpKw={tel?.power_kw ?? 0} flowM3h={tel?.flow_m3h_true ?? 0}
-              activeLoad={cur?.action === "mill" ? "mill" : cur?.action === "chaff" ? "chaff" : null}
-              loadKw={loadKw} batteryKw={batKw} driveState={tel?.state ?? "–"} fault={tel?.fault ?? null} />
+              {diagram === "flow" ? (
+                <EnergyFlow pvKw={pv} pumpKw={tel?.power_kw ?? 0} flowM3h={tel?.flow_m3h_true ?? 0}
+                  activeLoad={cur?.action === "mill" ? "mill" : cur?.action === "chaff" ? "chaff" : null}
+                  loadKw={loadKw} batteryKw={batKw} driveState={tel?.state ?? "–"} fault={tel?.fault ?? null} />
+              ) : (
+                <SingleLine
+                  closed={{ K1: cur?.action === "req" || !!tel?.active_booking, K2: cur?.action === "mill", K3: cur?.action === "chaff" }}
+                  active={cur?.action === "mill" ? "mill" : cur?.action === "chaff" ? "chaff" : (cur?.action === "req" || !!tel?.active_booking) ? "pump" : null}
+                  running={tel?.state === "operation_enabled"}
+                  batteryOn={batKw > 0.05}
+                  fault={!!tel?.fault}
+                  compact
+                />
+              )}
             </div>
           </div>
           <p className="mt-2 text-[13px] text-mist">

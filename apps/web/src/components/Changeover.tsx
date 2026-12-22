@@ -7,14 +7,15 @@ import { postJSON, useApi } from "@/lib/api";
 type Load = "pump" | "mill" | "chaff";
 type LogRow = { t: number; step: string; detail: string };
 type Spec = {
-  loads: Record<Load, { config: number; contactor: string; label: string; kw: number; start: string }>;
+  loads: Record<Load, { config: number; contactor: string; label: string; kw: number; acc_s?: number; dec_s?: number; starting_torque_pct?: number; auto_tune?: string; overload_envelope?: string; start: string }>;
   dc_side: Record<string, { label: string; device: string; rule: string }>;
   steps: { key: string; label: string; check: string; ref: string }[];
   registers: { mnemonic: string; address: number; description: string }[];
+  overload_envelope?: string;
   today: { day: string; changeovers: number };
   label: string;
 };
-type Run = { log: LogRow[]; ok: boolean; contactors: Record<string, boolean>; config: number; seconds: number };
+type Run = { log: LogRow[]; ok: boolean; contactors: Record<string, boolean>; config: number; torque_pct?: number; seconds: number };
 
 const ORDER: Load[] = ["pump", "mill", "chaff"];
 const KEY: Record<Load, string> = { pump: "K1", mill: "K2", chaff: "K3" };
@@ -118,7 +119,7 @@ export function Changeover() {
   const { data: spec } = useApi<Spec>("/api/drive/changeover", 15000);
   const [at, setAt] = useState<Load>("pump");
   const [to, setTo] = useState<Load | null>(null);
-  const [fault, setFault] = useState<"" | "stuck_closed" | "fails_to_close">("");
+  const [fault, setFault] = useState<"" | "stuck_closed" | "fails_to_close" | "hopper_loaded">("");
   const [run, setRun] = useState<Run | null>(null);
   const [shown, setShown] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -197,9 +198,18 @@ export function Changeover() {
                 <option value="">none</option>
                 <option value="stuck_closed">contactor stuck closed</option>
                 <option value="fails_to_close">contactor will not close</option>
+                <option value="hopper_loaded">mill hopper loaded (overload)</option>
               </select>
             </label>
           </div>
+          {spec?.overload_envelope && (
+            <p className="mt-2 text-[12px] text-mist">
+              Overload envelope: <span className="text-fog">{spec.overload_envelope}</span> · Motor set:{" "}
+              <span className="num text-fog">
+                ACC {spec.loads[at]?.acc_s ?? 10}s / DEC {spec.loads[at]?.dec_s ?? 10}s · start {spec.loads[at]?.starting_torque_pct ?? 100}% torque
+              </span>
+            </p>
+          )}
           </div>
           {failed && (
             <p className="mt-3 rounded-lg border border-fault/50 bg-fault/5 px-3 py-2 text-[14px] text-fault" role="alert">

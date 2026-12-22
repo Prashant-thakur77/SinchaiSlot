@@ -217,7 +217,7 @@ export default function ClusterPage() {
                   </div>
                 ))}
               </div>
-              <p className="mt-2 text-[12px] text-mist">The shaft figure is a CGWB planning norm from a Rajasthan block plan; confirm a Bihar value before funding.</p>
+              <p className="mt-2 text-[12px] text-mist">The shaft figure is a CGWB planning norm from a Rajasthan block plan; confirm a Bihar value before funding. Samastipur district is assessed Safe overall (~50–68% stage of extraction), with localized iron/arsenic pockets requiring borewell verification at the pilot site.</p>
             </Panel>
           )}
         </div>

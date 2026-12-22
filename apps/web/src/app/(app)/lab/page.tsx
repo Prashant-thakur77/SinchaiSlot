@@ -195,6 +195,25 @@ export default function LabPage() {
                       After two fixes: {fmt.pct(ev.agent.case_success)} right, {fmt.pct(ev.agent.booking_success)} bookings completed, wrong bookings {fmt.pct(ev.agent.wrong_booking_rate)}. {ev.agent_label}
                     </p>
                   )}
+                  {ev.asr_robustness && (
+                    <details className="mt-3 text-[12px]">
+                      <summary className="cursor-pointer text-fog underline underline-offset-4">Simulated speech-noise sweep (WER)</summary>
+                      <table className="num mt-2 w-full text-left">
+                        <thead className="text-mist"><tr><th className="font-normal">Noise</th><th className="text-right font-normal">WER</th><th className="text-right font-normal">Right</th><th className="text-right font-normal">Wrong book</th></tr></thead>
+                        <tbody>
+                          {ev.asr_robustness.points.map((pt) => (
+                            <tr key={pt.simulated_word_noise} className="border-t border-soil/60">
+                              <td className="py-1">{fmt.pct(pt.simulated_word_noise)}</td>
+                              <td className="py-1 text-right">{fmt.pct(pt.wer, 1)}</td>
+                              <td className="py-1 text-right">{fmt.pct(pt.case_success, 1)}</td>
+                              <td className="py-1 text-right">{fmt.pct(pt.wrong_booking_rate, 1)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      <p className="mt-1 text-mist">{ev.asr_robustness.label}</p>
+                    </details>
+                  )}
                 </>
               ) : (
                 <p className="text-sm text-mist">Run <code>make evals</code>.</p>

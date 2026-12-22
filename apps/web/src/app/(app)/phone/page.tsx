@@ -6,6 +6,7 @@ import { Btn, Panel, SourceTag } from "@/components/ui";
 import { postJSON, type ServerEvent, useApi, useEvents, useNumbers } from "@/lib/api";
 import { ToolList } from "@/components/ToolList";
 import { TypeOut } from "@/components/TypeOut";
+import { UpiQr } from "@/components/UpiQr";
 import { useVoice } from "@/lib/voice";
 import type { AgentReply } from "@/lib/types";
 
@@ -33,7 +34,10 @@ export default function PhonePage() {
   const [busy, setBusy] = useState(false);
   const [callbacks, setCallbacks] = useState<{ at: string; name: string; text: string; language: string }[]>([]);
   const [ringing, setRinging] = useState(false);
+  const [upi, setUpi] = useState<{ booking_id: string; amount_rs: number; upi_link: string } | null>(null);
+  const [upiPaid, setUpiPaid] = useState<{ booking_id: string; unlock_code: string } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const { data: health } = useApi<{ llm: string; speech: string }>("/health");
   const { data: pastCalls } = useApi<{ at: string; name: string; text: string; language: string }[]>("/api/channels/callbacks", 5000);
   const allCalls = [...callbacks, ...(pastCalls ?? []).filter((p) => !callbacks.some((c) => c.at === p.at && c.name === p.name))].slice(0, 12);
 
@@ -107,7 +111,7 @@ export default function PhonePage() {
       <div className="mb-4 flex flex-wrap items-center gap-3 text-[13px]">
         <label className="flex items-center gap-2">
           Farmer
-          <select value={fid} onChange={(e) => { setFid(e.target.value); setCall(null); setWa([]); setLast(null); }} className="rounded border border-soil bg-night-2 px-2 py-1.5">
+          <select value={fid} onChange={(e) => { setFid(e.target.value); setCall(null); setWa([]); setLast(null); setUpi(null); setUpiPaid(null); }} className="rounded border border-soil bg-night-2 px-2 py-1.5">
             {(village?.farmers ?? []).map((f) => (
               <option key={f.id} value={f.id}>
                 {f.name} {f.tenant ? "(tenant)" : ""} · {LANG[f.language] ?? f.language}
@@ -116,6 +120,11 @@ export default function PhonePage() {
           </select>
         </label>
         <span className="text-mist">The phone line is simulated. <SourceTag kind="simulated" /> Voice uses your own browser.</span>
+        {health && (
+          <span className="num rounded-full border border-soil bg-night-2 px-2.5 py-0.5 text-[12px] text-fog">
+            Mode: {health.llm === "anthropic" ? "Anthropic LLM + confirmation gate" : "Rules-first offline (5 ms)"}
+          </span>
+        )}
       </div>
       <div className="grid gap-5 xl:grid-cols-[320px_320px_minmax(0,1fr)]">
         {/* Feature phone */}
@@ -218,6 +227,52 @@ export default function PhonePage() {
                   </div>
                 )}
                 <ToolList calls={last.tool_calls} />
+              </div>
+            )}
+          </Panel>
+          <Panel title="Pay by UPI (test mode)" right={<SourceTag kind="simulated" />}>
+            {!upi && !upiPaid && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-[13px] text-mist">After booking, generate a test-mode UPI QR and simulate the payment callback to receive the 9-digit unlock code.</p>
+                <Btn tone="water" disabled={busy} onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const r = await postJSON<{ booking_id: string; amount_rs: number; upi_link: string }>("/api/tools/pay_link", { args: { farmer_id: fid } });
+                    setUpi(r);
+                    setUpiPaid(null);
+                  } catch {
+                    setUpi(null);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}>Show UPI QR</Btn>
+              </div>
+            )}
+            {upi && (
+              <div className="flex flex-wrap items-center gap-4">
+                <UpiQr uri={upi.upi_link} size={132} />
+                <div className="min-w-0 flex-1 space-y-2 text-[13px]">
+                  <div className="num font-medium text-ink">Booking {upi.booking_id} · ₹{upi.amount_rs.toFixed(2)}</div>
+                  <div className="num truncate text-[12px] text-mist" title={upi.upi_link}>{upi.upi_link}</div>
+                  <div className="flex flex-wrap gap-2">
+                    <Btn tone="sun" disabled={busy} onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const r = await postJSON<{ booking_id: string; unlock_code: string }>("/api/tools/record_payment", { args: { booking_id: upi.booking_id, method: "upi" }, confirm: true }, "dev-operator-token");
+                        setUpiPaid(r);
+                        setUpi(null);
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}>Simulate UPI paid</Btn>
+                    <Btn onClick={() => setUpi(null)}>Close</Btn>
+                  </div>
+                </div>
+              </div>
+            )}
+            {upiPaid && (
+              <div role="status" className="num rounded-md border border-se/50 bg-se/10 px-3 py-2 text-[13px] text-se-ink">
+                Paid (test mode): booking {upiPaid.booking_id} · unlock code <b className="text-ink">{upiPaid.unlock_code}</b>
               </div>
             )}
           </Panel>

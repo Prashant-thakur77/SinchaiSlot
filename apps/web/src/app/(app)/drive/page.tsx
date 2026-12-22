@@ -11,7 +11,20 @@ import { Btn, ErrorNote, Panel, SourceTag } from "@/components/ui";
 import { postJSON, useApi } from "@/lib/api";
 import type { Telemetry } from "@/lib/types";
 
-type Drive = Telemetry & { pv_kw_available: number; extras: { low_light: boolean; flow_m3h_true: number; note: string }; unverified_registers: string[] };
+type Drive = Telemetry & {
+  pv_kw_available: number;
+  extras: {
+    low_light: boolean;
+    flow_m3h_true: number;
+    motor_torque_pct?: number;
+    acc_s?: number;
+    dec_s?: number;
+    auto_tuned?: boolean;
+    overload_envelope?: string;
+    note: string;
+  };
+  unverified_registers: string[];
+};
 type Calib = { curve: { kw: number; m3h: number }[]; calibration_points: { kw: number; estimate_m3h: number; meter_m3h: number }[]; k: number; cutoff_kw: number; label: string };
 type Fault = { mnemonic: string; name: string; lft: number | null; description: string; verified: boolean };
 type Diagnosis = { fault: string | null; name?: string; step?: number; of?: number; instruction_en: string; instruction_hi: string | null; source?: string; done: boolean; next_tool?: string | null; candidates?: { fault: string; name: string; score: number }[] };
@@ -110,6 +123,11 @@ export default function DrivePage() {
               <Btn disabled={busy} onClick={() => act(() => postJSON("/api/drive/dry_run", { on: false }))}>Water back</Btn>
             </div>
             <p className="mt-2 text-[12px] text-mist">{d?.extras.note}</p>
+            {d?.extras.overload_envelope && (
+              <p className="num mt-1 text-[12px] text-fog">
+                Torque (OTR 3205): {(d.extras.motor_torque_pct ?? 0).toFixed(1)}% · ACC {d.extras.acc_s ?? 10}s / DEC {d.extras.dec_s ?? 10}s · {d.extras.overload_envelope}
+              </p>
+            )}
           </div>
 
           <Panel title="Telemetry, register by register" right={<span className="text-[12px] text-mist">addresses from the ATV320 Modbus manual NVE41308</span>}>

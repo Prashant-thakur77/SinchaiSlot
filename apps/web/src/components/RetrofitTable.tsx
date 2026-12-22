@@ -1,11 +1,18 @@
 "use client";
 
-import { Panel } from "@/components/ui";
-import { useApi } from "@/lib/api";
+import { Panel, SourceTag } from "@/components/ui";
+import { fmt, useApi } from "@/lib/api";
+
+type RetrofitRes = {
+  rows: { what: string; altivar: string; kit: string }[];
+  bom?: { item: string; rs: number }[];
+  bom_total_rs?: number;
+  bom_note?: string;
+};
 
 /** What SinchaiSlot can do on an Altivar Solar drive, and on another vendor's controller through the Edge kit. */
 export function RetrofitTable({ id = "retrofit" }: { id?: string }) {
-  const { data } = useApi<{ rows: { what: string; altivar: string; kit: string }[] }>("/api/retrofit");
+  const { data } = useApi<RetrofitRes>("/api/retrofit");
   return (
     <Panel id={id} title="Does it work on my existing pump?">
       <p className="max-w-3xl text-[14px] leading-relaxed text-fog">
@@ -36,6 +43,28 @@ export function RetrofitTable({ id = "retrofit" }: { id?: string }) {
           </tbody>
         </table>
       </div>
+      {data?.bom && (
+        <details className="mt-4 text-[13px]">
+          <summary className="cursor-pointer text-fog underline underline-offset-4">
+            Estimated retrofit BOM ({fmt.rs(data.bom_total_rs)} assumption) <SourceTag kind="assumption" className="ml-1" />
+          </summary>
+          <table className="mt-2 w-full max-w-2xl text-left text-[13px]">
+            <tbody>
+              {data.bom.map((b) => (
+                <tr key={b.item} className="border-t border-soil/60">
+                  <td className="py-1.5 pr-4 text-fog">{b.item}</td>
+                  <td className="num py-1.5 text-right text-ink">{fmt.rs(b.rs)}</td>
+                </tr>
+              ))}
+              <tr className="border-t border-soil font-semibold">
+                <td className="py-1.5 pr-4 text-ink">Total estimated retrofit kit</td>
+                <td className="num py-1.5 text-right text-ink">{fmt.rs(data.bom_total_rs)}</td>
+              </tr>
+            </tbody>
+          </table>
+          {data.bom_note && <p className="mt-1.5 text-[12px] text-mist">{data.bom_note}</p>}
+        </details>
+      )}
       <p className="mt-3 text-[12px] text-mist">Both paths run the same Edge code (services/devices: adapter.py, edge_kit.py) and are tested on simulated hardware.</p>
     </Panel>
   );

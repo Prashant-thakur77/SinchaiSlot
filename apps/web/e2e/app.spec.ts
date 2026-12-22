@@ -139,6 +139,27 @@ test("the 90-second tour quotes the canonical numbers", async ({ page, request }
   await expect(page.getByRole("heading", { name: "Five stops, 90 seconds" })).toBeVisible();
   await expect(page.getByText(n.diesel_per_ha.text).first()).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /Receipts/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /PM-KUSUM, NISE 2026 & CGWB/ })).toBeVisible();
+});
+
+test("farmer can complete UPI QR test-mode payment and twin shows single-line + synced diesel counter", async ({ page, request }) => {
+  await request.post("/api/demo/reset");
+  await page.goto("/phone");
+  await page.getByRole("button", { name: "Missed call" }).click();
+  await page.getByRole("group", { name: "Keypad" }).getByRole("button", { name: "1", exact: true }).click();
+  await expect(page.getByText("confirmed by farmer")).toBeVisible();
+  await page.getByRole("button", { name: "Show UPI QR" }).click();
+  await expect(page.getByRole("img", { name: /UPI payment QR code/ })).toBeVisible();
+  await page.getByRole("button", { name: "Simulate UPI paid" }).click();
+  await expect(page.getByText(/Paid \(test mode\): booking/)).toBeVisible();
+
+  await page.goto("/twin");
+  await page.getByRole("button", { name: "Single-line" }).click();
+  await expect(page.getByRole("img", { name: /Single-line diagram/ })).toBeVisible();
+  await page.getByRole("button", { name: "Jump to 13:45" }).click();
+  await expect(page.getByText(/[1-9]\d* receipts on the ledger/)).toBeVisible({ timeout: 30_000 });
+  const dieselVal = await page.getByText("Diesel avoided today").locator("..").locator("..").innerText();
+  expect(dieselVal).not.toContain("0.0 L");
 });
 
 test("ledger chain verifies from the UI", async ({ page }) => {

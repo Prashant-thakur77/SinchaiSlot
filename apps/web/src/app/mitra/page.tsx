@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { UpiQr } from "@/components/UpiQr";
 import { OPERATOR_TOKEN, postJSON, useApi } from "@/lib/api";
 
 type Booking = { id: string; pump_id: string; farmer_id: string; farmer: string; tenant: boolean; crop: string | null; slot_start: string | null; slot_end: string | null; m3: number; m3_delivered: number; price_rs: number; status: string; paid: boolean; channel: string };
@@ -44,6 +45,7 @@ export default function MitraPage() {
   const { data: issues } = useApi<Issue[]>("/api/issues", 8000);
   const [cashBook, setCashBook] = useState<Cash | null>(null);
   const [confirm, setConfirm] = useState<Booking | null>(null);
+  const [upiLink, setUpiLink] = useState<string | null>(null);
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [diag, setDiag] = useState<Diag | null>(null);
   const [step, setStep] = useState(0);
@@ -70,15 +72,17 @@ export default function MitraPage() {
     postJSON<Cash>("/api/tools/cash_book", { args: {} }, OPERATOR_TOKEN).then(setCashBook).catch(() => {});
   }, [bookings]);
 
-  const collect = async (b: Booking) => {
-    const r = await postJSON<{ unlock_code: string }>("/api/tools/record_payment", { args: { booking_id: b.id, method: "cash" }, confirm: true }, OPERATOR_TOKEN);
+  const collect = async (b: Booking, method: "cash" | "upi" = "cash") => {
+    const r = await postJSON<{ unlock_code: string }>("/api/tools/record_payment", { args: { booking_id: b.id, method }, confirm: true }, OPERATOR_TOKEN);
     setCodes((c) => ({ ...c, [b.id]: r.unlock_code }));
     setConfirm(null);
+    setUpiLink(null);
     reload();
   };
   const openConfirm = async (b: Booking) => {
     setConfirm(b);
     setOffer(null);
+    setUpiLink(null);
     if (!b.tenant) return;
     try {
       setOffer(await postJSON<Offer>("/api/tools/harvest_offer", { args: { booking_id: b.id } }, OPERATOR_TOKEN));
@@ -306,9 +310,33 @@ export default function MitraPage() {
               </button>
             )}
             {offer && !offer.eligible && <p className="deva mt-3 text-[13px] opacity-70">{lang === "hi" ? offer.reason_hi : offer.reason_en}</p>}
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <button onClick={() => setConfirm(null)} className="deva min-h-12 rounded-xl border border-ink/20 text-[16px]">{t.cancel}</button>
-              <button onClick={() => collect(confirm)} className="deva min-h-12 rounded-xl bg-ink text-[16px] font-semibold text-paper">{t.confirm}</button>
+            {upiLink ? (
+              <div className="mt-4 flex flex-col items-center gap-2 rounded-xl border border-ink/15 bg-[#fffcf4] p-3">
+                <UpiQr uri={upiLink} size={136} />
+                <div className="text-[12px] text-[#3d4a43]">{lang === "hi" ? "यूपीआई क्यूआर (टेस्ट मोड)" : "UPI QR (test mode)"}</div>
+                <button onClick={() => collect(confirm, "upi")} className="deva min-h-11 w-full rounded-xl bg-[#14652a] text-[15px] font-semibold text-white">
+                  {lang === "hi" ? "यूपीआई भुगतान पक्का करें" : "Confirm UPI paid"}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const r = await postJSON<{ upi_link: string }>("/api/tools/pay_link", { args: { booking_id: confirm.id } });
+                    setUpiLink(r.upi_link);
+                  } catch {
+                    setUpiLink(`upi://pay?pa=sinchaislot@testbank&pn=SinchaiSlot&am=${confirm.price_rs.toFixed(2)}&cu=INR&tn=${confirm.id}`);
+                  }
+                }}
+                className="deva mt-3 min-h-11 w-full rounded-xl border border-ink/20 text-[15px] text-ink"
+              >
+                {lang === "hi" ? "यूपीआई क्यूआर दिखाएँ (टेस्ट मोड)" : "Show UPI QR (test mode)"}
+              </button>
+            )}
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <button onClick={() => { setConfirm(null); setUpiLink(null); }} className="deva min-h-12 rounded-xl border border-ink/20 text-[16px]">{t.cancel}</button>
+              <button onClick={() => collect(confirm, "cash")} className="deva min-h-12 rounded-xl bg-ink text-[16px] font-semibold text-paper">{t.confirm}</button>
             </div>
           </div>
         </div>
