@@ -1,0 +1,64 @@
+{
+  "base": "http://localhost:3000",
+  "viewport": [1920, 1080],
+  "colorScheme": "light",
+  "shots": [
+    {
+      "id": "S1_home",
+      "steps": [
+        { "goto": "/" },
+        { "hold": 1200 },
+        { "scroll": 700 },
+        { "hold": 1500 }
+      ]
+    },
+    {
+      "id": "S2_phone_upi",
+      "steps": [
+        { "goto": "/phone" },
+        { "hold": 800 },
+        { "click": "button:has-text('Missed call')" },
+        { "waitFor": "text=Waiting for confirmation", "timeout": 10000 },
+        { "click": "[aria-label='Keypad'] button:has-text('1')" },
+        { "hold": 900 },
+        { "click": "button:has-text('Show UPI QR')" },
+        { "waitFor": "text=Simulate UPI paid", "timeout": 10000 },
+        { "click": "button:has-text('Simulate UPI paid')" },
+        { "hold": 1500 }
+      ]
+    },
+    {
+      "id": "S3_twin_cloud",
+      "steps": [
+        { "goto": "/twin" },
+        { "hold": 800 },
+        { "click": "button:has-text('Jump to 13:45')" },
+        { "waitFor": "text=receipts on the ledger", "timeout": 30000 },
+        { "hold": 1200 },
+        { "click": "button:has-text('Single-line')" },
+        { "hold": 1500 }
+      ]
+    },
+    {
+      "id": "S4_drive_changeover",
+      "steps": [
+        { "goto": "/drive#changeover" },
+        { "hold": 800 },
+        { "click": "#changeover button:has-text('Switch to flour mill')" },
+        { "waitFor": "text=On the drive now: Flour mill.", "timeout": 15000 },
+        { "hold": 1500 }
+      ]
+    },
+    {
+      "id": "S5_judge_lab",
+      "steps": [
+        { "goto": "/judge" },
+        { "hold": 1000 },
+        { "scroll": 700 },
+        { "hold": 1500 },
+        { "goto": "/lab" },
+        { "hold": 1500 }
+      ]
+    }
+  ]
+}

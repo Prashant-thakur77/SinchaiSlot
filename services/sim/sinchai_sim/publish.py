@@ -447,10 +447,13 @@ Challenge chosen in Phase 1: Sustainable Agriculture.
   selling by the hour ({v['wait_p95_B']} days). Source: numbers.json wait_p95, proof.json policy B.
 - Targets. Phase 1: solar use above 80%, 15 to 20 farmers per pump. Now: {t('solar_used')} (target met in
   simulation); the simulated command area has 50 households on 8.09 ha (about 20 acres). Source: proof.json setup.
-- Persona. Phase 1: Ramesh farms one acre. App, deck and film: Ramesh rents about half an acre of wheat
-  (services/api/sinchai_api/seed.py). Pick one before submitting.
+- Persona. Phase 1: Ramesh farms one acre. Canonical choice in app, deck and film: Ramesh rents half an acre (0.20 ha) of wheat
+  (services/api/sinchai_api/seed.py).
 - Hardware. Phase 1: a "smart starter". Now: the Schneider Altivar Solar ATV320 drive plus the SinchaiSlot Edge,
-  with the Edge kit for pumps on other vendors' controllers.
+  with the Edge kit for pumps on other vendors' controllers (estimated BOM ₹60,000 in `constants.yaml`).
+- Regulatory & groundwater basis. PM-KUSUM Component B funds standalone pumps (grid export prohibited); MNRE USPC
+  guidelines endorse secondary loads, and NISE's August 2026 draft specifies 150% torque overload for 30 s. Samastipur
+  district is assessed Safe in CGWB Dynamic Groundwater Resources (~50–68% extraction stage); confirm pilot-block report.
 - Operators. Phase 1: JEEViKA self-help groups run pumps as Saur Mitras. Now: the app shows a paid Saur Mitra
   (operator Sunita Kumari in the demo) or "the owner or group" running the pump (rollout screen); JEEViKA and
   self-help groups are not named in the app.
