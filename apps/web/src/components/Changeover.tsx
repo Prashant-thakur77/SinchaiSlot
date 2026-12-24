@@ -55,7 +55,7 @@ export function SingleLine({ closed, active, running, batteryOn = false, fault =
       {wire("M140 185 L 190 185", running || batteryOn, "var(--sun)")}
       {/* DC isolator */}
       <g>
-        <line x1="190" y1="185" x2="218" y2="172" stroke="var(--ink)" strokeWidth="2" />
+        <line x1="190" y1="185" x2="222" y2="185" stroke="var(--ink)" strokeWidth="2" />
         <circle cx="190" cy="185" r="3" fill="var(--ink)" /><circle cx="222" cy="185" r="3" fill="var(--ink)" />
         {!compact && <text x="206" y="210" textAnchor="middle" fontSize="12" fill="var(--mist)">DC isolator</text>}
       </g>
@@ -114,6 +114,57 @@ export function SingleLine({ closed, active, running, batteryOn = false, fault =
   );
 }
 
+/** The same wiring drawn top to bottom, for a phone. */
+function SingleLineTall({ closed, active, running }: { closed: Record<string, boolean>; active: Load | null; running: boolean }) {
+  const xs: Record<Load, number> = { pump: 62, mill: 180, chaff: 298 };
+  const names: Record<Load, [string, string]> = { pump: ["Pump", "3.7 kW"], mill: ["Flour mill", "3.7 kW"], chaff: ["Chaff cutter", "1.5 kW"] };
+  const wire = (d: string, live: boolean, color: string) => (
+    <g>
+      <path d={d} fill="none" stroke="var(--soil)" strokeWidth="5" strokeLinecap="round" />
+      {live && <path d={d} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" className="flow-line" style={{ ["--flow-dur" as string]: "1.1s" }} />}
+    </g>
+  );
+  const box = (x: number, y: number, w: number, a: string, b: string, stroke: string) => (
+    <g transform={`translate(${x},${y})`}>
+      <rect x={-w / 2} width={w} height="58" rx="10" fill="var(--night-3)" stroke={stroke} strokeWidth="1.5" />
+      <text y="25" textAnchor="middle" fontSize="16" fill="var(--ink)">{a}</text>
+      <text y="45" textAnchor="middle" fontSize="13" fill="var(--mist)">{b}</text>
+    </g>
+  );
+  return (
+    <svg viewBox="0 0 360 520" className="mx-auto block h-auto w-full max-w-[420px]" role="img"
+      aria-label={`Single-line diagram. Panels feed the Altivar Solar drive and a battery charger. The drive feeds the pump, the mill or the chaff cutter through interlocked contactors. Closed now: ${Object.entries(closed).filter(([, v]) => v).map(([k]) => k).join(", ") || "none"}.`}>
+      {wire("M180 64 L180 104", true, "var(--sun)")}
+      {wire("M180 104 L112 104 L112 140", running, "var(--sun)")}
+      {wire("M180 104 L282 104 L282 140", true, "var(--se)")}
+      <circle cx="180" cy="104" r="5" fill="var(--ink)" />
+      {box(180, 6, 150, "Panels 5 kWp", "DC isolator", "var(--sun)")}
+      {box(112, 140, 184, "Altivar Solar", "3 motor configurations", "var(--se)")}
+      {box(282, 140, 128, "DC charger", "battery packs", "var(--se)")}
+      {wire("M112 198 L112 236", running && Object.values(closed).some(Boolean), "var(--water)")}
+      <line x1="62" x2="298" y1="236" y2="236" stroke="var(--soil)" strokeWidth="5" strokeLinecap="round" />
+      {ORDER.map((l) => {
+        const x = xs[l], k = KEY[l], on = closed[k], live = running && on && active === l;
+        const color = l === "pump" ? "var(--water)" : "var(--sun)";
+        return (
+          <g key={l}>
+            {wire(`M${x} 236 L${x} 270`, live, color)}
+            <circle cx={x} cy="270" r="3.5" fill="var(--ink)" /><circle cx={x} cy="314" r="3.5" fill="var(--ink)" />
+            <line x1={x} y1="314" x2={on ? x : x - 18} y2={on ? 270 : 276} stroke={on ? color : "var(--ink)"} strokeWidth="3" className="motion-safe:transition-all motion-safe:duration-300" />
+            <text x={x + 12} y="297" fontSize="15" fill={on ? "var(--ink)" : "var(--mist)"}>{k}</text>
+            {wire(`M${x} 314 L${x} 366`, live, color)}
+            <circle cx={x} cy="392" r="26" fill="var(--night-3)" stroke={on ? color : "var(--soil)"} strokeWidth="2.5" />
+            <text x={x} y="398" textAnchor="middle" fontSize="17" fill="var(--ink)">M</text>
+            <text x={x} y="442" textAnchor="middle" fontSize="16" fill="var(--ink)">{names[l][0]}</text>
+            <text x={x} y="462" textAnchor="middle" fontSize="13" fill="var(--mist)">{names[l][1]}</text>
+          </g>
+        );
+      })}
+      <text x="180" y="500" textAnchor="middle" fontSize="14" fill="var(--mist)">Only one of K1, K2, K3 can be closed</text>
+    </svg>
+  );
+}
+
 export function Changeover() {
   const { data: spec } = useApi<Spec>("/api/drive/changeover", 15000);
   const [at, setAt] = useState<Load>("pump");
@@ -164,9 +215,10 @@ export function Changeover() {
 
   return (
     <Panel id="changeover" title="One drive, three machines: how the switch is made"
-      right={<span className="flex items-center gap-2 text-[12px] text-mist"><span className="hidden md:inline">as designed, run on the simulated drive</span> <SourceTag kind="simulated" /></span>}>
-      <div className="overflow-x-auto" role="region" tabIndex={0} aria-label="Single-line diagram">
-        <div className="mx-auto min-w-[760px] max-w-[1040px]"><SingleLine closed={closed} active={active} running={runningNow} batteryOn fault={!!failed} /></div>
+      right={<span className="flex items-center gap-2 text-[13px] text-mist"><span className="hidden md:inline">as designed, run on the simulated drive</span> <SourceTag kind="simulated" /></span>}>
+      <div className="md:hidden"><SingleLineTall closed={closed} active={active} running={runningNow} /></div>
+      <div className="hidden md:block">
+        <div className="mx-auto max-w-[1040px]"><SingleLine closed={closed} active={active} running={runningNow} batteryOn fault={!!failed} /></div>
       </div>
       <div className="mt-5 grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <div className="min-w-0">
@@ -190,7 +242,7 @@ export function Changeover() {
             {ORDER.filter((l) => l !== at).map((l) => (
               <Btn key={l} tone="sun" disabled={busy} onClick={() => go(l)}>Switch to {spec?.loads[l]?.label.toLowerCase() ?? l}</Btn>
             ))}
-            <label className="text-[12px] text-mist">
+            <label className="text-[13px] text-mist">
               Test a fault{" "}
               <select value={fault} onChange={(e) => setFault(e.target.value as typeof fault)} disabled={busy}
                 className="ml-1 rounded border border-soil bg-night px-2 py-1 text-fog">
@@ -208,7 +260,7 @@ export function Changeover() {
           )}
           <details className="mt-4 text-[13px]">
             <summary className="cursor-pointer text-fog underline underline-offset-4">Drive settings used</summary>
-            <table className="num mt-2 w-full text-left text-[12px]">
+            <table className="num mt-2 w-full text-left text-[13px]">
               <tbody>
                 {(spec?.registers ?? []).map((r) => (
                   <tr key={r.mnemonic} className="border-t border-soil/60 align-top">
@@ -231,12 +283,12 @@ export function Changeover() {
                 <li key={s.key} className={`relative py-1.5 pl-5 ${r ? "text-ink" : "text-mist"}`}>
                   <span className={`absolute -left-[5px] top-[12px] h-[9px] w-[9px] rounded-full ${now ? "bg-sun" : r ? "bg-se" : "bg-soil"}`} aria-hidden />
                   <div className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="num text-[12px] text-mist">{i + 1}</span>
+                    <span className="num text-[13px] text-mist">{i + 1}</span>
                     <span className="font-medium">{s.label}</span>
-                    {r && <span className="num text-[12px] text-mist">t = {r.t.toFixed(1)} s</span>}
+                    {r && <span className="num text-[13px] text-mist">t = {r.t.toFixed(1)} s</span>}
                   </div>
                   <div className="text-[13px] text-mist">{r ? r.detail : s.check}</div>
-                  {s.ref && <div className="text-[12px] text-mist">{s.ref}</div>}
+                  {s.ref && <div className="text-[13px] text-mist">{s.ref}</div>}
                 </li>
               );
             })}

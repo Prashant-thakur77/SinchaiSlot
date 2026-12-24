@@ -149,7 +149,7 @@ export default function JoinPage() {
               {receipts.map((r) => (
                 <p key={r.receipt_id} className="num mt-3 border-t border-soil pt-3 text-[14px]">
                   Receipt {r.receipt_id}: {r.m3.toFixed(1)} m³, {r.kwh.toFixed(1)} kWh of sun, {r.start.slice(11, 16)} to {r.end.slice(11, 16)}
-                  <span className="block truncate text-[12px] text-mist">sha-256 {r.hash.slice(0, 24)}…</span>
+                  <span className="block truncate text-[13px] text-mist">sha-256 {r.hash.slice(0, 24)}…</span>
                 </p>
               ))}
             </div>

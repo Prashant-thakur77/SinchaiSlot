@@ -37,6 +37,12 @@ publish: ## Render README, form notes and the deck from proof.json and evals.jso
 	$(UV) python -m sinchai_sim.publish
 	@if [ -d apps/web/node_modules ]; then cd apps/web && node scripts/deck-pdf.mjs ../../submission/deck/deck.html ../../submission/deck/deck.pdf; fi
 
+tuning: ## How the planner's rules were chosen, on 2022 and 2023 only; writes reports/tuning.json
+	$(UV) python -W ignore -m sinchai_sim.tuning
+
+saved: ## Answers the website shows while the server cannot be reached; writes apps/web/public/saved
+	$(UV) python -W ignore -m sinchai_api.saved
+
 proof-quick: ## Small proof run for CI
 	$(UV) python -W ignore -m sinchai_sim.proof --quick
 

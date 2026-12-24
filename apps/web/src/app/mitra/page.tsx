@@ -127,11 +127,11 @@ export default function MitraPage() {
     <div className="relative mx-auto min-h-dvh max-w-md bg-paper pb-24 md:min-h-[860px] md:overflow-hidden md:rounded-[32px] md:shadow-2xl">
       <header className="sticky top-0 z-10 flex items-center justify-between border-b border-ink/10 bg-paper/95 px-4 py-3 backdrop-blur">
         <div>
-          <div className="deva text-[20px] font-semibold leading-tight">{lang === "hi" ? "सौर मित्र" : "Saur Mitra"}</div>
-          <div className="text-[12px] text-[#3d4a43]">Pump P1 · Sunita Kumari</div>
+          <h1 className="deva text-[20px] font-semibold leading-tight">{lang === "hi" ? "सौर मित्र" : "Saur Mitra"}</h1>
+          <div className="text-[13px] text-[#3d4a43]">Pump P1 · Sunita Kumari</div>
         </div>
         <div className="flex items-center gap-2">
-          <span className={`rounded-full px-2.5 py-1 text-[12px] font-medium ${drive?.fault ? "bg-fault text-white" : "bg-[#14652a] text-white"}`}>
+          <span className={`rounded-full px-2.5 py-1 text-[13px] font-medium ${drive?.fault ? "bg-fault text-white" : "bg-[#14652a] text-white"}`}>
             {drive?.fault ? drive.fault : drive?.state === "operation_enabled" ? `${drive.freq_hz.toFixed(0)} Hz` : "RDY"}
           </span>
           <button onClick={() => setLang(lang === "hi" ? "en" : "hi")} className="rounded-full border border-ink/20 px-3 py-1.5 text-[13px]">
@@ -236,11 +236,11 @@ export default function MitraPage() {
                 <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => e.target.files?.[0] && readCard(e.target.files[0])} />
               </label>
             </div>
-            {cardLabel && <p className="text-[12px] opacity-70">{cardLabel}</p>}
+            {cardLabel && <p className="text-[13px] opacity-70">{cardLabel}</p>}
             {card && (
               <div className="grid grid-cols-2 gap-2">
                 {(["texture", "ph", "ec_dsm", "oc_pct", "n_kg_ha", "p_kg_ha", "k_kg_ha"] as const).map((k) => (
-                  <label key={k} className="flex flex-col text-[12px] opacity-90">
+                  <label key={k} className="flex flex-col text-[13px] opacity-90">
                     <span className="num">{k}</span>
                     <input value={card[k] ?? ""} inputMode={k === "texture" ? "text" : "decimal"}
                       onChange={(e) => setCard({ ...card, [k]: k === "texture" ? e.target.value : e.target.value === "" ? null : Number(e.target.value) })}
@@ -253,9 +253,9 @@ export default function MitraPage() {
             {soil && (
               <div role="status" className="rounded-xl bg-[#e8f1f6] p-3">
                 <p className="deva text-[16px]">{soil.texture_hi ?? soil.card.texture ?? "–"} · {t.water_every} <span className="num font-semibold">{soil.irrigate_when_depleted_mm} mm</span> <span className="num text-[13px] opacity-70">(पहले {soil.default_irrigate_when_depleted_mm})</span></p>
-                <p className="mt-1 text-[12px] opacity-70">{soil.taw_basis} · TAW {soil.taw_mm_per_m} mm/m · pH {soil.ph_class ?? "–"} · OC {soil.ratings.oc_pct ?? "–"} · N {soil.ratings.n_kg_ha ?? "–"}</p>
+                <p className="mt-1 text-[13px] opacity-70">{soil.taw_basis} · TAW {soil.taw_mm_per_m} mm/m · pH {soil.ph_class ?? "–"} · OC {soil.ratings.oc_pct ?? "–"} · N {soil.ratings.n_kg_ha ?? "–"}</p>
                 {soil.flags.map((f) => <p key={f.en} className="deva mt-1 text-[14px] text-[#8a4b00]">{lang === "hi" ? f.hi : f.en}</p>)}
-                <p className="deva mt-1 text-[12px] opacity-70">{lang === "hi" ? "खाद की सलाह: भारत-विस्तार 155261" : "Fertiliser advice: Bharat-VISTAAR 155261"}</p>
+                <p className="deva mt-1 text-[13px] opacity-70">{lang === "hi" ? "खाद की सलाह: भारत-विस्तार 155261" : "Fertiliser advice: Bharat-VISTAAR 155261"}</p>
               </div>
             )}
           </section>

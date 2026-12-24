@@ -1,12 +1,20 @@
 export type Band = { p10: number; p50: number; p90: number; n: number };
-export type PolicyBands = Record<string, Band> & {
-  runs_exceeding_budget_share?: number;
-};
+export type PolicyBands = Record<string, Band>;
+export type Gain = Band & { better_in: number };
+/** One line of a sweep: what one assumption, changed, does to one way of running the pump. */
+export type SweepRow = { point: string; policy: string; full_service_share: number; solar_share_used: number; owner_cash_rs: number; revenue_mill_rs: number; buyers_solar_m3?: number } & Record<string, number | string>;
+export type Tariff = { tariff: number; cheaper_than_diesel: number; cheaper_than_hourly_solar: number; owner_cash_rs: number; vs_hourly_seller_rs: number; kit_paid_back_years: number };
 
 export type Proof = {
   generated_at: string;
   labels: Record<string, string>;
-  setup: { seeds: number; years: number[]; households: number; pv_kwp: number; runs_per_policy: number; policies: string[] };
+  setup: { villages: number; real_pumps: number; years: number[]; households: number; area_ha: number; pv_kwp: number; runs_per_policy: number; policies: string[] };
+  field_check: {
+    label: string;
+    fitted: { share_of_irrigations_bought_here: number };
+    pumps: { pump: number; logged_h: number; simulated_h: number }[];
+    predicted: { correlation_of_hours_across_pumps: number; mean_error_per_pump: number; worst_error_per_pump: number; revenue_rs_mean: number; revenue_rs_field_mean: number };
+  };
   forecast: {
     sinchaislot_meta: { pinball_w_m2: number; p10_p90_coverage: number; mae_p50_w_m2: number };
     persistence: { pinball_w_m2: number; p10_p90_coverage: number };
@@ -19,16 +27,18 @@ export type Proof = {
     [k: string]: unknown;
   };
   policies: Record<string, PolicyBands>;
-  gains: Record<string, Band>;
-  sensitivity: Record<string, Array<Record<string, unknown> & { utilisation_kwh_per_kwp: number; setting: Record<string, number> }>>;
-  negative_results: Record<string, unknown> & {
-    gain_vs_B_monsoon?: number;
-    gain_vs_B_dry?: number;
-    gain_vs_Cloads_monsoon?: number;
-    gain_vs_Cloads_dry?: number;
-    explanation?: string;
-    budget_tradeoff?: { solar_m3_lost_to_budget_p50: number; explanation: string };
+  gains: Record<string, Gain>;
+  money: {
+    kit_rs: number;
+    tariffs: Tariff[];
+    tariff_that_equals_hourly_selling: number;
+    hourly_seller_cash_rs: number;
+    no_machine_owner_cash_rs: number;
+    diesel: { flow_m3h: number; rs_per_hour: number; rs_per_m3: number; cheaper: number; litres_avoided: number }[];
+    mill_price: { rs_per_kg: number; owner_cash_rs: number }[];
   };
+  sweeps: Record<string, SweepRow[]>;
+  what_if: { group: string; point: string; owner_cash_rs: number; full_service_share?: number; solar_share_used?: number }[];
   demo_day: {
     date: string;
     slots: string[];
@@ -39,6 +49,7 @@ export type Proof = {
   };
   weekly_example: Record<string, { week: string[]; pv_kwh: number[]; useful_kwh: number[]; pump_kwh: number[] }>;
   headline: Record<string, number>;
+  limits: string[];
 };
 
 export type Slot = {
@@ -64,6 +75,7 @@ export type Change = {
   reason_hi: string;
   old_m3?: number;
   new_m3?: number;
+  rest_m3?: number;
 };
 
 export type Snapshot = {
@@ -75,7 +87,7 @@ export type Snapshot = {
   forecast: { labels: string[]; q10: number[]; q50: number[]; q90: number[]; actual: number[]; nowcast: number[] };
   summary: { water_m3_p50: number; water_m3_p10: number; mill_kwh_p50: number; chaff_kwh_p50: number; battery_kwh_p50: number; pv_kwh_p50: number };
   diffs: { version: number; at: string; reason: string; changes: Change[] }[];
-  callbacks: { at: string; farmer_id: string; name: string; language: string; text: string; change: Change }[];
+  callbacks: { at: string; farmer_id: string; name: string; language: string; text: string; text_en?: string | null; change: Change }[];
   budget: { annual_m3: number; remaining_m3: number; used_m3: Record<string, number> };
   edge: { pump_id: string; plan_version: number; active: string | null; tripped: string | null; budget_left_m3: number; outbox: number; uplink: boolean; run: { booking_id: string; start: string; m3: number; kwh: number } | null } | null;
   playing: boolean;

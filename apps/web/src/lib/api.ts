@@ -1,30 +1,79 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { villageCode } from "@/lib/village";
 
 export const API = process.env.NEXT_PUBLIC_API_BASE ?? "";
 
+/** What the visitor should know about the connection: all well, showing saved answers, or no answer at all. */
+export type Net = "ok" | "saved" | "down";
+let net: Net = "ok";
+const watchers = new Set<() => void>();
+function setNet(n: Net) {
+  if (n === net) return;
+  net = n;
+  watchers.forEach((w) => w());
+}
+const watch = (w: () => void) => {
+  watchers.add(w);
+  return () => void watchers.delete(w);
+};
+export const useNet = () => useSyncExternalStore(watch, () => net, () => "ok" as Net);
+
+/** An answer that did not come, or a "no" from the server, always with a sentence a visitor can read. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+async function call(path: string, init: RequestInit, waitMs: number): Promise<Response> {
+  let r: Response;
+  try {
+    r = await fetch(`${API}${path}`, { ...init, headers: { ...init.headers, "X-Village": villageCode() }, signal: AbortSignal.timeout(waitMs) });
+  } catch {
+    throw new ApiError("The server is not answering. Please try again in a moment.", 0);
+  }
+  if (r.ok) return r;
+  let detail: unknown = null;
+  try {
+    detail = (await r.json()).detail;
+  } catch {}
+  throw new ApiError(typeof detail === "string" ? detail : r.status >= 500 ? "The server is busy. Please try again in a moment." : "That did not work. Please try again.", r.status);
+}
+
+const gone = (e: unknown) => !(e instanceof ApiError) || e.status === 0 || e.status >= 500;
+
+/** Answers saved when the site was built (see `make saved`), shown with a notice while the server cannot be reached. */
+const SAVED: Record<string, string> = {
+  "/api/numbers": "numbers", "/api/proof": "proof", "/api/constants": "constants", "/api/state": "state", "/api/story": "story", "/api/village": "village",
+};
+
 export async function getJSON<T>(path: string): Promise<T> {
-  const r = await fetch(`${API}${path}`, { cache: "no-store", headers: { "X-Village": villageCode() } });
-  if (!r.ok) throw new Error(`${path}: ${r.status}`);
-  return r.json() as Promise<T>;
+  try {
+    const d = (await (await call(path, { cache: "no-store" }, 20_000)).json()) as T;
+    setNet("ok");
+    return d;
+  } catch (e) {
+    if (!gone(e)) throw e;
+    if (path in SAVED) {
+      try {
+        const r = await fetch(`/saved/${SAVED[path]}.json`);
+        if (r.ok) {
+          const d = (await r.json()) as T;
+          setNet("saved");
+          return d;
+        }
+      } catch {}
+    }
+    if (net === "ok") setNet("down");
+    throw e;
+  }
 }
 
 export async function postJSON<T>(path: string, body: unknown = {}, token?: string): Promise<T> {
-  const r = await fetch(`${API}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Village": villageCode(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify(body),
-  });
-  if (!r.ok) {
-    let msg = `${r.status}`;
-    try {
-      msg = (await r.json()).detail ?? msg;
-    } catch {}
-    throw new Error(msg);
-  }
-  return r.json() as Promise<T>;
+  const headers = { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  return (await call(path, { method: "POST", headers, body: JSON.stringify(body) }, 60_000)).json() as Promise<T>;
 }
 
 /** Fetch a JSON resource, optionally re-fetching on an interval. */
@@ -32,8 +81,10 @@ export function useApi<T>(path: string | null, refreshMs = 0) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const asking = useRef(false);
   const reload = useCallback(async () => {
-    if (!path) return;
+    if (!path || asking.current) return; // a slow server is asked once at a time
+    asking.current = true;
     try {
       const d = await getJSON<T>(path);
       setData(d);
@@ -41,6 +92,7 @@ export function useApi<T>(path: string | null, refreshMs = 0) {
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      asking.current = false;
       setLoading(false);
     }
   }, [path]);
@@ -67,6 +119,7 @@ export function useEvents(onEvent: (e: ServerEvent) => void, kinds: string[]) {
   useEffect(() => {
     let es: EventSource | null = null;
     let closed = false;
+    let waitMs = 2000;
     const open = () => {
       es = new EventSource(`${API}/api/events?village=${villageCode()}`);
       for (const k of key.split(",")) {
@@ -76,9 +129,13 @@ export function useEvents(onEvent: (e: ServerEvent) => void, kinds: string[]) {
           } catch {}
         });
       }
+      es.onopen = () => {
+        waitMs = 2000;
+      };
       es.onerror = () => {
         es?.close();
-        if (!closed) setTimeout(open, 2000);
+        if (!closed) setTimeout(() => !closed && open(), waitMs);
+        waitMs = Math.min(waitMs * 2, 30_000);
       };
     };
     open();
@@ -102,14 +159,18 @@ export const fmt = {
 };
 
 /** One entry of reports/numbers.json: the canonical value, its sentence and where it came from. */
-export type CanonNumber = { label: string; value: number | Record<string, number>; unit: string; text: string; source: string; how: string; baseline?: number; baseline_text?: string };
-export type CanonNumbers = { about: string; proof_generated_at: string; numbers: Record<string, CanonNumber> };
+export type CanonNumber = { label: string; value: number | number[]; unit: string; text: string; source: string; how: string; baseline?: number; baseline_text?: string; range_text?: string; better_in?: string };
+type Cell = { value: number; text: string };
+/** One row of the comparison: the same pump for its owner's land only (A), sold by the hour (B) and on SinchaiSlot (D). */
+export type CompareRow = { label: string; note: string; A: Cell; B: Cell; D: Cell };
+export type Canon = { proof_generated_at: string; ways: Record<"A" | "B" | "D", string>; compare: CompareRow[]; numbers: Record<string, CanonNumber>; limits: string[] };
 
 /** The canonical numbers, fetched once. Every price and impact sentence in the app reads from here. */
-export function useNumbers() {
-  const [n, setN] = useState<Record<string, CanonNumber> | null>(null);
+export function useCanon() {
+  const [c, setC] = useState<Canon | null>(null);
   useEffect(() => {
-    getJSON<CanonNumbers>("/api/numbers").then((d) => setN(d.numbers)).catch(() => {});
+    getJSON<Canon>("/api/numbers").then(setC).catch(() => {});
   }, []);
-  return n;
+  return c;
 }
+export const useNumbers = () => useCanon()?.numbers ?? null;

@@ -91,7 +91,7 @@ export function DayBar() {
         <div className="num flex items-baseline gap-2 text-fog" aria-live="polite">
           <span className="font-medium text-2xl leading-none text-sun-ink md:text-[28px]">{data?.clock ?? "--:--"}</span>
           <span className="hidden text-[13px] text-mist sm:inline">{data?.day} · real sun</span>
-          {data?.cloud_applied && <span className="rounded bg-water/15 px-1.5 py-px text-[12px] text-water-ink">nowcast</span>}
+          {data?.cloud_applied && <span className="rounded bg-water/15 px-1.5 py-px text-[13px] text-water-ink">cloud</span>}
         </div>
 
         {/* The day strip */}
@@ -131,12 +131,12 @@ export function DayBar() {
                 style={{ left: `${(geo.x / W) * 100}%`, top: `${(geo.y / H) * 100}%` }} aria-hidden />
             )}
             {hover !== null && (
-              <span className="num pointer-events-none absolute -top-0.5 -translate-x-1/2 rounded bg-night px-1 text-[12px] text-fog" style={{ left: `${((hover - DAY0) / (DAY1 - DAY0)) * 100}%` }}>
+              <span className="num pointer-events-none absolute -top-0.5 -translate-x-1/2 rounded bg-night px-1 text-[13px] text-fog" style={{ left: `${((hover - DAY0) / (DAY1 - DAY0)) * 100}%` }}>
                 {toHHMM(Math.round(hover / 10) * 10)}
               </span>
             )}
           </div>
-          <div className="num mt-0.5 hidden justify-between text-[12px] text-mist md:flex" aria-hidden>
+          <div className="num mt-0.5 hidden justify-between text-[13px] text-mist md:flex" aria-hidden>
             {["06", "08", "10", "12", "14", "16", "18"].map((h) => <span key={h}>{h}</span>)}
           </div>
         </div>
@@ -145,14 +145,14 @@ export function DayBar() {
           <button
             disabled={busy}
             onClick={() => run(async () => { await postJSON("/api/demo/autoplay", { on: !playing, speed: 60 }); })}
-            className="hidden rounded-full border border-soil px-3 py-1 text-[13px] text-fog hover:bg-night-2 sm:inline-block"
+            className="rounded-full border border-soil px-3 py-1.5 text-[14px] text-fog hover:bg-night-2"
           >
-            {playing ? "Pause" : "Play ×60"}
+            {playing ? "Pause" : "Play"}
           </button>
-          <button disabled={busy} onClick={() => goTo(13 * 60 + 45)} className="rounded-full border border-water-deep/60 px-3 py-1 text-[13px] text-water-ink hover:bg-water/10">
-            Jump to 13:45
+          <button disabled={busy} onClick={() => goTo(13 * 60 + 45)} className="rounded-full border border-water-deep/60 px-3 py-1.5 text-[14px] text-water-ink hover:bg-water/10">
+            Cloud at 13:45
           </button>
-          <button disabled={busy} onClick={() => run(() => postJSON("/api/demo/reset"))} className="hidden rounded-full border border-soil px-3 py-1 text-[13px] text-mist hover:bg-night-2 sm:inline-block">
+          <button disabled={busy} onClick={() => run(() => postJSON("/api/demo/reset"))} className="rounded-full border border-soil px-3 py-1.5 text-[14px] text-mist hover:bg-night-2">
             Reset
           </button>
           <JoinByPhone />

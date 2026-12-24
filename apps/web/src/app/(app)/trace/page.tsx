@@ -35,7 +35,7 @@ export default function TracePage() {
       </p>
       <div className="mb-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Filter by agent">
         {AGENTS.map((a) => (
-          <button key={a} role="tab" aria-selected={agent === a} onClick={() => setAgent(a)} className={`rounded-full px-3 py-1 text-[12px] ${agent === a ? "bg-sun text-ink" : "bg-night-2 text-fog hover:bg-night-3"}`}>
+          <button key={a} role="tab" aria-selected={agent === a} onClick={() => setAgent(a)} className={`rounded-full px-3 py-1 text-[13px] ${agent === a ? "bg-sun text-ink" : "bg-night-2 text-fog hover:bg-night-3"}`}>
             {a.replace("_", " ")}
           </button>
         ))}
@@ -46,7 +46,7 @@ export default function TracePage() {
             {(data ?? []).map((r) => (
               <li key={r.id}>
                 <button onClick={() => setSel(r.id)} className={`w-full rounded-md px-2.5 py-2 text-left ${run?.id === r.id ? "bg-night-3" : "hover:bg-night"}`}>
-                  <div className="flex items-center gap-2 text-[12px] text-mist">
+                  <div className="flex items-center gap-2 text-[13px] text-mist">
                     <span className="num">{r.at.slice(11, 19)}</span>
                     <span className="text-sun-ink">{r.agent === "api" ? "direct tool call" : r.agent}</span>
                     {r.channel !== "api" && <span>{r.channel}</span>}
@@ -54,21 +54,21 @@ export default function TracePage() {
                     <span className="num ml-auto">{r.latency_ms} ms</span>
                   </div>
                   <div className="deva truncate text-[13px]">{r.input || "(callback opening)"}</div>
-                  <div className="num truncate text-[12px] text-mist">{r.tool_calls.map((c) => c.name).join(" → ") || "no tools"}</div>
+                  <div className="num truncate text-[13px] text-mist">{r.tool_calls.map((c) => c.name).join(" → ") || "no tools"}</div>
                 </button>
               </li>
             ))}
           </ol>
         </Panel>
         {run && (
-          <Panel title={<span className="num">{run.id}</span>} right={<span className="text-[12px] text-mist">{run.provider} · {run.language} · {run.user_ref ?? "–"}</span>}>
+          <Panel title={<span className="num">{run.id}</span>} right={<span className="text-[13px] text-mist">{run.provider} · {run.language} · {run.user_ref ?? "–"}</span>}>
             <div className="flex flex-col gap-4">
               <div>
-                <div className="text-[12px] text-mist">Input</div>
+                <div className="text-[13px] text-mist">Input</div>
                 <p className="deva mt-1 text-[14px]">{run.input}</p>
               </div>
               {/* Departure-board summary of the run */}
-              <div className="grid grid-cols-3 gap-px overflow-hidden rounded-md border border-soil bg-soil text-[12px]">
+              <div className="grid grid-cols-3 gap-px overflow-hidden rounded-md border border-soil bg-soil text-[13px]">
                 {[
                   ["AGENT", run.agent === "api" ? "direct" : run.agent.replace("_", " ")],
                   ["TOOLS", String(run.tool_calls.length)],
@@ -84,10 +84,10 @@ export default function TracePage() {
                 {run.tool_calls.map((c, i) => (
                   <li key={i} className="relative">
                     <span className={`absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full ${c.error ? "bg-fault" : c.confirm ? (c.confirmed ? "bg-leaf" : "bg-sun") : "bg-water"}`} />
-                    <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                    <div className="flex flex-wrap items-center gap-2 text-[13px]">
                       <code className="num text-sun-ink">{c.name}</code>
                       {c.error && <span className="text-fault">{c.error}</span>}
-                      <span className={`num ml-auto rounded px-1.5 text-[12px] tracking-wider ${c.error ? "bg-fault/15 text-fault" : c.confirm ? (c.confirmed ? "bg-water/15 text-water-ink" : "bg-sun/15 text-sun-ink") : "bg-night-3 text-fog"}`}>
+                      <span className={`num ml-auto rounded px-1.5 text-[13px] tracking-wider ${c.error ? "bg-fault/15 text-fault" : c.confirm ? (c.confirmed ? "bg-water/15 text-water-ink" : "bg-sun/15 text-sun-ink") : "bg-night-3 text-fog"}`}>
                         {c.error ? "FAILED" : c.confirm ? (c.confirmed ? "RELEASED BY YES" : "HELD") : "DONE"}
                       </span>
                       <span className="num w-16 text-right text-mist">{c.ms} ms</span>
@@ -95,16 +95,16 @@ export default function TracePage() {
                     <div className="mt-1 h-1 rounded-full bg-night-3" aria-hidden>
                       <div className={`h-1 rounded-full ${c.error ? "bg-fault" : "bg-sun/70"}`} style={{ width: `${Math.max(2, (c.ms / Math.max(1, ...run.tool_calls.map((x) => x.ms))) * 100)}%` }} />
                     </div>
-                    <pre tabIndex={0} className="num mt-1 max-h-56 overflow-auto rounded bg-night p-2 text-[12px] text-fog">{JSON.stringify({ args: c.args, result: c.result }, null, 1)}</pre>
+                    <pre tabIndex={0} className="num mt-1 max-h-56 overflow-auto rounded bg-night p-2 text-[13px] text-fog">{JSON.stringify({ args: c.args, result: c.result }, null, 1)}</pre>
                   </li>
                 ))}
               </ol>
               <div>
-                <div className="text-[12px] text-mist">Reply</div>
+                <div className="text-[13px] text-mist">Reply</div>
                 {(() => {
                   try {
                     const j = run.output.trim().startsWith("{") ? JSON.parse(run.output) : null;
-                    if (j) return <pre tabIndex={0} className="deva mt-1 max-h-56 overflow-auto rounded bg-night p-2 text-[12px] text-fog">{JSON.stringify(j, null, 2)}</pre>;
+                    if (j) return <pre tabIndex={0} className="deva mt-1 max-h-56 overflow-auto rounded bg-night p-2 text-[13px] text-fog">{JSON.stringify(j, null, 2)}</pre>;
                   } catch {}
                   return <p className="deva mt-1 text-[14px]">{run.output}</p>;
                 })()}

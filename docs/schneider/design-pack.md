@@ -49,7 +49,7 @@ Fifteen of these panels are the most one string can hold; a sixteenth would pass
 | Cable glands and earthing | - | 1 | ₹6,000 | our allowance, no quote yet |
 | Fitting and commissioning | - | 1 | ₹8,000 | our allowance, no quote yet |
 
-Listed parts ₹70,063, allowances ₹38,500, with 18% GST **₹128,104**. Prices seen on 24 December 2026. The pump, its borewell, the panels, the mill and the cutter are taken as already there.
+Listed parts ₹70,063, allowances ₹38,500, with 18% GST **₹1,28,104**. Prices seen on 24 December 2026. The pump, its borewell, the panels, the mill and the cutter are taken as already there.
 
 ## India's draft rule for multi-machine controllers
 

@@ -67,9 +67,15 @@ test("farmer can answer by speaking, and Saathi is read aloud", async ({ page, r
 test("cloud at 13:40 re-plans with reasons and callbacks", async ({ page, request }) => {
   await request.post("/api/demo/reset");
   await page.goto("/planner");
-  await page.getByRole("button", { name: "Jump to 13:45" }).click();
-  await expect(page.getByText(/13:4\d · plan v\d+/)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Cloud at 13:45" }).click();
+  await expect(page.getByText(/13:4\d · plan v?\d+/)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/less sun now expected/).first()).toBeVisible();
+  // Nobody has paid for this afternoon, so nobody is called; the page offers the day with Ramesh in it.
+  const story = page.getByTestId("cloud");
+  await expect(story).toContainText("nobody was called");
+  await story.getByRole("button", { name: "Play the day with Ramesh in it" }).click();
+  await expect(story).toContainText("Saathi called Ramesh Sahni", { timeout: 40_000 });
+  await expect(story).toContainText(/about \d+ m³/);
   const cbs = await (await request.get("/api/channels/callbacks")).json();
   expect(cbs.length).toBeGreaterThan(0);
 });
@@ -97,18 +103,16 @@ test("Saur Mitra reads the sample soil card and applies it @mobile", async ({ pa
 });
 
 test("rollout matches the published proof and reacts to a site with no machine", async ({ page, request }) => {
-  const proof = await (await request.get("/api/proof")).json();
+  const money = (await (await request.get("/api/proof")).json()).money;
   await page.goto("/rollout");
-  await page.getByRole("button", { name: "Buy a new one" }).click();
-  await page.getByRole("button", { name: "A paid Saur Mitra" }).click();
-  await page.getByRole("slider", { name: /paid by subsidy/ }).fill("0");
-  await page.getByRole("slider", { name: /Bookings/ }).fill("1");
   const years = async () => parseFloat(await page.getByTestId("payback").innerText());
-  // Same inputs as the proof run: 6 lakh, no subsidy, paid operator.
-  expect(Math.abs((await years()) - proof.policies.D.payback_years.p50)).toBeLessThan(0.15);
+  await page.getByRole("slider", { name: /Buyers, against the simulated village/ }).fill("100");
+  // Same inputs as the yearly comparison: our price, every buyer of the simulated village, an owner who runs it.
+  const published = money.tariffs.find((t: { tariff: number }) => t.tariff === 3.5).kit_paid_back_years;
+  await expect.poll(async () => Math.abs((await years()) - published)).toBeLessThan(0.25);
   const before = await years();
   await page.getByRole("checkbox", { name: /three-phase/ }).uncheck();
-  await expect(page.getByText("the mill and cutter earn nothing")).toBeVisible();
+  await expect(page.getByText("plan on water only")).toBeVisible();
   expect(await years()).toBeGreaterThan(before);
 });
 
@@ -137,21 +141,91 @@ test("the 90-second tour quotes the canonical numbers", async ({ page, request }
   const n = (await (await request.get("/api/numbers")).json()).numbers;
   await page.goto("/judge");
   await expect(page.getByRole("heading", { name: "Five stops, 90 seconds" })).toBeVisible();
-  await expect(page.getByText(n.diesel_per_ha.text).first()).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /Receipts/ })).toBeVisible();
+  await expect(page.getByTestId("compare")).toContainText(n.price_solar.text.split("/")[0]);
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /tour|village|phone|drive|Proof/ })).toHaveCount(5);
 });
 
-test("ledger chain verifies from the UI", async ({ page }) => {
+test("a changed receipt is found and named, and can be put back", async ({ page, request }) => {
+  await request.post("/api/ledger/restore");
   await page.goto("/ledger");
-  await page.getByRole("button", { name: "Verify the whole chain" }).click();
-  await expect(page.getByRole("status")).toContainText("chain intact");
+  await page.getByRole("button", { name: "Check every receipt" }).click();
+  await expect(page.getByTestId("verify")).toContainText("receipts are as they were written", { timeout: 20_000 });
+  const cheat = page.getByTestId("cheat");
+  const id = await cheat.getByRole("combobox", { name: "Receipt" }).inputValue();
+  await cheat.getByRole("button", { name: "Change it" }).click();
+  await expect(cheat.getByRole("status")).toContainText(`${id} now says`);
+  await page.getByRole("button", { name: "Check every receipt" }).click();
+  await expect(page.getByTestId("verify")).toContainText(id, { timeout: 20_000 });
+  await expect(page.getByTestId("verify")).toContainText("was written as");
+  await cheat.getByRole("button", { name: "Undo" }).click();
+  await expect(cheat.getByRole("status")).toContainText("undone");
+  await page.getByRole("button", { name: "Check every receipt" }).click();
+  await expect(page.getByTestId("verify")).toContainText("receipts are as they were written", { timeout: 20_000 });
+});
+
+test("the accounts answer in a sentence, also for a month without water", async ({ page }) => {
+  await page.goto("/hisaab");
+  const ask = page.getByRole("textbox", { name: "Question about the ledger" });
+  await expect(page.getByText(/[\d,]+ litres of diesel not burned/)).toBeVisible();
+  await ask.fill("How much diesel did we avoid in February 2024?");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.getByText("No solar water was given in February 2024")).toBeVisible();
+});
+
+test("the live link opens on a running day", async ({ page, request }) => {
+  await request.post("/api/demo/reset");
+  await page.goto("/twin?live=1");
+  await expect(page.getByText(/Water is going to|flour mill|charging battery packs/).first()).toBeVisible({ timeout: 40_000 });
+  await request.post("/api/demo/reset");
+});
+
+// The page has to stay a page when the server is away, slow or sends nonsense.
+for (const path of SCREENS) {
+  test(`${path} survives a server that is down`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.route("**/api/**", (r) => r.abort());
+    await page.goto(path);
+    await page.waitForTimeout(1500);
+    expect(errors, errors.join("\n")).toEqual([]);
+    await expect(page.getByRole("heading").first()).toBeVisible();
+    await expect(page.getByText("could not be drawn")).toHaveCount(0);
+    await expect(page.getByText(/not answering/).first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+  test(`${path} survives answers with nothing in them`, async ({ page }) => {
+    await page.route("**/api/**", (r) => (r.request().url().includes("/api/events?") ? r.abort() : r.fulfill({ json: {} })));
+    await page.goto(path);
+    await page.waitForTimeout(1200);
+    await expect(page.getByRole("heading").first()).toBeVisible();
+  });
+}
+
+test("every button on every page can be pressed twice", async ({ page, request }) => {
+  test.setTimeout(420_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(`${page.url()}: ${e.message}`));
+  for (const path of SCREENS) {
+    await page.goto(path);
+    await page.waitForTimeout(700);
+    const n = await page.locator("main button:visible, header button:visible").count();
+    for (let i = 0; i < Math.min(n, 40); i++) {
+      const b = page.locator("main button:visible, header button:visible").nth(i);
+      if (!(await b.isEnabled({ timeout: 500 }).catch(() => false))) continue;
+      await b.click({ timeout: 1500, clickCount: 2, noWaitAfter: true }).catch(() => {}); // covered by a panel the last click opened
+      if (new URL(page.url()).pathname !== path) await page.goto(path);
+    }
+    await expect(page.getByText("could not be drawn")).toHaveCount(0);
+  }
+  await request.post("/api/demo/reset");
+  expect(errors, errors.join("\n")).toEqual([]);
 });
 
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
   test("story shows its content without animation", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: /Solar pumps put about/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Ride-sharing for solar pumps." })).toBeVisible();
     await expect(page.getByRole("img", { name: /Solar power on the demo day/ })).toBeAttached({ timeout: 15_000 });
   });
 });

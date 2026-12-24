@@ -1,0 +1,118 @@
+import { fmt, type Canon } from "@/lib/api";
+import type { Proof } from "@/lib/types";
+
+/** The one table every page shows: the same pump, run three ways. */
+export function CompareTable({ canon, big = false }: { canon: Canon; big?: boolean }) {
+  const ways = ["A", "B", "D"] as const;
+  const row = "grid grid-cols-3 md:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]";
+  return (
+    <table className="block w-full" role="table" data-testid="compare">
+      <caption className="sr-only">One pump in one year, run in three ways</caption>
+      <thead className="block" role="rowgroup">
+        <tr className={`${row} text-[13px] leading-tight md:text-[15px]`} role="row">
+          <td className="hidden md:block" role="cell" />
+          {ways.map((w) => (
+            <th key={w} role="columnheader" scope="col" className={`px-2 py-3 text-left align-bottom font-semibold md:px-4 ${w === "D" ? "rounded-t-[14px] bg-sun/35 text-ink" : "text-fog"}`}>{canon.ways[w]}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody className="block" role="rowgroup">
+        {canon.compare.map((r, i) => (
+          <tr key={r.label} className={`${row} items-stretch border-t border-soil`} role="row">
+            <th role="rowheader" scope="row" className="col-span-3 pt-3 text-left font-normal md:col-span-1 md:py-4 md:pr-4">
+              <span className={`block font-semibold leading-snug ${big ? "text-[17px] md:text-[19px]" : "text-[16px]"}`}>{r.label}</span>
+              <span className="mt-0.5 block text-[13px] leading-snug text-mist">{r.note}</span>
+            </th>
+            {ways.map((w) => (
+              <td key={w} role="cell" className={`num flex items-center px-2 py-2.5 md:px-4 ${big ? "text-[20px] md:text-[30px]" : "text-[18px] md:text-[22px]"} ${w === "D" ? `bg-sun/20 font-semibold text-ink md:bg-sun/35 ${i === canon.compare.length - 1 ? "rounded-b-[14px]" : ""}` : "text-mist"}`}>{r[w].text}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Hours sold by seven real pumps, next to what the simulation says for the same year. */
+export function RealPumps({ p }: { p: Proof }) {
+  const pumps = p.field_check.pumps;
+  const max = Math.max(...pumps.flatMap((x) => [x.logged_h, x.simulated_h]));
+  return (
+    <figure>
+      <ul className="grid grid-cols-7 gap-2 md:gap-5" role="list">
+        {pumps.map((x) => (
+          <li key={x.pump} className="flex flex-col">
+            <div className="flex h-44 items-end gap-[3px] md:h-56 md:gap-1.5" aria-hidden>
+              <span className="flex-1 rounded-t-md bg-leaf-deep" style={{ height: `${(x.logged_h / max) * 100}%` }} />
+              <span className="flex-1 rounded-t-md bg-sun" style={{ height: `${(x.simulated_h / max) * 100}%` }} />
+            </div>
+            <div className="num mt-2 border-t border-soil pt-1.5 text-center text-[13px] text-mist"><span className="sr-only">Pump </span>{x.pump}<span className="sr-only">: {fmt.n(x.logged_h)} hours logged, {fmt.n(x.simulated_h)} simulated</span></div>
+          </li>
+        ))}
+      </ul>
+      <figcaption className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[14px] text-fog">
+        <span><span className="mr-2 inline-block h-3 w-3 rounded-sm bg-leaf-deep align-[-1px]" aria-hidden />hours sold, from the seller&apos;s log, April 2017 to March 2018</span>
+        <span><span className="mr-2 inline-block h-3 w-3 rounded-sm bg-sun align-[-1px]" aria-hidden />hours sold, our simulation on the same sun and rain</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+const SERVED: [string, string, string][] = [
+  ["full_service_share", "finished in time", "var(--water)"],
+  ["half_watered_share", "left half watered", "var(--rose)"],
+  ["no_solar_share", "no solar water", "var(--soil)"],
+];
+
+/** What became of every request, for each way of running the pump. */
+export function Served({ p, rows }: { p: Proof; rows: [string, string][] }) {
+  return (
+    <figure>
+      <ul className="flex flex-col gap-4" role="list">
+        {rows.filter(([k]) => p.policies[k]).map(([k, name]) => {
+          const v = SERVED.map(([key]) => p.policies[k][key].p50);
+          const sum = v.reduce((a, b) => a + b, 0) || 1;
+          return (
+            <li key={k}>
+              <div className={`flex items-baseline justify-between gap-3 text-[15px] ${k === "D" ? "font-semibold" : "text-fog"}`}><span>{name}</span><span className="num">{fmt.pct(v[0])} finished</span></div>
+              <div className="mt-1.5 flex h-8 gap-[2px] overflow-hidden rounded-md" role="img" aria-label={SERVED.map(([, label], i) => `${fmt.pct(v[i])} ${label}`).join(", ")}>
+                {SERVED.map(([key, , col], i) => (
+                  <span key={key} className="num flex items-center overflow-hidden pl-2 text-[13px] text-ink" style={{ width: `${(v[i] / sum) * 100}%`, background: col }}>{v[i] >= 0.05 ? fmt.pct(v[i]) : ""}</span>
+                ))}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <figcaption className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[14px] text-fog">
+        {SERVED.map(([key, label, col]) => <span key={key}><span className="mr-2 inline-block h-3 w-3 rounded-sm align-[-1px]" style={{ background: col }} aria-hidden />{label}</span>)}
+      </figcaption>
+    </figure>
+  );
+}
+
+/** One assumption changed at a time: what the owner keeps, and how many fields are finished. */
+export function WhatIf({ p }: { p: Proof }) {
+  const base = p.headline.owner_cash_D;
+  const rows = [...p.what_if].sort((a, b) => a.owner_cash_rs - b.owner_cash_rs);
+  const max = Math.max(base, ...rows.map((r) => r.owner_cash_rs)) * 1.02;
+  const rs = (v: number) => `₹${fmt.n(Math.round(v / 1000) * 1000)}`;
+  return (
+    <div>
+      <p className="mb-3 text-[15px] text-fog">The dark line is the published case: the owner keeps about {rs(base)} a year and {fmt.pct(p.headline.finished_D)} of fields are finished.</p>
+      <ul className="flex flex-col" role="list">
+        {rows.map((r) => (
+          <li key={r.group + r.point} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-t border-soil py-2.5 md:grid-cols-[minmax(0,290px)_minmax(0,1fr)_80px_110px]">
+            <span className="text-[14px] leading-snug"><b className="font-semibold">{r.group}:</b> <span className="text-fog">{r.point}</span></span>
+            <span className="relative order-3 col-span-2 h-4 rounded-sm bg-night-3/70 md:order-none md:col-span-1" aria-hidden>
+              <span className="absolute inset-y-0 left-0 rounded-sm" style={{ width: `${Math.max(0, r.owner_cash_rs / max) * 100}%`, background: r.owner_cash_rs < base ? "var(--rose)" : "var(--leaf)" }} />
+              <span className="absolute inset-y-[-4px] w-[2px] bg-ink" style={{ left: `${(base / max) * 100}%` }} />
+            </span>
+            <span className="num text-right text-[15px] font-medium">{rs(r.owner_cash_rs)}</span>
+            <span className="num hidden text-right text-[13px] text-mist md:block">{r.full_service_share === undefined ? "" : `${fmt.pct(r.full_service_share)} finished`}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

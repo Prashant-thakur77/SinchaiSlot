@@ -6,10 +6,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Border, Motif, VillageScene } from "@/components/Art";
 import type { PlotFeature } from "@/components/PlotMosaic";
+import { CompareTable } from "@/components/Evidence";
 import { Receipt } from "@/components/Receipt";
 import { Mark, NAV } from "@/components/Shell";
 import { SourceTag } from "@/components/ui";
-import { fmt, getJSON, useNumbers } from "@/lib/api";
+import { fmt, getJSON, useCanon } from "@/lib/api";
 import type { LedgerRow, Proof } from "@/lib/types";
 
 type Motion = { gsap: typeof import("gsap").gsap; ScrollTrigger: typeof import("gsap/ScrollTrigger").ScrollTrigger; Lenis: typeof import("lenis").default };
@@ -27,11 +28,11 @@ type Constants = Record<string, { value: number; unit: string; kind: string; sou
 type Story = {
   day: string;
   offer: { mai: string; en: string; greet: string } | null;
-  callbacks: { name: string; language: string; text: string; at: string }[];
+  callbacks: { name: string; language: string; text: string; text_en?: string | null; at: string }[];
   receipt: LedgerRow | null;
   replay: {
     label: string;
-    callbacks: { name: string; language: string; text: string; at: string }[];
+    callbacks: { name: string; language: string; text: string; text_en?: string | null; at: string }[];
     slots_before: { start: string; action: string; farmer: string | null }[];
     slots_after: { start: string; action: string; farmer: string | null }[];
   } | null;
@@ -50,7 +51,7 @@ function SlotStrip({ slots, order, className = "" }: { slots: { start: string; a
         return (
           <div key={s.start} title={`${s.start} ${s.action === "req" ? s.farmer : s.action}`}
             className={`relative rounded-[2px] ${s.action === "req" ? FARMER_SHADES[Math.max(0, order.indexOf(s.farmer ?? "")) % FARMER_SHADES.length] : SLOT_CLS[s.action] ?? "bg-soil"}`}>
-            {head && <span className="absolute -top-4 left-0 hidden whitespace-nowrap text-[12px] text-fog md:block">{s.farmer?.split(" ")[0]}</span>}
+            {head && <span className="absolute -top-4 left-0 hidden whitespace-nowrap text-[13px] text-fog md:block">{s.farmer?.split(" ")[0]}</span>}
           </div>
         );
       })}
@@ -62,7 +63,8 @@ export default function Home() {
   const root = useRef<HTMLDivElement>(null);
   const [proof, setProof] = useState<Proof | null>(null);
   const [c, setC] = useState<Constants | null>(null);
-  const nums = useNumbers();
+  const canon = useCanon();
+  const nums = canon?.numbers;
   const [story, setStory] = useState<Story | null>(null);
   const [plots, setPlots] = useState<PlotFeature[]>([]);
   const [motion, setMotion] = useState<Motion | null>(null);
@@ -181,11 +183,11 @@ export default function Home() {
     return { W, H, band, actual: smooth(day.pv_actual_kw), p50: smooth(day.pv_q50_kw), cloudX: X(worst), cloudY: Y(day.pv_actual_kw[worst]) };
   }, [day]);
 
-  const h = proof?.headline;
-  const pol = proof?.policies;
-  const ceew = c?.ceew_solar_pump_utilisation;
   const dieselRate = c?.diesel_water_rs_per_hour;
-  const dieselShare = c?.bihar_diesel_structures_share;
+  const buy = c?.bihar_farmers_buying_irrigation;
+  const pair = (lo: string, hi: string) => (c?.[lo] && c?.[hi] ? [c[lo].value, c[hi].value] : null);
+  const owner = pair("bihar_owner_pump_hours_low", "bihar_owner_pump_hours_high");
+  const shared = pair("shared_pump_hours_low", "shared_pump_hours_high");
 
   return (
     <div ref={root} className="relative overflow-x-clip bg-night text-ink">
@@ -194,7 +196,7 @@ export default function Home() {
       <a href="#story" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-sun focus:px-3 focus:py-1 focus:text-ink">Skip to the story</a>
       <header className="fixed inset-x-0 top-0 z-30 flex items-center justify-between border-b border-soil/60 bg-night/85 px-5 py-3 backdrop-blur-md md:px-10">
         <Link href="/" className="flex items-center gap-2 text-ink"><Mark /> <span className="font-display text-[22px]">SinchaiSlot</span></Link>
-<div ref={hudRef} className="num pointer-events-none hidden items-center gap-3 text-[12px] text-mist lg:motion-safe:flex" aria-hidden>
+<div ref={hudRef} className="num pointer-events-none hidden items-center gap-3 text-[13px] text-mist lg:motion-safe:flex" aria-hidden>
         <svg width="64" height="26" viewBox="0 0 64 26" className="overflow-visible">
           <path d="M4 24 Q32 -8 60 24" fill="none" stroke="var(--soil)" strokeWidth="1.5" strokeDasharray="2 3" />
           <line x1="0" x2="64" y1="24" y2="24" stroke="var(--soil)" strokeWidth="1" />
@@ -205,7 +207,7 @@ export default function Home() {
         <nav className="flex items-center gap-5 text-[13px] text-ink">
           <a href="#proof" className="hidden hover:underline sm:inline">Proof</a>
           <a href="#schneider" className="hidden hover:underline sm:inline">Schneider inside</a>
-          <Link href="/twin" className="rounded-full border border-ink/70 px-4 py-1.5 hover:bg-ink hover:text-paper">See today live</Link>
+          <Link href="/twin?live=1" className="rounded-full border border-ink/70 px-4 py-1.5 hover:bg-ink hover:text-paper">See today live</Link>
         </nav>
       </header>
 
@@ -213,14 +215,15 @@ export default function Home() {
       <section className="hero relative z-10 flex min-h-[100svh] flex-col overflow-hidden bg-gradient-to-b from-[#f9dfa8] via-night to-night" aria-label="Introduction">
         <div className="relative z-10 mx-auto w-full max-w-[1240px] px-5 pt-28 md:px-10 md:pt-[max(5.2rem,14vh)]">
           <h1 className="max-w-[10.6em] h-hero">
-            One solar pump, shared well, waters a whole village.
+            Ride-sharing for solar pumps.
           </h1>
-          <p className="mt-5 max-w-[46ch] text-[17px] leading-relaxed text-fog md:text-[19px]">
-            Ride-sharing for solar pumps: water rides first, for the farmers who book it. The empty seats go to the flour mill and battery packs.
+          <p className="mt-5 max-w-[44ch] text-[18px] leading-relaxed text-fog md:text-[21px]">
+            Water rides first, for any farmer who books it by phone. The empty seats go to the flour mill.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
-            <Link href="/twin" className="rounded-full bg-ink px-6 py-3 text-[16px] font-medium text-paper hover:bg-fog">See today live</Link>
-            <a href="#story" className="rounded-full border border-ink/40 px-6 py-3 text-[16px] hover:bg-ink/5">Follow one day</a>
+            <Link href="/twin?live=1" className="rounded-full bg-ink px-6 py-3 text-[16px] font-medium text-paper hover:bg-fog">See today live</Link>
+            <Link href="/judge" className="rounded-full border border-ink/40 px-6 py-3 text-[16px] hover:bg-ink/5">Take the 90-second tour</Link>
+            <a href="#story" className="self-center px-2 py-3 text-[16px] underline underline-offset-4 hover:text-fog">Follow one day</a>
           </div>
         </div>
         <VillageScene className="mt-6 h-[46svh] w-full flex-1 md:absolute md:inset-x-0 md:bottom-0 md:mt-0 md:h-[74svh]" />
@@ -231,19 +234,19 @@ export default function Home() {
       <section id="story" className="problem relative z-10 mx-auto max-w-[1400px] px-5 py-[15vh] md:px-10" aria-labelledby="t-problem">
         <Clock t="06:00" label="Dawn, Samastipur" />
         <h2 id="t-problem" className="mt-8 max-w-5xl h-chapter ">
-          {`Solar pumps put about ${ceew ? Math.round(ceew.value * 100) : "…"}% of their sunshine to work. Next door, a tenant farmer pays a diesel seller ₹${dieselRate?.value ?? "…"} an hour for the same water.`
+          {`A solar pump given to one farmer in Bihar runs ${owner ? `${owner[0]} to ${owner[1]}` : "…"} hours a year. Next door, a tenant hires a diesel pump at ₹${dieselRate?.value ?? "…"} an hour.`
             .split(" ")
             .map((w, i) => <span key={i} className="fill-word">{w} </span>)}
         </h2>
         <div className="mt-10 grid max-w-4xl gap-6 text-[15px] text-fog sm:grid-cols-3">
           <p>
-            <span className="num text-2xl text-fog">{ceew ? fmt.pct(ceew.value) : "…"}</span><br />of solar pump energy used (1,131 pumps, Chhattisgarh) <SourceTag kind="published" />
+            <span className="num text-2xl text-fog">{buy ? `${Math.round(buy.value * 100)}%` : "…"}</span><br />of Bihar&apos;s farmers bought their irrigation water in the 2019 national survey <SourceTag kind="published" />
           </p>
           <p>
-            <span className="num text-2xl text-fog">{dieselShare ? fmt.pct(dieselShare.value) : "…"}</span><br />of Bihar&apos;s groundwater structures run on diesel <SourceTag kind="published" />
+            <span className="num text-2xl text-fog">{nums ? `₹${(nums.price_diesel.value as number).toFixed(2)}` : "…"}</span><br />is what a cubic metre of diesel water costs at ₹{dieselRate?.value ?? "…"} an hour in Chakhaji, Samastipur <SourceTag kind="published" />
           </p>
           <p>
-            <span className="num text-2xl text-fog">₹{dieselRate?.value ?? "…"}/h</span><br />diesel water in Chakhaji, Samastipur: {nums ? `₹${(nums.price_diesel.value as number).toFixed(2)}` : "…"} a cubic metre at 30 m³/h <SourceTag kind="published" />
+            <span className="num text-2xl text-fog">{shared ? `${fmt.n(shared[0])} to ${fmt.n(shared[1])} h` : "…"}</span><br />a year is what the same pump runs when its owner sells water to the neighbours <SourceTag kind="published" />
           </p>
         </div>
       </section>
@@ -264,7 +267,7 @@ export default function Home() {
             </p>
           </div>
           <div className="phone-card mx-auto w-full max-w-sm rounded-[28px] border-2 border-ink bg-paper p-5 text-ink shadow-[8px_8px_0_rgba(43,42,27,.16)]">
-            <div className="flex items-center justify-between text-[12px] text-mist"><span>Saathi · callback</span><span className="num">{story?.day ?? ""}</span></div>
+            <div className="flex items-center justify-between text-[13px] text-mist"><span>Saathi · callback</span><span className="num">{story?.day ?? ""}</span></div>
             <p className="deva mt-4 text-[17px] leading-relaxed" lang="mai">{story?.offer ? `${story.offer.greet} ${story.offer.mai}` : "…"}</p>
             <p className="mt-4 border-t border-ink/15 pt-3 text-[13px] leading-relaxed text-fog">{story?.offer?.en}</p>
             <div className="mt-4 flex gap-2 text-[13px]">
@@ -277,7 +280,7 @@ export default function Home() {
       </section>
 
       {/* 13:40 THE CLOUD (signature) */}
-      <section className="day relative z-10 flex h-[100svh] min-h-[600px] flex-col justify-center overflow-hidden pb-6 pt-28 md:pb-8 md:pt-24" aria-labelledby="t-cloud">
+      <section className="day relative z-10 flex min-h-[100svh] flex-col justify-center overflow-hidden pb-10 pt-20 md:h-[100svh] md:min-h-[600px] md:pb-8 md:pt-24" aria-labelledby="t-cloud">
         {plots.length > 0 && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-[0.07]" aria-hidden>
             <div className="w-[120vmin]"><PlotMosaic features={plots} /></div>
@@ -294,7 +297,7 @@ export default function Home() {
             </div>
             <div className="text-left md:text-right">
               <div className="num text-[clamp(2.6rem,6vw,5.5rem)] leading-none text-sun-ink"><span className="day-clock">18</span>:00</div>
-              <div className="text-[12px] text-mist">{day?.date} · real sun, held-out day <SourceTag kind="real" /></div>
+              <div className="text-[13px] text-mist">{day?.date} · real sun, held-out day <SourceTag kind="real" /></div>
             </div>
           </div>
           {chart && (
@@ -307,7 +310,7 @@ export default function Home() {
               </svg>
               <div className="cloud-note pointer-events-none absolute flex items-center gap-2" style={{ left: `${(chart.cloudX / chart.W) * 100}%`, top: `${(chart.cloudY / chart.H) * 100}%`, transform: chart.cloudX / chart.W > 0.6 ? "translate(calc(-100% + 7px), -7px)" : "translate(-7px, -7px)", flexDirection: chart.cloudX / chart.W > 0.6 ? "row-reverse" : "row" }}>
                 <span className="h-3.5 w-3.5 rounded-full bg-water ring-4 ring-water/25" />
-                <span className="hidden whitespace-nowrap rounded bg-night/80 px-2 py-0.5 text-[13px] text-water-ink md:inline">actual sun below the P10 forecast</span>
+                <span className="hidden whitespace-nowrap rounded bg-night/80 px-2 py-0.5 text-[13px] text-water-ink md:inline">less sun than the forecast thought possible</span>
               </div>
               </div>
               {story?.replay && (
@@ -323,9 +326,9 @@ export default function Home() {
                   })()}
                 </div>
               )}
-              <div className="mt-2 flex flex-wrap gap-4 text-[12px] text-mist">
-                <span><span className="mr-1.5 inline-block h-2 w-5 bg-sun/30 align-middle" />P10 to P90 forecast</span>
-                <span><span className="mr-1.5 inline-block w-5 border-t-2 border-sun-deep align-middle" />P50</span>
+              <div className="mt-2 flex flex-wrap gap-4 text-[13px] text-mist">
+                <span><span className="mr-1.5 inline-block h-2 w-5 bg-sun/30 align-middle" />likely range</span>
+                <span><span className="mr-1.5 inline-block w-5 border-t-2 border-sun-deep align-middle" />middle forecast</span>
                 <span><span className="mr-1.5 inline-block w-5 border-t-[3px] border-ink align-middle" />actual sun</span>
                 {story?.replay && <span><span className="mr-1.5 inline-block h-2 w-5 bg-water align-middle" />water slots, re-planned at 13:40</span>}
               </div>
@@ -343,17 +346,18 @@ export default function Home() {
                 const last = list[list.length - 1];
                 return last ? (
                   <>
-                    <div className="num flex items-center gap-2 text-[12px] text-water-ink">
+                    <div className="num flex items-center gap-2 text-[13px] text-water-ink">
                       <span className="ring-dot inline-block h-2.5 w-2.5 rounded-full bg-water" aria-hidden />
                       Saathi calls · {last.at} · {last.name}
                       {!live && <SourceTag kind="simulated" className="ml-auto" />}
                     </div>
                     <p className="deva mt-2 text-[15px]" lang="mai">{last.text}</p>
-                    {list.length > 1 && <p className="mt-2 text-[12px] text-mist">{list.length} farmers called about the change, each in their own language.</p>}
+                    {last.text_en && <p className="mt-1.5 text-[13px] leading-snug text-fog">{last.text_en}</p>}
+                    {list.length > 1 && <p className="mt-2 text-[13px] text-mist">{list.length} farmers called about the change, each in their own language.</p>}
                   </>
                 ) : (
                   <>
-                    <div className="text-[12px] text-water-ink">Plan-change calls</div>
+                    <div className="text-[13px] text-water-ink">Plan-change calls</div>
                     <p className="mt-2 text-[14px] text-fog">Run the day in the Village Twin to hear who gets called, and what they are told.</p>
                     <Link href="/twin" className="mt-3 inline-block text-[13px] text-sun-ink underline">Open the live day</Link>
                   </>
@@ -374,8 +378,8 @@ export default function Home() {
               Every booking leaves a receipt a funder can pay against.
             </h2>
             <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-fog">
-              Litres, kilowatt-hours, diesel and CO₂ avoided, read from the drive and chained by hash to the receipt before it. Edit one and the
-              chain breaks. Receipts become CSR claims, a lender&apos;s credit file, and, with a rule change, the state diesel subsidy.
+              Water, energy, diesel and CO₂ avoided, read from the drive and sealed to the receipt before it. Change one later and the check
+              names the receipt and what it used to say. Receipts become CSR claims, a lender&apos;s credit file, and, with a rule change, the state diesel subsidy.
             </p>
           </div>
           <div className="receipt-slot mx-auto w-full max-w-sm">{story?.receipt && <Receipt r={story.receipt} />}</div>
@@ -384,42 +388,20 @@ export default function Home() {
 
       {/* PROOF */}
       <section id="proof" className="relative z-10 mx-auto max-w-[1400px] px-5 py-[14vh] md:px-10" aria-labelledby="t-proof">
-        <div className="flex flex-wrap items-baseline justify-between gap-4">
-          <h2 id="t-proof" className="h-chapter ">The proof</h2>
-          <p className="max-w-xl text-[13px] text-mist">
-            {proof ? `${proof.setup.runs_per_policy} simulated years per policy on real NASA POWER weather (${proof.setup.years.join(", ")}, held out), real archived forecasts, ${proof.setup.seeds} synthetic villages. Bands are P10 to P90.` : "Loading reports/proof.json…"}{" "}
-            <SourceTag kind="simulated" />
-          </p>
-        </div>
-        {h && pol && (
-          <ol className="mt-12 border-t border-dashed border-fog/25">
-            <Row what="Sun put to work" to={pol.D.solar_share_used.p50 * 100} unit="% of the sun the panels give" base={`selling by the hour: ${fmt.pct(pol.B.solar_share_used.p50)} · published pumps: ${ceew ? fmt.pct(ceew.value) : "…"} · ${fmt.n(h.utilisation_D_kwh_per_kwp)} kWh/kWp a year`} />
-            <Row what="More solar used" to={h.utilisation_gain_vs_B * 100} prefix="+" unit="%" base={`from the mill, cutter and batteries · P10 ${fmt.signedPct(proof!.gains.utilisation_D_vs_B.p10)} to P90 ${fmt.signedPct(proof!.gains.utilisation_D_vs_B.p90)}`} />
-            <Row what="Farmer pays" to={h.farmer_rs_per_m3_D} dec={2} prefix="₹" unit="per m³" base={`diesel ₹${h.diesel_rs_per_m3.toFixed(2)} · ₹100 an hour of solar works out to ₹${h.farmer_rs_per_m3_B.toFixed(2)}, because a weak-sun hour gives less water`} tone="text-water-ink" />
-          </ol>
-        )}
-        {h && pol && (
-          <details className="mt-4">
-            <summary className="cursor-pointer py-2 text-[16px] underline underline-offset-4">Three more measurements</summary>
-            <ol className="mt-2 border-t border-dashed border-fog/25">
-            <Row what="Tenants' need met by solar" to={h.tenant_share_D * 100} unit="%" base={`baseline ${fmt.pct(h.tenant_share_B)} · Gini ${h.gini_D.toFixed(2)} vs ${h.gini_B.toFixed(2)}`} />
-            <Row what="Diesel avoided" to={h.diesel_l_avoided_D} unit="litres a year per pump" base={`${nums ? nums.diesel_per_ha.text : "…"} · ${fmt.n(h.co2_kg_avoided_D)} kg CO₂ at 2.6444 kg/L`} />
-            <Row what="Forecast skill" to={h.forecast_skill_vs_persistence * 100} unit="% over yesterday's sun" base={`held-out ${proof!.forecast.test_years.join("–")} · ${fmt.pct(h.forecast_skill_vs_climatology)} over climatology`} />
-            </ol>
-          </details>
-        )}
+        <h2 id="t-proof" className="h-chapter ">The same pump, run three ways</h2>
+        <p className="mt-4 max-w-[62ch] text-[17px] leading-relaxed text-fog">
+          {nums ? `Simulated: ${nums.sim_scale.text}. The middle year is shown.` : "Loading the measurements…"} <SourceTag kind="simulated" />
+        </p>
+        {canon && <div className="mt-10"><CompareTable canon={canon} big /></div>}
         {nums && (
-          <div className="mt-14 max-w-3xl border-l-2 border-sun/60 pl-5">
-            <div className="text-[13px] text-sun-ink">Where the gain comes from</div>
-            <p className="mt-2 font-serif text-[19px] leading-relaxed text-fog">
-              The mill, chaff cutter and battery packs make the {nums.gain_from_loads.text.split(" ")[0]}. Run greedily, the same loads use about as much
-              sun ({fmt.signedPct(nums.planner_vs_greedy.value as number, 1)} with the planner). What the planner decides is who gets the water: access
-              fairness (Gini) {nums.fairness.text}, the groundwater cap held in {nums.cap_held.text}, and a re-plan with a call to each farmer when a
-              cloud comes at 13:40.
+          <div className="mt-12 max-w-[68ch] border-l-2 border-sun/60 pl-5">
+            <h3 className="h-lead">Tested on real pumps before anything was claimed</h3>
+            <p className="mt-2 text-[17px] leading-relaxed text-fog">
+              The simulation first had to reproduce the {nums.field_check.text}. <Link href="/lab#limits" className="underline underline-offset-4">What it does not show</Link>
             </p>
           </div>
         )}
-        <Link href="/lab" className="mt-10 inline-block rounded-full border border-fog/40 px-5 py-2.5 text-[14px] hover:bg-ink/5">Every number, every band, every ablation →</Link>
+        <Link href="/lab" className="mt-10 inline-block rounded-full border border-fog/40 px-5 py-2.5 text-[14px] hover:bg-ink/5">See how it was measured</Link>
       </section>
 
       <Border className="relative z-10" id="bd-se" />
@@ -449,12 +431,12 @@ export default function Home() {
 
       <footer className="relative z-10 mx-auto max-w-[1400px] px-5 py-16 md:px-10">
         <div className="flex flex-wrap items-center justify-between gap-6">
-          <Link href="/twin" className="rounded-full bg-sun px-7 py-3.5 text-[16px] font-medium text-ink hover:bg-sun-deep">See today live</Link>
+          <Link href="/twin?live=1" className="rounded-full bg-sun px-7 py-3.5 text-[16px] font-medium text-ink hover:bg-sun-deep">See today live</Link>
           <ul className="flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-mist">
             {NAV.map((n) => <li key={n.href}><Link href={n.href} className="hover:text-fog">{n.label}</Link></li>)}
           </ul>
         </div>
-        <p className="mt-10 max-w-3xl text-[12px] leading-relaxed text-mist">
+        <p className="mt-10 max-w-3xl text-[13px] leading-relaxed text-mist">
           Weather and forecasts are real (NASA POWER, Open-Meteo archives). The village, its bookings and the drive are simulated. Prices and
           factors come from cited publications or are marked as assumptions in constants.yaml. Built for the Schneider Electric Yuva Yodha
           Energy Tech Hackathon 2026, Challenge 1.
@@ -471,19 +453,6 @@ function Clock({ t, label, dark = false }: { t: string; label: string; dark?: bo
       <span className={`h-px w-10 ${dark ? "bg-ink/40" : "bg-sun/50"}`} />
       <span className={`text-[14px] ${dark ? "text-ink/80" : "text-mist"}`}>{label}</span>
     </div>
-  );
-}
-
-function Row({ what, to, dec = 0, prefix = "", unit, base, tone = "text-sun-ink" }: { what: string; to: number; dec?: number; prefix?: string; unit: string; base: string; tone?: string }) {
-  return (
-    <li className="grid items-baseline gap-x-8 gap-y-1 border-b border-dashed border-fog/25 py-5 md:grid-cols-[220px_minmax(0,1fr)_minmax(0,320px)] md:py-7">
-      <div className="text-[14px] text-fog">{what}</div>
-      <div className={`num flex items-baseline gap-3 leading-none ${tone}`}>
-        <span className="text-[clamp(2.8rem,5.4vw,5rem)] font-medium ">{prefix}<span className="count" data-to={to} data-dec={dec}>{to.toLocaleString("en-IN", { maximumFractionDigits: dec, minimumFractionDigits: dec })}</span></span>
-        <span className="text-[15px] text-mist">{unit}</span>
-      </div>
-      <div className="num text-[13px] leading-relaxed text-mist md:text-right">{base}</div>
-    </li>
   );
 }
 

@@ -71,7 +71,7 @@ function SiteMap({ pumps, village, bounds, layer }: { pumps: Pump[]; village: Vi
           </g>
         ))}
       </svg>
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-mist">
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-mist">
         <SourceTag kind="real" /> Sentinel-2 L2A, 26 Jan 2025, 10 m
         <SourceTag kind="simulated" /> pumps and plots placed on the image
       </div>
@@ -136,7 +136,7 @@ export default function ClusterPage() {
           </div>}>
           <SiteMap pumps={data?.pumps ?? []} village={village} bounds={bounds} layer={layer} />
           {layer === "crops" && (
-            <p className="mt-2 text-[12px] text-mist">Classes from 30 clear Sentinel-2 dates (Jun 2024–May 2025) by NDVI phenology; seasons, not species, and not checked against field labels. This point sits on Samastipur town, so most of the image is built-up.</p>
+            <p className="mt-2 text-[13px] text-mist">Classes from 30 clear Sentinel-2 dates (Jun 2024–May 2025) by NDVI phenology; seasons, not species, and not checked against field labels. This point sits on Samastipur town, so most of the image is built-up.</p>
           )}
         </Panel>
 
@@ -148,35 +148,35 @@ export default function ClusterPage() {
               <Stat label="Asked for" value={fmt.n(totals.req)} unit="m³" />
               <Stat label="Clock" value={data?.clock ?? "–"} sub={data?.day} />
             </div>
-            <p className="mt-3 text-[12px] text-mist">Why watch for silence: on one state portal only {fmt.pct(data?.context.value)} of pumps that ever reported were still transmitting ({data?.context.note}).</p>
+            <p className="mt-3 text-[13px] text-mist">Why watch for silence: on one state portal only {fmt.pct(data?.context.value)} of pumps that ever reported were still transmitting ({data?.context.note}).</p>
           </Panel>
 
           {data?.pumps.map((p) => (
             <Panel key={p.pump_id} title={<span className="flex items-center gap-2"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: PUMP_COLOR[p.pump_id] }} />{p.name}</span>}
-              right={<Link href={`/passport/${p.pump_id}`} className="text-[12px] text-sun-ink underline-offset-2 hover:underline">Pump Passport →</Link>}>
+              right={<Link href={`/passport/${p.pump_id}`} className="text-[13px] text-sun-ink underline-offset-2 hover:underline">Pump Passport →</Link>}>
               <div className="grid gap-4 md:grid-cols-3">
                 <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-2 text-[12px] text-mist">Data health</div>
+                  <div className="flex items-center gap-2 text-[13px] text-mist">Data health</div>
                   <div className="flex items-center gap-2">
                     <span className={`h-2.5 w-2.5 rounded-full ${HEALTH[p.health.status].cls} ${p.health.status === "live" ? "motion-safe:animate-pulse" : ""}`} aria-hidden />
                     <span className={`text-lg ${p.health.alert ? "text-fault" : "text-ink"}`}>{HEALTH[p.health.status].en}</span>
                     <span className="text-[13px] text-mist" lang="hi">{HEALTH[p.health.status].hi}</span>
                   </div>
-                  <div className="text-[12px] text-mist">{p.health.reason_en}</div>
+                  <div className="text-[13px] text-mist">{p.health.reason_en}</div>
                   {data && <Heartbeat h={p.health} clock={data.clock} />}
-                  <div className="text-[12px] text-mist">{p.health.source}</div>
+                  <div className="text-[13px] text-mist">{p.health.source}</div>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-2 text-[12px] text-mist">Today <SourceTag kind="simulated" /></div>
+                  <div className="flex items-center gap-2 text-[13px] text-mist">Today <SourceTag kind="simulated" /></div>
                   <div className="num text-lg text-water-ink">{fmt.n(p.water_m3_p50)} <span className="text-[13px] text-mist">of {fmt.n(p.requested_m3)} m³</span></div>
-                  <div className="text-[12px] text-mist">{p.bookings_today} bookings · {p.plots} plots{p.fault ? <span className="text-fault"> · fault {p.fault}</span> : null}</div>
-                  {p.short_today.length > 0 && <div className="text-[12px] text-sun-ink">{p.short_today.length} bookings short today</div>}
+                  <div className="text-[13px] text-mist">{p.bookings_today} bookings · {p.plots} plots{p.fault ? <span className="text-fault"> · fault {p.fault}</span> : null}</div>
+                  {p.short_today.length > 0 && <div className="text-[13px] text-sun-ink">{p.short_today.length} bookings short today</div>}
                 </div>
                 <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-2 text-[12px] text-mist">Borewell water <SourceTag kind="simulated" /></div>
+                  <div className="flex items-center gap-2 text-[13px] text-mist">Borewell water <SourceTag kind="simulated" /></div>
                   <div className={`num text-lg ${QUAL[p.water_quality.restriction]}`}>{p.water_quality.ec_dsm} <span className="text-[13px] text-mist">dS/m · {p.water_quality.tds_mg_l} mg/l</span></div>
-                  <div className="text-[12px] text-mist">{p.water_quality.label_en}</div>
-                  <div className="text-[12px] text-mist" lang="hi">{p.water_quality.label_hi}</div>
+                  <div className="text-[13px] text-mist">{p.water_quality.label_en}</div>
+                  <div className="text-[13px] text-mist" lang="hi">{p.water_quality.label_hi}</div>
                 </div>
               </div>
               {(p.short_today.length > 0 || p.fault) && (
@@ -188,7 +188,7 @@ export default function ClusterPage() {
           ))}
 
           {sugg && (
-            <Panel title={`Transfers from ${sugg.pump_id}`} right={<span className="text-[12px] text-mist">within {700} m of field channel · needs confirmation</span>}>
+            <Panel title={`Transfers from ${sugg.pump_id}`} right={<span className="text-[13px] text-mist">within {700} m of field channel · needs confirmation</span>}>
               {sugg.suggestions.length === 0 ? <p className="text-[13px] text-mist">No reachable pump has spare sun for these bookings today.</p> : (
                 <ul className="flex flex-col gap-2">
                   {sugg.suggestions.map((s) => (
@@ -205,19 +205,19 @@ export default function ClusterPage() {
           {done && <p role="status" className="rounded-lg border border-leaf/40 bg-leaf/10 px-3 py-2 text-[13px] text-leaf-ink">Moved: {done}</p>}
 
           {recharge && (
-            <Panel title="Recharge pairing" right={<span className="text-[12px] text-mist">{recharge.period}</span>}>
+            <Panel title="Recharge pairing" right={<span className="text-[13px] text-mist">{recharge.period}</span>}>
               <p className="text-[13px] text-mist">The cluster drew <span className="num text-ink">{fmt.n(recharge.extraction_m3_per_year)} m³</span> of groundwater in the last year (drive-metered receipts). To put it back:</p>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 {recharge.options.map((o) => (
                   <div key={o.kind} className={`rounded-lg border p-3 ${recharge.cheapest === o.kind ? "border-water/60" : "border-soil"}`}>
                     <div className="flex items-center justify-between gap-2"><span className="text-ink">{o.name_en}</span><SourceTag kind={o.source_kind.startsWith("published") ? "published" : "assumption"} /></div>
-                    <div className="text-[12px] text-mist" lang="hi">{o.name_hi}</div>
+                    <div className="text-[13px] text-mist" lang="hi">{o.name_hi}</div>
                     <div className="num mt-2 text-2xl text-water-ink">{o.count} <span className="text-[13px] text-mist">× {fmt.n(o.m3_per_year_each)} m³/yr</span></div>
                     <div className="num text-[13px] text-mist">{fmt.rs(o.total_cost_rs)} · {fmt.rs(o.rs_per_m3_year, 1)} per m³ of yearly recharge</div>
                   </div>
                 ))}
               </div>
-              <p className="mt-2 text-[12px] text-mist">The shaft figure is a CGWB planning norm from a Rajasthan block plan; confirm a Bihar value before funding.</p>
+              <p className="mt-2 text-[13px] text-mist">The shaft figure is a CGWB planning norm from a Rajasthan block plan; confirm a Bihar value before funding.</p>
             </Panel>
           )}
         </div>

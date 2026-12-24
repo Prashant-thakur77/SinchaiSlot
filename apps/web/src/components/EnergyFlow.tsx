@@ -42,61 +42,61 @@ export function EnergyFlow({
       />
     </g>
   );
-  const node = (x: number, y: number, label: string, value: string, color: string, sub?: string) => (
-    <g transform={`translate(${x - 20},${y})`}>
-      <rect x="-80" y="-34" width="160" height="68" rx="10" fill="var(--night-2)" stroke={color} strokeOpacity="0.7" />
-      <text x="0" y="-10" textAnchor="middle" fontSize="15" fill="var(--mist)">
-        {label}
-      </text>
-      <text x="0" y="18" textAnchor="middle" fontSize="21" fill="var(--ink)" className="num">
-        {value}
-      </text>
-      {sub && (
-        <text x="90" y="5" textAnchor="start" fontSize="15" fill="var(--mist)" className="num">
-          {sub}
-        </text>
-      )}
+  const node = (x: number, label: string, value: string, sub: string, color: string, on: boolean) => (
+    <g transform={`translate(${x},386)`}>
+      <rect x="-70" y="-46" width="140" height="92" rx="12" fill="var(--night-2)" stroke={color} strokeWidth={on ? 2.5 : 1.5} strokeOpacity={on ? 1 : 0.6} />
+      <text y="-20" textAnchor="middle" fontSize="16" fill="var(--ink)">{label}</text>
+      <text y="9" textAnchor="middle" fontSize="23" fill={on ? "var(--ink)" : "var(--mist)"} className="num">{value}</text>
+      <text y="32" textAnchor="middle" fontSize="14" fill="var(--mist)" className="num">{sub}</text>
     </g>
   );
+  const pumping = pumpKw > 0.05;
+  const second = activeLoad === "chaff" ? "Chaff cutter" : "Flour mill";
   return (
-    <svg viewBox="0 0 820 330" className="block h-auto w-full" role="img"
+    <svg viewBox="0 0 470 440" className="mx-auto block h-auto w-full max-w-[560px]" role="img"
       aria-label={`Energy flow: ${pvKw.toFixed(2)} kW solar on the DC bus; through the drive ${pumpKw.toFixed(2)} kW to the pump and ${loadKw.toFixed(2)} kW to ${activeLoad ?? "no machine"}; ${batteryKw.toFixed(2)} kW through the DC charger to batteries`}>
       {/* sun */}
-      <g transform="translate(90,165)">
+      <g transform="translate(236,48)">
         <circle r="44" fill="var(--sun)" opacity={0.18 + Math.min(pvKw / 5, 1) * 0.6} />
         <SunFace r={22} />
-        <text y="74" textAnchor="middle" fontSize="15" fill="var(--mist)">Solar array 5 kWp</text>
-        <text y="98" textAnchor="middle" fontSize="21" fill="var(--ink)" className="num">{pvKw.toFixed(2)} kW</text>
+        <text x="58" y="-2" fontSize="16" fill="var(--ink)">Solar panels</text>
+        <text x="58" y="19" fontSize="14" fill="var(--mist)" className="num">5 kWp, {pvKw.toFixed(1)} kW now</text>
       </g>
-      {path("M 136 165 L 196 165", pvKw, "var(--sun)")}
-      {path("M 204 165 L 264 165", pumpKw + loadKw, "var(--sun)")}
-      {path("M 200 169 L 200 290 L 264 290", batteryKw, "var(--se)")}
-      <circle cx="200" cy="165" r="5" fill="var(--ink)" />
-      <text x="200" y="150" textAnchor="middle" fontSize="12" fill="var(--mist)">DC bus</text>
-      {/* DC charger: batteries never sit on the drive's AC output */}
-      <g transform="translate(330,290)">
-        <rect x="-66" y="-26" width="132" height="52" rx="8" fill="var(--night-3)" stroke="var(--se)" strokeOpacity="0.7" />
-        <text y="-4" textAnchor="middle" fontSize="14" fill="var(--ink)">DC charger</text>
-        <text y="15" textAnchor="middle" fontSize="12" fill="var(--mist)">spare sun only</text>
-      </g>
+      {path("M 236 94 L 236 128", pvKw, "var(--sun)")}
+      {path("M 236 128 L 156 128 L 156 158", pumpKw + loadKw, "var(--sun)")}
+      {path("M 236 128 L 394 128 L 394 158", batteryKw, "var(--se)")}
+      <circle cx="236" cy="128" r="6" fill="var(--ink)" />
       {/* drive */}
-      <g transform="translate(330,165)">
-        <rect x="-66" y="-52" width="132" height="104" rx="8" fill="var(--night-3)" stroke={fault ? "var(--fault)" : "var(--se)"} strokeWidth="2" />
-        <text y="-28" textAnchor="middle" fontSize="13" fill="var(--se-ink)">Schneider</text>
-        <text y="-8" textAnchor="middle" fontSize="15" fill="var(--ink)">Altivar Solar</text>
-        <text y="16" textAnchor="middle" fontSize="13" fill={fault ? "var(--fault)" : "var(--mist)"}>
-          {fault ? `FAULT ${fault}` : driveState.replaceAll("_", " ")}
+      <g transform="translate(156,206)">
+        <rect x="-112" y="-46" width="224" height="92" rx="12" fill="var(--night-3)" stroke={fault ? "var(--fault)" : "var(--se)"} strokeWidth="2.5" />
+        <text y="-21" textAnchor="middle" fontSize="14" fill="var(--se-ink)">Schneider</text>
+        <text y="4" textAnchor="middle" fontSize="20" fill="var(--ink)">Altivar Solar drive</text>
+        <text y="29" textAnchor="middle" fontSize="14" fill={fault ? "var(--fault)" : "var(--mist)"}>
+          {fault ? `stopped on fault ${fault}` : STATE[driveState] ?? driveState.replaceAll("_", " ")}
         </text>
-        <text y="38" textAnchor="middle" fontSize="12" fill="var(--mist)">simulated drive</text>
       </g>
-      {path("M 396 140 C 470 140 470 60 510 60", pumpKw, "var(--water)")}
-      {path("M 396 165 C 470 165 470 165 510 165", loadKw, "var(--sun)")}
-      {path("M 396 290 L 510 290", batteryKw, "var(--se)")}
-      <text x="452" y="88" textAnchor="middle" fontSize="12" fill={pumpKw > 0.05 ? "var(--ink)" : "var(--mist)"}>K1</text>
-      <text x="452" y="156" textAnchor="middle" fontSize="12" fill={loadKw > 0.05 ? "var(--ink)" : "var(--mist)"}>{activeLoad === "chaff" ? "K3" : "K2"}</text>
-      {node(610, 60, "Pump: water", `${flowM3h.toFixed(1)} m³/h`, "var(--water)", `${pumpKw.toFixed(1)} kW in`)}
-      {node(610, 165, activeLoad === "chaff" ? "Chaff cutter" : "Flour mill", `${loadKw.toFixed(2)} kW`, "var(--sun)", activeLoad ? "on" : "idle")}
-      {node(610, 290, "Battery packs", `${batteryKw.toFixed(2)} kW`, "var(--se)")}
+      {/* DC charger: batteries never sit on the drive's AC output */}
+      <g transform="translate(394,206)">
+        <rect x="-70" y="-46" width="140" height="92" rx="12" fill="var(--night-3)" stroke="var(--se)" strokeOpacity="0.7" strokeWidth="1.5" />
+        <text y="-8" textAnchor="middle" fontSize="16" fill="var(--ink)">DC charger</text>
+        <text y="16" textAnchor="middle" fontSize="14" fill="var(--mist)">spare sun only</text>
+      </g>
+      {path("M 106 254 C 106 296 76 296 76 338", pumpKw, "var(--water)")}
+      {path("M 206 254 C 206 296 236 296 236 338", loadKw, "var(--sun)")}
+      {path("M 394 254 L 394 338", batteryKw, "var(--se)")}
+      <text x="112" y="304" fontSize="14" fill={pumping ? "var(--ink)" : "var(--mist)"}>K1</text>
+      <text x="200" y="304" textAnchor="end" fontSize="14" fill={loadKw > 0.05 ? "var(--ink)" : "var(--mist)"}>{activeLoad === "chaff" ? "K3" : "K2"}</text>
+      {node(76, "Water", pumping ? `${flowM3h.toFixed(1)} m³/h` : "off", pumping ? `${pumpKw.toFixed(1)} kW` : "pump resting", "var(--water)", pumping)}
+      {node(236, second, loadKw > 0.05 ? `${loadKw.toFixed(1)} kW` : "off", loadKw > 0.05 ? "running" : "waits for water", "var(--sun)", loadKw > 0.05)}
+      {node(394, "Battery packs", batteryKw > 0.05 ? `${batteryKw.toFixed(1)} kW` : "off", batteryKw > 0.05 ? "charging" : "no sun to spare", "var(--se)", batteryKw > 0.05)}
     </svg>
   );
 }
+
+const STATE: Record<string, string> = {
+  operation_enabled: "running, simulated",
+  switched_on: "ready, simulated",
+  ready_to_switch_on: "ready, simulated",
+  switch_on_disabled: "stopped, simulated",
+  fault: "stopped on a fault",
+};

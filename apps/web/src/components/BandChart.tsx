@@ -2,7 +2,7 @@
 
 import { scaleLinear } from "d3-scale";
 import { area, curveMonotoneX, line } from "d3-shape";
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 type Props = {
   labels: string[];
@@ -21,7 +21,10 @@ type Props = {
   title?: string;
 };
 
-/** Forecast band: P10-P90 haze, P50 line, actual sun as a solid line, a "now" cursor. */
+export const PAD = { l: 38, r: 8 }; // pixels either side of the plot, also used to place a cloud over it
+
+/** Forecast band: the likely range as haze, the middle forecast as a dashed line, the actual sun as a solid line, a "now" cursor.
+ *  Drawn at its real pixel width, so the text stays readable on a phone. */
 export function BandChart({
   labels,
   q10,
@@ -36,12 +39,20 @@ export function BandChart({
   unit = "kW",
   showAxis = true,
   annotate = [],
-  title = "Solar power forecast with P10 to P90 band",
+  title = "Solar power: the likely range, the middle forecast and the actual sun so far",
 }: Props) {
   const id = useId().replace(/:/g, "");
-  const W = 1000;
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(1000);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const o = new ResizeObserver(([e]) => setW(Math.max(240, Math.round(e.contentRect.width))));
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
   const H = height;
-  const pad = { l: showAxis ? 38 : 4, r: 8, t: 12, b: showAxis ? 26 : 4 };
+  const pad = { l: showAxis ? PAD.l : 4, r: PAD.r, t: showAxis ? 22 : 12, b: showAxis ? 26 : 4 };
   const n = labels.length;
   const max = yMax ?? Math.max(1, ...q90, ...(actual ?? [])) * 1.08;
   const x = scaleLinear().domain([0, n - 1]).range([pad.l, W - pad.r]);
@@ -51,9 +62,10 @@ export function BandChart({
   const mk = (arr: number[], upto = arr.length - 1) =>
     line<number>().x((i) => x(i)).y((i) => y(arr[i])).curve(curveMonotoneX)(idx.filter((i) => i <= upto)) ?? "";
   const ticks = y.ticks(4);
-  const tickEvery = Math.max(1, Math.round(n / 8));
+  const tickEvery = W < 520 ? 6 : 4;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={title}>
+    <div ref={box} className="w-full">
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} className="block" role="img" aria-label={title}>
       <defs>
         <linearGradient id={`b${id}`} x1="0" x2="0" y1="0" y2="1">
           <stop offset="0" stopColor="var(--sun)" stopOpacity="0.38" />
@@ -64,13 +76,13 @@ export function BandChart({
         ticks.map((t) => (
           <g key={t}>
             <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="var(--soil)" strokeWidth="1" />
-            <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" className="num" fontSize="11" fill="var(--mist)">
+            <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" className="num" fontSize="13" fill="var(--mist)">
               {t}
             </text>
           </g>
         ))}
       {showAxis && (
-        <text x={pad.l - 8} y={pad.t - 2} textAnchor="end" fontSize="10" fill="var(--mist)">
+        <text x={pad.l - 8} y={12} textAnchor="end" fontSize="13" fill="var(--mist)">
           {unit}
         </text>
       )}
@@ -89,7 +101,7 @@ export function BandChart({
       {annotate.map((a) => (
         <g key={a.index + a.text}>
           <line x1={x(a.index)} x2={x(a.index)} y1={pad.t + 14} y2={H - pad.b} stroke="var(--fog)" strokeDasharray="2 3" />
-          <text x={x(a.index) + 6} y={pad.t + 12} fontSize="12" fill="var(--fog)">
+          <text x={x(a.index) + 6} y={pad.t + 12} fontSize="13" fill="var(--fog)">
             {a.text}
           </text>
         </g>
@@ -97,29 +109,30 @@ export function BandChart({
       {showAxis &&
         labels.map((l, i) =>
           i % tickEvery === 0 ? (
-            <text key={l + i} x={x(i)} y={H - 6} textAnchor="middle" className="num" fontSize="11" fill="var(--mist)">
+            <text key={l + i} x={x(i)} y={H - 6} textAnchor="middle" className="num" fontSize="13" fill="var(--mist)">
               {l}
             </text>
           ) : null,
         )}
     </svg>
+    </div>
   );
 }
 
 export function BandLegend() {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-mist">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-mist">
       <span className="inline-flex items-center gap-1.5">
-        <span className="h-2.5 w-5 rounded-sm bg-sun/30" /> P10 to P90 forecast
+        <span className="h-2.5 w-5 rounded-sm bg-sun/30" /> likely range
       </span>
       <span className="inline-flex items-center gap-1.5">
-        <span className="h-0 w-5 border-t-2 border-dashed border-sun-deep" /> P50 forecast
+        <span className="h-0 w-5 border-t-2 border-dashed border-sun-deep" /> middle forecast
       </span>
       <span className="inline-flex items-center gap-1.5">
-        <span className="h-0 w-5 border-t-[3px] border-ink" /> Actual sun
+        <span className="h-0 w-5 border-t-[3px] border-ink" /> actual sun
       </span>
       <span className="inline-flex items-center gap-1.5">
-        <span className="h-3 w-px bg-water" /> Now
+        <span className="h-3 w-px bg-water" /> now
       </span>
     </div>
   );

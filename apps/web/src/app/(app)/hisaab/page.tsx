@@ -3,19 +3,20 @@
 import { useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { Btn } from "@/components/ui";
-import { postJSON } from "@/lib/api";
+import { fmt, postJSON } from "@/lib/api";
 
 type Answer = { answer: string; sql: string | null; columns?: string[]; rows?: (string | number | null)[][]; chart?: boolean };
 
 const EXAMPLES = [
-  "How much diesel did we avoid in February 2024?",
-  "How much solar water in March 2024?",
-  "Water to tenants vs landholders",
+  "How much diesel did we avoid in January 2024?",
+  "Water to tenants and landholders",
   "Revenue by service",
   "Mill and battery energy",
-  "Daily water in February 2024",
+  "Daily water in January 2024",
   "पानी कितना दिया?",
 ];
+
+const LABEL: Record<string, string> = { true: "tenants", "1": "tenants", false: "landholders", "0": "landholders", mill: "flour mill", chaff: "chaff cutter", battery: "battery packs" };
 
 export default function HisaabPage() {
   const [q, setQ] = useState(EXAMPLES[0]);
@@ -26,6 +27,8 @@ export default function HisaabPage() {
     setQ(question);
     try {
       setA(await postJSON<Answer>("/api/agents/hisaab", { text: question }));
+    } catch (e) {
+      setA({ answer: e instanceof Error ? e.message : "No answer came back. Please ask again.", sql: null });
     } finally {
       setBusy(false);
     }
@@ -46,14 +49,14 @@ export default function HisaabPage() {
         </form>
         <div className="flex flex-wrap gap-1.5">
           {EXAMPLES.map((e) => (
-            <button key={e} onClick={() => ask(e)} className="deva rounded-full border border-soil px-3 py-1 text-[12px] text-fog hover:bg-night-2">{e}</button>
+            <button key={e} onClick={() => ask(e)} className="deva rounded-full border border-soil px-3 py-1 text-[13px] text-fog hover:bg-night-2">{e}</button>
           ))}
         </div>
         {a && (
           <article className="paper perforated relative rounded-b-lg px-6 pb-6 pt-7 text-ink shadow-[0_24px_50px_-20px_rgba(110,80,30,.22)]" aria-live="polite">
             <div className="flex items-baseline justify-between gap-3 border-b border-ink/15 pb-2">
               <span className="h-lead">Hisaab</span>
-              <span className="text-[12px] text-ink/60">read-only, row-limited SQL over verified receipts</span>
+              <span className="text-[13px] text-ink/60">reads the receipts, cannot change them</span>
             </div>
             <p className="deva mt-3 text-[16px] text-ink/70">{q}</p>
             <p className="mt-2 bg-[repeating-linear-gradient(to_bottom,transparent_0_31px,rgba(19,32,26,.12)_31px_32px)] text-[22px] leading-[32px]">{a.answer}</p>
@@ -61,17 +64,17 @@ export default function HisaabPage() {
               <ul className="mt-4 flex flex-col gap-1.5">
                 {a.rows.slice(0, 40).map((r, i) => (
                   <li key={i} className="grid grid-cols-[120px_minmax(0,1fr)_80px] items-center gap-3 text-[13px]">
-                    <span className="num truncate text-ink/75">{String(r[0])}</span>
+                    <span className="num truncate text-ink/75">{LABEL[String(r[0])] ?? String(r[0])}</span>
                     <span className="h-2.5 rounded-sm bg-[#1f6f9f]" style={{ width: `${(Number(r[numericCol]) / max) * 100}%` }} />
-                    <span className="num text-right">{String(r[numericCol])}</span>
+                    <span className="num text-right">{fmt.n(Number(r[numericCol]))}</span>
                   </li>
                 ))}
               </ul>
             )}
             {a.sql && (
               <details className="mt-4">
-                <summary className="cursor-pointer text-[12px] text-ink/65">SQL that ran</summary>
-                <pre tabIndex={0} className="num mt-2 overflow-auto rounded bg-ink/5 p-3 text-[12px] text-ink/80">{a.sql}</pre>
+                <summary className="cursor-pointer text-[13px] text-ink/65">The query it ran</summary>
+                <pre tabIndex={0} className="num mt-2 overflow-auto rounded bg-ink/5 p-3 text-[13px] text-ink/80">{a.sql}</pre>
               </details>
             )}
           </article>

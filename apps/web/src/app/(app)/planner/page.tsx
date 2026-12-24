@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { BandChart, BandLegend } from "@/components/BandChart";
+import { useMemo, useRef, useState } from "react";
+import { BandChart, BandLegend, PAD } from "@/components/BandChart";
+import { CloudStory } from "@/components/CloudStory";
 import { Gantt } from "@/components/Gantt";
 import { Shell } from "@/components/Shell";
 import { Btn, ErrorNote, Roll, SourceTag } from "@/components/ui";
@@ -20,7 +21,7 @@ type WhatIf = {
 const HOURS_ALL = Array.from({ length: 25 }, (_, i) => `${String(6 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 
 export default function PlannerPage() {
-  const { data: snap, error } = useApi<Snapshot>("/api/state", 1500);
+  const { data: snap, error, reload } = useApi<Snapshot>("/api/state", 1500);
   const [from, setFrom] = useState("13:00");
   const [to, setTo] = useState("15:00");
   const [cut, setCut] = useState(50);
@@ -34,73 +35,71 @@ export default function PlannerPage() {
   const lastDiff = snap?.diffs[snap.diffs.length - 1];
   const moved = new Set((lastDiff?.changes ?? []).map((c) => c.subject));
 
+  const [failed, setFailed] = useState<string | null>(null);
   const simulate = async () => {
     setBusy(true);
+    setFailed(null);
     try {
       setWhatIf(
         await postJSON<WhatIf>("/api/tools/what_if", { args: { cloud_factor: 1 - cut / 100, from_hhmm: from, to_hhmm: to } }, OPERATOR_TOKEN),
       );
+    } catch (e) {
+      setFailed(e instanceof Error ? e.message : "The plan could not be worked out. Please try again.");
     } finally {
       setBusy(false);
     }
   };
 
-  // Drag across the forecast to place a cloud: x maps to the chart's slot axis (BandChart: pad.l 38, pad.r 8 of 1000).
+  // Drag across the forecast to place a cloud: x maps to the chart's half-hours.
   const chartRef = useRef<HTMLDivElement>(null);
-  const ganttRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const g = ganttRef.current;
-    if (!g || now < 0 || g.scrollWidth <= g.clientWidth) return;
-    g.scrollLeft = Math.max(0, (now / 24) * g.scrollWidth - g.clientWidth / 2);
-  }, [now]);
   const [drag, setDrag] = useState<number | null>(null);
   const idxAt = (clientX: number) => {
     const r = chartRef.current?.getBoundingClientRect();
     if (!r) return 0;
-    const vx = ((clientX - r.left) / r.width) * 1000;
-    return Math.max(0, Math.min(24, Math.round(((vx - 38) / 954) * 23)));
+    return Math.max(0, Math.min(24, Math.round(((clientX - r.left - PAD.l) / (r.width - PAD.l - PAD.r)) * 23)));
   };
   const lab = (i: number) => `${String(6 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`;
   const fromI = HOURS_ALL.indexOf(from);
   const toI = HOURS_ALL.indexOf(to);
-  const leftPct = ((38 + (Math.max(0, fromI) / 23) * 954) / 1000) * 100;
-  const rightPct = ((38 + (Math.max(0, Math.min(23, toI)) / 23) * 954) / 1000) * 100;
+  const at = (i: number) => `calc(${PAD.l}px + (100% - ${PAD.l + PAD.r}px) * ${Math.max(0, Math.min(23, i)) / 23})`;
+  const wide = `calc((100% - ${PAD.l + PAD.r}px) * ${Math.max(0, Math.min(23, toI) - Math.max(0, fromI)) / 23})`;
 
   return (
     <Shell title="Day planner (Surya)">
       <ErrorNote error={error} />
+      <CloudStory snap={snap} reload={reload} />
       <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
         <section aria-label="Today's plan" className="min-w-0">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2 text-[12px] text-mist">Plan v{snap?.plan_version ?? "–"} · two-stage stochastic MILP over P10 / P50 / P90 sun <SourceTag kind="model" /></div>
+              <div className="flex items-center gap-2 text-[14px] text-mist">Plan {snap?.plan_version ?? "–"} of the day, checked against a dim, a middle and a bright sun <SourceTag kind="model" /></div>
               <h2 className="mt-1 text-[clamp(1.5rem,2.3vw,2rem)] font-semibold leading-tight">
                 Water first: <span className="text-water-ink"><Roll value={fmt.n(snap?.summary.water_m3_p50, 0)} /> m³</span> planned, then <span className="text-sun-ink"><Roll value={fmt.n((snap?.summary.mill_kwh_p50 ?? 0) + (snap?.summary.chaff_kwh_p50 ?? 0) + (snap?.summary.battery_kwh_p50 ?? 0), 1)} /> kWh</span> for the mill and batteries.
               </h2>
             </div>
-            <span className="num text-[12px] text-mist">P10 keeps {fmt.n(snap?.summary.water_m3_p10, 0)} m³ even on a dim day</span>
+            <span className="num text-[14px] text-mist">Even on a dim day: {fmt.n(snap?.summary.water_m3_p10, 0)} m³</span>
           </div>
 
           {/* The sky over the plan: drag to place a cloud */}
           <div className="mt-5 rounded-[20px] border border-soil bg-night-2 p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="text-[13px] font-medium text-fog">Sun the plan is built on</h3>
-              <span className="text-[12px] text-mist">Drag across the sky to place a cloud</span>
+              <h3 className="text-[18px] font-semibold text-ink">The sun this plan expects</h3>
+              <span className="text-[14px] text-mist">Drag across the sky to place a cloud</span>
             </div>
-            <div role="region" tabIndex={0} aria-label="Forecast chart, scrolls sideways on small screens" className="mt-2 overflow-x-auto">
+            <div className="mt-2">
             <div
               ref={chartRef}
-              className="relative min-w-[560px] cursor-crosshair touch-none select-none"
+              className="relative cursor-crosshair touch-none select-none"
               onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture?.(e.pointerId); const i = idxAt(e.clientX); setDrag(i); setFrom(lab(i)); setTo(lab(Math.min(24, i + 1))); setWhatIf(null); }}
               onPointerMove={(e) => { if (drag === null) return; const i = idxAt(e.clientX); setFrom(lab(Math.min(drag, i))); setTo(lab(Math.max(drag, i) + (i === drag ? 1 : 0))); }}
               onPointerUp={() => setDrag(null)}
             >
-              {snap && <BandChart labels={snap.forecast.labels} q10={snap.forecast.q10} q50={snap.forecast.q50} q90={snap.forecast.q90} actual={snap.forecast.actual} actualUpTo={now} nowIndex={now} height={190} />}
+              {snap && <BandChart labels={snap.forecast.labels} q10={snap.forecast.q10} q50={snap.forecast.q50} q90={snap.forecast.q90} actual={snap.forecast.actual} actualUpTo={now} nowIndex={now} height={210} />}
 
               {fromI >= 0 && toI > fromI && (
-                <div className="pointer-events-none absolute top-[4%] h-[78%] transition-[left,width] duration-150" style={{ left: `${leftPct}%`, width: `${Math.max(1, rightPct - leftPct)}%` }} aria-hidden>
+                <div className="pointer-events-none absolute top-[4%] h-[78%] transition-[left,width] duration-150" style={{ left: at(fromI), width: wide }} aria-hidden>
                   <div className="h-full w-full rounded-[40%] bg-[radial-gradient(closest-side,rgba(70,88,96,.78),rgba(70,88,96,0))]" style={{ opacity: 0.35 + cut / 140 }} />
-                  <span className="num absolute -top-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-night/85 px-1.5 text-[12px] text-fog">{from}–{to} · −{cut}% sun</span>
+                  <span className="num absolute -top-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-night/85 px-1.5 text-[13px] text-fog">{from}–{to} · −{cut}% sun</span>
                 </div>
               )}
             </div>
@@ -118,9 +117,10 @@ export default function PlannerPage() {
               </label>
               <Btn type="submit" tone="sun" disabled={busy}>{busy ? "Solving…" : "What would move?"}</Btn>
             </form>
+            {failed && <p role="alert" className="mt-3 text-[15px] text-fault">{failed}</p>}
             {whatIf && (
               <div className="mt-4 border-t border-soil pt-3" role="status">
-                <p className="num text-[12px] text-mist">Your cloud: {from}–{to}, {cut}% of the sun lost under it.</p>
+                <p className="num text-[13px] text-mist">Your cloud: {from}–{to}, {cut}% of the sun lost under it.</p>
                 <p className="mt-1 text-[14px] text-fog">
                   Water <span className="num text-water-ink">{fmt.n(whatIf.water_m3_p50_before)} → {fmt.n(whatIf.water_m3_p50_after)} m³</span>, mill <span className="num text-sun-ink">{fmt.n(whatIf.mill_kwh_before, 1)} → {fmt.n(whatIf.mill_kwh_after, 1)} kWh</span>, batteries end at <span className="num">{fmt.n(whatIf.battery_kwh_after, 1)} kWh</span>. Nothing is changed until the real sky does this.
                 </p>
@@ -134,21 +134,21 @@ export default function PlannerPage() {
 
           {/* The plan itself, slot by slot, on the same time axis */}
           <div className="mt-5">
-            <h3 className="mb-2 text-[13px] font-medium text-fog">Who gets the sun, slot by slot</h3>
-            {snap && <div ref={ganttRef} role="region" className="overflow-x-auto" tabIndex={0} aria-label="Plan timeline, scrolls sideways on small screens"><div className="min-w-[720px]"><Gantt slots={snap.slots} nowIndex={now} highlight={moved} /></div></div>}
+            <h3 className="mb-3 text-[18px] font-semibold text-ink">Who gets the sun, half hour by half hour</h3>
+            {snap && <Gantt slots={snap.slots} nowIndex={now} highlight={moved} />}
           </div>
         </section>
 
         {/* Plan changes as a dated log */}
         <aside aria-label="Why the plan changed" className="min-w-0">
           <h2 className="text-[18px] font-semibold text-ink">Why the plan changed</h2>
-          {!snap?.diffs.length && <p className="mt-2 text-sm text-mist">No re-plans yet. At 13:40 the nowcast replaces the afternoon forecast with what the sky is actually doing; click 13:45 on the day bar.</p>}
+          {!snap?.diffs.length && <p className="mt-2 text-sm text-mist">Nothing has changed yet. At 13:40 a cloud comes and the plan is made again with the sky as it is. Press “Cloud at 13:45” above to see it.</p>}
           <ol className="mt-3 flex flex-col border-l border-soil">
             {[...(snap?.diffs ?? [])].reverse().map((d) => (
               <li key={d.version} className="relative pb-5 pl-5">
                 <span className="absolute -left-[5px] top-1 h-[9px] w-[9px] rounded-full bg-water" aria-hidden />
-                <div className="num text-[12px] text-water-ink">{d.at} · plan v{d.version}</div>
-                <div className="text-[12px] text-mist">{d.reason}</div>
+                <div className="num text-[13px] text-water-ink">{d.at} · plan v{d.version}</div>
+                <div className="text-[13px] text-mist">{d.reason}</div>
                 <ul className="mt-2 flex flex-col gap-2 break-words text-[13px]">
                   {d.changes.length === 0 && <li className="text-mist">No slot moved.</li>}
                   {d.changes.map((c, i) => (
@@ -171,13 +171,13 @@ export default function PlannerPage() {
 /** The rules the planner follows when sun is short, so the pump owner and every farmer can check them. */
 function OwnerRules() {
   const rules: [string, string][] = [
-    ["Water comes first", "The mill, chaff cutter and battery packs only get sun the bookings cannot use. In the optimiser, a cubic metre of water outweighs any kilowatt-hour sold."],
-    ["Everyone due today gets a turn", "Every household with a booking due today gets at least one slot. If there are fewer good slots than households, tenants are seated first."],
-    ["No one is starved", "Each household has a fair share of today's forecast water; falling below it costs the plan, so one large booking cannot take the whole day."],
-    ["What moves you up", "A crop at its most water-sensitive stage (+0.5), a booking paid in advance (+0.5). In the year-long simulation, each day waited adds +0.5 and a missed deadline +1.5."],
-    ["What does not", "Who you are. The owner has no queue jump: their own water is free and they take the largest share of the income, but their bookings wait in the same plan as everyone else's."],
-    ["Nobody is moved at the last moment", "The running slot and the next 60 minutes are frozen when the plan changes; every move is explained and the farmer is called."],
-    ["The cap is hard", "The cluster's groundwater budget is a limit in every scenario, not a weight. The owner cannot sell past it."],
+    ["Water comes first", "The mill, the chaff cutter and the battery packs get only the sun the bookings cannot use."],
+    ["A promised time is kept", "A new booking gets the sun that is still free, never a time somebody else was given. Only a change in the weather moves a promised time, and then the farmer is called."],
+    ["If a cloud leaves too little", "Paid water comes before water that is only held, and a crop at flowering before one that can wait. Every farmer who has paid and is due today gets at least one half hour; tenants are seated first."],
+    ["The owner's own field", "In the yearly test the owner's own field always gets a yes: nobody shares a pump that leaves their own crop dry. Within a day the owner waits in the same plan as everyone else, and so does a large farmer."],
+    ["Nobody is moved at the last moment", "The half hour that is running and the next one stay as they are when the plan changes."],
+    ["The water limit is hard", "The season's groundwater limit holds in a dim, a middle and a bright day. The owner cannot sell past it."],
+    ["In the yearly test: finish, then start", "A field is promised only if the coming days' sun can finish it, and a field that has been started is finished first. Whoever is left out goes first next time."],
   ];
   return (
     <section aria-labelledby="t-rules" className="mt-8 border-t border-soil pt-6">
@@ -191,7 +191,7 @@ function OwnerRules() {
           </div>
         ))}
       </dl>
-      <p className="mt-4 text-[12px] text-mist">Source: services/planner/sinchai_planner/optimizer.py (objective and constraints), services/api/sinchai_api/state.py (weights in the live demo), services/sim/sinchai_sim/policies.py (weights in the simulation).</p>
+      <p className="mt-4 text-[14px] text-mist">The code behind it: optimizer.py and promise.py in services/planner, state.py for this village, policies.py for the yearly test.</p>
     </section>
   );
 }

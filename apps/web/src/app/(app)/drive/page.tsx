@@ -5,6 +5,7 @@ import { line } from "d3-shape";
 import { useState } from "react";
 import { Shell } from "@/components/Shell";
 import { Changeover } from "@/components/Changeover";
+import { DesignPack, FirmwarePanel } from "@/components/DesignPack";
 import { PumpDoctor } from "@/components/PumpDoctor";
 import { RetrofitTable } from "@/components/RetrofitTable";
 import { Btn, ErrorNote, Panel, SourceTag } from "@/components/ui";
@@ -53,7 +54,7 @@ export default function DrivePage() {
   const running = d?.state === "operation_enabled";
 
   return (
-    <Shell title="Schneider Altivar Solar">
+    <Shell title="Altivar Solar drive">
       <ErrorNote error={error} />
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
@@ -61,10 +62,10 @@ export default function DrivePage() {
           <div className="device rounded-xl border border-ink bg-[#344a3f] p-5 shadow-xl">
             <div className="flex items-center justify-between">
               <div>
-                <div className="text-[12px] font-semibold tracking-wide text-se-ink">Schneider Electric</div>
+                <div className="text-[13px] font-semibold tracking-wide text-se-ink">Schneider Electric</div>
                 <div className="text-xl font-semibold">Altivar Solar ATV320</div>
               </div>
-              <div className="text-right text-[12px] text-mist">
+              <div className="text-right text-[13px] text-mist">
                 Modbus ID 1 · 19200 8E1
                 <br />
                 <span className="text-water-ink">simulated drive</span> <SourceTag kind="simulated" />
@@ -72,7 +73,7 @@ export default function DrivePage() {
             </div>
             <div className="mt-4 grid grid-cols-[1fr_auto] gap-4">
               <div className="rounded-md border border-black/50 bg-[#0a1210] p-4 shadow-inner" aria-live="polite">
-                <div className="num text-[12px] text-se-ink/80">{d?.fault ? "FLT" : running ? (d?.extras.low_light ? "LOW LIGHT" : "RUN") : "RDY"}</div>
+                <div className="num text-[13px] text-se-ink/80">{d?.fault ? "FLT" : running ? (d?.extras.low_light ? "LOW LIGHT" : "RUN") : "RDY"}</div>
                 <div className="num text-5xl tracking-tight text-se-ink" style={{ textShadow: "0 0 12px rgba(61,205,88,.45)" }}>
                   {d?.fault ? d.fault : `${(d?.freq_hz ?? 0).toFixed(1)}`}
                   {!d?.fault && <span className="ml-1 text-xl">Hz</span>}
@@ -83,7 +84,7 @@ export default function DrivePage() {
                   <span>{(d?.energy_kwh ?? 0).toFixed(0)} kWh</span>
                 </div>
               </div>
-              <div className="flex flex-col justify-center gap-2 text-[12px]">
+              <div className="flex flex-col justify-center gap-2 text-[13px]">
                 {[
                   { l: "RDY", on: !!d && !d.fault, c: "bg-se" },
                   { l: "RUN", on: running && !d?.extras.low_light, c: "bg-se" },
@@ -97,7 +98,7 @@ export default function DrivePage() {
               </div>
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              <label className="text-[12px] text-mist">
+              <label className="text-[13px] text-mist">
                 Inject fault{" "}
                 <select value={fault} onChange={(e) => setFault(e.target.value)} className="ml-1 rounded border border-soil bg-night px-2 py-1 text-fog">
                   {(faults ?? []).filter((f) => f.lft !== null).map((f) => (
@@ -109,13 +110,13 @@ export default function DrivePage() {
               <Btn disabled={busy} onClick={() => act(() => postJSON("/api/drive/dry_run", { on: true }))}>Well runs dry</Btn>
               <Btn disabled={busy} onClick={() => act(() => postJSON("/api/drive/dry_run", { on: false }))}>Water back</Btn>
             </div>
-            <p className="mt-2 text-[12px] text-mist">{d?.extras.note}</p>
+            <p className="mt-2 text-[13px] text-mist">{d?.extras.note}</p>
           </div>
 
-          <Panel title="Telemetry, register by register" right={<span className="text-[12px] text-mist">addresses from the ATV320 Modbus manual NVE41308</span>}>
+          <Panel title="Telemetry, register by register" right={<span className="text-[13px] text-mist">addresses from the ATV320 Modbus manual NVE41308</span>}>
             <table className="num w-full text-[13px]">
               <thead>
-                <tr className="text-left text-[12px] text-mist">
+                <tr className="text-left text-[13px] text-mist">
                   <th className="pb-2 font-normal">Value</th>
                   <th className="pb-2 font-normal">Register</th>
                   <th className="pb-2 text-right font-normal">Reading</th>
@@ -127,7 +128,7 @@ export default function DrivePage() {
                   return (
                     <tr key={r.reg} className="border-t border-soil">
                       <td className="py-1.5 font-sans">{r.label}</td>
-                      <td className="py-1.5 text-mist">{r.reg} <span className="text-[12px]">@{r.addr}</span></td>
+                      <td className="py-1.5 text-mist">{r.reg} <span className="text-[13px]">@{r.addr}</span></td>
                       <td className="py-1.5 text-right">
                         {typeof v === "number" ? v.toFixed(r.digits ?? 0) : String(v ?? "–").replaceAll("_", " ")} <span className="text-mist">{r.unit}</span>
                       </td>
@@ -136,9 +137,9 @@ export default function DrivePage() {
                 })}
               </tbody>
             </table>
-            <p className="mt-3 text-[12px] text-mist">
-              No published Modbus address exists for PV voltage, PV power, MPPT state or the drive&apos;s own flow estimate; they are
-              marked UNVERIFIED and never read over Modbus: {d?.unverified_registers.slice(-6).join(", ")}.
+            <p className="mt-3 text-[14px] leading-relaxed text-mist">
+              Schneider&apos;s manual gives no Modbus address for panel voltage, panel power, sun tracking or the drive&apos;s own flow
+              estimate, so we do not read them ({d?.unverified_registers.slice(-6).join(", ")}).
             </p>
           </Panel>
         </div>
@@ -146,20 +147,20 @@ export default function DrivePage() {
         <div className="flex min-w-0 flex-col gap-4">
           <Panel title="The drive is the meter" right={<SourceTag kind="model" />}>
             {cal && <CalibChart cal={cal} />}
-            <p className="mt-2 text-[12px] text-mist">
-              Water is estimated from the drive&apos;s frequency (pump curve, affinity laws) and cross-checked with its power. A flow meter
-              is needed only to calibrate: fitted factor k = <span className="num text-fog">{cal?.k.toFixed(3)}</span>. Below{" "}
-              <span className="num">{cal?.cutoff_kw.toFixed(2)} kW</span> the pump lifts no water, so the planner sends that sun to the mill
-              or batteries. {cal?.label}
+            <p className="mt-3 text-[15px] leading-relaxed text-fog">
+              The drive&apos;s speed gives the water, from the pump curve, and its power checks it. A flow meter (green dots) sets one
+              correction factor, <span className="num">{cal?.k.toFixed(3)}</span>. Below <span className="num">{cal?.cutoff_kw.toFixed(2)} kW</span> the
+              pump lifts nothing, so that sun goes to the mill or the batteries.
             </p>
+            <p className="mt-1.5 text-[13px] text-mist">{cal?.label}</p>
           </Panel>
 
-          <Panel title="Saur Mitra Copilot: guided fix" right={d?.fault ? <span className="text-[12px] text-fault">Fault {d.fault}: {d.fault_name}</span> : <span className="text-[12px] text-mist">no fault</span>}>
+          <Panel title="Saur Mitra Copilot: guided fix" right={d?.fault ? <span className="text-[13px] text-fault">Fault {d.fault}: {d.fault_name}</span> : <span className="text-[13px] text-mist">no fault</span>}>
             {!d?.fault && !diag && <p className="text-sm text-mist">Inject a fault on the faceplate. The Copilot reads the fault code from the drive (register LFT) and walks the Saur Mitra through the fix, step by step.</p>}
             {d?.fault && !diag && <Btn tone="sun" onClick={() => ask(0)}>Start the guided fix</Btn>}
             {diag && (
               <div className="flex flex-col gap-3">
-                <div className="num text-[12px] text-mist">
+                <div className="num text-[13px] text-mist">
                   Step {(diag.step ?? 0) + 1} of {diag.of ?? 1} · {diag.source}
                 </div>
                 {diag.instruction_hi && <p className="deva text-lg" lang="hi">{diag.instruction_hi}</p>}
@@ -184,9 +185,11 @@ export default function DrivePage() {
               </div>
             )}
           </Panel>
+          <FirmwarePanel />
         </div>
       </div>
       <div className="mt-4"><Changeover /></div>
+      <DesignPack />
       <PumpDoctor />
       <div className="mt-4"><RetrofitTable /></div>
     </Shell>
@@ -194,7 +197,7 @@ export default function DrivePage() {
 }
 
 function CalibChart({ cal }: { cal: Calib }) {
-  const W = 600, H = 240, p = { l: 44, r: 12, t: 12, b: 34 };
+  const W = 600, H = 240, p = { l: 44, r: 16, t: 22, b: 34 };
   const x = scaleLinear().domain([0, 3.8]).range([p.l, W - p.r]);
   const y = scaleLinear().domain([0, 34]).range([H - p.b, p.t]);
   const path = line<{ kw: number; m3h: number }>().x((d) => x(d.kw)).y((d) => y(d.m3h))(cal.curve) ?? "";
@@ -203,13 +206,13 @@ function CalibChart({ cal }: { cal: Calib }) {
       {y.ticks(4).map((t) => (
         <g key={t}>
           <line x1={p.l} x2={W - p.r} y1={y(t)} y2={y(t)} stroke="var(--soil)" />
-          <text x={p.l - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="var(--mist)" className="num">{t}</text>
+          <text x={p.l - 6} y={y(t) + 4} textAnchor="end" fontSize="15" fill="var(--mist)" className="num">{t}</text>
         </g>
       ))}
       {x.ticks(4).map((t) => (
-        <text key={t} x={x(t)} y={H - 14} textAnchor="middle" fontSize="11" fill="var(--mist)" className="num">{t} kW</text>
+        <text key={t} x={x(t)} y={H - 14} textAnchor="middle" fontSize="15" fill="var(--mist)" className="num">{t} kW</text>
       ))}
-      <text x={p.l} y={p.t + 4} fontSize="11" fill="var(--mist)">m³/h</text>
+      <text x={4} y={14} fontSize="15" fill="var(--mist)">m³/h</text>
       <rect x={p.l} y={p.t} width={x(cal.cutoff_kw) - p.l} height={H - p.b - p.t} fill="var(--sun)" opacity="0.08" />
       <path d={path} fill="none" stroke="var(--water)" strokeWidth="2.5" />
       {cal.calibration_points.map((c, i) => (

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Mukta, Yatra_One } from "next/font/google";
+import { Safety } from "@/components/Safety";
 import "./globals.css";
 
 // Both faces carry Latin and Devanagari, so Hindi and English are set in the same voice.
@@ -7,9 +8,9 @@ const yatra = Yatra_One({ variable: "--font-yatra", subsets: ["latin", "devanaga
 const mukta = Mukta({ variable: "--font-mukta", subsets: ["latin", "devanagari"], weight: ["400", "500", "600"], display: "swap", preload: false });
 
 export const metadata: Metadata = {
-  title: "SinchaiSlot: water first, then everything else",
+  title: { default: "SinchaiSlot: ride-sharing for solar pumps", template: "%s · SinchaiSlot" },
   description:
-    "A shared solar pump in Samastipur, Bihar, run as a village micro-utility: water for farmers, leftover sun for the mill and batteries, inside a groundwater budget.",
+    "Ride-sharing for solar pumps: water rides first, for any farmer who books it by phone, and the empty seats go to the flour mill.",
   manifest: "/manifest.webmanifest",
 };
 
@@ -21,7 +22,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${yatra.variable} ${mukta.variable}`}
     >
-      <body className="min-h-dvh">{children}</body>
+      <body className="min-h-dvh">{children}<Safety /></body>
     </html>
   );
 }
