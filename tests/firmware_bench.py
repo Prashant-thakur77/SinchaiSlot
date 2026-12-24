@@ -108,10 +108,11 @@ class Bench:
 
     false_starts = 0  # of all benches: starts that ended in the framework's start-up, before the firmware ran
 
-    def __init__(self, pv_kw: float = 4.0, image: bytes | None = None):
+    def __init__(self, pv_kw: float = 4.0, image: bytes | None = None, factory: bool = False):
         self.pv_kw = pv_kw
         t0 = time.monotonic()
-        self.model = AltivarModel(pv_kw=lambda t: self.pv_kw, clock=lambda: t0 + (time.monotonic() - t0) * SCALE)
+        self.model = AltivarModel(pv_kw=lambda t: self.pv_kw, clock=lambda: t0 + (time.monotonic() - t0) * SCALE,
+                                  factory=factory)
         self.model.regs[M.addr("ADD")] = 1
         self.flow_meter = SimFlowMeter(lambda: self.model.water_m3)
         self.chip = Chip()
@@ -230,6 +231,8 @@ class Bench:
                 os.killpg(self.proc.pid, signal.SIGKILL)  # start_new_session: the group is the emulator and nothing else
             self.proc.wait()
             self.proc = None
+            for k in sorted(self.closed()):  # without power every contactor drops, and there is no board left to say so
+                self.log += [f"coil {k} off", f"contact {k} open"]
         if self._sock:
             self._sock.close()
             self._sock = None

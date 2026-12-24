@@ -1,7 +1,10 @@
 """One drive, three machines, one day: the Edge runs the plan's mill and chaff-cutter hours itself, keeps the
 batteries off the array while the drive is tracking the sun, and writes one total per machine."""
 
+import socket
+import ssl
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 from sinchai_devices import altivar_map as M
@@ -273,6 +276,42 @@ def test_a_drive_that_does_not_answer_is_tried_again(monkeypatch):
     monkeypatch.setattr(r.edge.drive, "start", start)
     r.run(10)
     assert len(r.events("start_failed")) == 3 and r.edge.delivered_m3["B1"] > 1
+
+
+def test_with_a_ca_certificate_it_talks_only_to_the_real_broker(tmp_path):
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    def certificate(name: str) -> Path:
+        key, who = ec.generate_private_key(ec.SECP256R1()), x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "localhost")])
+        day = datetime(2026, 1, 1)
+        cert = x509.CertificateBuilder(who, who, key.public_key(), x509.random_serial_number(), day, day.replace(year=2046)).add_extension(
+            x509.SubjectAlternativeName([x509.DNSName("localhost")]), False).add_extension(
+            x509.BasicConstraints(ca=True, path_length=None), True).sign(key, hashes.SHA256())
+        pem = tmp_path / f"{name}.pem"
+        pem.write_bytes(cert.public_bytes(serialization.Encoding.PEM) + key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+        return pem
+
+    def first_bytes(broker: Path, trusted: Path) -> bytes:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(broker)
+        with socket.create_server(("localhost", 0)) as srv:
+            srv.settimeout(10)
+            up = MqttUplink("localhost", srv.getsockname()[1], user="u", password="p", ca=str(trusted))
+            try:
+                with ctx.wrap_socket(srv.accept()[0], server_side=True) as s:
+                    return s.recv(64)
+            except ssl.SSLError:
+                return b""
+            finally:
+                up.c.disconnect()
+                up.c.loop_stop()
+
+    ours, other = certificate("ours"), certificate("other")
+    assert b"MQTT" in first_bytes(ours, ours)
+    assert first_bytes(other, ours) == b"", "the name and password are not given to somebody else"
 
 
 def test_broker_restart_does_not_lose_the_plan_topic():

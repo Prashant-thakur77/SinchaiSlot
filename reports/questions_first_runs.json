@@ -1,0 +1,478 @@
+{
+  "questions_blind.json": {
+    "sha256": "a0b5dda5c09bafc9",
+    "questions": 64,
+    "answered": 26,
+    "another_answer": 3,
+    "other_sentences": 16,
+    "answered_without_a_question": 5,
+    "booked": 0,
+    "offer_lost": 13,
+    "by_language": {
+      "bho": "4 of 16",
+      "en": "3 of 8",
+      "hi": "13 of 21",
+      "mai": "6 of 19"
+    },
+    "by_topic": {
+      "overcharge": "2 of 8",
+      "pay_first": "2 of 8",
+      "per_hour": "6 of 8",
+      "why_not_me": "1 of 8",
+      "electric": "6 of 8",
+      "dearer": "3 of 8",
+      "evening": "2 of 8",
+      "other_crop": "4 of 8"
+    },
+    "missed": [
+      {
+        "topic": "pay_first",
+        "lang": "mai",
+        "text": "जँ पानि नहि आएल तँ हमर टका के घुराओत?",
+        "got": null
+      },
+      {
+        "topic": "pay_first",
+        "lang": "mai",
+        "text": "हम तँ सभ दिन पटौनीक बाद पाइ दैत छी, अहाँ सभ अगाउ किएक मँगैत छी?",
+        "got": null
+      },
+      {
+        "topic": "pay_first",
+        "lang": "bho",
+        "text": "ए बाबू, खेत में पानी गिरी तब नू पइसा देब, अगते काहे माँगत बानी?",
+        "got": null
+      },
+      {
+        "topic": "pay_first",
+        "lang": "bho",
+        "text": "आ पंप खराब हो गइल त? हमार रुपिया डूब जाई का?",
+        "got": null
+      },
+      {
+        "topic": "pay_first",
+        "lang": "hi",
+        "text": "advance kyu dena hai, pani nhi aaya to wapas milega kya",
+        "got": null
+      },
+      {
+        "topic": "pay_first",
+        "lang": "en",
+        "text": "If I give the money now and the pump does not run, who will return it to me?",
+        "got": null
+      },
+      {
+        "topic": "per_hour",
+        "lang": "mai",
+        "text": "हमर दस कट्ठा खेत पटेबामे कतेक काल लागत, से तँ कहू।",
+        "got": null
+      },
+      {
+        "topic": "per_hour",
+        "lang": "bho",
+        "text": "ई बताईं कि सगरी खेत पटे में कै घंटा लागी, हमरा बजारो जाए के बा।",
+        "got": null
+      },
+      {
+        "topic": "dearer",
+        "lang": "mai",
+        "text": "अहाँक रेट तँ बड्ड बेसी अछि, गामक दोसर बोरिंग बला एतेक कहाँ लैत अछि?",
+        "got": null
+      },
+      {
+        "topic": "dearer",
+        "lang": "mai",
+        "text": "लगपासमे कम दाममे पानि देबए बला कोनो आओर पम्प अछि की?",
+        "got": null
+      },
+      {
+        "topic": "dearer",
+        "lang": "bho",
+        "text": "दू सौ चौरासी? अरे, डीजलो वाला एतना ना लेला, रउआ काहे जादे लेत बानी?",
+        "got": "overcharge"
+      },
+      {
+        "topic": "dearer",
+        "lang": "mai",
+        "text": "ahan ke rate bahut besi achhi, dosar lag te kam me bhetait chhai, kiyek?",
+        "got": null
+      },
+      {
+        "topic": "dearer",
+        "lang": "en",
+        "text": "Other pump man is taking only 200, why you are charging more?",
+        "got": null
+      },
+      {
+        "topic": "electric",
+        "lang": "bho",
+        "text": "करंट वाला मोटर से त बहुते कम में पानी हो जाला, सोलर से काहे लीं हम?",
+        "got": null
+      },
+      {
+        "topic": "electric",
+        "lang": "bho",
+        "text": "हमार चाचा खेत खातिर लाइन लेले बाड़न, उनकर त पचासे रुपिया लागेला, ऊ ठीक नइखे का?",
+        "got": null
+      },
+      {
+        "topic": "why_not_me",
+        "lang": "hi",
+        "text": "कल हमको पानी क्यों नहीं मिला? हम तो सुबह से खेत पर बैठे थे।",
+        "got": null
+      },
+      {
+        "topic": "why_not_me",
+        "lang": "hi",
+        "text": "सुरेश का खेत हमसे पहले कैसे पट गया, नंबर तो हमारा पहले था!",
+        "got": null
+      },
+      {
+        "topic": "why_not_me",
+        "lang": "mai",
+        "text": "परसू हमर नाम छल, तैयो खेत सुखले रहि गेल, एकर की कारण अछि?",
+        "got": null
+      },
+      {
+        "topic": "why_not_me",
+        "lang": "bho",
+        "text": "हमार बारी काहे कट गइल? पड़ोसिया के त पूरा पानी मिल गइल।",
+        "got": "dearer"
+      },
+      {
+        "topic": "why_not_me",
+        "lang": "bho",
+        "text": "काल्हो फोन कइनी, परसों भी कइनी, हमरे के काहे छोड़ देत बानी रउआ लोग?",
+        "got": null
+      },
+      {
+        "topic": "why_not_me",
+        "lang": "hi",
+        "text": "hamse pehle mukhiya ji ke khet me pani kaise chala gaya",
+        "got": null
+      },
+      {
+        "topic": "why_not_me",
+        "lang": "en",
+        "text": "Why my neighbour got water first? I also called on same day.",
+        "got": "dearer"
+      },
+      {
+        "topic": "overcharge",
+        "lang": "mai",
+        "text": "पम्प चलबए बला हमरासँ बेसी टका मँगैत अछि, ओकरा देबै की नहि?",
+        "got": null
+      },
+      {
+        "topic": "overcharge",
+        "lang": "mai",
+        "text": "ऑपरेटर कहैत अछि जे चाह-पानिक लेल बीस टका अलगसँ दिअ, ई कोन नियम छै?",
+        "got": null
+      },
+      {
+        "topic": "overcharge",
+        "lang": "bho",
+        "text": "मसीन चलावे वाला अलगा से पइसा माँगेला, ई ठीक बा का?",
+        "got": null
+      },
+      {
+        "topic": "overcharge",
+        "lang": "bho",
+        "text": "पिछला बेर दू सौ के बदला में तीन सौ ले लिहलस ऊ आदमी, अबकी फेर माँगी त का करीं?",
+        "got": null
+      },
+      {
+        "topic": "overcharge",
+        "lang": "hi",
+        "text": "operator bolta hai 50 rupya extra do tabhi chalu karenge, ye sahi hai kya",
+        "got": null
+      },
+      {
+        "topic": "overcharge",
+        "lang": "en",
+        "text": "The pump boy is asking 30 rupees more in hand, should I give him?",
+        "got": null
+      },
+      {
+        "topic": "evening",
+        "lang": "hi",
+        "text": "रात में नहीं चलेगा पंप?",
+        "got": null
+      },
+      {
+        "topic": "evening",
+        "lang": "mai",
+        "text": "दिनमे हमरा फुरसति नहि अछि, रातिमे पटौनी नहि भऽ सकैत अछि?",
+        "got": null
+      },
+      {
+        "topic": "evening",
+        "lang": "bho",
+        "text": "दुपहरिया में हम घरे ना रहब, सँझिया के पानी मिल सकेला का?",
+        "got": null
+      },
+      {
+        "topic": "evening",
+        "lang": "bho",
+        "text": "राउर पंप रात के काहे ना चलेला? हमरा त रतिये में सुविधा बा।",
+        "got": null
+      },
+      {
+        "topic": "evening",
+        "lang": "mai",
+        "text": "raait me pain bhetat ki? din me ham kaaj par rahai chhi",
+        "got": null
+      },
+      {
+        "topic": "evening",
+        "lang": "en",
+        "text": "I am free only after 7 pm, can you give water at that time?",
+        "got": null
+      },
+      {
+        "topic": "other_crop",
+        "lang": "hi",
+        "text": "हमने तो आलू लगाया है, गेहूँ नहीं है, उसका भी यही हिसाब रहेगा?",
+        "got": null
+      },
+      {
+        "topic": "other_crop",
+        "lang": "mai",
+        "text": "हमर खेतमे मकै अछि, ओकर की हेतै?",
+        "got": null
+      },
+      {
+        "topic": "other_crop",
+        "lang": "mai",
+        "text": "गहूम नहि, हम तँ एहि बेर तोड़ी बाउग केने छी, ओहिमे कतेक पानि चाही?",
+        "got": null
+      },
+      {
+        "topic": "other_crop",
+        "lang": "hi",
+        "text": "mere khet me gobhi hai gehu nahi, uska kitna lagega",
+        "got": null
+      },
+      {
+        "topic": "none",
+        "lang": "hi",
+        "text": "कल शाम को पानी आया था, खेत पूरा भर गया।",
+        "got": "evening"
+      },
+      {
+        "topic": "none",
+        "lang": "mai",
+        "text": "काल्हि साँझमे पानि आएल छल, गहूम हरियर भऽ गेल।",
+        "got": "evening"
+      },
+      {
+        "topic": "none",
+        "lang": "mai",
+        "text": "हमर भाय पटनामे बिजली विभागमे काज करैत छथि।",
+        "got": "electric"
+      },
+      {
+        "topic": "none",
+        "lang": "bho",
+        "text": "हमार पड़ोसी नया मोटर किनले बाड़न, खूब आवाज करेला।",
+        "got": "dearer"
+      },
+      {
+        "topic": "none",
+        "lang": "en",
+        "text": "The water came yesterday evening, my wheat is looking good now.",
+        "got": "evening"
+      }
+    ]
+  },
+  "questions_blind_2.json": {
+    "sha256": "2541533bb444c07d",
+    "questions": 64,
+    "answered": 37,
+    "another_answer": 2,
+    "other_sentences": 16,
+    "answered_without_a_question": 0,
+    "booked": 0,
+    "offer_lost": 1,
+    "by_language": {
+      "bho": "8 of 18",
+      "en": "3 of 8",
+      "hi": "12 of 19",
+      "mai": "14 of 19"
+    },
+    "by_topic": {
+      "overcharge": "3 of 8",
+      "why_not_me": "3 of 8",
+      "electric": "6 of 8",
+      "pay_first": "3 of 8",
+      "per_hour": "6 of 8",
+      "dearer": "6 of 8",
+      "evening": "2 of 8",
+      "other_crop": "8 of 8"
+    },
+    "missed": [
+      {
+        "topic": "pay_first",
+        "lang": "hi",
+        "text": "अच्छा मान लीजिए मैंने दो सौ चौरासी भेज दिया और बादल लग गया, तब मेरा पैसा किधर जाएगा?",
+        "got": null
+      },
+      {
+        "topic": "pay_first",
+        "lang": "mai",
+        "text": "खेत पटि जाएत तखन ने पाइ देब, पहिनहि किएक मँगै छी?",
+        "got": null
+      },
+      {
+        "topic": "pay_first",
+        "lang": "bho",
+        "text": "पइसा त हम दे देब, बाकिर पानी ना आइल त के लवटाई?",
+        "got": null
+      },
+      {
+        "topic": "pay_first",
+        "lang": "bho",
+        "text": "दोकान में समान देख के पइसा दिहल जाला, इहाँ बिना पानी देखले पइसा काहे?",
+        "got": null
+      },
+      {
+        "topic": "pay_first",
+        "lang": "en",
+        "text": "Last year one man took advance and never started the motor. Why should I give you money first?",
+        "got": "overcharge"
+      },
+      {
+        "topic": "per_hour",
+        "lang": "hi",
+        "text": "ये दो सौ चौरासी तो पूरे का हुआ, घंटा के हिसाब से क्या पड़ा?",
+        "got": null
+      },
+      {
+        "topic": "per_hour",
+        "lang": "bho",
+        "text": "घंटा के का भाव बा?",
+        "got": null
+      },
+      {
+        "topic": "dearer",
+        "lang": "mai",
+        "text": "बगल बला गाम मे तँ अहाँ सँ कमे मे पटा दै छै, अहाँक रेट एतेक ऊँच किएक?",
+        "got": null
+      },
+      {
+        "topic": "dearer",
+        "lang": "en",
+        "text": "Other side pump man is taking less than you only. Why your rate is so high?",
+        "got": null
+      },
+      {
+        "topic": "electric",
+        "lang": "hi",
+        "text": "सरकारी बोरिंग चालू हो जाए तो उसका पानी तो इससे आधे दाम में मिलेगा ना?",
+        "got": "dearer"
+      },
+      {
+        "topic": "electric",
+        "lang": "bho",
+        "text": "लाइन वाला मोटर से त कम खरचा लागी, सोलर के फेर में काहे पड़ीं?",
+        "got": null
+      },
+      {
+        "topic": "why_not_me",
+        "lang": "hi",
+        "text": "कल से फोन कर रहा हूँ, मेरा नंबर नहीं आया और सुरेश का खेत पट भी गया, ऐसा क्यों?",
+        "got": null
+      },
+      {
+        "topic": "why_not_me",
+        "lang": "hi",
+        "text": "लाइन में तो मैं पहले था, उसको किस हिसाब से दे दिया?",
+        "got": null
+      },
+      {
+        "topic": "why_not_me",
+        "lang": "mai",
+        "text": "परसू सँ हम आस लगौने छी आ पानि चलि गेल मुखियाजीक खेत मे, मुँह देखि कऽ दै छियै की?",
+        "got": null
+      },
+      {
+        "topic": "why_not_me",
+        "lang": "bho",
+        "text": "अइसन का बा कि हर बेर बड़का लोग के खेत पहिले पटेला आ हमनी के मुँह ताकत रह जानी जा?",
+        "got": null
+      },
+      {
+        "topic": "why_not_me",
+        "lang": "en",
+        "text": "My neighbour got water yesterday and I am still waiting. What wrong did I do?",
+        "got": null
+      },
+      {
+        "topic": "overcharge",
+        "lang": "hi",
+        "text": "पंप वाला बोलेगा कि चाय-पानी का अलग से दो, तब?",
+        "got": null
+      },
+      {
+        "topic": "overcharge",
+        "lang": "bho",
+        "text": "पंप पर जे रहेला ऊ दू सौ चौरासी से उपर मांगे लागी त केकरा से कहीं?",
+        "got": null
+      },
+      {
+        "topic": "overcharge",
+        "lang": "bho",
+        "text": "पाइप बिछावे के नाम पर अलगे से पइसा ऐंठेला लोग, एकर का इलाज बा?",
+        "got": null
+      },
+      {
+        "topic": "overcharge",
+        "lang": "bho",
+        "text": "pump wala 300 mangi ta ka kari, rauwa ta 284 kahni",
+        "got": null
+      },
+      {
+        "topic": "overcharge",
+        "lang": "en",
+        "text": "If that pump boy says give fifty more, what I should do?",
+        "got": null
+      },
+      {
+        "topic": "evening",
+        "lang": "hi",
+        "text": "दिन में तो मजदूरी पर रहता हूँ, सूरज डूबने के बाद नहीं चल सकता क्या?",
+        "got": null
+      },
+      {
+        "topic": "evening",
+        "lang": "mai",
+        "text": "दुपहरिया मे हमरा फुरसति नहि रहैए, राति मे मोटर चला देबै से नहि हेतै?",
+        "got": null
+      },
+      {
+        "topic": "evening",
+        "lang": "bho",
+        "text": "सांझी बेरा ना मिली का? दिन में त हम घरे ना रहीले।",
+        "got": null
+      },
+      {
+        "topic": "evening",
+        "lang": "bho",
+        "text": "पाँच बजे के बाद कवनो टाइम नइखे का, गाय-गोरू से निपट के आइब त अन्हार हो जाई।",
+        "got": null
+      },
+      {
+        "topic": "evening",
+        "lang": "mai",
+        "text": "rait me pain bhetat ki nai",
+        "got": null
+      },
+      {
+        "topic": "evening",
+        "lang": "en",
+        "text": "Daytime I have duty. After 7 o'clock it is possible or not?",
+        "got": null
+      }
+    ]
+  }
+}

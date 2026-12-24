@@ -740,7 +740,7 @@ faults:
   verified: true
 - mnemonic: FCF1
   name: Out Contact Closed
-  description: Output contactor closed error
+  description: Output contactor closed error. Belongs to the output contactor command, which the Altivar Solar does not have (PKR47019 p.96)
   lft_value: 58
   lft_source: NVE41316 V3.5, sheet Enumerations, row 357
   causes:
@@ -755,7 +755,7 @@ faults:
   verified: true
 - mnemonic: FCF2
   name: Out Contact Opened
-  description: Output contactor opened error
+  description: Output contactor opened error. Belongs to the output contactor command, which the Altivar Solar does not have (PKR47019 p.96)
   lft_value: 59
   lft_source: NVE41316 V3.5, sheet Enumerations, row 358
   causes:

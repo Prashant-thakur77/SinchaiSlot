@@ -7,8 +7,8 @@ One protocol for the Python edge simulator (`services/edge/sinchai_edge`) and th
 |---|---|---|---|
 | `sinchai/<pump>/plan` | cloud → edge | yes | `{pump_id, version, budget_remaining_m3, load_kwh: {mill, chaff, battery}, slots: [{start, end, kind, booking_id, m3, paid}], mac}`; `kind` is `water`, `mill`, `chaff`, `battery` or `idle` |
 | `sinchai/<pump>/cmd` | cloud → edge | no | `{type: "unlock", booking_id, code}` (without `booking_id`: any booking not paid yet) · `{type: "stop"}` · `{type: "reset_fault", stop_n, mac}` · `{type: "time", local_epoch, mac}` (firmware only) |
-| `sinchai/<pump>/telemetry` | edge → cloud | no | drive telemetry (state, freq_hz, power_kw, energy_kwh, fault, ...) + `active_booking`, `load`, `budget_left_m3`, `drive_ok`, `held`, `stop_n`, `waiting_ready`; the firmware adds `contactors: {K1, K2, K3}`, `charger_on`. `stored: true` marks a reading taken while there was no network. While the drive does not answer, `drive_ok` is false and the readings of the drive are null (Python) or missing (firmware) |
-| `sinchai/<pump>/event` | edge → cloud | no | `plan_accepted {version}`, `plan_refused {why, version}`, `command_refused {command, why}`, `unlocked`, `unlock_rejected` (`booking_id` is null for a code that came alone), `slot_started`, `slot_completed {start, ts, m3, kwh, method, drive_m3}`, `meter_silent {booking_id, since_s}`, `meter_mismatch {booking_id, meter_m3, drive_m3}`, `load_completed {load, day, start, ts, kwh}`, `changeover {from, to, seconds}`, `changeover_failed {why}`, `mill_low_sun`, `chaff_low_sun`, `start_failed`, `restart`, `stopped {by}`, `reset_refused {why}`, `drive_silent {load}`, `drive_answers {after_s}`, `ready_pressed {load, by}`, `horn {load, seconds}`, `acknowledged {fault}`, `drive_fault {fault, lft}`, `dry_run_cutoff`, `budget_cutoff`; the firmware adds `boot {plan_version, clock}`, `clock_set` and `bad_message {why}` |
+| `sinchai/<pump>/telemetry` | edge → cloud | no | drive telemetry (state, freq_hz, power_kw, energy_kwh, fault, ...) + `active_booking`, `load`, `budget_left_m3`, `drive_ok`, `held`, `tripped`, `stop_n`, `waiting_ready`; the firmware adds `contactors: {K1, K2, K3}`, `charger_on`. `stored: true` marks a reading taken while there was no network. While the drive does not answer, `drive_ok` is false and the readings of the drive are null (Python) or missing (firmware) |
+| `sinchai/<pump>/event` | edge → cloud | no | `plan_accepted {version}`, `plan_refused {why, version}`, `command_refused {command, why}`, `unlocked`, `unlock_rejected` (`booking_id` is null for a code that came alone), `slot_started`, `slot_completed {start, ts, m3, kwh, method, drive_m3}`, `meter_silent {booking_id, since_s}`, `meter_mismatch {booking_id, meter_m3, drive_m3}`, `load_completed {load, day, start, ts, kwh}`, `changeover {from, to, seconds}`, `changeover_failed {why}`, `drive_not_set_up {load, setting, reads, needs}`, `mill_low_sun`, `chaff_low_sun`, `start_failed`, `restart`, `stopped {by}`, `reset_refused {why}`, `drive_silent {load}`, `drive_answers {after_s}`, `ready_pressed {load, by}`, `horn {load, seconds}`, `acknowledged {fault}`, `drive_fault {fault, lft}`, `dry_run_cutoff`, `budget_cutoff`; the firmware adds `boot {plan_version, clock}`, `clock_set` and `bad_message {why}` |
 
 Rules
 - `start`/`end` are local ISO times to the minute; a slot runs only if `kind = water`, `paid = true`
@@ -26,12 +26,20 @@ Rules
 - `stop` holds: nothing starts again until somebody sends `reset_fault`, not for the next farmer and not after a power cut, because
   whoever stopped the machine may have a hand in it. The event `stopped` says who it was in `by`:
   - `person`: the command `stop`.
-  - `wire`: the red button on the cabinet. It is wired to the drive's STO input and works without the controller. The
+  - `wire`: a red button, on the cabinet or at one of the two machines, or a switch at a machine that was turned off. They are wired to the drive's STO input and work without the controller. The
     controller reads it from the drive (HMIS 3240 = 30, seen at any moment, also while nothing runs) and holds, so letting the
     button go starts nothing. A reset while the button is still in is refused (`reset_refused`).
   - `machine`: a mill or cutter that stopped turning and the controller did not ask for it.
 - A mill or cutter is never started again by the controller. The pump is, every 30 seconds, when it stopped by itself and it
   was not the emergency stop: a submersible pump has no hand near it.
+- `tripped` in the telemetry says what else keeps everything off until `reset_fault`: a drive fault, `dry_run`, `changeover` or `drive_setup`. It
+  is saved like a stop. The cause may be gone after a power cut, because the drive forgets most faults and a contactor that stuck
+  once looks healthy, but nobody has looked yet.
+- Too little sun for the drive (USF) is not a trip. It comes every evening and clears by itself (PKR47019 p.160): the pump goes on when
+  the sun is back, a mill or cutter is held.
+- Before every start the controller reads the settings of the drive that it can check (`docs/schneider/commissioning.yaml`). When one is wrong
+  nothing starts and `drive_not_set_up` names it, with what the drive says and what it needs. After the correction and a reset the
+  next one is looked at.
 - The drive's status word (ETA bit 3) says that there is a fault. LFT names it; a number that is not in our list, 0 included, is a
   fault all the same: `drive_fault {fault: "LFT 250", lft: 250}`, held until `reset_fault`.
 - A controller that hears no valid answer from the drive for 10 seconds sends one last stop and is then silent on that cable,
@@ -41,6 +49,8 @@ Rules
   (a running one gets a stop first) it is commissioned again, `drive_answers` goes out and the plan goes on.
 - The edge keeps working with no uplink: plan, unlock counter, delivered volumes and budget use are persisted to flash/disk.
   The firmware saves them every minute, so a power cut loses at most a minute of metering.
+- A run that a power cut ends goes on under its first start time if it is still its turn. If not, its receipt goes out after the restart, up
+  to the minute it was last seen running, so that the next run of the same booking carries only its own water.
 
 Water
 - With a water meter, its pulses decide what is billed and what counts against the budget: `method` is `meter`. One pulse is 100 litres
@@ -62,7 +72,8 @@ Without a network
 - Codes: on the keypad a farmer or the operator types the nine digits and `#`. The controller finds the booking it was made for among
   those of its plan that are not paid. `*` begins again. `0` and `#` is the reset of somebody who stands at the machine, the same as a signed
   `reset_fault`: refused while the red button is in, and a mill or cutter still waits for its ready button.
-- Events wait until they are sent: the last 64 in the flash of the firmware, the last 50,000 in the memory of the Python controller.
+- Events wait until they are sent, also through a power cut: the last 64 in the flash of the firmware, the last 10,000 on the disk of the Python
+  controller. One may come twice after a power cut; the platform ignores the second.
 - Readings are not queued with the events. When one cannot be sent, one a minute is kept, for at least 3 days (firmware: 5.6 days in
   flash, Python: 4 days on disk); the oldest goes first. They are sent after the events with their own time and `stored: true`,
   beside the live ones, and one may come twice after a power cut. The firmware's stored readings have no `active_booking`.
@@ -83,6 +94,8 @@ One drive, several machines
   difference from earlier receipts, as it does for water.
 - A contactor that sticks or does not close stops everything (`changeover_failed`). Nothing starts again until
   somebody sends `reset_fault`, and then all three contactors are checked again.
+- The same when a contactor opens while its motor runs. All of this is checked by the controller through each contactor's feedback
+  contact. The Altivar Solar cannot do it (PKR47019 p.96), and set up for contactors it does not report a motor that is cut off (p.173).
 - A slot that ends, a fault or a `stop` during a changeover leaves the next motor off.
 - The drive reports power as a share of the rated power of the motor it is set for: 3.7 kW pump, 3.7 kW mill, 1.5 kW cutter.
 - The firmware has no meter on the battery charger, so it reports only whether the charger is allowed. The Python controller
@@ -93,7 +106,7 @@ Machines fed by hand (mill and chaff cutter)
 - When their time comes, `waiting_ready` in the telemetry names the machine, and nothing moves. Somebody at the machine looks that all
   hands are clear and presses the ready button (`ready_pressed`). Then the horn sounds for 5 seconds (`horn`), and only then
   the changeover or the start begins. Until then the sun goes to nobody or to the battery charger.
-- A press is good for one run and for 15 minutes, so it can come before the hour. It is used up when the machine starts, and it is
+- A press is good for one run and for 2 minutes: whoever pressed is then still beside the machine. It is used up when the machine starts, and it is
   forgotten after a stop, a fault, a start that failed, a silent drive and a power cut. A press while a mill or cutter runs or before
   a reset does nothing. No message can press the button.
 - One button and one horn serve both machines, so both must be in view from the button.
@@ -133,6 +146,9 @@ plan|P1|2|120500|8000|2750|0
 - In Python everything goes through `sinchai_edge.signing.sign_plan` and `sign_command`; the platform sends through `bridge.publish_plan`
   and `bridge.send_command`.
 - The broker lets nobody in without a name and a password (`MQTT_USER`, `MQTT_PASSWORD`).
+- Encryption is a setting: with the broker's CA certificate (`MQTT_CA` for the Python controller, `ca` in the firmware) the controller speaks TLS on port 8883
+  and gives its name and password to no other broker. The broker of the demo has no TLS port, so for a real pump one has to be opened.
+  Without it the signatures still hold, but readings and receipts can be read on the way.
 
 Unlock codes
 - `code = HMAC-SHA256(secret, "<pump>|<booking>|<m3 x 10>|<counter>")`, first 8 bytes as a big-endian
@@ -152,4 +168,4 @@ Drive side
 Checked on the firmware
 - `make firmware-evidence` runs the compiled ESP32 binary in an ESP32 emulator against the simulated drive and
   tests each rule above, including power cuts and a dead link. Results: `reports/firmware.json`. It has not run on
-  a physical board, and the emulator has no radio: messages travel over the serial port instead of Wi-Fi.
+  a physical board, and the emulator has no radio: messages travel over the serial port instead of Wi-Fi. The firmware's Wi-Fi, 4G and TLS are only compiled.

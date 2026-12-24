@@ -3,6 +3,7 @@
 // steps, limits and failures. step() does one step and returns, so messages are served in between.
 #include <Arduino.h>
 
+#include "commissioning.h"
 #include "config.h"
 #include "contactors.h"
 #include "drive.h"
@@ -20,6 +21,7 @@ struct Changeover {
   int target = -1;
   Step state = Step::idle;
   String failed;
+  Wrong wrong;  // the drive's setting that ended the last one
   float seconds = 0;  // how long the last one took
 
   bool switching() const { return target >= 0; }
@@ -28,6 +30,7 @@ struct Changeover {
   void request(int motor, const Drive &d) {
     target = motor;
     failed = "";
+    wrong = Wrong();
     t0_ = millis();
     go(Step::stop, "stop", String(current < 0 ? "Nothing" : MOTOR_LABEL[current]) + " -> " + MOTOR_LABEL[motor]);
     driveStop();
@@ -39,6 +42,14 @@ struct Changeover {
     openAll();
     go(Step::idle, "failed", why);
     current = target = -1;
+  }
+
+  // The contactor of the running motor has opened by itself. The drive says nothing about that (OPL = OAC) and would catch the
+  // motor again when the contactor is back, so somebody has to look first.
+  void lost() {
+    t0_ = millis();
+    wrong = Wrong();
+    fail(name(current) + " opened while its motor ran: all coils off");
   }
 
   // The drive does not answer any more: end the sequence and leave the contactors as they are, because the motor may still
@@ -71,9 +82,10 @@ struct Changeover {
         for (int i = 0; i < 3; i++)
           if (contactClosed(i)) stuck = i;
         if (stuck >= 0) {
-          if (waited > OPEN_TIMEOUT_S) fail(name(stuck) + " stuck closed (FCF1): changeover stopped, all coils off");
+          if (waited > OPEN_TIMEOUT_S) fail(name(stuck) + " stuck closed: changeover stopped, all coils off");
           break;
         }
+        if (!setUp(k, ONCE)) break;
         configBits = k == 1 ? CMD_CONFIG_1 : k == 2 ? CMD_CONFIG_2 : 0;
         if (writeCmd(CMD_SWITCH_ON))  // sent again at the next look if the drive did not take it
           go(Step::select, "select", name(current) + " open; requesting configuration " + String(k));
@@ -82,10 +94,11 @@ struct Changeover {
       case Step::select: {
         uint16_t cnfs;
         if (!readReg(REG_CNFS, cnfs)) break;
-        if (cnfs == k + 1 && commissionDrive())  // each configuration has its own answer to a silent board (SLL)
-          go(Step::interlock, "interlock", "CNFS = " + String(cnfs) + ": configuration " + String(k) + " (" + MOTOR[k] + ") active");
-        else if (waited > SELECT_TIMEOUT_S)
+        if (cnfs == k + 1 && commissionDrive()) {  // each configuration has its own answer to a silent board (SLL)
+          if (setUp(k, EACH)) go(Step::interlock, "interlock", "CNFS = " + String(cnfs) + ": configuration " + String(k) + " (" + MOTOR[k] + ") active");
+        } else if (waited > SELECT_TIMEOUT_S) {
           fail("configuration " + String(k) + " not confirmed (CNFS " + String(cnfs) + ")");
+        }
         break;
       }
       case Step::interlock:
@@ -99,7 +112,7 @@ struct Changeover {
           go(Step::start, "start", name(k) + " closed; run command. " + MOTOR_START[k]);
           driveStart();
         } else if (waited > CLOSE_TIMEOUT_S) {
-          fail(name(k) + " did not close within DBS (FCF2)");
+          fail(name(k) + " did not close within 0.15 s: all coils off");
         }
         break;
       case Step::start:
@@ -121,6 +134,12 @@ struct Changeover {
   uint32_t t0_ = 0, since_ = 0;
 
   static String name(int k) { return k < 0 ? String("all contactors") : "K" + String(k + 1); }
+  // False: the drive is not set up for this motor, or did not answer and is asked again at the next look.
+  bool setUp(int k, uint8_t which) {
+    if (!readSettings(k, true, which, wrong)) return false;
+    if (wrong.setting) fail(String(wrong.setting->name) + " reads " + String(wrong.reads) + ", needs " + wrong.setting->needs);
+    return !wrong.setting;
+  }
   void go(Step s, const char *word, const String &detail) {
     state = s;
     since_ = millis();

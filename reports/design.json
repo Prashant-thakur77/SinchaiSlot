@@ -24,21 +24,28 @@
   {
    "name": "Current from the panels in short circuit",
    "value": "11.8 A",
-   "limit": "below the 25 A gR/gS fuse",
+   "limit": "below the 25 A gR/gS fuse, which the sun alone must not open",
    "ok": true,
    "source": "PKR47019.03 p.46"
   },
   {
-   "name": "Pump motor current at full load, 380 V",
-   "value": "8.1 A",
-   "limit": "at most 9.5 A",
+   "name": "Pump motor current, on the plate of our example",
+   "value": "8.9 A",
+   "limit": "at most 9.3 A",
    "ok": true,
-   "source": "PKR47019.03 p.32"
+   "source": "PKR47019.03 p.23, p.32"
+  },
+  {
+   "name": "Mill motor current, on the plate of our example",
+   "value": "8.2 A",
+   "limit": "at most 9.3 A",
+   "ok": true,
+   "source": "PKR47019.03 p.23, p.32"
   },
   {
    "name": "Power at the hottest noon, motor held at its rated current",
-   "value": "3.1 kW at 321 V",
-   "limit": "at least 90% of the 3.3 kW the sun gives then",
+   "value": "3.0 kW at 321 V",
+   "limit": "at least 90% of the 3.0 kW the sun gives then",
    "ok": true,
    "source": "sum below the table"
   },
@@ -72,8 +79,8 @@
   },
   {
    "name": "Air inside the cabinet on the hottest day, under a shade roof",
-   "value": "50.4 °C, 9.4 A left",
-   "limit": "at least the motor's 8.1 A",
+   "value": "50.6 °C, 9.4 A left",
+   "limit": "at least the motor's 8.9 A",
    "ok": true,
    "source": "PKR47019.03 p.23"
   },
@@ -81,6 +88,27 @@
    "name": "Voltage lost in the pump cable",
    "value": "0.6%",
    "limit": "at most 3%",
+   "ok": true,
+   "source": "design rule"
+  },
+  {
+   "name": "Stops at the machines that are fed by hand",
+   "value": "2 emergency stops, 2 lockable switches",
+   "limit": "one of each at the mill and at the cutter",
+   "ok": true,
+   "source": "PKR47019.03 p.84"
+  },
+  {
+   "name": "Lockable switch at a machine",
+   "value": "16 A (VCF01GE)",
+   "limit": "at least the 14.3 A of a start",
+   "ok": true,
+   "source": "Schneider price list, June 2026"
+  },
+  {
+   "name": "A press of the ready button counts for",
+   "value": "2 minutes",
+   "limit": "at most 2 minutes: whoever pressed is still there",
    "ok": true,
    "source": "design rule"
   },
@@ -115,13 +143,13 @@
    "asks": "Runs dry: stop and report",
    "where": "clause 10.3, p.14",
    "met": "yes",
-   "how": "The drive's underload function (ULF) and a second check in the controller"
+   "how": "The drive's underload function (ULF), once it is switched on, and a second check in the controller"
   },
   {
    "asks": "Remote monitoring over GSM, hours and litres",
    "where": "clause 13, p.16",
    "met": "partly",
-   "how": "Readings, energy and litres are sent, and one reading a minute is kept for more than five days without a network. The part that talks to the 4G modem is not written: until then it goes over Wi-Fi, for example a 4G router"
+   "how": "Readings, energy and litres are sent, and one reading a minute is kept for more than five days without a network. The board's 4G modem is driven by the framework's own PPP support, which is compiled and has never run on a board; Wi-Fi to a 4G router is the other way"
   },
   {
    "asks": "150% torque for 30 seconds for mills and cutters",
@@ -215,15 +243,59 @@
    "why": "Coils, controller, meter, insulation monitor, horn and fan. There is no mains at the pump; this one starts at 147 V, before the drive does"
   },
   {
+   "part": "Relay driver with 8 outputs",
+   "ref": "ULN2803APG",
+   "make": "other",
+   "qty": 1,
+   "rs": 43.7,
+   "kind": "listed",
+   "seen": "shop price",
+   "source": "https://www.dnatechindia.com/uln2803apg-8-darlington-transistor-arrays-ic-dip-18-package-buy-in-india.html",
+   "why": "The controller's pins give 3.3 V, the five relay coils need 24 V"
+  },
+  {
    "part": "Emergency stop",
    "ref": "XB5AS542N",
    "make": "Schneider Electric",
-   "qty": 1,
+   "qty": 3,
    "rs": 476,
    "kind": "listed",
    "seen": "price list",
    "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
-   "why": "Wired to the drive's STO input, not to software"
+   "why": "On the cabinet, at the mill and at the cutter, in series to the drive's STO input, not to software (PKR47019 p.84)"
+  },
+  {
+   "part": "Housing for an emergency stop yellow",
+   "ref": "XALK01",
+   "make": "Schneider Electric",
+   "qty": 2,
+   "rs": 1164,
+   "kind": "listed",
+   "seen": "price list",
+   "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+   "why": "One at the mill, one at the cutter, within reach of the hands that feed it"
+  },
+  {
+   "part": "Isolator with padlock 16 A 3-pole in its own box",
+   "ref": "VCF01GE",
+   "make": "Schneider Electric",
+   "qty": 2,
+   "rs": 7565,
+   "kind": "listed",
+   "seen": "price list",
+   "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+   "why": "In the motor's cable at the mill and at the cutter: takes a padlock before somebody dresses the stones or clears the knife. 16 A carries the 14.3 A of a start"
+  },
+  {
+   "part": "Contact block 1NO+1NC for that isolator",
+   "ref": "VZ7",
+   "make": "Schneider Electric",
+   "qty": 2,
+   "rs": 2550,
+   "kind": "listed",
+   "seen": "price list",
+   "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+   "why": "In the wire to the STO input: the drive lets go before the switch opens the motor's cable"
   },
   {
    "part": "Ready button",
@@ -351,7 +423,18 @@
    "rs": 7500,
    "kind": "allowance",
    "source": "",
-   "why": "Fuse size PKR47019 p.47, isolator p.48"
+   "why": "Fuse size PKR47019 p.46, isolator p.48"
+  },
+  {
+   "part": "Blocking diode 1600 V 47 A on an insulated base",
+   "ref": "SKKD 46/16",
+   "make": "other",
+   "qty": 1,
+   "rs": 800,
+   "kind": "listed",
+   "seen": "seller's page",
+   "source": "https://m.indiamart.com/impcat/diode-module.html",
+   "why": "Asked for where a load with inertia is slowed down on solar power alone, as a stone mill is: 1200 V and 40 A at least (PKR47019 p.135-136)"
   },
   {
    "part": "Output filter for long motor cable",
@@ -362,6 +445,16 @@
    "kind": "allowance",
    "source": "",
    "why": "Keeps the voltage slope at the motor inside the MNRE draft; question open with Schneider"
+  },
+  {
+   "part": "Control cable to the two machines",
+   "ref": "",
+   "make": "other",
+   "qty": 1,
+   "rs": 2500,
+   "kind": "allowance",
+   "source": "",
+   "why": "About 50 m with six cores: the stop circuit, the ready button and the horn"
   },
   {
    "part": "Cable glands and earthing",
@@ -384,8 +477,8 @@
    "why": "Two people, two days"
   }
  ],
- "bom_total_rs": 184391,
- "bom_listed_rs": 80264,
- "bom_allowance_rs": 76000,
+ "bom_total_rs": 216078,
+ "bom_listed_rs": 104617,
+ "bom_allowance_rs": 78500,
  "gst": 0.18
 }

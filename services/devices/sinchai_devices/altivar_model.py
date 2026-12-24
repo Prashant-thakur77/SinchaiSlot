@@ -8,8 +8,11 @@ What is modelled
     the reference; below the pump cut-off it idles at 0 Hz (low-light behaviour, PKR47019 p.122)
   * motor power OPR (3211, % of nominal), current LCR (3204), motor voltage UOP (3208), thermal THD,
     energy APH (3230) with unit bits in UNT (3234), run time RTH (3231)
-  * dry run: an injected dry-well event drops the hydraulic load; after ULT seconds below LUL the
-    drive trips ULF (process underload, PKR47019 p.119-120)
+  * dry run: an injected dry-well event drops the hydraulic load; after ULT seconds under the torque curve of LUL and LUN the
+    drive trips ULF (process underload, PKR47019 p.118-120). The manual counts only a steady speed near the reference; whether
+    the drive takes a speed that MPPT holds below it for steady is not said, and is assumed here
+  * settings: a drive that is set up as docs/schneider/commissioning.yaml says, or with factory=True one as it leaves the
+    factory. That one does not carry out commands over Modbus until its command channel is changed (PKR47019 p.96)
   * fault injection of any documented fault; LFT (7121) and DP1..DP8 history
   * the STO input (Safe Torque Off): while it is open the motor has no torque and no command starts it. The drive goes
     to "switch on disabled", as it does for the freewheel stop (NVE41308 p.47), and HMIS reads 30
@@ -29,6 +32,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from . import altivar_map as M
+from . import commissioning
 from .physics import PumpModel, default_pump
 
 V_NOM = 380.0
@@ -70,7 +74,9 @@ class AltivarModel:
     low_light: bool = False
     config: int = 0
     config_req: int = 0
-    _sll: dict[int, int] = field(default_factory=dict)
+    factory: bool = False  # True = nobody has set it up yet
+    di4: bool = False  # the logic input that chooses the command channel on a drive from the factory
+    _own: list[dict[int, int]] = field(default_factory=list)  # settings that the drive keeps for each motor (NVE41295 p.290)
     config_kw: tuple[float, ...] = (0.0, 3.7, 1.5)  # rated kW of motor 1 (mill) and motor 2 (chaff); motor 0 is the pump
     _cnf_changing: bool = False
     _comm_last: float | None = None  # when the last Modbus request came; None = no serial link to watch
@@ -83,13 +89,16 @@ class AltivarModel:
             A("HSP"): 500, A("LSP"): 0, A("TFR"): 600,
             A("UNS"): int(V_NOM), A("FRS"): 500, A("NSP"): NSP_RPM,
             A("NCR"): _u16(self._current(self.pump.rated_kw) * 10),
-            A("ULT"): 20, A("LUL"): 60, A("LUN"): 50, A("UDL"): 1, A("FTU"): 10,
-            A("LFR"): 500, A("CMD"): 0,
-            # Commissioning settings for one drive and three motors (not factory values):
-            A("CHM"): 1, A("CNF1"): 188, A("CNF2"): 189,  # multimotor mode; C112 / C113 select the configuration
-            A("DBS"): 15, A("DAS"): 10,  # factory delays for the output contactor checks (0.15 s, 0.10 s)
+            A("LUL"): 0, A("LUN"): 50, A("RMUD"): 0 if self.factory else 380, A("UDL"): 1, A("FTU"): 0,
+            A("FR2"): 164, A("CD1"): 1, A("CD2"): 10, A("CCS"): 132,
+            A("LFR"): 0 if self.factory else 500, A("CMD"): 0,
         }
         self.regs.update(defaults)
+        self._own = [{A("SLL"): M.SLL_FREEWHEEL_FAULT, **{A(k): v for k, v in commissioning.raw_values(m, self.factory).items()}}
+                     for m in commissioning.MOTORS]
+        self.regs.update(self._own[0])
+        if self.factory:
+            self.ref_hz = 0.0
         self._publish()
 
     # ---------------- helpers ----------------
@@ -101,6 +110,22 @@ class AltivarModel:
 
     def _decel_hz_per_s(self) -> float:
         return 50.0 / max(self.regs.get(M.addr("DEC"), 100) / 10.0, 0.1)
+
+    # ---------------- settings ----------------
+    def set_by_hand(self, mnemonic: str, value: int, config: int | None = None) -> None:
+        """Somebody at the drive's own keypad changes a setting, of one motor or of all."""
+        a = M.addr(mnemonic)
+        for n in range(3) if config is None else (config,):
+            self._own[n][a] = value
+            if n == self.config:
+                self.regs[a] = value
+
+    def _modbus_commands(self) -> tuple[bool, bool]:
+        """Whether run commands and the speed are taken from Modbus (NVE41295 p.183-190)."""
+        r = lambda m: self.regs.get(M.addr(m), 0)  # noqa: E731
+        second = {97: True, 99: True, 132: self.di4}  # FR2, CD2, or input DI4 decides
+        speed = r("FR2" if second.get(r("RFC"), False) else "FR1") == 164
+        return speed if r("CHCF") == 1 else r("CD2" if second.get(r("CCS"), False) else "CD1") == 10, speed
 
     # ---------------- external events ----------------
     def inject_fault(self, mnemonic: str) -> None:
@@ -117,6 +142,14 @@ class AltivarModel:
         """A fault with a number that the manuals we have do not list."""
         self.other_lft = lft
         self.inject_fault("TSF")
+
+    def set_no_sun(self, on: bool) -> None:
+        """Too little sun for the drive's own supply: USF, which clears by itself when the voltage is back (PKR47019 p.122, p.160)."""
+        if on:
+            self.inject_fault("USF")
+        elif self.fault == "USF":
+            self.fault, self.state = None, "switch_on_disabled"
+            self._publish()
 
     def set_dry_run(self, on: bool) -> None:
         self.dry_run = on
@@ -147,11 +180,15 @@ class AltivarModel:
     # ---------------- Modbus writes ----------------
     def write(self, address: int, value: int) -> None:
         self.regs[address] = value & 0xFFFF
+        commands, speed = self._modbus_commands()
         if address == M.addr("CMD"):
             v = value & 0xFFFF
-            if self.regs.get(M.addr("CHM"), 0):
+            if self.regs.get(M.addr("CHM"), 0):  # these two bits count whoever commands the drive (NVE41295 p.186)
                 self.config_req = 2 if v & (1 << 13) else (1 if v & (1 << 12) else 0)
-            self._on_cmd(v)
+            if commands:
+                self._on_cmd(v)
+        elif address in (M.addr("LFR"), M.addr("LFRD")) and not speed:
+            pass
         elif address == M.addr("LFR"):
             v = value - 0x10000 if value & 0x8000 else value
             self.ref_hz = max(0.0, min(v / 10.0, self.regs.get(M.addr("HSP"), 500) / 10.0))
@@ -205,10 +242,10 @@ class AltivarModel:
         # Configuration switching: only at standstill, one tick "in progress" (CNFS = 0), then active.
         if self.config_req != self.config and self.state != "operation_enabled" and self.freq_hz == 0.0:
             if self._cnf_changing:
-                # Each configuration has its own fault settings, SLL among them, and starts from the factory's (NVE41295 p.290).
-                self._sll[self.config] = self.regs[M.addr("SLL")]
+                # Each motor has its own settings, also the ones written over Modbus (NVE41295 p.290).
+                self._own[self.config].update({a: self.regs[a] for a in self._own[self.config]})
                 self.config, self._cnf_changing = self.config_req, False
-                self.regs[M.addr("SLL")] = self._sll.get(self.config, M.SLL_FREEWHEEL_FAULT)
+                self.regs.update(self._own[self.config])
             else:
                 self._cnf_changing = True
         if self.state == "operation_enabled" and self.config == 0:
@@ -241,15 +278,15 @@ class AltivarModel:
             self.run_s += dt
         load = self.power_kw / self.pump.rated_kw
         self.thermal_pct += (30 + 70 * load - self.thermal_pct) * min(dt / 600, 1)
-        # Process underload (dry run): ULF after ULT seconds below LUL % of expected load.
-        if self.state == "operation_enabled" and self.config == 0 and n > self.pump.n_cutoff + 0.02:
-            expected = float(self.pump.power_at_speed(n))
-            lul = self.regs.get(M.addr("LUL"), 60) / 100
-            if self.regs.get(M.addr("UDL"), 1) and self.power_kw < lul * expected:
+        # Process underload (dry run): ULF after ULT seconds below the torque curve, from RMUD on (PKR47019 p.118). ULT 0 = off.
+        ult, lul, lun, rmud = (self.regs.get(M.addr(m), 0) for m in ("ULT", "LUL", "LUN", "RMUD"))
+        if ult and self.state == "operation_enabled" and self.config == 0 and self.freq_hz >= max(rmud / 10, 1.0):
+            torque_pct = 100 * self.power_kw / self.pump.rated_kw / n
+            if self.regs.get(M.addr("UDL"), 1) and torque_pct < lul + (lun - lul) * n * n:
                 self._underload_s += dt
             else:
                 self._underload_s = 0.0
-            if self._underload_s >= self.regs.get(M.addr("ULT"), 20):
+            if self._underload_s >= ult:
                 self._underload_s = 0.0
                 self.inject_fault("ULF")
                 return
@@ -265,7 +302,7 @@ class AltivarModel:
             "quick_stop_active": 0x0017,
             "fault": 0x0018,
         }[self.state]
-        eta = base | M.ETA_REMOTE_BIT
+        eta = base | (M.ETA_REMOTE_BIT if any(self._modbus_commands()) else 0)
         if self.state == "operation_enabled" and abs(self.freq_hz - min(self.ref_hz, 50)) < 0.05:
             eta |= M.ETA_TARGET_REACHED_BIT
         return eta

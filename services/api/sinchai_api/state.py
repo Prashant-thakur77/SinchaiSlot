@@ -682,7 +682,7 @@ class VillageState:
 
         typ = ev.get("type")
         self.bus.publish(self.clock.isoformat(), "edge", ev)
-        if typ in ("stopped", "drive_fault", "dry_run_cutoff"):
+        if typ in ("stopped", "drive_fault", "dry_run_cutoff", "changeover_failed", "drive_not_set_up"):  # nothing runs before a reset
             self.reset_at = None
             if self.stood_since is None:
                 self.stood_since = self.clock

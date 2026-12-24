@@ -1858,6 +1858,180 @@ registers:
   - PKR47019.03 (Altivar Solar ATV320 User Manual, 11/2024), p.155 (Multi-Motors, Multi-Configurations on ATV320 Solar)
   verified: true
   write_condition: 'R/WS: writable only when the motor is stopped'
+- name: Motor control type
+  mnemonic: CTT
+  address: 9607
+  address_hex: '0x2587'
+  access: RW
+  type: WORD (Enumeration)
+  unit: null
+  scale: null
+  description: 'Motor law. 0 = SVC V (VVC), 3 = Standard (STD), 6 = V/F Quad. (UFQ, pumps and fans), 7 = Energy Sav. (NLD, factory setting of the solar product). A change resets the tuning.'
+  group: motor_control
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (CTT)
+  - NVE41316 V3.5, sheet Enumerations (CTT)
+  - NVE41295.06 (ATV320 Programming Manual), p.121-122
+  - PKR47019.03 (Altivar Solar ATV320 User Manual, 11/2024), p.96
+  verified: true
+  write_condition: 'R/WS: writable only when the motor is stopped'
+- name: Motor thermal current
+  mnemonic: ITH
+  address: 9622
+  address_hex: '0x2596'
+  access: RW
+  type: UINT (Unsigned16)
+  unit: A
+  scale: 0.1
+  description: 'Current from which the drive works out how warm the motor is; set to the current on the motor''s plate. 0.2 to 1.5 times the drive''s current.'
+  group: motor_control
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (ITH)
+  - PKR47019.03 (Altivar Solar ATV320 User Manual, 11/2024), p.101
+  - NVE41295.06 (ATV320 Programming Manual), p.334
+  verified: true
+- name: Current limitation
+  mnemonic: CLI
+  address: 9201
+  address_hex: '0x23F1'
+  access: RW
+  type: UINT (Unsigned16)
+  unit: A
+  scale: 0.1
+  description: 'Most current the drive gives this motor. Factory setting 1.5 times the drive''s current.'
+  group: motor_control
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (CLI)
+  - NVE41295.06 (ATV320 Programming Manual), p.138, p.272
+  verified: true
+- name: Autotuning
+  mnemonic: TUN
+  address: 9608
+  address_hex: '0x2588'
+  access: RW
+  type: WORD (Enumeration)
+  unit: null
+  scale: null
+  description: 'Measures the motor that is connected, stopped and cold. May move the motor.'
+  group: motor_control
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (TUN)
+  - NVE41295.06 (ATV320 Programming Manual), p.124-125
+  - PKR47019.03 (Altivar Solar ATV320 User Manual, 11/2024), p.101
+  verified: true
+- name: Tune selection
+  mnemonic: STUN
+  address: 9617
+  address_hex: '0x2591'
+  access: R
+  type: WORD (Enumeration)
+  unit: null
+  scale: null
+  description: 'Which motor values the drive works with. 0 = Default (TAB), 1 = Measure (MEAS), 2 = Custom (CUS).'
+  group: motor_control
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (STUN)
+  - NVE41316 V3.5, sheet Enumerations (STUN)
+  - NVE41295.06 (ATV320 Programming Manual), p.125
+  - PKR47019.03 (Altivar Solar ATV320 User Manual, 11/2024), p.101
+  verified: true
+- name: Relay R2 assignment
+  mnemonic: R2
+  address: 5002
+  address_hex: '0x138A'
+  access: RW
+  type: WORD (Enumeration)
+  unit: null
+  scale: null
+  description: 'What relay R2 shows. 2 = Drv running (RUN), its factory setting.'
+  group: io
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (R2)
+  - NVE41316 V3.5, sheet Enumerations (PSL)
+  - PKR47019.03 (Altivar Solar ATV320 User Manual, 11/2024), p.128
+  verified: true
+  write_condition: 'R/WS: writable only when the motor is stopped'
+- name: Output phase loss assignment
+  mnemonic: OPL
+  address: 9611
+  address_hex: '0x258B'
+  access: RW
+  type: WORD (Enumeration)
+  unit: null
+  scale: null
+  description: 'What the drive does when the motor is not connected. 0 = No, 1 = Yes (fault OPF, factory setting), 2 = Output cut (OAC, no fault, the motor is caught again when the circuit closes).'
+  group: fault_management
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (OPL)
+  - NVE41316 V3.5, sheet Enumerations (OPL)
+  - NVE41295.06 (ATV320 Programming Manual), p.336
+  - PKR47019.03 (Altivar Solar ATV320 User Manual, 11/2024), p.173 (OAC with an output contactor)
+  verified: true
+  write_condition: 'R/WS: writable only when the motor is stopped'
+- name: External error assignment
+  mnemonic: ETF
+  address: 7131
+  address_hex: '0x1BDB'
+  access: RW
+  type: WORD (Enumeration)
+  unit: null
+  scale: null
+  description: 'Input that reports an external error (EPF1). 0 = No (factory setting), 129 to 134 = digital inputs DI1 to DI6.'
+  group: fault_management
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (ETF)
+  - NVE41316 V3.5, sheet Enumerations (PSLIN)
+  - NVE41295.06 (ATV320 Programming Manual), p.341
+  verified: true
+  write_condition: 'R/WS: writable only when the motor is stopped'
+- name: External error condition
+  mnemonic: LET
+  address: 7090
+  address_hex: '0x1BB2'
+  access: RW
+  type: WORD (Enumeration)
+  unit: null
+  scale: null
+  description: '0 = Active low (LO), 1 = Active high (HIG, factory setting).'
+  group: fault_management
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (LET)
+  - NVE41316 V3.5, sheet Enumerations (L_H)
+  - NVE41295.06 (ATV320 Programming Manual), p.341
+  verified: true
+  write_condition: 'R/WS: writable only when the motor is stopped'
+- name: Response to an external error
+  mnemonic: EPL
+  address: 7006
+  address_hex: '0x1B5E'
+  access: RW
+  type: WORD (Enumeration)
+  unit: null
+  scale: null
+  description: '0 = Ignore (NO), 1 = Freewheel stop (YES, factory setting), 6 = Ramp stop (RMP).'
+  group: fault_management
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (EPL)
+  - NVE41316 V3.5, sheet Enumerations (ECFG)
+  - NVE41295.06 (ATV320 Programming Manual), p.341
+  verified: true
+  write_condition: 'R/WS: writable only when the motor is stopped'
+- name: Automatic fault reset
+  mnemonic: ATR
+  address: 7122
+  address_hex: '0x1BD2'
+  access: RW
+  type: WORD (Enumeration)
+  unit: null
+  scale: null
+  description: '0 = No (factory setting), 1 = Yes: the drive clears a fault and starts the motor again by itself.'
+  group: fault_management
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (ATR)
+  - NVE41316 V3.5, sheet Enumerations (N_Y)
+  - NVE41295.06 (ATV320 Programming Manual), p.329
+  verified: true
+  write_condition: 'R/WS: writable only when the motor is stopped'
 - name: Delay to close output contactor
   mnemonic: DBS
   address: 13101
@@ -1866,7 +2040,7 @@ registers:
   type: UINT (Unsigned16)
   unit: s
   scale: 0.01
-  description: Delay between a run command and motor control; if the contactor feedback does not show closed at the end of
+  description: Not on the Altivar Solar, which has no output contactor command (PKR47019 p.96). Delay between a run command and motor control; if the contactor feedback does not show closed at the end of
     it, the drive locks in FCF2. 0.05 to 60 s, factory 0.15 s.
   group: output_contactor
   source:
@@ -1881,7 +2055,7 @@ registers:
   type: UINT (Unsigned16)
   unit: s
   scale: 0.01
-  description: Delays the FCF1 check after a stop command. 0.00 to 5.00 s, factory 0.10 s.
+  description: Not on the Altivar Solar, which has no output contactor command (PKR47019 p.96). Delays the FCF1 check after a stop command. 0.00 to 5.00 s, factory 0.10 s.
   group: output_contactor
   source:
   - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (DAS)
@@ -1895,7 +2069,7 @@ registers:
   type: WORD (Enumeration)
   unit: null
   scale: null
-  description: Logic input wired to the contactor feedback; 1 with no run command, 0 during operation. Inconsistency trips
+  description: Not on the Altivar Solar, which has no output contactor command (PKR47019 p.96). Logic input wired to the contactor feedback; 1 with no run command, 0 during operation. Inconsistency trips
     FCF2 (did not close) or FCF1 (stuck closed).
   group: output_contactor
   source:
@@ -1911,12 +2085,12 @@ registers:
   type: WORD (Enumeration)
   unit: null
   scale: null
-  description: Output (LO1, R2 or DQ1) that drives a contactor between drive and motor; closed on a run command, opened when
+  description: Not on the Altivar Solar, which has no output contactor command (PKR47019 p.96). Output (LO1, R2 or DQ1) that drives a contactor between drive and motor; closed on a run command, opened when
     there is no motor current.
   group: output_contactor
   source:
   - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (OCC)
   - NVE41295.06 (ATV320 Programming Manual), p.277
-  - PKR47019.03 (Altivar Solar ATV320 User Manual, 11/2024), p.156 (Output contactor control on ATV320 Solar)
+  - PKR47019.03 (Altivar Solar ATV320 User Manual, 11/2024), p.96 (list of functions that are not available; the table on p.156 still names it)
   verified: true
   write_condition: 'R/WS: writable only when the motor is stopped'

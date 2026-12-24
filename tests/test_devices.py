@@ -153,3 +153,22 @@ def test_modbus_tcp_end_to_end():
         assert a.read_telemetry().state == "operation_enabled"
         a.client.write_register(SIM_CTRL_FAULT, M.faults()["OLF"].lft_value, device_id=1)
         assert a.read_telemetry().fault == "OLF"
+
+
+def test_the_firmware_checks_the_settings_of_the_commissioning_table():
+    import re
+    from pathlib import Path
+
+    from sinchai_devices import commissioning as C
+
+    h = (Path(__file__).resolve().parents[1] / "services/edge/firmware/include/commissioning.h").read_text()
+    rows = re.findall(r'\{"(\w+)", (\d+), (\d+), (\d+), ([A-Z |]+), (true|false), "(.*)"\}', h)
+    who = {"drive": "ONCE", "each": "EACH", "pump": "PUMP", "mill and cutter": "MILL | CUTTER"}
+    assert rows == [(s["set"], str(M.addr(s["set"])), *map(str, C.limits(s)), who[s["motors"]], str(bool(s.get("contactors"))).lower(), s["value"])
+                    for s in C.settings() if "raw" in s]
+    assert "\n".join(C.table()) in (Path(__file__).resolve().parents[1] / "services/edge/firmware/README.md").read_text()
+    for s in C.settings():
+        assert s["page"] and s["why"] and all(M.registers()[m].verified for m in s["set"].split(", ")), s["set"]
+        if "raw" in s:
+            lo, hi = C.limits(s)
+            assert lo <= s.get("set_raw", lo) <= hi

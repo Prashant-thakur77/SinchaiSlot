@@ -107,7 +107,8 @@ Prerequisites (NVE41308 p.60, p.70; PKR47019 p.96):
 
 1. Set the Modbus address Add (6001) to 1..247 and restart the drive. The factory setting is OFF.
 2. Standard ATV320: set FR1 (8413) = 164 (MDB) and CHCF (8401) = 1 (SIM, combined mode). Command and reference then both come from Modbus.
-3. Altivar Solar factory settings are different (PKR47019 p.96): CHCF = SEP, CCS = LI4, RFC = LI4, FR2 = MDB, RRS = NO, RIN = YES, ACC = DEC = 100 (10.0 s). The Modbus reference is reference channel 2 and is selected by DI4. Command channel switching is also on DI4, and CD2 (8424) factory setting is MDB. Either drive DI4 accordingly or reconfigure FR1/CD1/CCS/RFC. Reverse is disabled by default on the solar product.
+3. Altivar Solar factory settings are different (PKR47019 p.96): CHCF = SEP, CCS = LI4, RFC = LI4, FR2 = MDB, RRS = NO, RIN = YES, ACC = DEC = 100 (10.0 s). The Modbus reference is reference channel 2 and is selected by DI4. Command channel switching is also on DI4, and CD2 (8424) factory setting is MDB. Either drive DI4 accordingly or reconfigure FR1/CD1/CCS/RFC. Reverse is disabled by default on the solar product. We reconfigure: `commissioning.yaml` has every setting with its value, reason and page, and our controllers read them before a start.
+4. Not on the Altivar Solar at all (PKR47019 p.96): brake logic (BLC), torque limitation (TOL), high speed hoisting (HSH), line contactor command (LLC) and output contactor command (OCC). NVE41295 describes them for the standard drive. So nothing in the drive checks our three contactors.
 
 Sequence (drive supplied through its power stage, NVE41308 p.51-52):
 
@@ -141,6 +142,8 @@ Several single register writes (FC 06) or one FC 16 write starting at 8501 (CMD,
 - **MPPT / GMPPT running state**: shown only on the display ("GPPT"). No fieldbus register is documented.
 - **Low Light state value in HMIS**, and **CFG = SUN numeric value**: not in the NVE41316 enumerations.
 - **SPD (12004) scale**: the unit is rpm, but the fieldbus scale factor is not stated. Use RFRD (8604, 1 rpm) instead.
+- **Underload while the sun is followed**: the manual asks for a steady speed near the reference (SRB) before ULT counts (PKR47019 p.118). In weak sun the drive holds the speed below the reference. Whether ULT counts then is not said. Our controllers watch for a dry well themselves as well.
+- **Underload settings in multimotor mode**: NVE41295 p.290 names the menus that are kept for each motor. The solar menu, where PKR47019 p.118 shows ULT, LUN, LUL and RMUD, is newer and not named. We read ULT for the pump only.
 - **NPR (9613) scale**: not stated (kW or HP depending on BFR).
 
 ## Discrepancies between sources

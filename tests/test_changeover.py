@@ -25,7 +25,6 @@ def running_drive(pv=4.5):
 
 def test_multimotor_registers_are_from_the_manuals():
     assert [M.addr(x) for x in ("CNFS", "CNF1", "CNF2", "CHM")] == [8020, 8021, 8022, 8025]
-    assert [M.addr(x) for x in ("DBS", "DAS", "RCA", "OCC")] == [13101, 13102, 13103, 13104]
     assert config_bits(0) == 0 and config_bits(1) == 1 << 12 and config_bits(2) == 1 << 13
 
 
@@ -77,7 +76,7 @@ def test_stuck_contactor_aborts_with_everything_off():
     k = SimContactors(stuck_closed="K1")
     c = Changeover(d, k)
     log = c.run("chaff", clock)
-    assert log[-1]["step"] == "failed" and "FCF1" in log[-1]["detail"]
+    assert log[-1]["step"] == "failed" and "K1 stuck closed" in log[-1]["detail"]
     assert not k.closed["K3"] and m.config == 0
     assert c.current is None and not c.ready("pump"), "a welded pump contactor must be found again, not trusted"
 
@@ -85,7 +84,7 @@ def test_stuck_contactor_aborts_with_everything_off():
 def test_contactor_that_will_not_close_aborts():
     d, m, clock = running_drive()
     log = Changeover(d, SimContactors(fails_to_close="K2")).run("mill", clock)
-    assert log[-1]["step"] == "failed" and "FCF2" in log[-1]["detail"]
+    assert log[-1]["step"] == "failed" and "K2 did not close" in log[-1]["detail"]
     assert d.read_telemetry().state != "operation_enabled"
 
 

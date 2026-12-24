@@ -24,6 +24,11 @@ FARMER_TOOLS = ["find_slots", "quote_price", "book_slot", "cancel_slot", "my_boo
                 "transfer_booking"]
 
 
+def _crops(fid: str) -> tuple[str, ...]:
+    with db.session() as s:
+        return tuple(sorted({p.crop for p in s.query(db.Plot).filter(db.Plot.farmer_id == fid).all()}))
+
+
 def _farmer(fid: str) -> db.Farmer:
     with db.session() as s:
         f = s.get(db.Farmer, fid)
@@ -141,7 +146,7 @@ def _still_offered(pend: runtime.Pending, run: runtime.Run, ctx: ToolContext, fa
     return r
 
 
-def _ask_again(sess: runtime.Session, p: Parsed, lang: str, who: i18n.Line) -> str | None:
+def _ask_again(sess: runtime.Session, p: Parsed, lang: str, who: i18n.Line, run: runtime.Run, ctx: ToolContext) -> str | None:
     """The reply to an unclear answer. None when the farmer asked for something else that has its own answer."""
     pend = sess.pending
     if p.m3 is not None or p.kattha is not None or p.intent in ("price", "balance", "issue", "why", "schemes", "status", "pay", "diesel", "advice",
@@ -151,6 +156,9 @@ def _ask_again(sess: runtime.Session, p: Parsed, lang: str, who: i18n.Line) -> s
     if sess.misses >= 3:
         sess.pending, sess.misses = None, 0
         return i18n.say("escalate", lang, operator=who)
+    if questions.is_question(p) and sess.misses == 1:  # a person answers what we cannot; the offer stays open
+        run.call("report_issue", {"farmer_id": ctx.user_ref, "kind": "other", "note": f"Question for a person: {p.text}"}, ctx)
+        return i18n.say("question_passed", lang, operator=who) + " " + i18n.say("ask_again", lang)
     if pend.tool != "book_slot" or not pend.summary:
         return i18n.say("ask_again", lang)
     o = pend.summary
@@ -182,7 +190,7 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
     sess = runtime.get_session(session_id, "saathi", "farmer", farmer_id, channel,
                                language=runtime.recall(farmer_id).get("language", f.language))
     p = parse(text or "", default_lang=sess.language)
-    asked = questions.heard(p)
+    asked = questions.heard(p, _crops(farmer_id))
     if text and (p.intent != "unknown" or asked) and len(p.text) > 3:
         sess.language = p.language if p.language != "en" or text.isascii() else sess.language
     lang = sess.language if sess.language in ("hi", "mai", "bho", "en") else "hi"
@@ -211,14 +219,14 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
     if sess.pending is not None:
         offer = sess.pending.summary
         said = consent(p.text, sess.pending.tool, offer_numbers(offer), end_hours(offer))
-        if said == "no" and p.intent in ("issue", "price"):
+        if said == "no" and (p.intent in ("issue", "price") or questions.is_question(p)):
             said = "unclear"  # "water is not coming", "no, how much is it?"
         elif said == "unclear" and p.intent == "cancel" and sess.pending.tool == "book_slot":
             said = "no"  # "leave it, cancel" while an offer is open declines the offer
         if said != "yes" and (asked or p.kattha is not None):
             said = "unclear"  # "my field is 12 kattha, not 5", "why pay first if no water comes?"
         if said == "unclear" and not use_llm and asked is None:
-            again = _ask_again(sess, p, lang, who)
+            again = _ask_again(sess, p, lang, who, run, ctx)
             if again is not None:
                 if sess.pending is None:
                     run.call("report_issue", {"farmer_id": farmer_id, "kind": "other", "note": f"Saathi handover: {p.text}"}, ctx)
@@ -256,8 +264,8 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
             return done(i18n.say("seller_done", lang, seller=i18n.person(r["seller"], lang), hours=f"{r['hours']:g}", price=int(r["price_rs"])))
         return done("OK")
     waiting = sess.pending  # still open while a question is answered
-    if use_llm or asked is None and p.intent in ("book", "when", "cancel", "harvest", "issue"):
-        sess.pending = waiting = None  # a new request replaces the unconfirmed one
+    if use_llm or asked is None and p.intent in ("book", "when", "cancel", "harvest"):
+        sess.pending = waiting = None  # a new request replaces the unconfirmed one; a complaint does not
 
     # ---- Optional LLM path (never for flagged input) ----
     if use_llm and not opening:

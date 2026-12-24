@@ -206,7 +206,7 @@ def test_canonical_numbers_and_changeover_endpoints(client):
     run = client.post("/api/drive/changeover", json={"start": "pump", "to": "mill"}, headers=OP).json()
     assert run["ok"] and run["config"] == 1 and run["contactors"] == {"K1": False, "K2": True, "K3": False}
     bad = client.post("/api/drive/changeover", json={"start": "mill", "to": "chaff", "fault": "stuck_closed"}, headers=OP).json()
-    assert not bad["ok"] and "FCF1" in bad["log"][-1]["detail"]
+    assert not bad["ok"] and "K2 stuck closed" in bad["log"][-1]["detail"]
     assert client.post("/api/drive/changeover", json={"start": "pump", "to": "battery"}, headers=OP).status_code == 400
     assert len(client.get("/api/retrofit").json()["rows"]) >= 8
 

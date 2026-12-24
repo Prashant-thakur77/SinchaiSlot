@@ -29,8 +29,8 @@ tomorrow).
 The drive's output feeds three interlocked contactors: K1 pump (configuration 0), K2 flour mill
 (configuration 1), K3 chaff cutter (configuration 2). The drive runs in multimotor mode (CHM) and only
 switches configuration at standstill. The edge runs the changeover: ramp stop, wait for RFR = 0 Hz, open
-the present contactor and check its feedback, select the next configuration with control-word bits
-12/13 and wait for CNFS, check all three read open, close the next one, restart. Battery packs charge
+the present contactor and check its feedback contact, select the next configuration with control-word bits
+12/13 and wait for CNFS, check all three read open, close the next one, restart. The controller makes these checks; the solar drive has no function for a contactor behind it. Battery packs charge
 from the PV bus through their own DC MPPT charger, on spare sun only, never from the drive output.
 Code: `services/devices/sinchai_devices/changeover.py`; decision record `docs/decisions/0009-changeover-retrofit-numbers.md`.
 
@@ -39,6 +39,8 @@ Code: `services/devices/sinchai_devices/changeover.py`; decision record `docs/de
 |---|---|---|
 | The network | The controller keeps the day plan and the codes, runs what is paid, and sends the receipts later with the time the water ran | `test_link_down_keeps_pumping_and_receipts_arrive_later` |
 | Power to the controller, in the middle of a run | The drive stops by itself. After the restart the plan and the metered volume are read from memory and the farmer gets the rest | `test_power_cut_in_the_middle_of_a_slot` |
+| Power, after a fault or a stuck contactor | The reason is kept. Nothing starts when the power is back, also when the cause can no longer be seen, only after somebody has reset it | `test_a_trip_is_kept_through_a_power_cut` |
+| Somebody set up the drive wrongly, or not at all | The controller reads the drive's settings before every start, starts nothing and names the wrong one | `test_a_drive_that_is_not_set_up_starts_nothing` |
 | A contactor that sticks | Everything is switched off and stays off until somebody has looked | `test_stuck_contactor_stops_everything_until_someone_looks` |
 | Somebody presses the emergency stop | The motor loses its power by wire. Nothing starts when the button is let go, only after somebody has reset it | `test_the_emergency_stop_holds_after_it_is_released` |
 | The drive does not answer | After 10 seconds the controller says nothing on the cable either, so the drive's own timer stops the motor. It goes on when the drive answers and stands still | `test_a_board_that_no_longer_hears_the_drive_is_silent` |
@@ -53,7 +55,15 @@ Code: `services/devices/sinchai_devices/changeover.py`; decision record `docs/de
 | Many visitors at once | Served, or asked to wait; no visitor sees another's village | `test_a_crowd_arriving_at_once_is_served_or_asked_to_wait` |
 | Nonsense sent to any route or tool | A plain message says what is wrong; the server goes on | `test_every_route_answers_odd_input_with_a_plain_4xx` |
 
-The first nine run on the real ESP32 firmware in an emulator, against the simulated drive.
+The first eleven run on the real ESP32 firmware in an emulator, against the simulated drive.
+
+## What has run, and what has not
+| Part | Has run | Has not |
+|---|---|---|
+| Rules of the controller | In Python, and as the compiled ESP32 firmware in an emulator (`reports/firmware.json`) | On a board |
+| Drive, contactors, water meter, buttons | As simulations, over Modbus | Any real one |
+| Messages | Python controller and platform over a real MQTT broker; the firmware over a serial line in the emulator | The firmware's Wi-Fi, its 4G modem and its TLS: compiled, never run |
+| MQTT over TLS | The Python controller against a small TLS server in a test (`test_with_a_ca_certificate_it_talks_only_to_the_real_broker`) | Our own broker: it has no TLS port yet |
 
 ## Pumps with other controllers (Edge kit)
 For pumps already installed with another vendor's controller, the Edge kit uses a relay on the

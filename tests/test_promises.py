@@ -111,11 +111,21 @@ def test_cloud_changes_the_plan_and_nobody_who_was_promised_goes_without(village
         assert x.m3_delivered == pytest.approx(x.m3_requested, abs=0.4), "the promise holds on the worst surprise cloud of two years"
 
 
-def test_a_longer_field_is_moved_by_the_cloud_and_the_farmer_hears_the_real_cause(village):
-    with db.session() as s:
-        p = s.query(db.Plot).filter(db.Plot.farmer_id == "H01").one()
-        p.area_ha, p.need_m3 = p.area_ha * 1.5, p.need_m3 * 1.5  # nine kattha instead of six
-        s.commit()
+@pytest.fixture
+def nine_kattha(seeded):
+    """Ramesh's field, half as big again; six kattha afterwards."""
+    def resize(f):
+        with db.session() as s:
+            p = s.query(db.Plot).filter(db.Plot.farmer_id == "H01").one()
+            p.area_ha, p.need_m3 = p.area_ha * f, p.need_m3 * f
+            s.commit()
+
+    resize(1.5)
+    yield
+    resize(1 / 1.5)
+
+
+def test_a_longer_field_is_moved_by_the_cloud_and_the_farmer_hears_the_real_cause(village, nine_kattha):
     b = book("H01")
     tools.call("record_payment", {"booking_id": b["booking_id"]}, SYSTEM)
     run_to(village, "14:10")

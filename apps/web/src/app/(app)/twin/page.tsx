@@ -77,10 +77,11 @@ export default function TwinPage() {
       push(`Saathi calls ${c.name} (${c.language}) ${about}`);
     }
     if (e.kind === "edge") {
-      const ev = e as unknown as { type: string; booking_id?: string; fault?: string };
+      const ev = e as unknown as { type: string; booking_id?: string; fault?: string; setting?: string; needs?: string };
       if (ev.type === "slot_started") push(`Pump started for booking ${ev.booking_id}`);
       if (ev.type === "unlocked") push(`Booking ${ev.booking_id} paid: unlock code accepted by the pump`);
       if (ev.type === "drive_fault") push(`Drive fault ${ev.fault}`);
+      if (ev.type === "drive_not_set_up") push(`The drive is not set up: ${ev.setting} must be ${ev.needs}. Nothing starts until it is`);
       if (ev.type === "stopped") push("Somebody stopped the machine. It stays off until they start it again");
       if (ev.type === "acknowledged") push("The machine may run again: the rest of the day is planned anew");
     }

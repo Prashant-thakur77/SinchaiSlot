@@ -14,40 +14,115 @@ from ..tools import ToolContext
 from . import i18n, runtime
 from .nlu import Parsed, has_any
 
-MONEY = ("पैसा", "पैसे", "पइसा", "पाइ", "टाका", "रुपया", "रुपये", "पेमेंट", "paisa", "paise", "rupaya", "rupaye", "money", "pay", "payment")
-WATER = ("पानी", "पानि", "pani", "paani", "water")
+# Every topic is a list of ways to ask it. One way is heard when each of its groups has a word in the sentence. The words are
+# stems: endings that grow onto them ("रातिमे", "अलगसँ") are heard as well.
+WHY = ("क्यों", "क्यूँ", "किएक", "किए", "काहे", "कैसे", "कइसे", "कोना", "की कारण", "किस हिसाब", "कवना हिसाब", "कौन हिसाब", "why", "kyon", "kyun", "kyu", "kiek", "kiyek", "kahe", "kaise", "how come", "kis hisab")
+ASKING = (*WHY, "?", "क्या", "का बा", "सकता", "सकती", "सकैत", "सकेला", "मिली का", "भेटत", "कितना", "कतेक", "केतना", "how", "can you", "can i", "can we", "can it", "what", "who", "which", "should i",
+          "will you", "will it", "will the", "is it", "possible", "whom", "कहाँ", "किधर", "केकरा", "किनका", "ककरा", "के लवट", "के घुरा", "नइखे का", "ना का", "का करीं", "का कइल", "की करी", "क्या करूँ", "क्या करें", "kahan", "kidhar", "kekra", "ka kari", "kya karu", "kya kare", "kya", "kitna", "katek", "ketna", "hoyat ki", "bhetat ki")
+MONEY = ("पैसा", "पैसे", "पइसा", "पाइ", "टाका", "टका", "रुपया", "रुपये", "रुपिया", "पेमेंट", "paisa", "paise", "rupaya", "rupaye", "rupya", "money", "pay", "payment", "rupee")
+WATER = ("पानी", "पानि", "पटवन", "पटौनी", "पंप", "पम्प", "pani", "paani", "pain", "water", "pump")
+FIRST = ("पहले", "पहिने", "पहिले", "पहिनहि", "पहिलहीं", "पहिलही", "पहलेही", "अगाउ", "अगते", "अग्रिम", "एडवांस", "एडवान्स", "pahle", "pehle", "pahine", "pahile", "first", "advance", "before", "money now")
+AFTER = ("तब नू", "तब ने", "तब न", "तखन ने", "तखने", "बाद में", "बादे", "के बाद", "क बाद", "after", "baad")
+BACK = ("वापस", "वापिस", "लौटा", "लवटा", "फिरता", "घुरा", "घुमा", "डूब", "किसको पकड़", "wapas", "vapas", "wapis", "vapis", "return", "refund", "back", "lauta", "lavta", "lawta", "doob")
+WHERE = ("किधर", "कहाँ जा", "कतऽ जा", "कतय जा", "केने जा", "केहर जा", "का होई", "क्या होगा", "की हेतै", "की होएत", "kidhar", "kahan ja", "kya hoga", "where will", "where does", "what happens")
+UNSEEN = ("बिना", "बगैर", "बिनु", "bina", "without")
+HOUR = ("घंटा", "घंटे", "घंटाक", "घण्टा", "ghanta", "ghante", "hour", "hours", "कितनी देर", "कतेक देर", "केतना देर", "कतेक काल", "कतेक समय", "टाइम कितना", "कितना टाइम",
+        "कितना समय", "केतना टाइम", "kitni der", "kitna time", "how long")
+HOW_MUCH = ("कितना", "कितने", "कितनी", "कतेक", "केतना", "कै घंटा", "कय घंटा", "दाम", "रेट", "भाव", "के हिसाब", "क हिसाब", "क्या पड़", "का पड़", "की पड़", "kitna", "kitne", "kitni", "katek", "ketna", "bhav", "ke hisab", "rate", "how much", "how many", "price", "how long")
+COSTLY = ("महँगा", "महंगा", "महँग", "महंग", "सस्ता", "सस्त", "सस्ते", "mahanga", "mehnga", "mahang", "sasta", "saste", "dearer", "expensive", "costly", "cheaper", "cheap")
+LOWER = ("कम में", "कम दाम", "कम रेट", "कम पैसा", "कम पइसा", "कम खर्च", "कम मे", "कमे में", "कमे मे", "कमहि", "आधे दाम", "आधा दाम", "kam me", "kam mein", "kam daam", "kam rate", "aadhe daam", "less", "half the price", "low rate", "low price", "पचासे", "एतना ना ले", "एतेक कहाँ")
+LESS = (*LOWER, "only")
+HIGH = ("ऊँच", "ऊंच", "ऊँचा", "तेज", "so high", "too high", "very high", "itna tej")
+MORE = ("ज़्यादा", "ज्यादा", "बेसी", "जादे", "जादा", "zyada", "jyada", "besi", "jade", "more", "इतना")
+OTHERS = ("पड़ोसी", "पड़ोसिया", "पड़ोसिया", "बगल वाला", "बगल बला", "बगल के", "बगल मे", "दूसरा", "दूसरे", "दोसर", "दूसर", "आओर", "डीजलो", "बोरिंग", "padosi", "dosar", "doosra", "dusra", "neighbour", "neighbor",
+          "other pump", "other side", "others", "another")
+CHARGE = ("रेट", "दाम", "रुपय", "सौ", "लेत बानी", "लेते", "ले रहे", "rate", "charg", "taking", "price")
+YOU = ("आप", "अहाँ", "रउआ", "रउरा", "राउर", "तुम", "you", "aap", "ahan", "rauwa")
+WORKER = ("पंप वाला", "पंप वाले", "पंप बला", "पंप पर जे", "पंप पर जो", "पंप परक", "pump wala", "pump wale", "pump bala", "ऑपरेटर", "आपरेटर", "चलावे वाला", "चलबए बला", "चलाबए बला", "चलाने वाला", "जो लड़का", "ऊ आदमी", "दीदी", "मिस्त्री", "सौर मित्र", "operator", "pump boy", "pump man",
+          "saur mitra", "driver", "didi", "chalane wala")
+ON_TOP = ("अलग से", "अलगा से", "अलगे से", "अलगसँ", "से उपर", "से ऊपर", "सँ ऊपर", "सँ उपर", "फाजिल", "se upar", "ऊपर से", "ऊपरसँ", "उपर से", "एक्स्ट्रा", "घूस", "चाय पानी", "चाय-पानी", "चाह-पानि", "चाह पानि", "extra", "bribe", "in hand", "alag se", "upar se")
+ASKS = ("मांग", "माँग", "मँगै", "मँगल", "मंगै", "माँगी", "ले रह", "लेत", "लिया", "लेलक", "लेलस", "लिहलस", "कहैत", "बोलता", "कहता", "mang", "maang", "asking", "asks", "asked", "took", "takes", "wants",
+        "le rah", "bolta", "le liya", "ऐंठे", "ऐंठल", "ऐंठि", "वसूल", "ainth", "vasool", "wasool")
+SAYS = ("बोलेगा", "बोले", "कहे", "कहत", "कहि", "कहै", "says", "say", "tells", "bole", "kahe")
+GIVE = ("दें", "दूँ", "दूं", "देब", "दीं", "दी", "give", "pay", "dun", "den", "deb")
+ME = ("मुझे", "मुझको", "मेरा", "मेरी", "मेरे", "हमको", "हमें", "हमारा", "हमारी", "हमारे", "हमरा", "हमरे", "हमर", "हमार", "हमसे", "me", "my", "mujhe", "mera", "hamko", "hamra",
+      "hamar", "hamse", "hamara")
+LEFT_OUT = ("नहीं मिल", "नै भेट", "नहि भेट", "ना मिल", "नइखे मिल", "छोड़ दे", "छोड़ द", "कट गइ", "कट गय", "कटि गे", "सुखले", "सूखा रह", "रहि गेल", "नाम छल", "नाम था", "नाम रहे", "नंबर नहीं", "नम्बर नहीं", "नंबर नहि", "नंबर नै", "नंबर ना", "नंबर नइखे", "बारी नहीं", "पारी नहि", "पारी ना", "number nahi", "nahi mil", "nai bhet",
+            "chhod di", "not get", "did not come", "left out", "left me")
+BEFORE_ME = ("हमसे पहले", "मुझसे पहले", "मेरे से पहले", "हमसे पहिले", "हमरा से पहिले", "हमरासँ पहिने", "हमरा सँ पहिने", "hamse pehle", "hamse pahle", "mujhse pehle", "hamra se pahile", "hamra sa pahine",
+             "before me", "water first", "got it first", "ahead of me")
+WAITING = ("मुँह ताक", "मुंह ताक", "आस लग", "राह देख", "बाट ज", "बाट ताक", "इंतजार", "इंतज़ार", "still waiting", "keep waiting", "am waiting", "intezar", "intjar")
+FAVOUR = ("मुँह देख", "मुंह देख", "मुँहदेख", "भेदभाव", "पक्षपात", "अपने आदमी", "अपन लोक", "bhedbhav", "muh dekh", "favour", "favor", "partial", "unfair")
+BIG = ("मुखिया", "बड़का", "बड़े लोग", "बड़े किसान", "बड़े आदमी", "पैसा वाला", "mukhiya", "bade log", "bade kisan", "badka", "big farmer", "big people", "rich")
+GOT_IT = ("पट गय", "पट भी गय", "पटि गेल", "पटेला", "पट गइल", "भर गय", "मिल गय", "भेट गेल", "मिल गइल", "got water", "got his water", "pat gaya", "mil gaya")
+I_WAS_FIRST = ("मैं पहले था", "मैं पहले थी", "पहले मैं", "हम पहले थे", "हम पहिने छल", "हम पहिले रह", "हम पहिले से", "main pehle", "main pahle", "ham pahile", "ham pahine", "i was first", "i came first", "i called first")
+NOT_ME = ("मुझे क्यों", "मेरा क्यों नहीं", "हमरा किएक", "हमरा काहे", "हमरा नै", "हमरा ना", "उसको", "उनको क्यों", "ओकरा", "हुनका", "बड़े किसान", "बड़का", "not me", "big farmer", "bigger farmer",
+          "him and not", "mujhe kyon", "mujhe kyu", "hamra kiek", "hamra kahe", "usko", "okra", "bada kisan")
+GRID = ("सरकारी बोरिंग", "सरकारी पंप", "राजकीय", "लाइन वाला", "लाइन बला", "लाइन के मोटर", "लाइन वाली", "sarkari boring", "line wala", "line wali", "line ke motor", "government boring", "government pump", "नलकूप", "ट्यूबवेल", "कनेक्शन", "बिजली वाला", "बिजली बला", "बिजली के पंप", "बिजली का पंप", "बिजली पंप", "बिजली के मोटर", "nalkoop", "nalkup", "tubewell", "tube well", "farm connection",
+        "power connection", "farm power", "power line", "power pump", "electric pump", "bijli ka pump", "bijli bala", "bijli wala")
+CURRENT = ("बिजली", "बिजुली", "करंट", "करेंट", "इलेक्ट्रिक", "लाइन ले", "bijli", "bijlee", "bijuli", "electric", "current")
 # "The power is cut" is news about the feeder, not a question about buying water from an electric pump.
 POWER_CUT = ("बिजली नहीं", "बिजली नै", "बिजली नइखे", "बिजली ना", "बिजली गुल", "बिजली कट", "बिजली चली", "बिजली चल गे", "बिजली चल गइ", "बिजली गई", "बिजली गेल",
              "बिजली गइल", "बिजली बंद", "बिजली कब", "बिजली कहिया", "बिजली आई", "बिजली आयी", "बिजली आइल", "बिजली आयल", "bijli nahi", "bijli nai", "bijli gul", "bijli kat", "bijli chali", "bijli gayi",
-             "bijli gai", "bijli band", "bijli kab", "bijli aai", "bijli aayi", "power cut", "power is cut", "power is gone", "power is off", "no power", "no electricity",
-             "electricity is gone", "electricity is off")
-WORDS: dict[str, tuple[tuple[str, ...], ...]] = {  # a question is heard when every group has a word in it
-    "overcharge": (("ज़्यादा", "ज्यादा", "बेसी", "जादे", "जादा", "अलग से", "ऊपर से", "एक्स्ट्रा", "घूस", "extra", "zyada", "jyada", "besi", "jade", "bribe"),
-                   ("मांग", "माँग", "ले रह", "लेत", "लिया", "लेलक", "लेलस", "mang", "maang", "asking", "asks", "asked", "took", "takes", "wants", "le rah")),
-    "pay_first": (("पहले", "पहिने", "पहिले", "एडवांस", "pahle", "pehle", "pahine", "pahile", "first", "advance", "before"), MONEY),
-    "per_hour": (("घंटा", "घंटे", "घंटाक", "घण्टा", "ghanta", "ghante", "hour", "hours"),
-                 ("कितना", "कितने", "कितनी", "कतेक", "केतना", "दाम", "रेट", "kitna", "kitne", "katek", "ketna", "rate", "how much", "how many", "price")),
-    "why_not_me": (("क्यों", "किएक", "काहे", "कैसे", "why", "kyon", "kyu", "kiek", "kahe"),
-                   ("मुझे नहीं", "मुझे क्यों", "मेरा क्यों नहीं", "हमरा किएक", "हमरा काहे", "हमरा नै", "हमरा ना", "उसको", "उनको", "ओकरा", "हुनका", "बड़े किसान",
-                    "बड़का", "not me", "big farmer", "bigger farmer", "him and not", "mujhe nahi", "mujhe kyon", "mujhe kyu", "hamra kiek",
-                    "hamra kahe", "usko", "okra", "bada kisan")),
-    "electric": (("बिजली", "बिजुली", "इलेक्ट्रिक", "कनेक्शन", "नलकूप", "ट्यूबवेल", "bijli", "bijlee", "bijuli", "electric", "farm power", "power line",
-                  "power connection", "farm connection", "power pump", "nalkoop", "nalkup", "tubewell", "tube well"),),
-    "dearer": (("महँगा", "महंगा", "महँग", "महंग", "सस्ता", "सस्त", "पड़ोसी", "पड़ोसिया", "mahanga", "mehnga", "mahang", "sasta", "padosi",
-                "dearer", "expensive", "costly", "cheaper", "neighbour", "neighbor"),),
-    "evening": (("शाम", "साँझ", "सांझ", "रात", "राति", "shaam", "sham", "saanjh", "raat", "evening", "night"), WATER),
-    "other_crop": (("तम्बाकू", "तंबाकू", "तमाकू", "सरसों", "सरिसो", "गन्ना", "ऊख", "मसूर", "मसुरी", "चना", "हल्दी", "हरदी", "केला", "लीची", "प्याज", "पियाज",
-                    "tambaku", "tobacco", "sarson", "sarso", "mustard", "ganna", "sugarcane", "masoor", "masur", "lentil", "haldi", "turmeric",
-                    "kela", "banana", "litchi", "onion", "pyaz"),),
+             "bijli gai", "bijli band", "bijli kab", "bijli aai", "bijli aayi", "power cut", "power is cut", "power is gone", "power is off", "no power", "no electricity", "no current",
+             "electricity is gone", "electricity is off", "लाइन कट", "line kat")
+DARK = ("सूरज डूब", "सुरुज डूब", "सुरूज डूब", "सूर्यास्त", "अन्हार", "अंधेरा", "अँधेरा", "suraj doob", "suraj dub", "andhera", "anhar", "rait", "dark", "sunset", "शाम", "साँझ", "सांझ", "सँझिया", "संझिया", "रात", "राति", "रतिये", "shaam", "sham", "saanjh", "sanjh", "raat", "raait", "evening", "night", "after sunset", "7 pm", "8 pm", "6 pm", "7 बजे", "छह बजे")
+LATE = tuple(f"{h} {w}" for h in ("पाँच", "पांच", "छह", "छः", "छौ", "छव", "सात", "आठ", "5", "6", "7", "8") for w in ("बजे के बाद", "बजे बाद", "बजेक बाद", "बजे क बाद", "बजला के बाद", "baje ke baad", "baje baad")) + tuple(
+    f"after {h}" for h in ("5", "6", "7", "8", "five", "six", "seven", "eight"))
+RUNS = ("चलेगा", "चलाओ", "चला दीजि", "चला दे", "चल सक", "चली", "चलेला", "चलतै", "चलत", "मिलेगा", "मिली", "मिल सक", "भेटत", "हेतै", "मोटर", "टाइम", "समय", "chalega", "chal sak", "milega", "mili", "bhetat", "motor", "time", "possible")
+GONE = ("आया था", "आयी थी", "आया रहे", "आएल छल", "आयल छल", "आइल रहे", "भर गया", "भऽ गेल", "भर गइल", "हो गया", "लागल छल", "yesterday", "came", "aaya tha", "bhar gaya", "कल शाम", "कल रात", "काल्हि साँझ",
+        "काल्हि राति", "काल्ह रात")
+CROPS = ("तम्बाकू", "तंबाकू", "तमाकू", "सरसों", "सरिसो", "तोड़ी", "तोरी", "गन्ना", "ऊख", "मसूर", "मसुरी", "चना", "हल्दी", "हरदी", "केला", "लीची", "प्याज", "पियाज", "पियाजु", "आलू", "अलुआ", "मकई",
+         "मकै", "मक्का", "गोभी", "कोबी", "टमाटर", "मिर्च", "मिरचाइ", "मरीचा", "बैंगन", "भांटा", "भाँटा", "परवल", "परोर", "अरहर", "राहड़", "मूंग", "मूँग", "लहसुन", "लहसुनि", "मखाना", "सब्जी", "तरकारी", "बगीचा", "tambaku", "tobacco", "sarson",
+         "sarso", "mustard", "ganna", "sugarcane", "masoor", "masur", "lentil", "haldi", "turmeric", "kela", "banana", "litchi", "lychee", "onion", "pyaz", "aloo", "aalu", "potato", "makai", "makka",
+         "maize", "corn", "gobhi", "gobi", "cauliflower", "cabbage", "tomato", "tamatar", "mirch", "chilli", "baingan", "brinjal", "sabzi", "sabji", "vegetable", "moong", "arhar", "garlic", "lahsun", "makhana")
+FIELD = ("खेत", "लगाया", "लगाये", "लागल बा", "रोपले", "रोपने", "बाउग", "बोया", "बोये", "बोअले", "गेहूँ नहीं", "गहूम नहि", "गहूम नै", "एकरो खातिर", "khet", "lagaya", "boya", "ropl", "gehu nahi", "field", "garden", "not wheat",
+         "i have", "i grow", "planted", "sown", "my crop")
+MARKET = ("बजार", "बाजार", "मंडी", "भाव", "दाम नीक", "bazar", "bazaar", "mandi", "bhav", "market")
+NUMBER = tuple("123456789")
+WORDS: dict[str, tuple[tuple[tuple[str, ...], ...], ...]] = {  # the first topic that is heard is answered
+    "overcharge": ((WORKER, ASKS, (*MORE, *MONEY, *ON_TOP)), (WORKER, SAYS, (*MORE, *ON_TOP)), (WORKER, ASKS, NUMBER), (ON_TOP, ASKS),
+                   (("ले लिहलस", "ले लिया", "लेलक", "लेलस", "le liya", "took"), ("सौ", *MONEY, *MORE)),
+                   (("ज़्यादा पैसा", "ज्यादा पैसा", "बेसी पाइ", "बेसी टका", "जादे पइसा", "extra money", "more money"), ASKS)),
+    "why_not_me": ((BEFORE_ME,), (WHY, LEFT_OUT, ME), (WHY, NOT_ME), (FAVOUR,), (BIG, FIRST), (WAITING, (*OTHERS, *BIG, *GOT_IT)), (I_WAS_FIRST, (*WHY, *NOT_ME))),
+    "electric": ((GRID,), (CURRENT, (*COSTLY, *LESS, *WHY, "रुपिया", "यूनिट", "unit"))),
+    "pay_first": ((FIRST, MONEY), (FIRST, WHY, ASKS), (("advance", "एडवांस", "एडवान्स", "अगाउ", "अग्रिम", "अगते"), WHY),
+                  (AFTER, MONEY, ("देब", "दूँगा", "देंगे", "दूंगा", "ले लीजि", "दैत छी", "i will pay", "denge", "dunga")),
+                  (BACK, MONEY), (BACK, WATER, ASKING), (MONEY, WHERE), (UNSEEN, MONEY, WHY)),
+    "per_hour": ((HOUR, HOW_MUCH),),
+    "dearer": ((COSTLY,), (OTHERS, (*LESS, *MORE, *CHARGE)), (("रेट", "दाम", "भाव", "rate", "price", "charg"), (*MORE, *HIGH)),
+               (YOU, MORE, ("लेत बानी", "ले रहे", "लैत छी", "लेते", "charg", "taking"))),
+    "evening": ((DARK, (*WATER, *RUNS)), (LATE, (*WATER, *RUNS, *ASKING))),
+    "other_crop": ((CROPS, (*FIELD, *ASKING)),),
 }
 
 
-def heard(p: Parsed) -> str | None:
-    """Which of these questions was asked, if any."""
-    k = next((k for k, groups in WORDS.items() if all(has_any(p.text, g) for g in groups)), None)
+KNOWN_CROPS = {"potato": ("आलू", "अलुआ", "aloo", "aalu", "potato"), "maize": ("मकई", "मकै", "मक्का", "makai", "makka", "maize", "corn"),
+               "veg_summer": ("सब्जी", "तरकारी", "sabzi", "sabji", "vegetable", "गोभी", "कोबी", "टमाटर", "gobhi", "tomato")}
+
+
+def heard(p: Parsed, crops: tuple[str, ...] = ()) -> str | None:
+    """Which of these questions was asked, if any. `crops`: what grows on the farmer's fields as we know them."""
+    k = next((k for k, ways in WORDS.items() if any(all(has_any(p.text, g) for g in way) for way in ways)), None)
+    if k == "overcharge" and (has_any(p.text, LOWER) or all(has_any(p.text, g) for g in (FIRST, WHY, GIVE))):
+        k = "dearer" if has_any(p.text, LOWER) else "pay_first"  # "the other pump man takes less", "someone took money, why should I pay first?"
+    if k == "pay_first" and has_any(p.text, DARK) and not has_any(p.text, MONEY):
+        k = "evening"  # what goes down here is the sun, not the money
     if k == "electric" and (has_any(p.text, POWER_CUT) or p.intent == "issue"):
         return None
-    return None if k == "other_crop" and p.intent in ("advice", "quality", "schemes") else k
+    if k == "pay_first" and p.intent == "harvest":
+        return None  # "I will pay after the harvest" has an offer of its own
+    if k == "evening" and has_any(p.text, GONE):
+        return None  # "the water came yesterday evening" is news
+    if k == "other_crop" and (p.intent in ("advice", "quality", "schemes") or has_any(p.text, MARKET)
+                              or any(has_any(p.text, KNOWN_CROPS.get(c, ())) for c in crops)):
+        return None  # the crop we have on the list anyway
+    return k
+
+
+def is_question(p: Parsed) -> bool:
+    """Something is asked, even when we cannot say what: never a no, and the open offer stays open."""
+    return has_any(p.text, ASKING) or "?" in p.text
 
 
 def usual_price() -> tuple[int, float]:
@@ -73,13 +148,15 @@ def reply(key: str, p: Parsed, farmer_id: str, lang: str, who: i18n.Line, run: r
         promised = len(promise_live.promised_fields(st, s, plot.pump_id if plot else st.pump_id))
         other = promise_live.diesel_seller(s, m3)
     full_sun = C.get("pump_rated_flow_m3h")
+    if key in ("per_hour", "dearer", "electric"):
+        price = round(run.call("quote_price", {"farmer_id": farmer_id, "m3": m3}, ctx)["price_rs"])
     if key == "overcharge":
         r = run.call("report_issue", {"farmer_id": farmer_id, "kind": "overcharge", "note": p.text}, ctx)
         return i18n.say(key, lang, per=per, issue_id=r.get("issue_id", "-"), operator=who)
     if key == "per_hour":
         return i18n.say(key, lang, per=per, k=f"{full_sun / m3_kattha:.1f}".removesuffix(".0"), kattha=kattha, hours=f"{max(round(m3 / full_sun * 2) / 2, 0.5):g}")
     if key in ("dearer", "electric"):
-        line = i18n.say(key, lang, per=per, kattha=kattha, price=round(m3 * C.get("sinchaislot_tariff_rs_per_m3")))
+        line = i18n.say(key, lang, per=per, kattha=kattha, price=price)
         return line if not other else line + " " + i18n.say("best_other", lang, seller=i18n.person(other["name"], lang), price=other["price_rs"])
     if key == "why_not_me":
         return i18n.say(key, lang, n=promised)

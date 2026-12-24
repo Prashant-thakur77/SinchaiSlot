@@ -1,4 +1,5 @@
-"""Readings taken while nobody listens: one a minute for at least three days, on disk when there is one. The oldest goes first."""
+"""Messages that wait while nobody listens, on disk when there is one, the oldest first: every event, and of the readings one a
+minute for at least three days."""
 
 from __future__ import annotations
 
@@ -9,12 +10,17 @@ from collections import deque
 from pathlib import Path
 
 KEEP = 4 * 24 * 60
+KEEP_EVENTS = 10_000  # weeks of them
 
 
-class Readings:
+class Waiting:
+    """After a power cut some that were sent already may be sent a second time; they carry their own time."""
+
+    keep, sync = KEEP_EVENTS, True
+
     def __init__(self, path: Path | None = None):
-        self.path, self._minute = path, ""
-        self.kept: deque[dict] = deque(maxlen=KEEP)
+        self.path = path
+        self.kept: deque[dict] = deque(maxlen=self.keep)
         self._lines = 0
         if path and path.exists():
             for line in path.read_text().splitlines():
@@ -26,21 +32,21 @@ class Readings:
         return len(self.kept)
 
     def add(self, msg: dict) -> None:
-        minute = str(msg["ts"])[:16]
-        if minute == self._minute:
+        self.kept.append(msg)
+        if not self.path:
             return
-        self._minute = minute
-        self.kept.append({**msg, "stored": True})
-        if self.path:
-            if self._lines >= 2 * KEEP:
-                return self._rewrite()
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self.path.open("a") as f:
-                f.write(json.dumps(self.kept[-1]) + "\n")
-            self._lines += 1
+        if self._lines >= 2 * self.keep:
+            return self._rewrite()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.path.open("a") as f:
+            f.write(json.dumps(msg) + "\n")
+            if self.sync:
+                f.flush()
+                os.fsync(f.fileno())
+        self._lines += 1
 
     def sent(self) -> None:
-        """The oldest one has left. After a power cut some may be sent a second time; they carry their own time."""
+        """The oldest one has left."""
         self.kept.popleft()
         if not self.kept and self.path:
             self.path.unlink(missing_ok=True)
@@ -51,3 +57,17 @@ class Readings:
         tmp.write_text("".join(json.dumps(m) + "\n" for m in self.kept))
         os.replace(tmp, self.path)  # a power cut leaves the old file or the new one
         self._lines = len(self.kept)
+
+
+class Readings(Waiting):
+    keep, sync = KEEP, False  # a power cut may cost the last one
+
+    def __init__(self, path: Path | None = None):
+        self._minute = ""
+        super().__init__(path)
+
+    def add(self, msg: dict) -> None:
+        minute = str(msg["ts"])[:16]
+        if minute != self._minute:
+            self._minute = minute
+            super().add({**msg, "stored": True})

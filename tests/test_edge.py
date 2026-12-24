@@ -63,7 +63,7 @@ def test_offline_operation_buffers_and_flushes(tmp_path):
     up.connected = False
     run(ec, clk, 30)
     assert ec.delivered_m3["B1"] > 7.0
-    assert {p["type"] for _, p in ec.outbox} >= {"slot_started", "slot_completed"} and 29 <= len(ec.readings) <= 31
+    assert {p["type"] for p in ec.outbox.kept} >= {"slot_started", "slot_completed"} and 29 <= len(ec.readings) <= 31
     assert not any(p.get("type") == "slot_completed" for _, p in up.sent)
     up.connected = True
     ec.flush()
@@ -146,6 +146,34 @@ def test_restart_in_mid_run_keeps_the_start_time_and_the_energy(tmp_path):
     done = [e for e in ec2.events if e.get("type") == "slot_completed"]
     assert len(done) == 1 and done[0]["start"][:16] == "2024-12-10T10:00"
     assert done[0]["kwh"] > kwh
+
+
+def test_events_that_wait_for_a_network_survive_a_power_cut(tmp_path):
+    ec, model, up, clk = setup(tmp_path, paid=True, m3=8.0)
+    up.connected = False
+    run(ec, clk, 30)
+    waiting = list(ec.outbox.kept)
+    assert "slot_completed" in {e["type"] for e in waiting}
+    with (tmp_path / "events.jsonl").open("a") as f:
+        f.write('{"type": "slot_com')  # the power went while this line was written
+    again = EdgeController("P1", ec.drive, SECRET, MemoryUplink(), state_dir=tmp_path)
+    again.load_cached_plan()
+    again.step(clk.t)
+    assert [p for t, p in again.uplink.sent if t.endswith("event")][:len(waiting)] == waiting, "all of them, the oldest first"
+    assert not (tmp_path / "events.jsonl").exists()
+
+
+def test_a_run_that_the_power_cut_short_ends_when_it_was_last_seen(tmp_path):
+    ec, model, up, clk = setup(tmp_path)
+    ec.receive_plan(_two_slot_plan(version=2))
+    run(ec, clk, 15)
+    ec2 = EdgeController("P1", ec.drive, SECRET, MemoryUplink(), state_dir=tmp_path)
+    ec2.load_cached_plan()
+    clk.t += timedelta(hours=5)  # nobody has the pump now
+    run(ec2, clk, 1)
+    done, = [e for e in ec2.events if e.get("type") == "slot_completed"]
+    assert done["start"][:16] == "2024-12-10T10:00" and "2024-12-10T10:14" <= done["ts"] <= "2024-12-10T10:15:00"
+    assert done["m3"] == pytest.approx(ec.delivered_m3["B1"], abs=0.4) and not ec2.run_start
 
 
 def test_messages_wait_for_the_control_loop_and_a_bad_one_is_skipped(capsys, tmp_path):

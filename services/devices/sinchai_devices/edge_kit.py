@@ -87,6 +87,9 @@ class EdgeKitAdapter:
             return None
         return self.read_telemetry().power_kw > self.pump.p_cutoff_kw and q < 0.5
 
+    def read_setting(self, mnemonic: str) -> None:
+        return None  # those are Altivar settings
+
     def commission(self) -> None:
         pass  # nothing to set
 

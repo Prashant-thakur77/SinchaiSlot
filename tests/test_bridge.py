@@ -160,7 +160,7 @@ def test_a_lost_connection_and_a_power_cut_lose_no_water(world):
     world.run(9)
     world.broker.connected = False
     world.run(3)
-    world.boot()  # the power went and came back; what was still unsent is gone with it
+    world.boot()  # the power went and came back
     world.broker.connected = True
     world.run(12)
     with_cut = {}
@@ -176,6 +176,33 @@ def test_a_lost_connection_and_a_power_cut_lose_no_water(world):
     assert with_cut and world.verify()["ok"] and world.verify()["n_implausible"] == 0
     with db.session() as s:
         assert s.query(db.Booking).filter(db.Booking.pump_id == "P2", db.Booking.m3_delivered > 0).count() == len(with_cut)
+
+
+@pytest.mark.parametrize("cut", ["after the first run", "in the middle of it"])
+def test_two_runs_of_one_booking_keep_their_own_times_through_a_power_cut(world, cut):
+    """The totals of a booking only grow, so a receipt that is lost puts its water on the next one: 20 m3 in half an hour."""
+    from sinchai_api import db
+
+    with db.session() as s:
+        big, other = sorted(s.query(db.Booking).filter(db.Booking.pump_id == "P2").all(), key=lambda b: -b.m3_requested)[:2]
+        big, other, most = big.id, other.id, big.m3_requested
+    run = lambda a, b, bid: {"start": f"{DAY}T{a}", "end": f"{DAY}T{b}", "kind": "water", "booking_id": bid, "m3": most, "paid": True}  # noqa: E731
+    plan = {**world.edge.plan.to_json(), "version": world.edge.plan.version + 1, "budget_remaining_m3": 500.0,
+            "slots": [run("08:30", "09:00", big), run("09:30", "10:00", other), run("11:00", "11:30", big)]}
+    world.edge.receive_plan(sign_plan(b"dev-only-secret", plan))
+    world.run(8)
+    world.broker.connected = False
+    world.run(1.2 if cut == "after the first run" else 0.75)
+    first = world.edge.delivered_m3[big]
+    world.t += 0.6 * 3600 / SPEED  # no power until that half hour is over
+    world.boot()
+    world.broker.connected = True
+    world.run(4)
+    got = [r for r in world.receipts() if r[1] == big]
+    assert [(r[4][11:16], r[5][11:16]) for r in got] == [("08:30", "09:00" if cut == "after the first run" else "08:45"), ("11:00", "11:30")]
+    assert got[0][2] == pytest.approx(first, abs=0.2) and got[1][2] > 2
+    assert sum(r[2] for r in got) == pytest.approx(world.edge.delivered_m3[big], abs=0.02), "no water is lost or counted twice"
+    assert world.verify()["ok"] and world.verify()["n_implausible"] == 0, world.verify()["implausible"]
 
 
 def test_odd_messages_change_nothing_and_stop_nothing(world):

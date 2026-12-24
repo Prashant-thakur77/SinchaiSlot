@@ -40,6 +40,39 @@ def test_the_text_and_the_parts_agree():
         assert any(thing in p["part"].lower() for p in D.bom()["parts"]) and thing in D.markdown(D.pack()).lower()
 
 
+def test_a_stop_is_within_reach_at_both_machines_that_are_fed_by_hand(monkeypatch):
+    from sinchai_edge import controller
+
+    assert D.READY_MIN * 60 == controller.READY_S
+    kit = D.bom()
+    for ref in ("XALK01", "VCF01GE", "VZ7"):
+        less = {**kit, "parts": [{**p, "qty": 1} if p["ref"] == ref else p for p in kit["parts"]]}
+        monkeypatch.setattr(D, "bom", lambda less=less: less)
+        assert [c.name for c in D.checks() if not c.ok] == ["Stops at the machines that are fed by hand"], ref
+
+
+def test_the_plate_decides_which_drive_is_ordered():
+    site = D.Site()
+    assert D.largest_plate_a(D.Drive(), site) == 9.3 and D.largest_plate_a(D.BIGGER, site) == 13.6
+    assert [D.drive_for(a, site) for _, a, _, _ in D.MOTORS] == [
+        D.Drive().ref, D.BIGGER.ref, D.BIGGER.ref, D.BIGGER.ref, D.Drive().ref]
+    assert "ask" in D.drive_for(14.0, site)
+    assert [c.name for c in D.checks(site=D.Site(plate_a=10.0)) if not c.ok][0].startswith("Pump motor current")
+
+
+def test_twelve_to_fourteen_of_todays_panels_fit():
+    volts = ("Highest voltage", "Working voltage", "Current from the panels")
+    fits = [n for n in range(8, 18) if all(c.ok for c in D.checks(panel=D.PANEL_550, panels=n) if c.name.startswith(volts))]
+    assert fits == [12, 13, 14]
+
+
+def test_the_design_pack_has_every_setting_of_the_drive():
+    from sinchai_devices import commissioning
+
+    text = D.markdown(D.pack())
+    assert len(commissioning.settings()) > 20 and all(f"({s['set']})" in text for s in commissioning.settings())
+
+
 def test_the_temperatures_are_the_ones_in_the_weather_record():
     from sinchai_sim import data
     o = data.observations_ist()

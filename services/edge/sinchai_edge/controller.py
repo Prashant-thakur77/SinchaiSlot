@@ -8,6 +8,7 @@ It is deterministic and works with no network:
   * meters water with the water meter, or from drive telemetry (drive-as-meter) when there is none or it is silent, and
     stops the booking at its m3; meters the other machines in kWh
   * starts a machine that is fed by hand only after somebody at it pressed the ready button and the horn sounded
+  * reads the drive's settings before a start, and starts nothing on a drive that is not set up
   * enforces the local copy of the groundwater budget and the dry-run cut-off
   * keeps events and one reading a minute while the uplink is down and sends them when it returns
 
@@ -21,7 +22,6 @@ import hashlib
 import hmac
 import json
 import os
-from collections import deque
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
@@ -31,12 +31,13 @@ from typing import Any, Protocol
 from sinchai_devices.adapter import DriveAdapter, DriveTelemetry
 from sinchai_devices.changeover import LOADS, Changeover
 from sinchai_devices.charger import LOW_HZ, Charger, SpareSun
+from sinchai_devices.commissioning import first_wrong
 from sinchai_devices.flow_meter import FlowMeter
 from sinchai_devices.meter import DriveMeter
 from sinchai_jal.budget import DryRunGuard
 
 from . import signing
-from .readings import Readings
+from .readings import Readings, Waiting
 
 # ---------------------------------------------------------------------------
 # Offline unlock codes
@@ -108,10 +109,10 @@ class MemoryUplink:
 
 
 class MqttUplink:
-    """paho-mqtt uplink. Broker URL like mqtt://localhost:1883."""
+    """paho-mqtt uplink. With `ca`, a file with the broker's CA certificate, it speaks TLS and checks who the broker is."""
 
     def __init__(self, host: str = "localhost", port: int = 1883, client_id: str = "sinchai-edge",
-                 user: str | None = None, password: str | None = None):
+                 user: str | None = None, password: str | None = None, ca: str | None = None):
         import paho.mqtt.client as mqtt
 
         self.connected = False
@@ -119,6 +120,8 @@ class MqttUplink:
         self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id)
         if user:
             self.c.username_pw_set(user, password)
+        if ca:
+            self.c.tls_set(ca_certs=ca)
         self.c.on_connect = self._on_connect
         self.c.on_disconnect = lambda *a, **k: setattr(self, "connected", False)
         self.c.connect_async(host, port, keepalive=30)
@@ -153,8 +156,9 @@ class MqttUplink:
 
 
 HAND_FED = ("mill", "chaff")  # machines with a person's hands near them: they never start by themselves
-READY_S = 15 * 60.0  # a press of the ready button counts for this long, and for one run
+READY_S = 120.0  # a press of the ready button counts for this long, and for one run: whoever pressed is still there
 HORN_S = 5.0  # everybody near the machine hears this before anything moves
+NO_SUN = "USF"  # undervoltage: every evening the panels give too little for the drive. It clears by itself (PKR47019 p.122, p.160)
 RETRY_START_S = 30.0  # a pump that did not start, or stopped by itself, is started again
 LOW_KW = {"mill": 2.0, "chaff": 0.6}  # in weaker sun a stone mill grinds badly and a cutter jams, so they are stopped
 LOW_S = 180.0
@@ -194,12 +198,13 @@ class EdgeController:
     bus_clock: Callable[[], float] | None = None  # seconds for the cable to the drive; None = the time given to step()
     plan: EdgePlan | None = None
     last_counter: int = -1
-    outbox: deque = field(default_factory=lambda: deque(maxlen=50_000))
+    outbox: Waiting = field(init=False)  # events that nobody has taken yet
     active: EdgeSlot | None = None
     delivered_m3: dict[str, float] = field(default_factory=dict)
     # Totals by job. A job is a booking id, or a machine and day such as "mill:2024-02-24".
     kwh_by_booking: dict[str, float] = field(default_factory=dict)
     run_start: dict[str, str] = field(default_factory=dict)  # job -> when it started, until its receipt
+    run_last: dict[str, str] = field(default_factory=dict)  # job -> when it was last seen running
     drive_m3: dict[str, float] = field(default_factory=dict)  # what the drive says, beside a water meter
     estimated: dict[str, bool] = field(default_factory=dict)  # booking -> True when a part of its m3 is the drive's estimate
     readings: Readings = field(init=False)
@@ -235,19 +240,21 @@ class EdgeController:
 
     def __post_init__(self) -> None:
         self.readings = Readings(self.state_dir / "readings.jsonl" if self.state_dir else None)
+        self.outbox = Waiting(self.state_dir / "events.jsonl" if self.state_dir else None)
 
     # ---------------- plan and codes ----------------
     def load_cached_plan(self) -> None:
         if self.state_dir and (self.state_dir / "plan.json").exists():
             self.plan = EdgePlan.from_json(json.loads((self.state_dir / "plan.json").read_text()))
-            st = json.loads((self.state_dir / "state.json").read_text()) if (self.state_dir / "state.json").exists() else {}
+        if self.state_dir and (self.state_dir / "state.json").exists():  # a stop counts without a plan too
+            st = json.loads((self.state_dir / "state.json").read_text())
             self.last_counter = st.get("last_counter", -1)
             self.budget_used_m3 = st.get("budget_used_m3", 0.0)
             self.delivered_m3 = st.get("delivered_m3", {})
             self.kwh_by_booking = st.get("kwh_by_booking", {})
-            self.run_start = st.get("run_start", {})
+            self.run_start, self.run_last = st.get("run_start", {}), st.get("run_last", {})
             self.drive_m3, self.estimated = st.get("drive_m3", {}), st.get("estimated", {})
-            self.held, self.stop_n = st.get("held", False), st.get("stop_n", 0)
+            self.held, self.tripped, self.stop_n = st.get("held", False), st.get("tripped"), st.get("stop_n", 0)
 
     def _persist(self, plan_changed: bool = False) -> None:
         if not self.state_dir:
@@ -257,8 +264,8 @@ class EdgeController:
             _write(self.state_dir / "plan.json", json.dumps(self.plan.to_json()))
         _write(self.state_dir / "state.json", json.dumps(
             {"last_counter": self.last_counter, "budget_used_m3": self.budget_used_m3, "delivered_m3": self.delivered_m3,
-             "kwh_by_booking": self.kwh_by_booking, "run_start": self.run_start, "drive_m3": self.drive_m3,
-             "estimated": self.estimated, "held": self.held, "stop_n": self.stop_n}))
+             "kwh_by_booking": self.kwh_by_booking, "run_start": self.run_start, "run_last": self.run_last,
+             "drive_m3": self.drive_m3, "estimated": self.estimated, "held": self.held, "tripped": self.tripped, "stop_n": self.stop_n}))
 
     def receive_plan(self, d: dict) -> None:
         """Take over a plan if the platform signed it, for this pump, and it is newer than the one we have."""
@@ -339,7 +346,7 @@ class EdgeController:
         msg = {"pump_id": self.pump_id, **payload}
         self.events.append({"kind": kind, **msg})
         if kind == "event":
-            self.outbox.append((f"sinchai/{self.pump_id}/event", msg))
+            self.outbox.add(msg)
         self.flush()
         if kind == "telemetry" and not (self.uplink.connected and self.uplink.publish(f"sinchai/{self.pump_id}/telemetry", msg)):
             self.readings.add(msg)
@@ -347,10 +354,11 @@ class EdgeController:
     def flush(self, most: int = 200) -> int:
         """Send what waited: events first, then stored readings. Not all of them at once after days without a network."""
         n = 0
-        while self.outbox and self.uplink.connected and self.uplink.publish(*self.outbox[0]):
-            self.outbox.popleft()
+        while self.outbox.kept and self.uplink.connected and self.uplink.publish(
+                f"sinchai/{self.pump_id}/event", self.outbox.kept[0]):
+            self.outbox.sent()
             n += 1
-        while not self.outbox and self.readings.kept and n < most and self.uplink.connected and self.uplink.publish(
+        while not self.outbox.kept and self.readings.kept and n < most and self.uplink.connected and self.uplink.publish(
                 f"sinchai/{self.pump_id}/telemetry", self.readings.kept[0]):
             self.readings.sent()
             n += 1
@@ -414,6 +422,10 @@ class EdgeController:
         return (self.plan.budget_remaining_m3 - self.budget_used_m3) if self.plan else 0.0
 
     @staticmethod
+    def _motor(s: EdgeSlot) -> str:
+        return "pump" if s.kind == "water" else s.kind
+
+    @staticmethod
     def _job(s: EdgeSlot) -> str:
         return (s.booking_id or "-") if s.kind == "water" else f"{s.kind}:{s.start[:10]}"
 
@@ -460,8 +472,11 @@ class EdgeController:
         self._emit("event", {"type": "stopped", "by": by, **({"ts": now.isoformat()} if now else {})})
 
     def _trip(self, why: str) -> None:
+        """Something is wrong and a person has to look at it. Kept through a power cut like a stop: the drive forgets most of
+        its faults without power, and a contactor that sticks now and then looks healthy in the morning."""
         self.tripped = why
         self.stop_n += 1
+        self._persist()
 
     def acknowledge(self, now: datetime | None = None) -> None:
         """Someone has looked at the machine and fixed the cause: clear the fault or the stop and let the plan go on."""
@@ -472,7 +487,7 @@ class EdgeController:
             self._emit("event", {"type": "reset_refused", "why": "the emergency stop is still pressed",
                                  **({"ts": now.isoformat()} if now else {})})
             return
-        if now and self.active and not self.tripped and t is not None and t.fault:
+        if now and self.active and not self.tripped and t is not None and t.fault and t.fault != NO_SUN:
             self.step(now)  # the drive tripped after the last look at it: note the fault and end the slot first
         # Never a reset under a running motor. A silent drive gets none: its fault shows when it is back.
         if (self.tripped or self.held or self.active is None) and self._silent_since is None:
@@ -546,6 +561,7 @@ class EdgeController:
 
     def step(self, now: datetime) -> DriveTelemetry | None:
         """One look at the drive and what follows from it. None when the drive did not answer."""
+        self._close_cut_runs(now)
         t = self._listen(now)
         if t is None:
             self._emit("telemetry", {"ts": now.isoformat(), "drive_ok": False, "state": None, **self._now_running()})
@@ -555,13 +571,16 @@ class EdgeController:
         n_events = len(self.events)
         self._measure(t, now, dt_h)
 
-        if t.fault and self.tripped != t.fault:
+        if t.fault and t.fault not in (NO_SUN, self.tripped):
             self._trip(t.fault)
             self._emit("event", {"type": "drive_fault", "fault": t.fault, "lft": t.fault_lft, "ts": now.isoformat()})
         if t.sto:  # seen at any moment, also while nothing runs: letting the button go must not start anything
             self._hold("wire", now)
         elif self._stands_still(t):
             self._hold("machine", now)
+        if self.output is not None and self.active and not self._changing and not self.output.ready(self._motor(self.active)):
+            self.output.lost(now.timestamp())
+            self._changeover_failed(now)
 
         if self.tripped or t.fault or self.held:
             want = None
@@ -591,12 +610,13 @@ class EdgeController:
 
     def _now_running(self) -> dict:
         return {"active_booking": self.active.booking_id if self.active else None, "load": self.active.kind if self.active else None,
-                "held": self.held, "stop_n": self.stop_n, "waiting_ready": self.waiting_ready, "budget_left_m3": round(self._budget_left(), 2)}
+                "held": self.held, "tripped": self.tripped, "stop_n": self.stop_n, "waiting_ready": self.waiting_ready,
+                "budget_left_m3": round(self._budget_left(), 2)}
 
     def _stands_still(self, t: DriveTelemetry) -> bool:
         """A mill or cutter that should turn and does not. A drive in too little sun waits at 0 Hz and goes on by itself
         when the cloud has passed, so that counts too."""
-        if self.active is None or self.active.kind not in HAND_FED or t.fault:
+        if self.active is None or self.active.kind not in HAND_FED or (t.fault and t.fault != NO_SUN):
             return False
         self._turned = self._turned or t.freq_hz > 0
         return t.state != "operation_enabled" or (self._turned and t.freq_hz == 0)
@@ -616,6 +636,7 @@ class EdgeController:
             return
         job = self._job(self.active)
         self.kwh_by_booking[job] = self.kwh_by_booking.get(job, 0.0) + t.power_kw * dt_h
+        self.run_last[job] = now.isoformat()
         if self.active.kind in HAND_FED:
             kind = self.active.kind
             self._low_s = self._low_s + dt_h * 3600 if t.power_kw < LOW_KW[kind] and not self._changing else 0.0
@@ -666,12 +687,15 @@ class EdgeController:
         return self._no_pulse_m3
 
     def _begin(self, want: EdgeSlot, now: datetime) -> None:
-        motor = "pump" if want.kind == "water" else want.kind
+        motor = self._motor(want)
         if self.output is not None and not self.output.ready(motor):
             self.output.request(motor, now.timestamp())
             return
         self._started_at = now
         try:
+            if wrong := first_wrong(self.drive, motor, contactors=self.output is not None):
+                self._not_set_up(wrong, motor, now)
+                return
             self.drive.start(50.0)
         except OSError as e:  # the drive did not answer: the next steps try again
             self._emit("event", {"type": "start_failed", "booking_id": want.booking_id, "why": str(e)[:80], "ts": now.isoformat()})
@@ -701,14 +725,16 @@ class EdgeController:
     def _continue_changeover(self, want: EdgeSlot | None, now: datetime) -> None:
         out = self.output
         assert out is not None
-        before = out.current
-        motor = None if want is None else "pump" if want.kind == "water" else want.kind
+        before, asked = out.current, out.target or ""
+        motor = None if want is None else self._motor(want)
         with contextlib.suppress(OSError):  # the same step again at the next look
             out.step(now.timestamp(), wanted=motor == out.target)
         if out.failed:
             self._forget_ready()
-            self._trip("changeover")
-            self._emit("event", {"type": "changeover_failed", "why": out.failed, "ts": now.isoformat()})
+            if out.wrong:
+                self._not_set_up(out.wrong, asked, now)
+            else:
+                self._changeover_failed(now)
             return
         if self.active is None and want is not None and motor == (out.target or out.current) and (
                 out.state == "start" or out.log[-1]["step"] == "running"):
@@ -721,6 +747,16 @@ class EdgeController:
             self.switches.append(rec)
             self._emit("event", {"type": "changeover", "ts": now.isoformat(), **{k: rec[k] for k in ("from", "to", "seconds")}})
 
+    def _not_set_up(self, wrong: dict, motor: str, now: datetime) -> None:
+        """The drive would not do what it is told, or not protect this motor. Looked at again after the reset."""
+        self._forget_ready()
+        self._trip("drive_setup")
+        self._emit("event", {"type": "drive_not_set_up", "load": "water" if motor == "pump" else motor, **wrong, "ts": now.isoformat()})
+
+    def _changeover_failed(self, now: datetime) -> None:
+        self._trip("changeover")
+        self._emit("event", {"type": "changeover_failed", "why": self.output.failed, "ts": now.isoformat()})
+
     def _charge(self, t: DriveTelemetry, want: EdgeSlot | None, now: datetime, dt_s: float) -> None:
         """The charger gets sun only when the drive cannot use it: at full speed, or stopped with nothing to run. SpareSun keeps
         it from being switched with every cloud."""
@@ -730,6 +766,7 @@ class EdgeController:
         total = self.charger.energy_kwh()
         if self._charger_kwh is not None and total > self._charger_kwh:
             self.kwh_by_booking[job] = self.kwh_by_booking.get(job, 0.0) + total - self._charger_kwh
+            self.run_last[job] = now.isoformat()
         self._charger_kwh = total
         spare = t.freq_hz >= 49.5 or (want is None and not self._changing and t.freq_hz == 0.0)
         on = self._spare.step(dt_s, spare, low=t.state == "operation_enabled" and t.freq_hz < LOW_HZ,
@@ -738,19 +775,43 @@ class EdgeController:
             self.run_start[job] = now.isoformat()
         self.charger.enable(on)
         if job in self.run_start and self._load_left("battery", day) <= 0.005:
-            self._emit_load(job, now)
+            self._receipt(job, now.isoformat())
 
-    def finish_day(self, now: datetime) -> None:
+    def finish_day(self, now: datetime | None) -> None:
         """Sundown: close whatever is running and report the battery charge of the day."""
-        if self.active:
+        if self.active and now:
             self._close_slot(now)
-        for job in [j for j in self.run_start if j.startswith("battery:")]:
-            self._emit_load(job, now)
+        for job in list(self.run_start):
+            self._receipt(job, now.isoformat() if now and job.startswith("battery:") else None)
 
-    def _emit_load(self, job: str, now: datetime) -> None:
-        self._emit("event", {"type": "load_completed", "load": job.split(":")[0], "day": job.split(":")[1],
-                             "ts": now.isoformat(), "start": self.run_start.pop(job, now.isoformat()),
-                             "kwh": round(self.kwh_by_booking.get(job, 0.0), 4)})
+    def _close_cut_runs(self, now: datetime) -> None:
+        """A run that ended with the power has no receipt yet. It goes on under its first start time if it is still its turn. If not,
+        it ends where it was last seen running, so the water stands beside the hours in which it came."""
+        going = {f"battery:{now:%Y-%m-%d}", self._job(self.active) if self.active else None}
+        if cut := [job for job in self.run_start if job not in going]:
+            want = self._wanted(self._slot_at(now), now)
+            for job in cut:
+                if want is None or job != self._job(want):
+                    self._receipt(job)
+
+    def _receipt(self, job: str, end: str | None = None) -> None:
+        """m3 and kwh are the job's totals so far, so a lost or repeated message never loses or doubles water. `end` is None when a
+        power cut ended the run."""
+        last = self.run_last.pop(job, None)
+        start = self.run_start.pop(job, end or last)
+        end = end or last or start
+        kwh = round(self.kwh_by_booking.get(job, 0.0), 4)
+        if job.split(":")[0] in (*HAND_FED, "battery"):
+            self._emit("event", {"type": "load_completed", "load": job.split(":")[0], "day": job.split(":")[1], "ts": end,
+                                 "start": start, "kwh": kwh})
+            return
+        by_meter = self.flow_meter is not None and not self.estimated.get(job, False)
+        self._emit("event", {
+            "type": "slot_completed", "booking_id": job, "ts": end, "start": start,
+            "m3": round(self.delivered_m3.get(job, 0.0), 3), "kwh": kwh,
+            "method": "meter" if by_meter else "drive-estimate", "meter_k": round(self.meter.k, 4),
+            **({"drive_m3": round(self.drive_m3.get(job, 0.0), 3)} if self.flow_meter is not None else {}),
+        })
 
     def _close_slot(self, now: datetime) -> None:
         s = self.active
@@ -760,22 +821,14 @@ class EdgeController:
             return
         job = self._job(s)
         if s.kind != "water":
-            self._emit_load(job, now)
+            self._receipt(job, now.isoformat())
             return
         self._tail = True
         drive, metered = self._run_m3
         if drive >= 1.0 and abs(metered - drive) > METER_DIFFERS * drive:
             self._emit("event", {"type": "meter_mismatch", "booking_id": job, "meter_m3": round(metered, 2), "drive_m3": round(drive, 2),
                                  "ts": now.isoformat()})
-        by_meter = self.flow_meter is not None and not self.estimated.get(job, False)
-        # m3 and kwh are the booking's totals so far, so a lost or repeated message never loses or doubles water.
-        self._emit("event", {
-            "type": "slot_completed", "booking_id": job, "ts": now.isoformat(),
-            "start": self.run_start.pop(job, now.isoformat()),
-            "m3": round(self.delivered_m3.get(job, 0.0), 3), "kwh": round(self.kwh_by_booking.get(job, 0.0), 4),
-            "method": "meter" if by_meter else "drive-estimate", "meter_k": round(self.meter.k, 4),
-            **({"drive_m3": round(self.drive_m3.get(job, 0.0), 3)} if self.flow_meter is not None else {}),
-        })
+        self._receipt(job, now.isoformat())
 
     def status(self) -> dict[str, Any]:
         a = self.active

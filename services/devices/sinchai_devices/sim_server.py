@@ -113,9 +113,9 @@ def build_device(model: AltivarModel, device_id: int = 1, flow_meter: FlowMeter 
     return SimDevice(id=device_id, simdata=blocks, action=action)
 
 
-async def serve(port: int, profile: str, speed: float) -> None:
+async def serve(port: int, profile: str, speed: float, factory: bool = False) -> None:
     clock = DemoClock(speed)
-    model = AltivarModel(pv_kw=pv_profile(profile, start=clock.seconds()), clock=clock.seconds)
+    model = AltivarModel(pv_kw=pv_profile(profile, start=clock.seconds()), clock=clock.seconds, factory=factory)
     model.regs[M.addr("ADD")] = 1
     device = build_device(model)
 
@@ -134,8 +134,10 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=5020)
     ap.add_argument("--profile", default="clear", choices=["clear", "demo", "constant"])
     ap.add_argument("--speed", type=float, default=1.0)
+    ap.add_argument("--factory", action="store_true",
+                    help="a drive as it leaves the factory: it answers, but takes no commands over Modbus until it is set up")
     a = ap.parse_args()
-    asyncio.run(serve(a.port, a.profile, a.speed))
+    asyncio.run(serve(a.port, a.profile, a.speed, a.factory))
 
 
 if __name__ == "__main__":

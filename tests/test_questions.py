@@ -153,3 +153,37 @@ def test_odd_amounts_are_refused(village, m3):
     for tool in ("quote_price", "find_slots"):
         with pytest.raises(Exception):  # noqa: B017 - the API turns it into a 4xx
             tools.call(tool, {"farmer_id": "H02", "m3": m3}, tools.ToolContext(role="system"))
+
+
+def test_a_question_we_do_not_know_keeps_the_offer_open(village):
+    p, _ = caller()
+    say(p.farmer_id, "", opening=True)
+    out = say(p.farmer_id, "पंप खराब हो गया तो मेरे बच्चे क्या खाएँगे?")
+    assert out["pending"] and out["pending"]["tool"] == "book_slot", out["reply"]
+
+
+def test_the_crop_we_already_know_is_no_other_crop():
+    from sinchai_api.agents.nlu import parse
+
+    said = parse("हमने तो खेत में आलू लगाया है")
+    assert questions.heard(said, ("wheat",)) == "other_crop" and questions.heard(said, ("potato",)) is None
+
+
+@pytest.mark.parametrize("name", ["questions_blind.json", "questions_blind_2.json"])
+def test_the_blind_questions_are_answered_and_none_is_taken_for_a_yes(village, name):
+    """Written by somebody who had not seen the rules; the first scores are in reports/questions_first_runs.json."""
+    from evals.questions import score
+
+    now = score(name)
+    assert now["booked"] == 0 and now["offer_lost"] == 0 and now["answered_without_a_question"] == 0
+    assert now["answered"] >= 0.95 * now["questions"], now["missed"]
+
+
+def test_a_question_nobody_wrote_a_rule_for_goes_to_a_person_and_the_offer_stays(village):
+    p, _ = caller()
+    say(p.farmer_id, "", opening=True)
+    out = say(p.farmer_id, "What wood is this pump made of?")
+    assert out["pending"] and out["pending"]["tool"] == "book_slot"
+    with db.session() as s:
+        last = s.query(db.Issue).order_by(db.Issue.id.desc()).first()
+    assert last.farmer_id == p.farmer_id and "What wood" in last.note

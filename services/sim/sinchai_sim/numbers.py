@@ -135,7 +135,7 @@ def by_land_alone() -> dict:
     return {"error": sum(abs(g / h - 1) for g, h in zip(guess, logged, strict=True)) / len(pumps), "correlation": correlation(ha, logged)}
 
 
-def canonical(p: dict, ev: dict, fw: dict | None = None, consent: dict | None = None) -> dict:
+def canonical(p: dict, ev: dict, fw: dict | None = None, consent: dict | None = None, asked: dict | None = None) -> dict:
     pol, g, cash, fc = p["policies"], p["gains"], p["money"], p["field_check"]
     A, B, Q, N, D = pol["A"], pol["B"], pol["C+loads"], pol["N"], pol["D"]
     m = lambda way, k: way[k]["p50"]  # noqa: E731
@@ -343,6 +343,13 @@ def canonical(p: dict, ev: dict, fw: dict | None = None, consent: dict | None = 
         n["consent"] = _e("Bookings without a clear yes", wrong, "bookings", f"{wrong} of {said_no} sentences that were not a yes led to a booking, "
                           "in four languages, on first contact with the sentences", "reports/consent_first_runs.json",
                           "Written by someone who had not seen the code; when unsure it asks again")
+    if asked:
+        q = list(asked.values())[-1]  # the newest set: the rules had never met its sentences, but had been widened on the ones before
+        n["questions"] = _e("Farmers' own questions, first contact", q["answered"], "questions",
+                            f"{q['answered']} of {q['questions']} questions in the farmers' own words got the right answer the first time the phone met them, "
+                            f"{q['another_answer']} got the answer to another question and {q['booked']} led to a booking", "reports/questions_first_runs.json",
+                            f"Written by someone who had not seen the code. On the set before it was {list(asked.values())[0]['answered']} of {list(asked.values())[0]['questions']}; "
+                            "both sets have since been used to widen the rules. A question it does not know goes to the operator")
     if fw:
         ok = sum(r["passed"] for r in fw["results"])
         n["firmware"] = _e("Controller rules tested", ok, "rules", f"{ok} of {len(fw['results'])} controller rules hold on the real firmware in an emulator",
@@ -365,7 +372,7 @@ def _read(name: str) -> dict:
 
 
 def write(p: dict, ev: dict) -> dict:
-    out = canonical(p, ev, _read("firmware.json"), _read("consent_first_runs.json"))
+    out = canonical(p, ev, _read("firmware.json"), _read("consent_first_runs.json"), _read("questions_first_runs.json"))
     (ROOT / "reports" / "numbers.json").write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n")
     return out
 

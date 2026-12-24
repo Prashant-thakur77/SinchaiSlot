@@ -12,14 +12,15 @@ static bool coilOn[3] = {false, false, false};
 
 #ifdef SINCHAI_SIM_CONTACTORS
 // The emulator has no contactors. These follow their coils, and the bench can make one stick or fail to close:
-// {"type":"contactor","stuck_closed":"K1"} or {"type":"contactor","fails_to_close":"K2"}; without a name all are free.
+// {"type":"contactor","stuck_closed":"K1"} or {"type":"contactor","fails_to_close":"K2"}, which also drops out if it was
+// closed; without a name all are free.
 static bool simClosed[3] = {false, false, false};
 static int simStuck = -1, simFails = -1;
 static void simMove() {
   for (int k = 0; k < 3; k++) {
     bool want = coilOn[k];
     if (simClosed[k] && k == simStuck) want = true;
-    if (!simClosed[k] && k == simFails) want = false;
+    if (k == simFails) want = false;
     if (want && !simClosed[k] && (simClosed[(k + 1) % 3] || simClosed[(k + 2) % 3])) want = false;  // interlock
     if (want == simClosed[k]) continue;
     simClosed[k] = want;
@@ -36,6 +37,13 @@ static void setCoil(int k, bool on) {
   if (coilOn[k] != on) Serial.printf("coil K%d %s\n", k + 1, on ? "on" : "off");
   coilOn[k] = on;
   digitalWrite(COIL_PIN[k], on ? HIGH : LOW);
+}
+
+// Asked twice: a disturbance on the wire is not a contactor that opened.
+static bool contactLost(int k) {
+  if (contactClosed(k)) return false;
+  delay(PRESS_MS);
+  return !contactClosed(k);
 }
 
 static bool allOpen() { return !contactClosed(0) && !contactClosed(1) && !contactClosed(2); }

@@ -3,8 +3,9 @@
 // the flour mill and the chaff cutter, verifies unlock codes offline, meters water with the water meter or from drive
 // telemetry, enforces the budget and the dry-run cut-off, and keeps receipts and readings in flash until the uplink takes them.
 //
-// Uplink: MQTT over Wi-Fi on a real board. The `emulated` build (platformio.ini) carries the same messages as
-// text lines on UART0, because the emulator has no radio; every rule below is the same code in both builds.
+// Uplink: MQTT over Wi-Fi or the board's 4G modem on a real board, with TLS when the broker's CA certificate is in the
+// settings. The `emulated` build (platformio.ini) carries the same messages as text lines on UART0, because the emulator
+// has no radio; every rule below is the same code in both builds.
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <Preferences.h>
@@ -15,8 +16,12 @@
 #include <nvs_flash.h>
 #include <time.h>
 #ifndef SINCHAI_SERIAL_UPLINK
+#include <NetworkClientSecure.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
+#ifdef SINCHAI_4G
+#include <PPP.h>
+#endif
 #include <Wire.h>
 #include <atomic>
 #include <esp_sntp.h>
@@ -25,6 +30,7 @@
 #include "changeover.h"
 #include "charger.h"
 #include "clock_chip.h"
+#include "commissioning.h"
 #include "config.h"
 #include "contactors.h"
 #include "drive.h"
@@ -46,7 +52,7 @@ struct Job {
 
 static Preferences nvs;
 static JsonDocument plan;    // current plan (docs/edge-protocol.md)
-static JsonDocument totals;  // job id -> {m3, kwh, start, drive_m3, estimated}; survives a power cut
+static JsonDocument totals;  // job id -> {m3, kwh, start, last, drive_m3, estimated}; survives a power cut
 static String secret;
 static bool contactorsFitted = true;  // false = the pump is wired straight to the drive and there is no other motor
 static long lastCounter = -1;
@@ -59,7 +65,7 @@ static String startedJob;    // the job the last run command was for, until it r
 static float underloadS = 0, lowS = 0;
 static bool turned = false;  // the machine that is on now has been seen turning
 static String weakSunUntil[3];  // by motor: the end of the slot in which the sun was too weak for it
-static String tripped = "";  // "", "dry_run", "drive_fault" or "changeover": nothing runs until reset_fault
+static String tripped = "";  // "", "dry_run", "drive_fault", "drive_setup" or "changeover": nothing runs until reset_fault, not even after a power cut
 static bool ready = false;   // somebody at the machine pressed the button at readyMs, and no run has used it yet
 static uint32_t readyMs = 0;
 static int cleared = -1;     // the motor that may start now: button pressed, horn sounded
@@ -145,21 +151,59 @@ static void uplinkLoop() {  // one message for each pass of the loop, like the M
 enum { DIAL_IDLE, DIALLING, DIAL_DONE };
 static std::atomic<int> dial{DIAL_IDLE};
 static std::atomic<bool> ntpAnswered{false};
-static WiFiClient net;
-static PubSubClient mqtt(net);
-static String broker;
+static WiFiClient plain;
+static NetworkClientSecure tls;
+static WiFiClient *net = &plain;
+static PubSubClient mqtt;
+static String broker, brokerCa;  // brokerCa: the broker's CA certificate (PEM). With it the board speaks TLS on port 8883
+static uint16_t brokerPort = 1883;
 static uint32_t lastDial = 0;
 static bool uplinkReady() { return dial != DIALLING && mqtt.connected(); }
 static bool uplinkPublish(const String &topic, const String &msg) { return mqtt.publish(topic.c_str(), msg.c_str()); }
 static void dialTask(void *) {
-  net.connect(broker.c_str(), 1883);
+  net->connect(broker.c_str(), brokerPort);  // with TLS this also checks the broker's certificate
   dial = DIAL_DONE;
   vTaskDelete(nullptr);
 }
+#ifdef SINCHAI_4G
+// The modem of the gateway board, through the framework's own PPP support: to the rest of this file it is one more network.
+// Compiled only. It has never run, because we have no board with a modem. The SIM card must not ask for a PIN.
+static String apn;
+static void modemTask(void *) {  // finding the network can take a minute, so not in the loop that looks after the drive
+  PPP.setApn(apn.c_str());
+  PPP.setPins(MODEM_TX_PIN, MODEM_RX_PIN);
+  for (;; delay(10000)) {
+    if (PPP.hasIP()) continue;
+    PPP.end();  // begins again from the start, also after a lost connection
+    if (!PPP.begin(PPP_MODEM_GENERIC)) continue;
+    for (int s = 0; s < 60 && !PPP.attached(); s++) delay(1000);
+    if (PPP.attached() && PPP.mode(ESP_MODEM_MODE_DATA)) PPP.waitStatusBits(ESP_NETIF_HAS_IP_BIT, 30000);
+  }
+}
+#endif
+static bool online() {
+#ifdef SINCHAI_4G
+  if (PPP.hasIP()) return true;
+#endif
+  return WiFi.status() == WL_CONNECTED;
+}
 static void uplinkBegin() {
-  WiFi.begin(nvs.getString("ssid", "").c_str(), nvs.getString("wpa", "").c_str());
+  Network.begin();  // the clock below needs the network code also when neither Wi-Fi nor the modem is up yet
+#ifdef SINCHAI_4G
+  apn = nvs.getString("apn", "");
+  if (apn.length()) xTaskCreatePinnedToCore(modemTask, "modem", 6144, nullptr, 1, nullptr, 0);
+#endif
+  const String ssid = nvs.getString("ssid", "");
+  if (ssid.length()) WiFi.begin(ssid.c_str(), nvs.getString("wpa", "").c_str());
   broker = nvs.getString("broker", "");
-  mqtt.setServer(broker.c_str(), 1883);
+  brokerCa = nvs.getString("ca", "");
+  if (brokerCa.length()) {
+    tls.setCACert(brokerCa.c_str());
+    net = &tls;
+    brokerPort = 8883;
+  }
+  mqtt.setClient(*net);
+  mqtt.setServer(broker.c_str(), brokerPort);
   mqtt.setBufferSize(MQTT_BUFFER);  // the library's default of 256 bytes would drop a day plan
   mqtt.setSocketTimeout(2);
   mqtt.setCallback(onMessage);
@@ -171,14 +215,14 @@ static void uplinkLoop() {
   if (dial == DIAL_DONE) {
     dial = DIAL_IDLE;
     String id = String("edge-") + SINCHAI_PUMP_ID;
-    if (net.connected() && mqtt.connect(id.c_str(), nvs.getString("mquser", "").c_str(), nvs.getString("mqpass", "").c_str())) {
+    if (net->connected() && mqtt.connect(id.c_str(), nvs.getString("mquser", "").c_str(), nvs.getString("mqpass", "").c_str())) {
       mqtt.subscribe((String("sinchai/") + SINCHAI_PUMP_ID + "/plan").c_str(), 1);
       mqtt.subscribe((String("sinchai/") + SINCHAI_PUMP_ID + "/cmd").c_str(), 1);
     }
-  } else if (WiFi.status() == WL_CONNECTED && !mqtt.connected() && (!lastDial || millis() - lastDial > 10000)) {
+  } else if (online() && !mqtt.connected() && (!lastDial || millis() - lastDial > 10000)) {
     lastDial = millis();
     dial = DIALLING;
-    if (xTaskCreatePinnedToCore(dialTask, "dial", 6144, nullptr, 1, nullptr, 0) != pdPASS) dial = DIAL_IDLE;
+    if (xTaskCreatePinnedToCore(dialTask, "dial", 12288, nullptr, 1, nullptr, 0) != pdPASS) dial = DIAL_IDLE;
     return;
   }
   mqtt.loop();
@@ -288,7 +332,17 @@ static void getDoc(const char *key, JsonDocument &d) {
   if (deserializeJson(d, (const char *)b.get())) d.clear();
 }
 static void savePlan() { putDoc("plan", plan); nvs.putLong("counter", lastCounter); }
-static void saveMeter() { putDoc("delivered", totals); nvs.putFloat("budgetUsed", budgetUsed); lastCheckpoint = millis(); }
+static void saveMeter() {
+  struct tm tmv;
+  char now[17];
+  if (active.motor >= 0 && !totals[active.id]["start"].isNull() && clockNow(tmv)) {  // the end of its receipt, if the power goes now
+    strftime(now, sizeof(now), "%Y-%m-%dT%H:%M", &tmv);
+    totals[active.id]["last"] = now;
+  }
+  putDoc("delivered", totals);
+  nvs.putFloat("budgetUsed", budgetUsed);
+  lastCheckpoint = millis();
+}
 
 // Totals of old jobs would fill the flash after some weeks. The oldest go first, but never one the plan still knows.
 static void forgetOldJobs() {
@@ -409,8 +463,11 @@ static void hold(const char *by) {
   enqueue(ev);
 }
 
+// Something is wrong and a person has to look at it. The drive forgets most of its faults without power, and a contactor that
+// sticks now and then looks healthy in the morning, so the reason is kept in flash like a hold.
 static void trip(const char *why) {
   tripped = why;
+  nvs.putString("tripped", tripped);
   countStop();
 }
 
@@ -450,7 +507,7 @@ static void acknowledge() {
     enqueue(ev);
     return;
   }
-  if (d.ok && d.fault && !tripped.length()) {  // the drive tripped after the last look at it
+  if (d.ok && d.fault && !d.noSun && !tripped.length()) {  // the drive tripped after the last look at it
     tripOnFault(d);
     if (active.motor >= 0) closeJob();
   }
@@ -466,6 +523,7 @@ static void acknowledge() {
     enqueue(ev);
   }
   tripped = "";
+  nvs.putString("tripped", tripped);
   held = false;
   nvs.putBool("held", false);
   underloadS = lowS = 0;
@@ -627,15 +685,42 @@ static void openJob(const Job &want, const char *now) {
   enqueue(ev);
 }
 
-// m3 and kwh are the job's totals so far, so a lost or repeated message never loses or doubles anything.
+// m3 and kwh are the job's totals so far, so a lost or repeated message never loses or doubles anything. `cut`: the run ended
+// with the power, when it was last saved.
+static void receipt(const String &id, bool cut) {
+  JsonDocument ev;
+  JsonObject t = totals[id];
+  if (id.startsWith("mill:") || id.startsWith("chaff:")) {
+    ev["type"] = "load_completed"; ev["load"] = id.substring(0, id.indexOf(':')); ev["day"] = id.substring(id.indexOf(':') + 1);
+  } else {
+    ev["type"] = "slot_completed"; ev["booking_id"] = id;
+    ev["m3"] = rounded(t["m3"] | 0.0f, 3);
+    ev["method"] = t["estimated"] | true ? "drive-estimate" : "meter";
+    if (litresPerPulse > 0) ev["drive_m3"] = rounded(t["drive_m3"] | 0.0f, 3);
+  }
+  ev["start"] = t["start"];
+  ev["kwh"] = rounded(t["kwh"] | 0.0f, 4);
+  if (cut) ev["ts"] = t["last"].isNull() ? t["start"] : t["last"];
+  enqueue(ev);  // first: a power cut in between sends it twice, which adds nothing
+  t.remove("start");
+  t.remove("last");
+  saveMeter();
+}
+
+// After a power cut a run goes on under its first start time if it is still its turn. If not, it gets its receipt now, so its
+// water stands beside the hours in which it came and not on the next run of the same booking.
+static void closeCutRuns(const Job &planned) {
+  String cut;
+  for (JsonPair t : totals.as<JsonObject>()) {
+    const char *id = t.key().c_str();
+    if (!t.value()["start"].isNull() && active.id != id && !(planned.motor >= 0 && planned.id == id)) cut = id;
+  }
+  if (cut.length()) receipt(cut, true);  // one at each look is enough
+}
+
 static void closeJob() {
   driveStop();
-  JsonDocument ev;
   if (active.motor == 0) {
-    ev["type"] = "slot_completed"; ev["booking_id"] = active.id;
-    ev["m3"] = rounded(totals[active.id]["m3"] | 0.0f, 3);
-    ev["method"] = totals[active.id]["estimated"] | true ? "drive-estimate" : "meter";
-    if (litresPerPulse > 0) ev["drive_m3"] = rounded(totals[active.id]["drive_m3"] | 0.0f, 3);
     water.tail = true;
     if (water.differs()) {
       JsonDocument odd;
@@ -643,14 +728,8 @@ static void closeJob() {
       odd["meter_m3"] = rounded(water.runMeter, 2); odd["drive_m3"] = rounded(water.runDrive, 2);
       enqueue(odd);
     }
-  } else {
-    ev["type"] = "load_completed"; ev["load"] = MOTOR[active.motor]; ev["day"] = active.id.substring(active.id.indexOf(':') + 1);
   }
-  ev["start"] = totals[active.id]["start"];
-  ev["kwh"] = rounded(totals[active.id]["kwh"] | 0.0f, 4);
-  totals[active.id].remove("start");
-  saveMeter();
-  enqueue(ev);
+  receipt(active.id, false);
   active = Job();
   cleared = -1;
 }
@@ -700,7 +779,17 @@ static void measure(const Drive &d, float dtH) {
   if (millis() - lastCheckpoint > CHECKPOINT_MS) saveMeter();  // a power cut loses at most this much metering
 }
 
+// The drive would not do what it is told, or not protect this motor. Looked at again after the reset.
+static void notSetUp(const Wrong &w) {
+  trip("drive_setup");
+  JsonDocument ev;
+  ev["type"] = "drive_not_set_up"; ev["load"] = KIND[w.motor]; ev["setting"] = w.setting->name; ev["reads"] = w.reads;
+  ev["needs"] = w.setting->needs;
+  enqueue(ev);
+}
+
 static void changeoverFailed() {
+  if (output.wrong.setting) return notSetUp(output.wrong);
   trip("changeover");
   JsonDocument ev;
   ev["type"] = "changeover_failed"; ev["why"] = output.failed;
@@ -731,6 +820,9 @@ static void begin(const Job &want, Drive &d, const char *now) {
   if (startPhase != Start::none) return;  // the drive is being started
   if (d.running) return openJob(want, now);
   if (startedJob == want.id && secondsSince(startMs) < RETRY_START_S) return;
+  Wrong wrong;
+  if (!readSettings(want.motor, contactorsFitted, ONCE | EACH, wrong)) return;  // no answer: asked again at the next look
+  if (wrong.setting) return notSetUp(wrong);
   startedJob = want.id;
   driveStart();
 }
@@ -738,7 +830,7 @@ static void begin(const Job &want, Drive &d, const char *now) {
 // A mill or cutter that should turn and does not. A drive in too little sun waits at 0 Hz and goes on by itself when the
 // cloud has passed, so that counts too.
 static bool standsStill(const Drive &d) {
-  if (active.motor <= 0 || d.fault) return false;
+  if (active.motor <= 0 || (d.fault && !d.noSun)) return false;
   turned |= d.hz > 0;
   return !d.running || (turned && d.hz == 0);
 }
@@ -772,12 +864,18 @@ static void charge(const Drive &d, const Job &want, float dtH) {
 static void control(const Drive &reading, bool startFailed, float dtH, const char *now) {
   Drive d = reading;
   measure(d, dtH);
-  if (d.fault && !tripped.length()) tripOnFault(d);
+  if (d.fault && !d.noSun && !tripped.length()) tripOnFault(d);
   if (d.sto) hold("wire");  // seen at any moment, also while nothing runs: letting the button go must not start anything
   else if (standsStill(d)) hold("machine");
+  if (contactorsFitted && active.motor >= 0 && !output.switching() && contactLost(active.motor)) {
+    output.lost();
+    changeoverFailed();
+  }
 
+  const Job planned = wantedNow(now);
+  closeCutRuns(planned);
   Job want;
-  if (tripped.length() || held || d.fault) forgetReady(); else want = onceReady(wantedNow(now));
+  if (tripped.length() || held || d.fault) forgetReady(); else want = onceReady(planned);
   if (startFailed && want.motor >= 0 && active.motor < 0) {
     JsonDocument ev;
     ev["type"] = "start_failed"; ev["why"] = String("drive stays in ") + stateName(d.eta);
@@ -888,6 +986,7 @@ static void report(const Drive &d) {
     JsonDocument tel;
     readingJson(r, tel);
     if (active.booking.length()) tel["active_booking"] = active.booking; else tel["active_booking"] = nullptr;
+    if (tripped.length()) tel["tripped"] = tripped; else tel["tripped"] = nullptr;
     String s;
     serializeJson(tel, s);
     if (uplinkPublish(TOPIC + "telemetry", s)) return;
@@ -916,6 +1015,7 @@ void setup() {
   secret = nvs.getString("secret", "");
   contactorsFitted = nvs.getBool("contactors", true);
   held = nvs.getBool("held", false);
+  tripped = nvs.getString("tripped", "");
   stopN = nvs.getUInt("stopN", 0);
   litresPerPulse = nvs.getFloat("litres", 100);
   flowMeterBegin();

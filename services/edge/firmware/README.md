@@ -7,7 +7,8 @@ and dry-run cut-off, and the changeover of the one drive between the pump, the f
 
 Build: `pio run` (needs PlatformIO). Provision the keys `secret` (`EDGE_SECRET` of the platform; without it the board refuses every
 plan and code), `ssid`, `wpa`, `broker`, `mquser` and `mqpass` (the broker's name and password) at install, in namespace `sinchai` of
-the flash partition `edge` (`partitions.csv`), `contactors` = false on a site where the pump is wired straight to the drive (mill and chaff hours are then ignored), and `litres`, the
+the flash partition `edge` (`partitions.csv`), `apn` to go online through the 4G modem (only in the `esp32s3` build), `ca`, the broker's CA certificate as PEM text (with
+it the board speaks TLS on port 8883 and refuses any other broker; without it plain MQTT on 1883), `contactors` = false on a site where the pump is wired straight to the drive (mill and chaff hours are then ignored), and `litres`, the
 volume of one pulse of the water meter (100 if it is not set, 0 = no meter). The partition table has changed with the readings, so load the
 firmware by cable once (`pio run -t upload`).
 
@@ -15,6 +16,7 @@ firmware by cable once (`pio run -t upload`).
 |---|---|
 | `include/config.h` | Pins, registers, limits and periods |
 | `include/drive.h` | The drive over Modbus: telemetry, run, stop |
+| `include/commissioning.h` | The settings of the drive that are read before every start |
 | `include/contactors.h` | Coils and feedback of K1, K2, K3; simulated in the `emulated` build |
 | `include/changeover.h` | The changeover sequence, one step per call |
 | `include/flow_meter.h` | The water meter's pulses, and when the drive's estimate stands in for it |
@@ -30,8 +32,10 @@ firmware by cable once (`pio run -t upload`).
 Hardware: ESP32 DevKit (WROOM-32) + MAX3485 transceiver to the drive's RJ45 Modbus port.
 
 The gateway board in `docs/schneider/design-pack.md` has an ESP32-S3, which needs other pins: `pio run -e esp32s3` builds for it, with
-the pins listed in `include/config.h`. That build is only compiled. Before it is used, check on the board that these pins are
-free, and write the part that talks to its 4G modem: until then the firmware goes online through Wi-Fi, for example a 4G router.
+the pins listed in `include/config.h`. That build also has the 4G modem (`-DSINCHAI_4G`), through the PPP support of the framework, on UART1.
+It is only compiled and has never run. Before it is used, check on the board that the pins are free, put the modem's two pins into
+`platformio.ini` (the numbers there only fill the place), and see whether the modem needs a pulse on its power key first: the firmware
+gives none. The SIM card must not ask for a PIN. Without an `apn` the board goes online through Wi-Fi, for example a 4G router in the cabinet.
 
 | GPIO | Direction | Use | Level |
 |---|---|---|---|
@@ -55,13 +59,48 @@ free, and write the part that talks to its 4G modem: until then the firmware goe
   PCF8574, its columns to P4 to P7. The keypad is on the cabinet door and the port chip right behind it, so the I2C wires stay short.
   A board without a clock chip, a keypad or a water meter works without them.
 - The ready button and the horn serve both machines, so both must be in view from the button. The button has to be held until the
-  horn sounds. It is an ordinary push button, not the emergency stop, which is wired to the drive's STO input and needs no board.
-- On the drive, set once with the motor stopped: Modbus address (ADD), multimotor mode (CHM), CNF1 = C112, CNF2 = C113, and
-  the motor data of each configuration. The firmware checks the result: CNFS must confirm every change of motor.
+  horn sounds. A press counts for 2 minutes. It is an ordinary push button, not an emergency stop. Those need no board: one on the cabinet, one
+  at the mill, one at the cutter, and a contact of the lockable switch at each of the two machines, all in series from the drive's P24 to its STO input.
+- The outputs go to the relays through a ULN2803A, eight transistors that switch 24 V. Its inputs have resistors to ground, so a floating pin means "off" there too.
+- The board watches the feedback of the contactor whose motor is running. When it opens, everything stops until somebody resets it.
 - A board that loses power or restarts lets go of all its relays at once, while the drive only starts to stop after 5 seconds of
   silence. So that no contactor opens under load, each one also holds itself through its own normally-open contact in series with the
   drive's relay R2, which the drive closes while it runs (factory setting "Drive Running"). The interlock contacts stay in series
   with both paths. After the restart the board finds the contactor closed and waits until it reads open.
+
+## Setting up the drive
+
+As it comes from the factory the Altivar Solar does not take commands over Modbus, and its own stop for a dry well is switched off. Set this at the
+drive's keypad, once, with every motor stopped. "each" means for each of the three motors. The source is `docs/schneider/commissioning.yaml`.
+
+| Setting | Register | For | Set it to | From the factory | Why | Manual | Checked before a start |
+|---|---|---|---|---|---|---|---|
+| Modbus address (ADD) | 6001 | drive | 1 | OFF | Without it the drive answers nothing. Takes effect when the drive is switched on again | NVE41308 p.32, p.60 | no |
+| Command switching (CCS) | 8421 | each | CD1 | DI4 | Otherwise input DI4 decides who commands the drive. Set it before CHCF, after that the menu is gone | PKR47019 p.96, NVE41295 p.189 | no |
+| Profile (CHCF) | 8401 | each | Not separate (SIM) | Separate (SEP) | Commands then come from where the speed comes from | PKR47019 p.96, NVE41295 p.183, p.189 | yes |
+| Reference channel 1 (FR1) | 8413 | each | Modbus (MDB) | AI1 | Speed, and with CHCF = SIM also run and stop, come from the controller | NVE41295 p.183 | yes |
+| Reference switching (RFC) | 8411 | each | Channel 1 (FR1) | DI4 | No input can take the drive away from the controller | PKR47019 p.96, NVE41295 p.190 | yes |
+| Multimotors (CHM) | 8025 | drive | Yes | No | Three motors, each with its own settings | NVE41295 p.290, p.294 | yes, with contactors |
+| 2 configurations (CNF1) | 8021 | drive | C112 | No | Bit 12 of the control word chooses the mill | NVE41295 p.292, p.294 | yes, with contactors |
+| 3 configurations (CNF2) | 8022 | drive | C113 | No | Bit 13 chooses the cutter | NVE41295 p.292, p.294 | yes, with contactors |
+| Output phase loss (OPL) | 9611 | each | No error triggered (OAC) | Yes | The manual asks for it with a contactor behind the drive. The drive then no longer reports a motor that is cut off, so the controller watches the contactor | PKR47019 p.173, NVE41295 p.336 | yes, with contactors |
+| Relay R2 (R2) | 5002 | each | Drive running (RUN) | Drive running (RUN) | Holds a contactor in until its motor stands | PKR47019 p.128 | yes, with contactors |
+| External error (ETF) | 7131 | each | DI2 | No | The insulation monitor stops the motor (EPF1). Any free input will do; DI2 has no other use on the solar drive | NVE41295 p.341 | yes |
+| External error condition (LET) | 7090 | each | Active high (HIG) | Active high (HIG) | The monitor's contact closes on a fault | NVE41295 p.341 | yes |
+| Response to it (EPL) | 7006 | each | Freewheel stop (YES) | Freewheel stop (YES) | Ignoring it would keep a motor with an earth fault running | NVE41295 p.341 | yes |
+| Automatic fault reset (ATR) | 7122 | each | No | No | The drive must not clear a fault and start by itself: a person looks first | NVE41295 p.329 | yes |
+| Motor law (CTT) | 9607 | pump | Energy saving (NLD) or V/F Quad. (UFQ) | Energy saving (NLD) | Enough for a pump. Choose it first: a change afterwards clears the motor data's tuning | PKR47019 p.96, NVE41295 p.121-122 | yes |
+| Motor law (CTT) | 9607 | mill and cutter | SVC V (VVC) | Energy saving (NLD) | Torque at low speed, for a stone or a knife that has to be started | NVE41295 p.121-122 | yes |
+| Motor voltage, frequency, current, speed (UNS, FRS, NCR, NSP) | 9601, 9602, 9603, 9604 | each | from the motor's plate | the drive's own size | Everything the drive works out about the motor rests on them | NVE41295 p.123-124 | no |
+| Motor thermal current (ITH) | 9622 | each | the current on the plate | the drive's own size | With it the drive protects the motor against overload. It forgets the motor's heat when it loses power | PKR47019 p.101, NVE41295 p.293 | no |
+| Current limitation (CLI) | 9201 | pump | the current on the plate | 1.5 times the drive's current | Holds the motor at its rated current when hot panels give too little voltage. Mill and cutter keep the factory setting to start | NVE41295 p.138 | no |
+| Autotuning (TUN) | 9608 | each | Yes, once, motor cold and its contactor closed | not done | Measures the motor with its cable. The motor may move: nobody near it | PKR47019 p.178, NVE41295 p.124-125, p.293 | no |
+| Underload delay (ULT) | 14411 | pump | 20 s | 0 s = off | The drive's own stop for a dry well is off from the factory | PKR47019 p.118-119 | yes |
+| Underload curve, and the speed from which it counts (LUN, LUL, RMUD) | 14416, 14415, 14414 | pump | measured here: between the torque with water and without flow; from the lowest speed that lifts water | 50%, 0%, 0 Hz | Set the motor law first. Then close the valve for a moment, with water in the well, and note the torque at 50 Hz and at the lowest speed that lifts water. A level switch in the well, on input ETF, is surer | PKR47019 p.118-119 | no |
+| Modbus time-out, response to silence (TTO, SLL) | 6005, 7010 | each | 5 s, stop on the ramp | 10 s, freewheel and fault | The controller writes these two itself, at every start and for every motor | NVE41308 p.33, p.66 | no |
+
+The firmware reads the settings marked "yes" before every start (`include/commissioning.h`). One that is wrong stops everything, and the event
+`drive_not_set_up` names it. CNFS must also confirm every change of motor.
 
 ## Control loop
 
@@ -76,10 +115,10 @@ free, and write the part that talks to its 4G modem: until then the firmware goe
 - The charger has no meter on this board. Telemetry says whether it is enabled (`charger_on`); no energy is reported for it.
 
 Status: the compiled binary runs in an ESP32 emulator against the simulated Altivar drive (`make firmware-evidence`,
-results in `reports/firmware.json`): unlock codes, booked volume, the water meter, budget and dry-well cut-offs, a dead link, power cuts,
+results in `reports/firmware.json`): unlock codes, booked volume, the water meter, budget and dry-well cut-offs, a dead link, power cuts, a drive that is not set up,
 full day plans, a day of water, mill and chaff cutter, stuck contactors and broken messages. It has not run on a
 physical board, a real drive or real contactors. The emulator has no radio, so the `emulated` build carries the MQTT messages
-over the serial port, and the Wi-Fi part is only compiled, not tested. It has no I2C chips and no pulse input either: the bench keeps the
+over the serial port, and Wi-Fi, 4G and TLS are only compiled, not tested. It has no I2C chips and no pulse input either: the bench keeps the
 clock chip and the meter's pulses in Modbus registers and types the keys by message, so the wire side of `clock_chip.h`, `keypad.h` and
 `flow_meter.h` is compiled and not tested. Register addresses come only from the verified
 register map.

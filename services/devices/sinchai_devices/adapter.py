@@ -52,6 +52,7 @@ class DriveAdapter(Protocol):
     """Every method raises OSError (TimeoutError is one) when the drive does not answer."""
 
     def commission(self) -> None: ...
+    def read_setting(self, mnemonic: str) -> int | None: ...  # None: this controller has no such setting
     def read_telemetry(self) -> DriveTelemetry: ...
     def start(self, freq_ref_hz: float = 50.0) -> None: ...
     def stop(self) -> None: ...
@@ -117,6 +118,10 @@ class InProcessAltivar:
     def _w(self, mn: str, v: int) -> None:
         self.model.write(M.addr(mn), v | self.cfg_bits if mn == "CMD" else v)
 
+    def read_setting(self, mnemonic: str) -> int:
+        self.model.tick()
+        return self.model.regs[M.addr(mnemonic)]
+
     def commission(self) -> None:
         if self.model.state != "operation_enabled":
             self._w("TTO", COMM_TIMEOUT_DS)
@@ -152,8 +157,8 @@ class InProcessAltivar:
 class AltivarModbusAdapter:
     """Real drive over Modbus TCP (e.g. through a TCP/RTU gateway) or RTU.
 
-    Prerequisite on the drive (NVE41308 p.32, p.60; PKR47019 p.96): Modbus address ADD set to 1..247
-    (factory OFF) and the command/reference channel set to Modbus (or DI4 selecting channel 2).
+    The drive has to be set up first (docs/schneider/commissioning.yaml): from the factory it has no Modbus address and takes
+    its commands from the terminals.
     """
 
     def __init__(self, host: str | None = None, port: int = 502, unit: int = 1, rated_kw: float = 3.7,
@@ -188,6 +193,9 @@ class AltivarModbusAdapter:
     def read_register(self, address: int) -> int:
         """One register of whatever else is on this cable; OSError when it does not answer."""
         return self._read(address, 1)[0]
+
+    def read_setting(self, mnemonic: str) -> int:
+        return self._read(M.addr(mnemonic), 1)[0]
 
     def _write(self, mn: str, value: int) -> None:
         if mn == "CMD":

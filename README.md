@@ -149,14 +149,18 @@ On 206 days of 2026, none of them used for the fit, the sun gave at least our di
 - With the link down the paid slot still runs, and its receipt is sent on reconnect with the time the water ran.
 - When the board loses power in mid-slot the drive stops itself; the plan and the metered volume are read from flash and the farmer gets the rest.
 - Water, flour mill and chaff cutter share one drive in one day: 0 Hz, open, check, select, check, close, check, start. Never two contactors closed, and one total for each machine.
-- Mill and cutter start only after somebody at the machine pressed the ready button and the horn sounded for 5 seconds; a press is good for one run and for 15 minutes.
+- Mill and cutter start only after somebody at the machine pressed the ready button and the horn sounded for 5 seconds; a press is good for one run and for 2 minutes.
 - After the emergency stop is released nothing starts until somebody resets it, and a machine that stops by itself is held too.
 - A board that no longer hears the drive sends one stop and is silent, so that the drive stops itself; it goes on only from a stopped drive.
 - The water meter decides what is billed; when it is silent for 3 minutes the drive's estimate takes over, and a difference of more than 20% is reported.
 - Plans, resets and the time are taken only with the right signature, for this pump and not an old one again; a stop needs none.
 
-<details><summary>The other 20 of the 28 rules it passed</summary>
+<details><summary>The other 24 of the 32 rules it passed</summary>
 
+- After a power cut nothing starts until somebody resets what had stopped it, also when the cause cannot be seen any more.
+- On a drive that is not set up nothing starts, and the event names the setting, what the drive says and what it needs.
+- Too little sun for the drive is not a fault: the pump goes on by itself when the sun is back, a mill waits for a person.
+- A run that a power cut ends gets its own receipt, up to the minute it was last seen running.
 - With no clock the pump stays off.
 - An unpaid slot does not run; a code works once; the pump stops at the booked volume.
 - Slots of the same farmer that follow each other are one run and one receipt.

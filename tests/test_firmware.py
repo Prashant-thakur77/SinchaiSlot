@@ -24,6 +24,7 @@ from sinchai_devices import altivar_map as M
 from sinchai_devices.adapter import InProcessAltivar
 from sinchai_devices.altivar_model import AltivarModel
 from sinchai_devices.changeover import Changeover, SimContactors
+from sinchai_devices.commissioning import raw_values
 from sinchai_edge.controller import EdgeController, MemoryUplink, unlock_code
 from sinchai_edge.signing import sign_command, sign_plan
 
@@ -439,7 +440,7 @@ def test_stuck_contactor_stops_everything_until_someone_looks(bench):
     accept(bench, plan(version=2, slots=[machine("mill")], **caps))
     bench.wait(lambda: bench.count("changeover_failed") == 1, 40, "changeover_failed")
     failed = bench.events("changeover_failed")[0]
-    assert failed["why"] == "K1 stuck closed (FCF1): changeover stopped, all coils off"
+    assert failed["why"] == "K1 stuck closed: changeover stopped, all coils off"
     assert [s for s, _ in bench.steps()[-1]] == ["stop", "zero", "open", "failed"]
     assert bench.closed() == {"K1"} and bench.contactor_moves()[-1] == ("coil", "K1", False)
     moves, asked = len(bench.contactor_moves()), len(bench.commands)
@@ -459,7 +460,7 @@ def test_stuck_contactor_stops_everything_until_someone_looks(bench):
     bench.ask("contactor_set", type="contactor", fails_to_close="K3")
     accept(bench, plan(version=3, slots=[machine("chaff")], **caps))
     bench.wait(lambda: bench.count("changeover_failed") == 3, 20, "K3 does not close")
-    assert bench.events("changeover_failed")[-1]["why"] == "K3 did not close within DBS (FCF2)"
+    assert bench.events("changeover_failed")[-1]["why"] == "K3 did not close within 0.15 s: all coils off"
     bench.wait(lambda: not running(bench), 5, "stopped")
     assert not bench.closed() and bench.contactor_moves()[-1] == ("coil", "K3", False)
     check_contactors(bench)
@@ -473,6 +474,138 @@ def test_stuck_contactor_stops_everything_until_someone_looks(bench):
         assert set(bench.events(kind)[0]) == set(py.events(kind)[0])
     record("A contactor that sticks or does not close stops everything with all coils off; nothing starts until someone resets it",
            stuck=failed["why"], not_closing=bench.events("changeover_failed")[-1]["why"])
+
+
+def test_a_trip_is_kept_through_a_power_cut(bench):
+    """Whatever stopped it looks healthy when the power is back: the contactor is free, the earth fault has dried up, the drive has
+    forgotten its fault. Still nobody has looked."""
+    caps = {"budget": 500.0, "mill": 20.0}
+    pump, mill = plan(slots=[slot(m3=500.0, paid=True, minutes=900)], **caps), plan(slots=[machine("mill", minutes=900)], **caps)
+    version, kept = 1, {}
+
+    def trips(what: str, reasons: tuple[str, ...], cause) -> None:
+        nonlocal version
+        accept(bench, {**pump, "version": version})
+        bench.set_clock(T0 + timedelta(hours=version))
+        bench.wait(lambda: running(bench) and bench.telemetry()[-1]["load"] == "water", 40, "pumping")
+        version += 1
+        cause()
+        bench.wait(lambda: bench.telemetry()[-1]["tripped"] in reasons, 40, what)
+        reason = bench.telemetry()[-1]["tripped"]
+        bench.power_cut()
+        bench.model.set_dry_run(False)
+        bench.model.fault, bench.model.state = None, "switch_on_disabled"  # the drive had no power either
+        seen, asked = len(bench.contactor_moves()), len(bench.commands)
+        bench.power_on()
+        bench.set_clock(T0 + timedelta(hours=version))
+        time.sleep(simulated(6))
+        tel = bench.telemetry()[-1]
+        assert not running(bench) and bench.model.freq_hz == 0 and tel["tripped"] == reason and tel["load"] is None, what
+        assert len(bench.contactor_moves()) == seen and all(w & 0x0F != 0x0F for w, _ in bench.commands[asked:]), what
+        reset(bench)
+        assert bench.events("acknowledged")[-1]["fault"] == reason
+        bench.wait(lambda: running(bench), 40, "running after the reset")
+        kept[what] = reason
+
+    def stuck() -> None:
+        nonlocal version
+        bench.ask("contactor_set", type="contactor", stuck_closed="K1")
+        accept(bench, {**mill, "version": version})
+        version += 1
+
+    trips("a contactor that stuck once", ("changeover",), stuck)
+    trips("a contactor that opened under a running motor", ("changeover",),
+          lambda: bench.ask("contactor_set", type="contactor", fails_to_close="K1"))
+    assert bench.events("changeover_failed")[-1]["why"] == "K1 opened while its motor ran: all coils off"
+    trips("an earth fault that dried up", ("drive_fault",), lambda: bench.model.inject_fault("EPF1"))
+    assert bench.events("drive_fault")[-1]["lft"] == 8
+    trips("a dry well", ("dry_run", "drive_fault"), lambda: bench.model.set_dry_run(True))  # whichever sees it first
+    check_contactors(bench)
+    record("After a power cut nothing starts until somebody resets what had stopped it, also when the cause cannot be seen any more", kept=kept)
+
+
+def test_a_drive_that_is_not_set_up_starts_nothing():
+    """A drive as it leaves the factory does not take commands over Modbus. The board names one setting after the other until all of
+    them are right, for the pump and then for the mill."""
+    with Bench(factory=True) as b:
+        b.power_on()
+        b.ask("provisioned", type="provision", secret=SECRET, helper=True, litres=0)
+        b.set_clock(T0)
+        b.model.write(8501, 6), b.model.write(8501, 15)
+        assert not running(b), "it does not listen"
+        begin_day(b, plan(slots=[slot(m3=500.0, paid=True, minutes=600)], budget=900.0, mill=20.0))
+        named = []
+        for motor, config, version in (("pump", 0, 1), ("mill", 1, 2)):
+            if version > 1:
+                accept(b, plan(version=version, slots=[machine("mill", minutes=600)], budget=900.0, mill=20.0))
+            right = raw_values(motor)
+            while True:
+                n = b.count("drive_not_set_up")
+                b.wait(lambda n=n, load=("water", "mill")[config]: b.count("drive_not_set_up") > n or (
+                    running(b) and b.telemetry()[-1]["load"] == load), 60, "a named setting or a running motor")
+                if b.count("drive_not_set_up") == n:
+                    break
+                said = b.events("drive_not_set_up")[-1]
+                assert not running(b) and not b.closed() and said["reads"] == b.model.regs[M.addr(said["setting"])]
+                b.wait(lambda: b.telemetry()[-1]["tripped"] == "drive_setup", 10, "drive_setup")
+                named.append((said["load"], said["setting"]))
+                b.model.set_by_hand(said["setting"], right[said["setting"]], None if said["setting"] in ("CHM", "CNF1", "CNF2") else config)
+                reset(b)
+        assert named == [("water", s) for s in ("CHM", "CNF1", "CNF2", "CHCF", "FR1", "RFC", "OPL", "ETF", "ULT")] + [
+            ("mill", s) for s in ("CHCF", "FR1", "RFC", "OPL", "ETF", "CTT")]
+        assert not b.crashes()
+        py = PythonEdge(plan(slots=[slot(paid=True)]), contactors=True)
+        py.ec.drive.model.set_by_hand("CHCF", 2)
+        py.run(3)
+        assert set(b.events("drive_not_set_up")[0]) == set(py.events("drive_not_set_up")[0])
+        record("On a drive that is not set up nothing starts, and the board names the setting that is wrong: from the factory settings one after "
+               "the other, for each motor, until all are right", named=len(named))
+
+
+def test_too_little_sun_for_the_drive_is_not_a_fault(bench):
+    begin_day(bench, plan(slots=[slot(m3=500.0, paid=True, minutes=30), machine("mill", 30)], budget=900.0, mill=20.0))
+    bench.wait(lambda: running(bench) and bench.telemetry()[-1]["load"] == "water", 30, "pumping")
+    bench.model.set_no_sun(True)
+    bench.wait(lambda: bench.count("slot_completed") == 1, 10, "the receipt")
+    time.sleep(simulated(3))
+    assert bench.count("drive_fault") == bench.count("restart") == 0 and bench.telemetry()[-1]["tripped"] is None
+    bench.power_cut()
+    bench.model.set_no_sun(False)
+    bench.power_on()
+    bench.set_clock(T0 + timedelta(minutes=10))
+    bench.wait(lambda: running(bench), 40, "pumping the next morning, and nobody had to come")
+    bench.set_clock(T0 + timedelta(minutes=31))
+    bench.wait(lambda: running(bench) and bench.telemetry()[-1]["load"] == "mill", 60, "the mill")
+    bench.model.set_no_sun(True)
+    bench.wait(lambda: bench.count("stopped") == 1, 10, "held")
+    bench.model.set_no_sun(False)
+    time.sleep(simulated(3))
+    assert not running(bench) and bench.events("stopped")[0]["by"] == "machine", "somebody may have a hand in the mill"
+    record("When the panels give too little for the drive itself (USF, every evening) the pump goes on by itself when the sun is back; a mill waits for a person",
+           drive_fault_events=0)
+
+
+def test_each_run_of_a_booking_keeps_its_own_times_through_a_power_cut(bench):
+    slots = [slot(m3=500.0, paid=True, minutes=60), slot("B2", 500.0, True, T0 + timedelta(minutes=60), 60),
+             slot(m3=500.0, paid=True, start=T0 + timedelta(minutes=120), minutes=30)]
+    begin_day(bench, plan(slots=slots, budget=2000.0))
+    bench.offline()
+    time.sleep(simulated(8))
+    bench.power_cut()
+    ran = bench.model.water_m3
+    bench.model.state = "switch_on_disabled"
+    bench.power_on()  # which also puts the link up again
+    bench.set_clock(T0 + timedelta(minutes=118))
+    receipts = lambda: [e for e in bench.events("slot_completed") if e["booking_id"] == "B1"]  # noqa: E731
+    bench.wait(lambda: len(receipts()) == 2, 120, "a receipt for each run")
+    first, second = receipts()
+    assert "10:00" <= first["start"][11:16] < first["ts"][11:16] <= "10:30", "it ends when it was last seen running"
+    assert second["start"][11:16] >= "12:00" and second["ts"][11:16] >= "12:30"
+    assert first["m3"] == pytest.approx(ran, abs=1.0 + one_step(bench, 30))
+    hours = (datetime.fromisoformat(second["ts"][:16]) - datetime.fromisoformat(second["start"][:16])).total_seconds() / 3600
+    assert 1 < second["m3"] - first["m3"] <= 31 * hours + 1, "only its own water"
+    record("A run that a power cut ends gets its own receipt, up to the minute it was last seen running, so the next run of the booking carries only its own water",
+           first_run_m3=first["m3"], total_m3=second["m3"])
 
 
 def test_a_drive_that_does_not_run_is_tried_again(bench):
@@ -592,14 +725,14 @@ def test_a_machine_fed_by_hand_waits_for_the_ready_button_and_the_horn(bench):
 
     accept(bench, plan(version=3, slots=[machine("idle")], mill=20.0))
     bench.ask("ready_pressed", type="ready")
-    time.sleep(simulated(16) * 1.05)
+    time.sleep(simulated(3) * 1.05)
     accept(bench, plan(version=4, slots=[machine("mill")], mill=20.0))
     waits("mill")
 
     py = PythonEdge(plan(slots=[machine("mill")], mill=8.0), contactors=True).run(3)
     for kind in ("ready_pressed", "horn"):
         assert set(bench.events(kind)[0]) == set(py.events(kind)[0])
-    record("Mill and cutter start only after somebody at the machine pressed the ready button and the horn sounded for 5 seconds; a press is good for one run and for 15 minutes",
+    record("Mill and cutter start only after somebody at the machine pressed the ready button and the horn sounded for 5 seconds; a press is good for one run and for 2 minutes",
            presses=bench.count("ready_pressed"), starts=bench.count("slot_started"))
 
 
@@ -769,7 +902,7 @@ def test_readings_of_days_without_a_network_wait_in_flash(bench):
     assert ts[0] == (T0 - timedelta(minutes=kept)).isoformat(), "the oldest have made room"
     assert ts == sorted(ts) and len(set(ts)) == len(ts)
     live = [t for k, t in bench.messages[n:] if k == "telemetry" and not t.get("stored")]
-    assert live and set(live[0]) - {"active_booking"} == set(stored(n)[0]) - {"stored"}, "what happens now does not wait"
+    assert live and set(live[0]) - {"active_booking", "tripped"} == set(stored(n)[0]) - {"stored"}, "what happens now does not wait"
 
     bench.power_cut()  # what was sent is marked, so it is not sent again
     sent, m = stored(0)[-1]["ts"], len(bench.messages)

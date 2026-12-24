@@ -251,12 +251,12 @@ export function Changeover() {
           <p className="text-[15px] leading-relaxed text-fog">
             The pump, flour mill and chaff cutter share one drive output, but never at the same time. Each motor has its own stored
             configuration in the drive (motor data, auto-tune, ramps), and its own contactor; the three contactors are interlocked, so two
-            motors can never be on the output together. The battery packs are not on the drive at all: a DC charger on the PV bus takes
+            motors can never be on the output together. Our controller, not the drive, checks each contactor through its own feedback contact. The battery packs are not on the drive at all: a DC charger on the PV bus takes
             only sun the drive leaves unused.
           </p>
           <p className="mt-2 text-[15px] leading-relaxed text-fog">
             At a real pump the mill and the cutter do not start by themselves: somebody beside the machine presses a button, and a horn sounds for
-            five seconds. After an emergency stop nothing starts until a person has reset it.
+            five seconds. Each of the two has its own emergency stop and a switch that takes a padlock. After an emergency stop nothing starts until a person has reset it.
           </p>
           <p className="mt-2 text-[15px] leading-relaxed text-fog">You can switch it here as often as you like. The village pump at the top of the page keeps to its own plan.</p>
           {spec && (

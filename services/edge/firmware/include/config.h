@@ -27,7 +27,7 @@
 #define MILL_LOW_KW 2.0f           // in weaker sun a stone mill grinds badly and a cutter jams, so they are stopped
 #define CHAFF_LOW_KW 0.6f
 #define LOW_S 180
-#define READY_S 900                // a press of the ready button counts for this long, and for one run
+#define READY_S 120                // a press of the ready button counts for this long, and for one run: whoever pressed is still there
 #define HORN_S 5                   // everybody near the machine hears this before anything moves
 #define PRESS_MS 50                // a shorter pulse on the button's wire is a disturbance, not a hand. Real milliseconds
 #define KEY_WAIT_MS 30000          // a code that is not finished is forgotten after this long
@@ -49,7 +49,7 @@
 #define STOP_TIMEOUT_S 30.0f
 #define OPEN_TIMEOUT_S 1.0f        // the Python edge looks at the opened contactor one step (1 s) later
 #define SELECT_TIMEOUT_S 2.0f
-#define CLOSE_TIMEOUT_S 0.15f      // DBS factory setting
+#define CLOSE_TIMEOUT_S 0.15f      // after this the feedback contact is asked for the last time
 #define SPEED_TIMEOUT_S 30.0f      // in weak sun a motor may never reach 45 Hz; the changeover ends anyway
 
 // How long the drive may take to answer. Real milliseconds in every build: this is the cable, not the machine.
@@ -116,6 +116,8 @@
 
 #define ETA_FAULT 0x0008           // status word: the drive is in fault
 #define HMIS_STO 30                // Safe Torque Off: the emergency stop is pressed
+#define LFT_NO_SUN 22              // USF, undervoltage: every evening the panels give too little for the drive. It clears by itself
+                                   // (PKR47019 p.122, p.160)
 #define COMM_TIMEOUT_DS 50         // 5 s
 #define SLL_PER_STT 2              // stop on the ramp, no fault (NVE41308 p.66); the factory value trips SLF1
 
@@ -129,7 +131,11 @@
 // Two uses on one pin would let serial data switch a contactor, so the build stops.
 constexpr int USED_PINS[] = {UART_PINS, RS485_DE_PIN, PIN_RS485_RX, PIN_RS485_TX, PIN_COIL_K1, PIN_COIL_K2, PIN_COIL_K3,
                              PIN_AUX_K1, PIN_AUX_K2, PIN_AUX_K3, PIN_CHARGER_EN, PIN_READY, PIN_HORN,
-                             PIN_FLOW, PIN_SDA, PIN_SCL};
+                             PIN_FLOW, PIN_SDA, PIN_SCL,
+#ifdef SINCHAI_4G
+                             MODEM_TX_PIN, MODEM_RX_PIN,
+#endif
+};
 constexpr bool pinsDiffer() {
   for (unsigned i = 0; i < sizeof(USED_PINS) / sizeof(int); i++)
     for (unsigned j = 0; j < i; j++)

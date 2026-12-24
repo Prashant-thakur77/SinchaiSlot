@@ -70,11 +70,10 @@ class DemoDay(RealDay):
 
     def _begin(self, lap: str) -> None:
         ec = self.ec
-        if ec._last_ts is not None:
-            ec.finish_day(ec._last_ts)
+        ec.finish_day(ec._last_ts)
         if ec.tripped:
             ec.acknowledge()
-        for totals in (ec.delivered_m3, ec.kwh_by_booking, ec.run_start, ec.drive_m3, ec.estimated, ec.switches):
+        for totals in (ec.delivered_m3, ec.kwh_by_booking, ec.run_start, ec.run_last, ec.drive_m3, ec.estimated, ec.switches):
             totals.clear()
         ec.budget_used_m3 = ec._underload_s = ec._low_s = 0.0
         ec._last_ts = ec._saved_at = ec._started_at = None
@@ -121,6 +120,8 @@ def main() -> None:
     ap.add_argument("--pump", default=os.getenv("PUMP_ID", "P1"))
     ap.add_argument("--drive", default=os.getenv("DRIVE_URL", "tcp://localhost:5020"))
     ap.add_argument("--mqtt", default=os.getenv("MQTT_HOST", "localhost:1883"))
+    ap.add_argument("--mqtt-ca", default=os.getenv("MQTT_CA"), metavar="FILE",
+                    help="the broker's CA certificate: speak TLS, on port 8883 unless --mqtt names another")
     ap.add_argument("--state-dir", default=os.getenv("EDGE_STATE_DIR", "/tmp/sinchai-edge"))
     ap.add_argument("--period", type=float, default=2.0)
     ap.add_argument("--contactors", choices=("none", "simulated"), default=os.getenv("CONTACTORS", "none"),
@@ -136,8 +137,8 @@ def main() -> None:
     drive = connect_drive(a.drive)
     mh, _, mp = a.mqtt.partition(":")
     # The same development defaults as in services/api/sinchai_api/settings.py, so that a fresh copy runs without a .env file.
-    up = MqttUplink(mh, int(mp or 1883), client_id=f"edge-{a.pump}", user=os.getenv("MQTT_USER") or "sinchai",
-                    password=os.getenv("MQTT_PASSWORD") or "dev-only-password")
+    up = MqttUplink(mh, int(mp or (8883 if a.mqtt_ca else 1883)), client_id=f"edge-{a.pump}", user=os.getenv("MQTT_USER") or "sinchai",
+                    password=os.getenv("MQTT_PASSWORD") or "dev-only-password", ca=a.mqtt_ca)
     secret = (os.getenv("EDGE_SECRET") or "dev-only-secret").encode()
     output = Changeover(drive, SimContactors(), current=None) if a.contactors == "simulated" else None
     meter = RegisterFlowMeter(lambda: drive.read_register(SIM_METER)) if a.water_meter == "simulated" else None

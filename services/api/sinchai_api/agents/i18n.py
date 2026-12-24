@@ -270,6 +270,12 @@ T: dict[str, dict[str, str]] = {
         "bho": "साफ हँ ना सुनाइल, एह से कुछ बुक नइखे भइल। {when}, {price} रुपया। बुक करे खातिर 1, ना खातिर 2।",
         "en": "I did not hear a clear yes, so nothing is booked. It would be {when}, Rs {price}. Press 1 to book, 2 to leave it.",
     },
+    "question_passed": {
+        "hi": "यह सवाल मैं समझ नहीं पाया। {operator} को लिख दिया है, वे आपको फ़ोन करेंगी।",
+        "mai": "ई सवाल हम नै बुझि सकलहुँ। {operator} केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।",
+        "bho": "ई सवाल हम ना समझ पवनी। {operator} के लिख देले बानी, ऊ रउरा के फोन करिहें।",
+        "en": "I did not understand that question. I have written it down for {operator}, who will phone you.",
+    },
     "ask_again": {
         "hi": "हाँ के लिए 1, नहीं के लिए 2 दबाएँ।", "mai": "हँ लेल 1, नै लेल 2 दबाउ।",
         "bho": "हाँ खातिर 1, ना खातिर 2 दबाईं।", "en": "Press 1 for yes, 2 for no.",

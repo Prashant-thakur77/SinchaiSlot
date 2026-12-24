@@ -167,7 +167,7 @@ test("one drive switches from pump to mill in order, and a stuck contactor stops
   await expect(panel.getByText(/never fed from the drive output|not on the drive at all/)).toBeVisible();
   await panel.getByRole("combobox").selectOption("stuck_closed");
   await panel.getByRole("button", { name: "Switch to chaff cutter" }).click();
-  await expect(panel.getByRole("alert")).toContainText("FCF1", { timeout: 15000 });
+  await expect(panel.getByRole("alert")).toContainText("stuck closed", { timeout: 15000 });
   await page.locator("#retrofit summary").click();
   await expect(page.locator("#retrofit").getByRole("table")).toContainText("Edge kit");
 });

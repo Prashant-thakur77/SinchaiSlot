@@ -823,7 +823,7 @@ def drive_changeover() -> dict:
         "loads": LOADS, "dc_side": DC_SIDE,
         "steps": [{"key": k, "label": a, "check": b, "ref": c} for k, a, b, c in STEPS],
         "registers": [{"mnemonic": m, "address": regs[m].address, "description": regs[m].description}
-                      for m in ("CHM", "CNF1", "CNF2", "CNFS", "OCC", "RCA", "DBS", "DAS")],
+                      for m in ("CHM", "CNF1", "CNF2", "CNFS")],
         "today": {"day": snap["day"], "changeovers": changeovers(actions), "actions": actions},
         "label": "Sequence and wiring as designed; run on the simulated drive. Not yet run on hardware.",
     }

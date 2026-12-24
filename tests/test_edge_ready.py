@@ -51,18 +51,18 @@ def test_the_horn_also_sounds_when_the_machine_is_connected_already():
     assert runs(r) and horn_s(r) == [5, 5] and len(r.edge.switches) == 1
 
 
-def test_a_press_before_the_hour_counts_for_fifteen_minutes():
+def test_a_press_just_before_the_hour_counts_for_two_minutes():
     slots = [slot("10:00", "10:30", "water", "B1", 200.0), slot("10:30", "12:00", "mill")]
     r = rig(slots)
-    r.run(20)
+    r.run(28.5)
     r.edge.press_ready(r.t)
-    r.run(12)
+    r.run(4)
     assert runs(r) and r.edge.active.kind == "mill"
     r = rig(slots)
-    r.run(10)
-    r.edge.press_ready(r.t)
     r.run(25)
-    assert not runs(r) and r.edge.waiting_ready == "mill", "twenty minutes later nobody may be standing there"
+    r.edge.press_ready(r.t)
+    r.run(8)
+    assert not runs(r) and r.edge.waiting_ready == "mill", "five minutes later nobody may be standing there"
 
 
 def test_the_pump_needs_no_button():

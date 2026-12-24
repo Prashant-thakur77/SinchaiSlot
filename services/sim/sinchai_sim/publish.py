@@ -118,6 +118,8 @@ def render_readme(canon: dict, p: dict, ev: dict, fw: dict) -> str:
     now = ev.get("consent", {}).get("now", {})
     yes, real = sum(x["yes_understood"] for x in now.values()), sum(x["real_yes"] for x in now.values())
     asked = f" It understood {yes} of {real} real yeses at once and asked the others again." if real else ""
+    if "questions" in n:
+        asked += f" {t('questions')}. The others were asked again. We have widened the rules since, and a question it does not know now goes to the operator."
     return f"""# SinchaiSlot
 
 **A solar pump given to one farmer in Bihar runs {t('hours_today')}. The farmer next door burns diesel.**

@@ -12,6 +12,7 @@ struct Drive {
   float hz = 0, kw = 0;
   bool running = false;  // operation enabled
   bool fault = false;    // from the status word: LFT only names the last fault, and not every number is known
+  bool noSun = false;    // that fault is only the evening: nobody has to look at it
   bool sto = false;      // the emergency stop is pressed; it cuts the motor's torque by wire
 };
 
@@ -65,6 +66,7 @@ static Drive readDrive() {
   d.kw = (int16_t)opr / 100.0f * (configBits & CMD_CONFIG_1 ? MILL_RATED_KW : configBits & CMD_CONFIG_2 ? CHAFF_RATED_KW : PUMP_RATED_KW);
   d.running = stateOf(d.eta) == 0x27;
   d.fault = d.eta & ETA_FAULT;
+  d.noSun = d.fault && d.lft == LFT_NO_SUN;
   d.sto = hmis == HMIS_STO;
   return d;
 }
