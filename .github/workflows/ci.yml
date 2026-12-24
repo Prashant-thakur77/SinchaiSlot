@@ -21,3 +21,14 @@ jobs:
         with: {node-version: 22, cache: pnpm, cache-dependency-path: apps/web/pnpm-lock.yaml}
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint && pnpm typecheck && pnpm build
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f services/Dockerfile -t sinchaislot-api .
+      - name: The server starts on an empty database
+        run: |
+          docker run -d --name api -p 8000:8000 -e DATABASE_URL=sqlite:////tmp/demo.db sinchaislot-api
+          for i in $(seq 60); do curl -fs localhost:8000/health && exit 0; sleep 3; done
+          docker logs api
+          exit 1

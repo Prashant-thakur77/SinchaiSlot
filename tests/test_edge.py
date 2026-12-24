@@ -94,6 +94,17 @@ def test_dry_run_cutoff():
     assert model.state != "operation_enabled"
 
 
+def test_a_reset_before_the_controller_has_seen_the_fault_still_clears_it():
+    ec, model, up, clk = setup(paid=True, m3=50.0)
+    run(ec, clk, 2)
+    model.inject_fault("OHF")
+    ec.acknowledge(clk.t)  # pressed before the next step
+    assert model.fault is None and ec.tripped is None
+    assert [e["type"] for e in ec.events if e["kind"] == "event" and e.get("fault") == "OHF"] == ["drive_fault", "acknowledged"]
+    run(ec, clk, 3)
+    assert model.state == "operation_enabled"  # and the slot goes on
+
+
 def test_older_plan_version_ignored():
     ec, model, up, clk = setup()
     ec.receive_plan({"pump_id": "P1", "version": 0, "budget_remaining_m3": 1, "slots": []})

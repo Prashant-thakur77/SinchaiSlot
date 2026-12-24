@@ -234,6 +234,16 @@ def test_the_server_image_carries_every_result_file_it_serves():
     assert len(served) >= 7 and served <= copied, served - copied
 
 
+def test_the_first_start_of_the_server_image_does_not_train_the_forecast():
+    from sinchai_api.settings import ROOT
+    from sinchai_planner.forecast import _lgb
+
+    steps = (ROOT / "services/Dockerfile").read_text()
+    assert "ensure_forecasts()" in steps.split("RUN uv sync")[1], "train it while the image is built"
+    assert "LICENSE" in steps.split("COPY pyproject.toml")[1].splitlines()[0], "the build needs the licence file"
+    assert _lgb(0.5).n_jobs == 1, "more threads make these small models slower"
+
+
 # ---------------------------------------------------------------- private villages
 
 def _in(code):

@@ -111,6 +111,7 @@ def _lgb(alpha: float) -> lgb.LGBMRegressor:
         subsample=0.8,
         subsample_freq=1,
         colsample_bytree=0.9,
+        n_jobs=1,  # the models are small: on 20 cores one thread is four times faster, with the same result
         verbose=-1,
     )
 

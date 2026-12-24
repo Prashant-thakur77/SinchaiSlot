@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+**/__pycache__
+**/.pio
+**/node_modules
+**/.next
+apps/web/out
+hackathon
+submission
+data_cache

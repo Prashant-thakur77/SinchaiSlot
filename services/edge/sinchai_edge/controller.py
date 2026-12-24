@@ -313,6 +313,8 @@ class EdgeController:
 
     def acknowledge(self, now: datetime | None = None) -> None:
         """Someone has looked at the machine and fixed the cause: clear the fault or the stop and let the plan go on."""
+        if now and self.active and not self.tripped and self.drive.read_telemetry().fault:
+            self.step(now)  # the drive tripped after the last look at it: note the fault and end the slot first
         if self.tripped or self.held or self.active is None:  # never a reset under a running motor
             self.drive.reset_fault()
         was, self.tripped, self._underload_s = self.tripped or ("stopped" if self.held else None), None, 0.0

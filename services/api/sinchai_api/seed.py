@@ -235,6 +235,7 @@ def seed(ledger_from: date = date(2023, 3, 1), verbose: bool = True) -> dict:
 
     from concurrent.futures import ProcessPoolExecutor
 
+    simdata.ensure_forecasts()  # made once here, or each of the workers below would train the same forecast
     pool = ProcessPoolExecutor(max_workers=len(PUMPS))
     jobs = [pool.submit(_pump_history, pid, vseed, ledger_from, day) for pid, vseed, _, _ in PUMPS]
     with db.session() as s:
