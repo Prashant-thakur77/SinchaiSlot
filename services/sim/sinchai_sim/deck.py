@@ -263,13 +263,14 @@ Our fee is {t('platform_fee').split(',')[0]}, the same in a bad month.</p></div>
 
     e = pilot["expected"]
     hours = f"{round(e['pump_h']['low'], -1):.0f} to {round(e['pump_h']['high'], -1):.0f}"
-    s(f"""<h2>From one pump to a block</h2>
-<div class="grid g3" style="margin-top:46px">
+    s(f"""<div class="row" style="flex:1;gap:60px"><div style="flex:1;display:flex;flex-direction:column"><h2>From one pump to a block</h2>
+<div class="grid g3" style="margin-top:46px;gap:24px">
 <div class="box"><div class="kick">First 3 months</div><h3>One pump, one season of truth</h3><p>One owner in Samastipur, one Altivar Solar kit, a water meter beside it. We have already written down what March to May should show, such as {hours} pump hours. We publish what it does show.</p></div>
 <div class="box"><div class="kick">By 12 months</div><h3>Ten pumps, a fair test</h3><p>Each pump changes between our plan and selling by the hour every fortnight. By our own simulation, ten pumps have a {pct(pilot['chance_when_each_pump_changes_sides']['10'])} chance of showing the difference; five against five only {pct(pilot['chance_to_see_the_difference']['10'])}.</p></div>
 <div class="box"><div class="kick">Then</div><h3>A block, through people who are there</h3><p>Farmer producer companies and women's groups own the pumps; dealers fit the kit; receipts open the door to loans and subsidy claims.</p></div></div>
 <div class="honest" style="margin-top:auto;margin-bottom:auto"><h3 style="color:var(--terra)">What could stop us, and what we do</h3><p>The owner does not want to share: the owner's own field always gets a yes. The mill has no grain: water alone still pays the upkeep.
-The village water table is lower than the district figure: the cap is set again from a local reading.</p></div>""", note="The whole plan, with what would prove us wrong: docs/pilot.md")
+The village water table is lower than the district figure: the cap is set again from a local reading.</p></div></div>
+<figure style="flex:0 0 440px;margin:auto 0">{img("pump-board.png", "object-fit:contain;height:auto")}<p class="small" style="margin-top:14px">The board for the pump house, printed from the app</p></figure></div>""", note="The whole plan, with what would prove us wrong: docs/pilot.md")
 
     s("""<h2>Give us one pump, and we will show you a year of receipts.</h2>
 <div class="grid g3" style="margin-top:46px">

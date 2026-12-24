@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-const SCREENS = ["/", "/twin", "/planner", "/phone", "/drive", "/ledger", "/lab", "/trace", "/hisaab", "/mitra", "/cluster", "/passport/P2", "/rollout", "/judge"];
+const SCREENS = ["/", "/twin", "/planner", "/phone", "/drive", "/ledger", "/lab", "/trace", "/hisaab", "/mitra", "/cluster", "/passport/P2", "/rollout", "/judge", "/board"];
 
 test.beforeAll(async ({ request }) => {
   await request.post("/api/demo/reset");
@@ -111,6 +111,16 @@ test("the operator stops the machine; it stays off until somebody starts it @mob
   await page.getByRole("button", { name: "Yes, start it" }).click();
   await expect(page.getByRole("heading", { name: "The machine is stopped" })).toHaveCount(0);
   await request.post("/api/demo/reset");
+});
+
+test("the board for the pump house shows our price and prints on one sheet", async ({ page, request }) => {
+  const price = (await (await request.get("/api/numbers")).json()).numbers.price_solar.value as number;
+  await page.goto("/board");
+  await expect(page.getByText(`₹${price.toFixed(2)}`)).toBeVisible();
+  await page.getByLabel("Number for missed calls").fill("06274 000 000");
+  await expect(page.getByRole("main")).toContainText("06274 000 000");
+  const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+  expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
 });
 
 test("Saur Mitra reads the sample soil card and applies it @mobile", async ({ page }) => {

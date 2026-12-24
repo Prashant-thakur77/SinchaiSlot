@@ -1,0 +1,127 @@
+#pragma once
+// One drive, three motors: the changeover sequence of services/devices/sinchai_devices/changeover.py, with the same
+// steps, limits and failures. step() does one step and returns, so messages are served in between.
+#include <Arduino.h>
+
+#include "config.h"
+#include "contactors.h"
+#include "drive.h"
+
+static const char *const MOTOR[3] = {"pump", "mill", "chaff"};  // index = drive configuration = contactor K1..K3
+static const char *const MOTOR_LABEL[3] = {"Pump", "Flour mill", "Chaff cutter"};
+static const char *const MOTOR_START[3] = {"Pump curve; no special start",
+                                           "Starts with the hopper shut; grain is fed only once the mill is at speed",
+                                           "Starts with the feed rollers idle"};
+
+enum class Step : uint8_t { idle, stop, zero, open, select, interlock, close, start };
+
+struct Changeover {
+  int current = -1;  // the motor behind the drive; -1 = none, as after a power cut or a failure
+  int target = -1;
+  Step state = Step::idle;
+  String failed;
+  float seconds = 0;  // how long the last one took
+
+  bool switching() const { return target >= 0; }
+  bool ready(int motor) const { return !switching() && motor == current && contactClosed(motor); }
+
+  void request(int motor, const Drive &d) {
+    target = motor;
+    failed = "";
+    t0_ = millis();
+    go(Step::stop, "stop", String(current < 0 ? "Nothing" : MOTOR_LABEL[current]) + " -> " + MOTOR_LABEL[motor]);
+    driveStop();
+  }
+
+  void fail(const String &why) {
+    failed = why;
+    driveStop();
+    openAll();
+    go(Step::idle, "failed", why);
+    current = target = -1;
+  }
+
+  // `wanted` is the motor the plan wants at this moment, -1 for none. The motor is only started if it is still this
+  // one: a slot that has ended, a fault or a stop command must not end in a machine that starts by itself.
+  void step(const Drive &d, int wanted) {
+    const int k = target;
+    const float waited = secondsSince(since_);
+    switch (state) {
+      case Step::stop:
+        go(Step::zero, "zero", "decelerating from " + String(d.hz, 1) + " Hz");
+        break;
+      case Step::zero:
+        if (d.hz == 0.0f && !d.running) {
+          go(Step::open, "open", String("RFR = 0.0 Hz, drive ") + stateName(d.eta) + "; opening " + name(current));
+          openAll();
+        } else if (waited > STOP_TIMEOUT_S) {
+          fail("drive did not reach 0 Hz in 30 s (RFR " + String(d.hz, 1) + " Hz)");
+        }
+        break;
+      case Step::open: {
+        int stuck = -1;
+        for (int i = 0; i < 3; i++)
+          if (contactClosed(i)) stuck = i;
+        if (stuck >= 0) {
+          if (waited > OPEN_TIMEOUT_S) fail(name(stuck) + " stuck closed (FCF1): changeover stopped, all coils off");
+          break;
+        }
+        configBits = k == 1 ? CMD_CONFIG_1 : k == 2 ? CMD_CONFIG_2 : 0;
+        if (writeCmd(CMD_SWITCH_ON))  // sent again at the next look if the drive did not take it
+          go(Step::select, "select", name(current) + " open; requesting configuration " + String(k));
+        break;
+      }
+      case Step::select: {
+        uint16_t cnfs;
+        if (!readReg(REG_CNFS, cnfs)) break;
+        if (cnfs == k + 1)
+          go(Step::interlock, "interlock", "CNFS = " + String(cnfs) + ": configuration " + String(k) + " (" + MOTOR[k] + ") active");
+        else if (waited > SELECT_TIMEOUT_S)
+          fail("configuration " + String(k) + " not confirmed (CNFS " + String(cnfs) + ")");
+        break;
+      }
+      case Step::interlock:
+        if (!allOpen()) { fail("interlock: a contactor still reads closed"); break; }
+        go(Step::close, "close", "all open; closing " + name(k));
+        closeOnly(k);
+        break;
+      case Step::close:
+        if (contactClosed(k)) {
+          if (wanted != k) { finish("off", "not wanted any more; the motor stays off"); break; }
+          go(Step::start, "start", name(k) + " closed; run command. " + MOTOR_START[k]);
+          driveStart();
+        } else if (waited > CLOSE_TIMEOUT_S) {
+          fail(name(k) + " did not close within DBS (FCF2)");
+        }
+        break;
+      case Step::start:
+        if (wanted != k) {
+          if (d.running || startPhase != Start::none) driveStop();
+          finish("off", "not wanted any more; the motor stays off");
+        } else if (d.running && (d.hz >= 45.0f || waited > SPEED_TIMEOUT_S)) {
+          finish("running", String(d.hz, 1) + " Hz, " + String(d.kw, 2) + " kW" + (k == 1 ? ". Hopper opens" : ""));
+        } else if (startPhase == Start::none && waited > SPEED_TIMEOUT_S) {
+          finish("off", "the drive did not start; the contactor is in and the start is tried again");
+        }
+        break;
+      case Step::idle:
+        break;
+    }
+  }
+
+ private:
+  uint32_t t0_ = 0, since_ = 0;
+
+  static String name(int k) { return k < 0 ? String("all contactors") : "K" + String(k + 1); }
+  void go(Step s, const char *word, const String &detail) {
+    state = s;
+    since_ = millis();
+    seconds = secondsSince(t0_);
+    Serial.printf("changeover %.2f s %s: %s\n", seconds, word, detail.c_str());
+  }
+  void finish(const char *word, const String &detail) {
+    go(Step::idle, word, detail);
+    current = target;
+    target = -1;
+  }
+};

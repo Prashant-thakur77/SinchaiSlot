@@ -4,8 +4,15 @@
     AltivarModel <- Modbus RTU frames, TCP socket -> UART2 (the RS-485 port on a real board)
     this bench   <- one text line per message     -> UART0 (stands in for MQTT: the emulator has no radio)
 
-The flash image is a file, so `power_cut()` kills the board and starts it again with the same flash.
-Time runs 60x faster on both sides.
+The three contactors are simulated inside the `emulated` build, which prints every coil command and every contact
+that moves, in order, between the messages. `power_cut()` kills the board and `power_on()` starts it again with
+the same flash.
+
+Time runs 60x faster on both sides. The emulator keeps real time however busy the host is, but it does less work
+per second, so waits are stretched by how slowly the board boots and reports.
+
+Nothing outlives a run: the flash image is a file without a name, and the kernel kills the emulator when the
+process that started it dies, however it dies.
 """
 
 from __future__ import annotations
@@ -15,22 +22,30 @@ import calendar
 import contextlib
 import json
 import os
+import re
 import shutil
+import signal
 import socket
 import subprocess
+import tempfile
 import threading
 import time
 from datetime import datetime
 from pathlib import Path
 
 from pymodbus import FramerType
-from pymodbus.server import StartAsyncTcpServer
+from pymodbus.server import ModbusTcpServer
+from sinchai_devices import altivar_map as M
 from sinchai_devices.altivar_model import AltivarModel
 from sinchai_devices.sim_server import build_device
 
 FW = Path(__file__).resolve().parents[1] / "services" / "edge" / "firmware"
 BUILD = FW / ".pio" / "build" / "emulated"
 SCALE = 60
+BOOT_S = 2.5  # a boot on an idle host
+REPORT_S = 0.25  # time between telemetry messages on an idle host
+SLOWEST = 20.0
+BANNER = "SinchaiSlot Edge starts"  # the first line of the firmware's setup()
 
 
 def find_qemu() -> str | None:
@@ -57,7 +72,7 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
-def flash_image(path: Path) -> None:
+def flash_image() -> bytes:
     """The same four parts at the same offsets that `pio run -t upload` writes."""
     boot_app0 = next((Path.home() / ".platformio/packages/framework-arduinoespressif32/tools/partitions").glob("boot_app0.bin"))
     img = bytearray(b"\xff" * (4 * 1024 * 1024))
@@ -65,108 +80,276 @@ def flash_image(path: Path) -> None:
                    (0x10000, BUILD / "firmware.bin")):
         data = f.read_bytes()
         img[off:off + len(data)] = data
-    path.write_bytes(img)
+    return bytes(img)
 
 
 class Bench:
-    def __init__(self, workdir: Path, pv_kw: float = 4.0):
-        self.dir = workdir
+    """Use it as a context manager, so the emulator is stopped whatever happens inside."""
+
+    false_starts = 0  # of all benches: starts that ended in the framework's start-up, before the firmware ran
+
+    def __init__(self, pv_kw: float = 4.0, image: bytes | None = None):
         self.pv_kw = pv_kw
         t0 = time.monotonic()
         self.model = AltivarModel(pv_kw=lambda t: self.pv_kw, clock=lambda: t0 + (time.monotonic() - t0) * SCALE)
-        from sinchai_devices import altivar_map as M
         self.model.regs[M.addr("ADD")] = 1
+        self.commands: list[tuple[int, float]] = []  # every control word the drive received, with its speed then
+        self.deaf = False  # True = the drive answers but does not carry out a run command
+        self.kwh = [0.0, 0.0, 0.0]  # the drive's own energy counter, split by the motor configuration it was in
         self.log: list[str] = []
         self.messages: list[tuple[str, dict]] = []
         self.proc: subprocess.Popen | None = None
-        self.modbus_port, self.uart_port = free_port(), free_port()
         self.boots = 0
-        flash_image(self.dir / "flash.bin")
-        self._loop = asyncio.new_event_loop()
-        threading.Thread(target=self._serve, daemon=True).start()
-        self._srv = socket.create_server(("127.0.0.1", self.uart_port))
+        self.boot_s = BOOT_S
+        self._reports: list[float] = []  # arrival times of telemetry
+        self._flash = tempfile.TemporaryFile()  # noqa: SIM115 - open until close(); it has no name to clean up
+        self._flash.write(flash_image() if image is None else image)
+        self._flash.flush()
         self._sock: socket.socket | None = None
+        self._srv = socket.create_server(("127.0.0.1", 0))
+        self.modbus_port = free_port()
+        self._watch_drive()
+        self._loop = asyncio.new_event_loop()
+        self._up = threading.Event()
+        self._thread = threading.Thread(target=self._serve, daemon=True)
+        self._thread.start()
+        if not self._up.wait(30):
+            self.close()
+            raise AssertionError("the simulated drive did not start")
+
+    def __enter__(self) -> Bench:
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
 
     # ------------------------------------------------ drive side
+    def _watch_drive(self) -> None:
+        write, advance, cmd = self.model.write, self.model._advance, M.addr("CMD")
+
+        def seen(address: int, value: int) -> None:
+            if address == cmd:
+                self.commands.append((value, self.model.freq_hz))
+                if self.deaf and value & 0x0F == M.CMD_ENABLE_OPERATION:
+                    return
+            write(address, value)
+
+        def metered(now: float, dt: float) -> None:
+            before, config = self.model.energy_wh, self.model.config
+            advance(now, dt)
+            self.kwh[config] += (self.model.energy_wh - before) / 1000
+        self.model.write, self.model._advance = seen, metered
+
     def _serve(self) -> None:
         asyncio.set_event_loop(self._loop)
 
-        async def main():
-            async def ticker():
-                while True:
-                    self.model.tick()
-                    await asyncio.sleep(0.05)
-            self._loop.create_task(ticker())
-            await StartAsyncTcpServer(context=build_device(self.model), address=("127.0.0.1", self.modbus_port),
-                                      framer=FramerType.RTU)
-        self._loop.run_until_complete(main())
+        async def main() -> None:
+            server = ModbusTcpServer(build_device(self.model), address=("127.0.0.1", self.modbus_port), framer=FramerType.RTU)
+            await server.serve_forever(background=True)
+            self._stop = asyncio.Event()
+            self._up.set()
+            while not self._stop.is_set():
+                self.model.tick()
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(self._stop.wait(), 0.05)
+            await server.shutdown()
+        try:
+            self._loop.run_until_complete(main())
+        finally:
+            self._loop.close()
 
     # ------------------------------------------------ board
-    def power_on(self) -> None:
-        log = (self.dir / f"qemu{self.boots}.log").open("w")  # noqa: SIM115 - the emulator writes to it until power_cut()
-        self.proc = subprocess.Popen(
-            [find_qemu(), "-nographic", "-machine", "esp32", "-nic", "none", "-monitor", "none",
-             "-drive", f"file={self.dir / 'flash.bin'},if=mtd,format=raw",
-             "-global", "driver=timer.esp32.timg,property=wdt_disable,value=true",
-             "-serial", f"tcp:127.0.0.1:{self.uart_port}", "-serial", "null",
-             "-serial", f"tcp:127.0.0.1:{self.modbus_port}"], stdout=log, stderr=log, stdin=subprocess.DEVNULL)
-        self._srv.settimeout(15)
-        self._sock, _ = self._srv.accept()
-        threading.Thread(target=self._read, args=(self._sock,), daemon=True).start()
-        self.boots += 1
-        self.wait(lambda: self.count("boot") >= self.boots, 40, "boot")
+    def power_on(self, limit_s: float = 240.0) -> None:
+        """Start the board and wait for its first message. The limit only matters if the emulator hangs."""
+        t0 = time.monotonic()
+        flash = f"/proc/self/fd/{self._flash.fileno()}"
+        cmd = [find_qemu(), "-nographic", "-machine", "esp32", "-nic", "none", "-monitor", "none",
+               "-drive", f"file={flash},if=mtd,format=raw",
+               "-global", "driver=timer.esp32.timg,property=wdt_disable,value=true",
+               "-serial", f"tcp:127.0.0.1:{self._srv.getsockname()[1]}", "-serial", "null",
+               "-serial", f"tcp:127.0.0.1:{self.modbus_port}"]
+        if tie := shutil.which("setpriv"):
+            cmd = [tie, "--pdeathsig", "KILL", *cmd]
+        try:
+            self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                         start_new_session=True, pass_fds=(self._flash.fileno(),))
+            self._srv.settimeout(1)
+            while True:
+                try:
+                    self._sock, _ = self._srv.accept()
+                    break
+                except TimeoutError:
+                    self._must_run(t0, limit_s, "the emulator to connect")
+            threading.Thread(target=self._read, args=(self._sock,), daemon=True).start()
+            self.boots += 1
+            while self.count("boot") < self.boots:
+                self._must_run(t0, limit_s, "boot")
+                time.sleep(0.02)
+        except BaseException:
+            self.power_cut()
+            raise
+        self.boot_s = time.monotonic() - t0
+
+    def _must_run(self, t0: float, limit_s: float, what: str) -> None:
+        if self.proc.poll() is not None:
+            raise AssertionError(f"the emulator ended with code {self.proc.returncode} while waiting for {what}")
+        if time.monotonic() - t0 > limit_s:
+            raise AssertionError(f"timed out waiting for {what}; last lines:\n" + "\n".join(self.log[-15:]))
 
     def power_cut(self) -> None:
-        self.proc.kill()
-        self.proc.wait()
+        if self.proc:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(self.proc.pid, signal.SIGKILL)  # start_new_session: the group is the emulator and nothing else
+            self.proc.wait()
+            self.proc = None
+        if self._sock:
+            self._sock.close()
+            self._sock = None
 
     def close(self) -> None:
-        if self.proc and self.proc.poll() is None:
-            self.power_cut()
+        self.power_cut()
+        Bench.false_starts += sum(BANNER not in s and any("Guru Meditation" in x for x in s) for s in self._starts())
         self._srv.close()
+        if self._thread.is_alive() and self._up.is_set():
+            self._loop.call_soon_threadsafe(self._stop.set)
+            self._thread.join(10)
+        self._flash.close()
 
     def _read(self, sock: socket.socket) -> None:
-        f = sock.makefile("r", errors="replace")
-        try:
+        with contextlib.suppress(OSError, ValueError), sock.makefile("r", errors="replace") as f:
             for line in f:
                 line = line.rstrip()
-                self.log.append(line)
                 if line.startswith("@sinchai/"):
                     topic, _, body = line[1:].partition(" ")
                     with contextlib.suppress(json.JSONDecodeError):
                         self.messages.append((topic.rsplit("/", 1)[1], json.loads(body)))
-        except OSError:
-            pass
+                        if self.messages[-1][0] == "telemetry":
+                            self._reports.append(time.monotonic())
+                self.log.append(line)
+
+    def _starts(self) -> list[list[str]]:
+        """The log cut into starts of the chip: every one begins with a reset line."""
+        starts: list[list[str]] = []
+        for x in list(self.log):
+            if x.startswith("rst:"):
+                starts.append([])
+            if starts:
+                starts[-1].append(x)
+        return starts
+
+    def crashes(self) -> list[str]:
+        """What the board printed when the firmware panicked or started again by itself.
+
+        On a very busy host the emulated chip now and then panics while the framework starts its second core
+        (call_start_cpu1, before setup() runs) and then starts normally. That is counted, but it is not the firmware.
+        """
+        ours = [s for s in self._starts() if BANNER in s]
+        for s in ours:
+            for i, x in enumerate(s):
+                if "Guru Meditation" in x or "abort() was called" in x or "Stack canary" in x:
+                    return s[max(0, i - 8):i + 25]  # with what came before and the registers
+        return [f"{len(ours)} starts for {self.boots} times power on"] if len(ours) > self.boots else []
 
     # ------------------------------------------------ messages
-    def send(self, kind: str, doc: dict) -> None:
-        data = f"sinchai/P1/{kind} {json.dumps(doc, separators=(',', ':'))}\n".encode()
-        for i in range(0, len(data), 32):  # a UART, not a socket: give the FIFO time to drain
-            self._sock.sendall(data[i:i + 32])
-            time.sleep(0.005)
+    def _answers(self, size: int) -> int:
+        """How many messages of exactly this many bytes the board has dealt with."""
+        return sum(x.startswith(f"message of {size} bytes") for x in list(self.log))
+
+    def send_raw(self, topic: str, body: bytes) -> None:
+        """Send one message and wait until the board has read all of it. A byte can be lost on the serial stand-in, so a
+        message that did not arrive whole is sent again, as MQTT would do."""
+        line = topic.encode() + b" " + body
+        data = b"\n" + line + b"\n"  # the first line end closes a line that lost its own
+        for attempt in range(3):
+            n = self._answers(len(line))
+            for i in range(0, len(data), 32):  # a UART, not a socket: give the FIFO time to drain
+                self._sock.sendall(data[i:i + 32])
+                time.sleep(0.005)
+            try:
+                self.wait(lambda seen=n: self._answers(len(line)) > seen, 5, f"the board to read {body[:300]!r}")
+            except AssertionError:
+                if attempt == 2:
+                    raise
+                continue
+            if attempt:  # the first copy may have lacked only its line end: then there are two answers, and the second is not the next message's
+                time.sleep(4 * REPORT_S * self.slow())
+            return
+
+    def send(self, kind: str, doc: object) -> None:
+        self.send_raw(f"sinchai/P1/{kind}", json.dumps(doc, separators=(",", ":")).encode())
 
     def cmd(self, **doc) -> None:
         self.send("cmd", doc)
 
+    def ask(self, event: str, **doc) -> None:
+        """Send a command and wait for the event that confirms it."""
+        n = self.count(event)
+        self.cmd(**doc)
+        self.wait(lambda: self.count(event) > n, 10, event)
+
+    def offline(self) -> None:
+        """Cut the uplink. What the board had already sent is read before this returns."""
+        self.cmd(type="link", up=False)
+
+    def online(self) -> None:
+        self.cmd(type="link", up=True)
+
     def set_clock(self, t: datetime) -> None:
-        n = self.count("clock_set")
-        self.cmd(type="time", local_epoch=calendar.timegm(t.timetuple()))
-        self.wait(lambda: self.count("clock_set") > n, 15, "clock_set")
+        self.ask("clock_set", type="time", local_epoch=calendar.timegm(t.timetuple()))
 
     def events(self, type_: str | None = None) -> list[dict]:
-        return [m for k, m in self.messages if k == "event" and (type_ is None or m.get("type") == type_)]
+        return [m for k, m in list(self.messages) if k == "event" and (type_ is None or m.get("type") == type_)]
 
     def telemetry(self) -> list[dict]:
-        return [m for k, m in self.messages if k == "telemetry"]
+        return [m for k, m in list(self.messages) if k == "telemetry"]
 
     def count(self, type_: str) -> int:
         return len(self.events(type_))
 
+    # ------------------------------------------------ contactors, as the board printed them
+    def contactor_moves(self) -> list[tuple[str, str, bool]]:
+        """In order: ("coil", "K2", True) when the board energises a coil, ("contact", "K2", True) when it closes."""
+        found = (re.match(r"(coil|contact) (K[123]) (on|off|closed|open)$", x) for x in list(self.log))
+        return [(m[1], m[2], m[3] in ("on", "closed")) for m in found if m]
+
+    def closed(self) -> set[str]:
+        state = {name: on for what, name, on in self.contactor_moves() if what == "contact"}
+        return {k for k, on in state.items() if on}
+
+    def steps(self) -> list[list[tuple[str, str]]]:
+        """Every changeover as its list of (step, detail)."""
+        runs: list[list[tuple[str, str]]] = []
+        for x in list(self.log):
+            if m := re.match(r"changeover [\d.]+ s (\w+): (.*)$", x):
+                if m[1] == "stop":
+                    runs.append([])
+                runs[-1].append((m[1], m[2]))
+        return runs
+
+    # ------------------------------------------------ waiting
+    def slow(self) -> float:
+        """How many times slower than on an idle host the board works, from its boot and its last telemetry."""
+        last = self._reports[-8:]
+        gap = (last[-1] - last[0]) / (len(last) - 1) if len(last) > 1 else 0.0
+        return min(max(1.0, self.boot_s / BOOT_S, gap / REPORT_S), SLOWEST)
+
     def wait(self, cond, timeout_s: float, what: str) -> None:
+        """`timeout_s` is what an idle host needs with some margin; a slow board gets twice its share."""
         t0 = time.monotonic()
-        while time.monotonic() - t0 < timeout_s:
+        while time.monotonic() - t0 < timeout_s * 2 * self.slow():
             if cond():
                 return
+            if self.proc and self.proc.poll() is not None:
+                raise AssertionError(f"the emulator ended with code {self.proc.returncode} while waiting for {what}")
             time.sleep(0.05)
+        if cond():
+            return
         tail = "\n".join(self.log[-15:])
         raise AssertionError(f"timed out waiting for {what}; last lines:\n{tail}")
+
+    def step_h(self) -> float:
+        """Longest simulated time between two looks at a running machine, in hours: it can overshoot by one of these."""
+        tel = [t for t in self.telemetry() if t.get("ts")]
+        gaps = [(datetime.fromisoformat(b["ts"]) - datetime.fromisoformat(a["ts"])).total_seconds()
+                for a, b in zip(tel, tel[1:], strict=False) if a["load"] and a["load"] == b["load"]]
+        return max([g for g in gaps if g < 1800], default=0.0) / 3600 or 12 / 3600

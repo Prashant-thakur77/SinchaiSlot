@@ -5,6 +5,7 @@ from __future__ import annotations
 from sinchai_schemas import constants as C
 from sinchai_schemas.money import inr
 
+LIVE = "https://sinchaislot.prashantthakur.dev"
 MONTHS = {3: "March", 4: "April", 5: "May"}
 
 
@@ -73,11 +74,13 @@ Every line has to be a yes before the kit is ordered.
 |---|---|---|
 | 8 weeks before | Site list above, meeting in the village, owner's page signed | Every line is a yes |
 | 6 weeks before | Design review, supplier quotes, kit ordered | Quotes replace the allowances in the parts list |
-| 3 weeks before | Kit fitted next to the old controller. The old one stays on the wall and can be connected again in an hour | Electrician's sheet signed; each contactor has been made to fail once |
+| 3 weeks before | Kit fitted next to the old controller. The old one stays on the wall and can be connected again in an hour. The [board]({LIVE}/board) with the price, the steps and the rules in Hindi goes up | Electrician's sheet signed; each contactor has been made to fail once |
 | 2 weeks before | Drive and water meter read side by side for ten hours, at five different speeds | The drive's figure for the flow is within 10% of the meter |
 | 1 week before | Ten bookings without money. People speak to the phone line in their own words | The farmer gets what the call promised; wrong words corrected by a speaker of Maithili |
 | Season | {pilot['season']}: paid water. A visit in the first week and then once a month | |
 | 2 weeks after | Numbers against the table below, in the village first and then in public | The table has a third column |
+
+<img src="img/pump-board.png" width="420" alt="The board for the pump house in Hindi: the number for missed calls, the price of 3.50 rupees for a cubic metre, four steps, five rules and what to do in danger">
 
 ## What we expect to measure
 From the same simulated village-years as in the README ({pilot['village_years']} of them, built on seven real pumps). Eight in ten fall inside these
@@ -116,7 +119,7 @@ After each change the first {pilot['days_left_out_after_a_change']} days are not
 ## Money
 - One kit: {t('kit')}; [part by part](schneider/design-pack.md). Ten kits: about ₹{10 * kit / 1e5:.1f} lakh at list prices.
 - The farmer pays ₹{tariff:.2f} per m³ from the first day, because free water would tell us nothing about the price.
-- Water that did not come is not charged: the meter decides, not the plan.
+- Water that did not come stays owed: it comes first the next morning, or the money goes back. The meter decides, not the plan.
 - Who pays for the first kit is open: it is the first thing we ask for.
 - The owner must not lose by taking part. Someone who sells by the hour today takes in {_band(pilot['sold_by_the_hour']['paid_rs'], money)} from water in these months,
   more than we expect from water alone; the mill and the cutter have to make up for it. The trial's budget therefore holds a reserve for

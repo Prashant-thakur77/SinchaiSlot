@@ -1,28 +1,38 @@
 {
  "what": "ESP32 firmware binary run in the ESP32 emulator, Modbus RTU to the simulated Altivar drive",
- "not_shown": "No physical board or drive. The emulator has no radio, so messages use the serial port instead of Wi-Fi.",
- "firmware_sha256": "ee3aee9cdfa445a0313572a74df9f4c8e0a6f07cd1687f3896c3c67d3b86a47f",
- "firmware_bytes": 353696,
+ "not_shown": "No physical board, drive or contactor. The emulator has no radio, so messages use the serial port instead of Wi-Fi. The contactors are simulated in the emulated build, and at 60x speed a changeover looks longer than it is.",
+ "firmware_sha256": "bfd41203713bf1f9bd212646edd8ac6f08cb292b99f7363aa47264641516b1e7",
+ "firmware_bytes": 375904,
  "time_scale": 60,
+ "emulator_panics_before_the_firmware_ran": 0,
  "results": [
   {
    "rule": "With no clock the pump stays off",
    "passed": true
   },
   {
+   "rule": "An unpaid slot does not run; a code works once; the pump stops at the booked volume",
+   "passed": true,
+   "booked_m3": 10.0,
+   "firmware_m3": 10.02,
+   "python_edge_m3": 10.0,
+   "firmware_kwh": 1.24,
+   "python_edge_kwh": 1.23
+  },
+  {
    "rule": "With the link down the paid slot still runs, and its receipt is sent on reconnect with the time the water ran",
    "passed": true,
    "booked_m3": 8.0,
-   "firmware_m3": 8.01,
+   "firmware_m3": 8.08,
    "ran": "10:01-10:18",
-   "sent_after": "10:21"
+   "sent_after": "10:20"
   },
   {
    "rule": "When the board loses power in mid-slot the drive stops itself; the plan and the metered volume are read from flash and the farmer gets the rest",
    "passed": true,
    "booked_m3": 12.0,
-   "pumped_before_cut_m3": 5.13,
-   "total_m3": 12.03
+   "pumped_before_cut_m3": 7.54,
+   "total_m3": 12.05
   },
   {
    "rule": "Slots of the same farmer that follow each other are one run and one receipt",
@@ -30,7 +40,104 @@
    "slots": 3,
    "receipts": 1,
    "booked_m3": 14.0,
-   "firmware_m3": 14.09
+   "firmware_m3": 14.05
+  },
+  {
+   "rule": "Control: on the drive's factory setting the same power cut leaves an SLF1 fault",
+   "passed": true,
+   "fault": "SLF1"
+  },
+  {
+   "rule": "The groundwater budget stops the pump even inside a paid slot",
+   "passed": true,
+   "budget_m3": 5.0,
+   "pumped_m3": 4.97
+  },
+  {
+   "rule": "A dry well stops the pump",
+   "passed": true,
+   "event": "drive_fault"
+  },
+  {
+   "rule": "A full 24-slot day plan is accepted, an older version is ignored, and a payment survives a re-plan",
+   "passed": true,
+   "plan_bytes": 3080
+  },
+  {
+   "rule": "Water, flour mill and chaff cutter share one drive in one day: 0 Hz, open, check, select, check, close, check, start. Never two contactors closed, and one total for each machine",
+   "passed": true,
+   "changeovers": [
+    "nothing to pump",
+    "pump to mill",
+    "mill to chaff"
+   ],
+   "firmware_kwh": {
+    "water": 1.7565,
+    "mill": 1.6967,
+    "chaff": 0.7007
+   },
+   "drive_kwh": [
+    1.761,
+    1.707,
+    0.697
+   ],
+   "difference_pct": -0.27
+  },
+  {
+   "rule": "A water slot nobody has paid for gives its sun to the mill; when the farmer enters the code the pump takes over",
+   "passed": true,
+   "mill_kwh": 0.3945,
+   "water_m3": 6.059
+  },
+  {
+   "rule": "The mill stops at its energy for the day, also with the link down, and for the rest of its slot when the sun is too weak to grind",
+   "passed": true,
+   "cap_kwh": 1.0,
+   "firmware_kwh": 0.9943,
+   "weak_sun_kw": 1.184,
+   "day_total_kwh": 1.3355
+  },
+  {
+   "rule": "After a power cut the caps and the day's energy are read from flash, all contactors are open, and the mill gets only the rest",
+   "passed": true,
+   "cap_kwh": 2.0,
+   "before_cut_kwh": 0.81,
+   "firmware_kwh": 1.9933,
+   "drive_kwh": 2.03
+  },
+  {
+   "rule": "A contactor that sticks or does not close stops everything with all coils off; nothing starts until someone resets it",
+   "passed": true,
+   "stuck": "K1 stuck closed (FCF1): changeover stopped, all coils off",
+   "not_closing": "K3 did not close within DBS (FCF2)"
+  },
+  {
+   "rule": "A drive that does not start, or stops by itself, is started again every 30 seconds",
+   "passed": true,
+   "failed_starts": 2,
+   "restarts": 1
+  },
+  {
+   "rule": "A stop command stops the machine and keeps it off until reset_fault, also in the middle of a changeover",
+   "passed": true
+  },
+  {
+   "rule": "The battery charger is enabled only at full speed or with the drive stopped and nothing to run",
+   "passed": true,
+   "readings": 30,
+   "charging": 3,
+   "while_searching": 0
+  },
+  {
+   "rule": "A pump wired straight to the drive is run without a changeover, and mill hours are ignored",
+   "passed": true
+  },
+  {
+   "rule": "Bad JSON, missing fields, wrong types, unknown commands and oversized plans are ignored: the pump keeps running and the board does not restart",
+   "passed": true,
+   "bad_messages": 89,
+   "restarts": 0,
+   "largest_plan_bytes": 7892
   }
  ]
 }
