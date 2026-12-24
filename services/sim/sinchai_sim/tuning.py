@@ -1,6 +1,7 @@
 """How the planner's two rules were chosen: on 2022 and 2023, with forecasts from a model that had not seen the year.
 
-The rule kept is the one with the most fields finished in time. The comparison everybody sees (sinchai_sim.proof) uses 2024 and
+The rule kept is the one with the most fields finished in time among those that give the farmer a yes or a no. Without one a few more
+are finished, and four times as many end half watered. The comparison everybody sees (sinchai_sim.proof) uses 2024 and
 2025, which are not looked at here.
 
     python -m sinchai_sim.tuning      # writes reports/tuning.json, about ten minutes
@@ -23,9 +24,11 @@ SURE = (0.6, 0.7, 0.8, 0.9, 1.0)
 CHOICES: list[tuple[str, str, dict | None]] = [
     ("Sold by the hour", "B", None),
     ("Plain queue, same machines", "C+loads", None),
-    *((f"Promise {s:.0%} of the expected water, finish what is started", "D", {"sure": s}) for s in SURE),
-    ("Promise 80%, follow the plan hour by hour", "D", {"sure": 0.8, "finish_first": False}),
-    ("Promise everybody, finish nothing first", "D", {"sure": None, "finish_first": False}),
+    ("Our promise in a notebook: last week's water, no optimiser", "N", None),
+    *((f"Promise {s:.0%} of the expected water, water in the order of the promises", "D", {"sure": s}) for s in SURE),
+    ("Promise 80%, water as the plan says hour by hour", "D", {"sure": 0.8, "finish_first": False}),
+    ("No yes or no: everybody in the order in which the fields dry out", "D", {"sure": None}),
+    ("No yes or no, water as the plan says", "D", {"sure": None, "finish_first": False}),
 ]
 SHOWN = ("full_service_share", "half_watered_share", "no_solar_share", "promises_kept", "solar_m3", "mill_kg")
 

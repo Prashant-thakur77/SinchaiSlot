@@ -43,8 +43,16 @@ def _operator(fid: str, lang: str) -> i18n.Line:
 def _spoken(c: dict, today: str, lang: str, now: str = "") -> dict:
     """The numbers of a change as they are read out: times, kattha and the day the field is full."""
     old, new = (spoken_range(c.get(k) or [], lang, now if k == "new_slots" else "") for k in ("old_slots", "new_slots"))
-    return {"old": old, "new": new, "today": c.get("today_kattha", 0), "rest": c.get("rest_kattha", 0),
+    old_end, end = (i18n.clock(_end(c[k]), lang) if c.get(k) else "" for k in ("old_slots", "new_slots"))
+    return {"old": old, "new": new, "old_end": old_end, "end": end, "today": c.get("today_kattha", 0), "rest": c.get("rest_kattha", 0),
             "day": i18n.day_word(c["finish_by"], today, lang) if c.get("finish_by") else ""}
+
+
+def _runs(c: dict, now: str) -> bool:
+    """The water is already in the field, so only its end moves. Said as a new time from now on, it would not fit the
+    start the farmer was told before."""
+    old, new = c.get("old_slots") or [], c.get("new_slots") or []
+    return bool(c["kind"] == "moved" and old and new and old[0] == new[0] <= now)
 
 
 def callback_message(f: db.Farmer, change: dict, now: str = "", today: str = "") -> i18n.Line:
@@ -61,7 +69,7 @@ def callback_message(f: db.Farmer, change: dict, now: str = "", today: str = "")
     elif kind == "dropped":
         key = "callback_dropped"
     else:
-        key = "callback_moved" if cause == "weather" else "callback_more"
+        key = "callback_more" if cause != "weather" else "callback_until" if _runs(change, now) else "callback_moved"
     # When the half hour has begun the water can start at once, so the time is said as "now", not as one in the past.
     return i18n.say(key, lang, name=i18n.person(f.display_name.split()[0], lang), **_spoken(change, today, lang, "" if kind == "less" else now))
 
@@ -75,7 +83,7 @@ def why_message(c: dict, at: str, lang: str, today: str = "") -> str:
         return i18n.say("why_stopped", lang, **kw)
     if c.get("cause") != "weather":
         return i18n.say("why_free", lang, **kw)
-    return i18n.say("why_less" if c.get("rest_kattha") else "why", lang, **kw)
+    return i18n.say("why_less" if c.get("rest_kattha") else "why_until" if _runs(c, at) else "why", lang, **kw)
 
 
 def _offer_text(lang: str, r: dict, name: str) -> str:
@@ -174,7 +182,8 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
     sess = runtime.get_session(session_id, "saathi", "farmer", farmer_id, channel,
                                language=runtime.recall(farmer_id).get("language", f.language))
     p = parse(text or "", default_lang=sess.language)
-    if text and p.intent != "unknown" and len(p.text) > 3:
+    asked = questions.heard(p)
+    if text and (p.intent != "unknown" or asked) and len(p.text) > 3:
         sess.language = p.language if p.language != "en" or text.isascii() else sess.language
     lang = sess.language if sess.language in ("hi", "mai", "bho", "en") else "hi"
     use_llm = runtime.anthropic_available() and not p.injection_flag
@@ -198,7 +207,7 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
         return out
 
     # ---- Confirmation turn: only a clear yes runs a pending action ----
-    said, asked = "none", questions.heard(p)
+    said = "none"
     if sess.pending is not None:
         offer = sess.pending.summary
         said = consent(p.text, sess.pending.tool, offer_numbers(offer), end_hours(offer))

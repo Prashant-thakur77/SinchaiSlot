@@ -34,7 +34,7 @@ from . import policies as P
 from .numbers import narrate
 
 YEARS = (2024, 2025)
-POLICY_KEYS = ["A", "B", "B+loads", "C", "C+loads", "D", "D-water-only", "D-no-promise", "D-persistence", "D-oracle", "D-noisy"]
+POLICY_KEYS = ["A", "B", "B+loads", "C", "C+loads", "N", "D", "D-water-only", "D-no-promise", "D-persistence", "D-oracle", "D-noisy"]
 SMALL_PUMP = {"winter_ha": C.get("solar_didi_ha_per_pump"), "summer_ha": C.get("solar_didi_ha_per_pump"),
               "winter_buyers": C.get("solar_didi_farmers_per_pump"), "summer_buyers": C.get("solar_didi_farmers_per_pump")}
 
@@ -46,6 +46,7 @@ def make_policy(key: str, seed: int) -> E.Policy:
         "B+loads": lambda: P.ChakhajiPlusLoads(),
         "C": lambda: P.MeteredQueue(),
         "C+loads": lambda: P.MeteredQueuePlusLoads(),
+        "N": lambda: P.Notebook(),
         "D": lambda: P.SinchaiSlot(),
         "D-water-only": lambda: P.SinchaiSlot(loads=frozenset()),
         "D-no-promise": lambda: P.SinchaiSlot(sure=None),
@@ -72,13 +73,17 @@ def run_one(task: dict) -> dict:
     cfg = replace(E.Config(), **task.get("cfg", {}))
     vil = field.field_village(seed, (year - 1, year), SMALL_PUMP if task.get("small_pump") else None)
     reqs = field.field_demand(vil, data.daily_weather(), date(year, 1, 1), date(year, 12, 31),
-                              share=task.get("share"), lost=task.get("lost", 0.0))
+                              share=task.get("share"), lost=task.get("lost", 0.0), window=task.get("window"))
     pol = make_policy(key, seed)
     if "noise_sd" in task:
         pol = P.SinchaiSlot("noisy", noise_sd=task["noise_sd"], seed=seed)
     if "rules" in task:
         pol = P.SinchaiSlot(**task["rules"])
-    budget = WaterBudget.for_cluster(command_area_ha=vil.area_ha, category=task.get("block")) if key.startswith("D") else None
+    budget = None
+    if key.startswith(("D", "N")):  # the same plots a year earlier: what they drew then, from any pump
+        before = field.field_village(seed, (year - 2, year - 1), SMALL_PUMP if task.get("small_pump") else None)
+        budget = WaterBudget.for_cluster(vil.area_ha, task.get("block"), drawn_before=field.drawn_by_season(
+            before, data.daily_weather(), year - 1, task.get("share")))
     t0 = time.perf_counter()
     state = E.run_year(pol, vil, reqs, _year_data(year), cfg, budget=budget)
     m = M.year_metrics(state, pol.name)
@@ -112,7 +117,10 @@ SKIP = {"seed", "year", "runtime_s"}
 
 def per_hectare(rows: list[dict]) -> None:
     """Villages differ in size, so diesel is also given per hectare of each run before the middle run is taken."""
+    cfg = E.Config()
     for r in rows:
+        litres = M.farmers_diesel_l(r["buyers_solar_m3"], cfg)
+        r["diesel_l_avoided"], r["co2_kg_avoided"] = round(litres, 1), round(litres * cfg.co2_per_l, 1)
         r["diesel_l_avoided_per_ha"] = round(r["diesel_l_avoided"] / r["area_ha"], 2)
 
 
@@ -155,16 +163,17 @@ def bill_of_materials() -> dict:
             "machines_rs": machines, "pipe_rs": beside["pipe"], "everything_rs": kit + machines + beside["pipe"]}
 
 
-def cash_at(r: dict, tariff: float | None = None, mill_rs: float | None = None, machines: bool = True) -> float:
+def cash_at(r: dict, tariff: float | None = None, mill_rs: float | None = None, machines: bool = True, hired: bool = False) -> float:
     """The owner's cash in one simulated year at other prices."""
     cfg = E.Config()
     water = r["buyers_solar_m3"] * (tariff if tariff is not None else cfg.tariff_d)
     mach = r["mill_kg"] * (mill_rs if mill_rs is not None else cfg.mill_rs_per_kg) + r["revenue_chaff_rs"] if machines else 0.0
-    return M.owner_cash("D", water, mach, r["pump_h"])
+    return M.owner_cash("D", water, mach, r["pump_h"], hired)
 
 
-def money(rows: list[dict], bom: dict) -> dict:
-    """What farmer and owner get, against the two ways a pump is run today, at the prices that matter."""
+def money(rows: list[dict], bom: dict, small: list[dict]) -> dict:
+    """What farmer and owner get, against the two ways a pump is run today, at the prices that matter. `small`: our runs of
+    the small group (SMALL_PUMP)."""
     med = lambda f, k="D": float(np.median([f(r) for r in rows if r["key"] == k]))  # noqa: E731
     hourly = med(lambda r: r["owner_cash_rs"], "B")
     hourly_m3 = med(lambda r: r["farmer_rs_per_m3_solar"], "B")
@@ -179,18 +188,26 @@ def money(rows: list[dict], bom: dict) -> dict:
     same = [t for t in np.arange(2.5, 5.01, 0.05) if med(lambda r, t=t: cash_at(r, t)) >= hourly]
     tariff = C.get("sinchaislot_tariff_rs_per_m3")
     diesel = [{"flow_m3h": q, "rs_per_hour": h, "rs_per_m3": round(h / q, 2), "cheaper": round(1 - tariff / (h / q), 3),
-               "litres_avoided": round(med(lambda r, q=q: r["solar_m3"] / q * lph))}
+               "litres_avoided": round(med(lambda r, q=q: r["buyers_solar_m3"] / q * lph))}
               for q in (15, 20, 25, 30) for h in (per_h, C.get("diesel_water_rs_per_hour_2021"))]
     mill = [{"rs_per_kg": m, "owner_cash_rs": round(med(lambda r, m=m: cash_at(r, mill_rs=m)))} for m in (1.0, 2.0, 2.7)]
     water_only = med(lambda r: cash_at(r, machines=False))
     now = next(t["owner_cash_rs"] for t in tariffs if t["tariff"] == tariff)
     save = med(lambda r: r["farmers_save_rs"])
-    row = lambda what, rs, cash: {"what": what, "rs": rs, "cash_rs": round(cash), "years": round(rs / cash, 1)}  # noqa: E731
-    buy = [row("The kit, a mill and a cutter, where the pipe is already laid", kit + bom["machines_rs"], now),
-           row("The same, and 300 m of buried pipe", all_of_it, now),
-           row("The kit and the pipe, water only", kit + bom["pipe_rs"], water_only),
-           row("The same as the second line, counting what the farmers save as well", all_of_it, now + save)]
-    return {"kit_rs": kit, "payback": buy, "tariffs": tariffs, "tariff_that_equals_hourly_selling": round(float(same[0]), 2) if same else None,
+    row = lambda key, what, rs, cash: {"key": key, "what": what, "rs": rs, "cash_rs": round(cash), "years": round(rs / cash, 1)}  # noqa: E731
+    hired = med(lambda r: cash_at(r, hired=True))
+    group = f"{SMALL_PUMP['summer_ha']:g} ha and {SMALL_PUMP['summer_buyers']} farmers"
+    buy = [row("laid", "The kit, a mill and a cutter, where the pipe is already laid", kit + bom["machines_rs"], now),
+           row("piped", "The same, and 300 m of buried pipe", all_of_it, now),
+           row("hired_laid", "The first line, for a group that pays an operator a quarter of the sales", kit + bom["machines_rs"], hired),
+           row("hired", "The same group, with the pipe", all_of_it, hired),
+           row("together", "The same group with the pipe, counting also what its farmers save on water", all_of_it, hired + save),
+           row("water_only", "The kit and the pipe, water only", kit + bom["pipe_rs"], water_only)]
+    if small:
+        buy.append(row("small", f"The kit, a mill and a cutter for a small group, {group}, pipe laid", kit + bom["machines_rs"],
+                       float(np.median([cash_at(r) for r in small]))))
+    return {"kit_rs": kit, "payback": buy, "extra_over_hourly_rs": round(now - hourly), "hourly_with_pipe_years": round(bom["pipe_rs"] / hourly, 1),
+            "queue_cash_rs": round(med(lambda r: r["owner_cash_rs"], "C+loads")) if any(r["key"] == "C+loads" for r in rows) else None, "tariffs": tariffs, "tariff_that_equals_hourly_selling": round(float(same[0]), 2) if same else None,
             "hourly_seller_cash_rs": round(hourly), "diesel": diesel, "mill_price": mill,
             "no_machine_owner_cash_rs": round(water_only)}
 
@@ -204,9 +221,12 @@ SWEEPS: dict[str, tuple[list[str], list[tuple[str, dict]]]] = {
     "packs": (["D"], [("6 battery packs a day", {"cfg": {"packs_per_day": 6}})]),
     "days_out_of_service": (["B", "D"], [(f"works {a:.0%} of days", {"cfg": {"availability": a}}) for a in (0.9, 0.8)]),
     "buyers_lost_to_the_grid": (["B", "D"], [(f"{x:.0%} of buyers gone", {"lost": x}) for x in (0.25, 0.5, 0.75)]),
-    "more_demand": (["B", "D"], [("every irrigation of every field asked here", {"share": 1.0})]),
+    "more_demand": (["B", "D"], [("every watering asked for at our pump", {"share": 1.0})]),
+    "wait": (["B", "C+loads", "D"], [(f"farmers can wait {d} days", {"window": d}) for d in (5, 7)]),
+    "any_flow": (["B"], [("water sold by the hour at any flow", {"cfg": {"hourly_min_flow": 0.0}})]),
     "small_pump": (["A", "B", "D"], [("3 ha and 17 farmers", {"small_pump": True})]),
-    "stressed_block": (["D"], [(f"{b.lower()} block", {"block": b}) for b in ("Semi-critical", "Critical")]),
+    "stressed_block": (["D"], [("semi-critical block, no more than last year", {"block": "Semi-critical"}),
+                               ("critical block, where we do not start", {"block": "Critical"})]),
     "worse_forecast": (["D"], [(f"forecast error {v}", {"noise_sd": v}) for v in (0.2, 0.6)]),
 }
 SWEEP_KEYS = ["solar_share_used", "solar_m3", "full_service_share", "no_solar_share", "owner_cash_rs", "diesel_l_avoided",
@@ -216,7 +236,7 @@ SWEEP_KEYS = ["solar_share_used", "solar_m3", "full_service_share", "no_solar_sh
 
 def sweep_tasks(villages: int) -> list[dict]:
     out = []
-    base = {"base": (["A", "B", "D"], [("as published", {})])}
+    base = {"base": (["A", "B", "C+loads", "D"], [("as published", {})])}
     for name, (keys, points) in {**base, **SWEEPS}.items():
         for label, setting in points:
             out += [{"seed": s, "year": YEARS[0], "policy": k, "sweep": name, "point": label, **setting}
@@ -240,7 +260,7 @@ def sweep_table(tasks: list[dict], rows: list[dict]) -> dict:
 
 
 GROUPS = {"grain": "Grain", "packs": "Battery charging", "days_out_of_service": "Breakdowns", "buyers_lost_to_the_grid": "Farm power arrives",
-          "more_demand": "More demand", "small_pump": "Smaller group", "stressed_block": "Groundwater under stress",
+          "wait": "More patience", "more_demand": "More demand", "small_pump": "Smaller group", "stressed_block": "Groundwater under stress",
           "worse_forecast": "Worse forecast"}
 
 
@@ -266,6 +286,40 @@ def what_if(tasks: list[dict], rows: list[dict], policies: dict, cash: dict) -> 
     price += [("Mill price", f"₹{m['rs_per_kg']:.2f} a kg", m["owner_cash_rs"]) for m in cash["mill_price"] if m["rs_per_kg"] != C.get("mill_rs_per_kg")]
     price += [("No machines", "water only", cash["no_machine_owner_cash_rs"])]
     return out + [{"group": g, "point": p, "owner_cash_rs": round(head["owner_cash_rs"] + v - same)} for g, p, v in price]
+
+
+def waits(tasks: list[dict], rows: list[dict]) -> list[dict]:
+    """How much sooner than a plain queue, and than selling by the hour, when farmers can wait longer. Village by village."""
+    done = {(t["sweep"], t.get("window", 0), t["policy"], t["seed"]): r["full_service_share"] for t, r in zip(tasks, rows, strict=True)
+            if t["sweep"] in ("base", "wait")}
+    out = []
+    for days, sweep, key in ((int(C.get("request_window_days")), "base", 0), (5, "wait", 5), (7, "wait", 7)):
+        seeds = sorted({s for (w, d, _, s) in done if w == sweep and d == key})
+        of = lambda p, sweep=sweep, key=key, seeds=seeds: np.array([done[sweep, key, p, s] for s in seeds])  # noqa: E731
+        ours = of("D")
+        out.append({"days": days, "finished": round(float(np.median(ours)), 4), "over_queue": round(float(np.median(ours - of("C+loads"))), 4),
+                    "over_hourly": round(float(np.median(ours - of("B"))), 4), "villages": len(seeds)})
+    return out
+
+
+def by_year(rows: list[dict]) -> dict:
+    """The middle of a good and a poor year hides both."""
+    keep = ("full_service_share", "promises_kept")
+    return {str(y): {k: {m: round(float(np.median([r[m] for r in rows if r["key"] == k and r["year"] == y])), 4) for m in keep
+                         if any(r["key"] == k and r.get(m) is not None for r in rows)} for k in ("B", "C+loads", "N", "D") if any(r["key"] == k for r in rows)}
+            for y in sorted({r["year"] for r in rows})}
+
+
+def every_watering_mm(villages: int, years: tuple[int, ...]) -> dict:
+    """What all waterings of the village's fields draw in a year, from every pump: the number to hold against the cap."""
+    mm = []
+    for s in range(villages):
+        for y in years:
+            vil = field.field_village(s, (y - 1, y))
+            asked = field.field_demand(vil, data.daily_weather(), date(y, 1, 1), date(y, 12, 31), share=1.0)
+            mm.append(sum(r.gross_m3 for r in asked) / vil.area_ha / 10)
+    lo, mid, hi = np.percentile(mm, [10, 50, 90])
+    return {"p10": round(float(lo), 1), "p50": round(float(mid), 1), "p90": round(float(hi), 1), "n": len(mm)}
 
 
 def demo_day() -> dict:
@@ -434,7 +488,6 @@ def main() -> None:
         "owner_cash_D_vs_B": paired(main_rows, "D", "B", "owner_cash_rs", relative=False),
         "owner_cash_D_vs_A": paired(main_rows, "D", "A", "owner_cash_rs", relative=False),
         "diesel_l_D_vs_B": paired(main_rows, "D", "B", "diesel_l_avoided", relative=False),
-        "diesel_l_D_vs_A": paired(main_rows, "D", "A", "diesel_l_avoided", relative=False),
     }
     if "D-persistence" in keys:
         gains |= {
@@ -446,6 +499,9 @@ def main() -> None:
             "full_service_Doracle_vs_D": paired(main_rows, "D-oracle", "D", "full_service_share", relative=False),
             "full_service_D_vs_Dnopromise": paired(main_rows, "D", "D-no-promise", "full_service_share", relative=False),
         }
+    if "N" in keys:
+        gains |= {"full_service_D_vs_N": paired(main_rows, "D", "N", "full_service_share", relative=False),
+                  "owner_cash_D_vs_Cloads": paired(main_rows, "D", "C+loads", "owner_cash_rs", relative=False)}
     bom = bill_of_materials()
     n = villages * len(years)
     proof = {
@@ -467,8 +523,11 @@ def main() -> None:
         "forecast": fc_metrics,
         "policies": policies,
         "gains": gains,
-        "money": money(main_rows, bom),
+        "money": money(main_rows, bom, [r for t, r in zip(extra, extra_rows, strict=True) if t["sweep"] == "small_pump" and t["policy"] == "D"]),
         "bom": bom,
+        "by_year": by_year(main_rows),
+        "waits": waits(extra, extra_rows) if extra else [],
+        "every_watering_mm": every_watering_mm(villages, years),
         "sweeps": sweep_table(extra, extra_rows),
         "demo_day": demo_day(),
         "weekly_example": {r["key"]: r["weekly"] for r in main_rows if "weekly" in r and r["year"] == years[0]},

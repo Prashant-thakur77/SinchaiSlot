@@ -45,6 +45,11 @@ def get(key: str) -> Any:
     return _load()[key].value
 
 
+def source(name: str) -> str:
+    """The address of a source that is quoted for its text and not for a value."""
+    return yaml.safe_load(_PATH.read_text())["sources"][name]
+
+
 def entry(key: str) -> Constant:
     return _load()[key]
 

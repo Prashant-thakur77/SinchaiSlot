@@ -58,6 +58,8 @@ def test_a_paid_booking_half_watered_goes_on_after_the_power_came_back(server):
     c.post("/api/channels/ivr/missed_call", json={"farmer_id": "H01"})
     before, pumped = day(c)
     times = {b["id"]: (b["slot_start"], b["slot_end"]) for b in c.get("/api/bookings").json() if b["paid"]}
+    told = {b["id"]: b["times"] for b in c.get("/api/bookings").json()}
+    assert any(told.values())
     used = state.get_state().budget.used_m3.copy()
 
     c = server()
@@ -67,6 +69,7 @@ def test_a_paid_booking_half_watered_goes_on_after_the_power_came_back(server):
     assert all(still[k] >= pumped[k] - 0.01 for k in pumped)
     assert {b["id"]: (b["slot_start"], b["slot_end"]) for b in c.get("/api/bookings").json() if b["paid"]}[running["booking_id"]][1] == \
         times[running["booking_id"]][1], "the farmer keeps the time that was told"
+    assert {b["id"]: b["times"] for b in c.get("/api/bookings").json()} == told, "and the page still knows every time that was told"
     assert sum(state.get_state().budget.used_m3.values()) == pytest.approx(sum(used.values()), abs=0.1)
     c.post("/api/demo/run_to", json={"hhmm": "17:30"})
     b = next(x for x in c.get("/api/bookings").json() if x["id"] == running["booking_id"])

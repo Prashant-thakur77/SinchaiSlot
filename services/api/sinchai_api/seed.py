@@ -166,7 +166,7 @@ PUMPS = [  # (pump id, village seed, name, operator)
     ("P2", 1, "Chakhaji Saur Pump 2 (simulated)", "Kiran Kumari (Saur Mitra)"),
     ("P3", 2, "Chakhaji Saur Pump 3 (simulated)", "Pinki Kumari (Saur Mitra)"),
 ]
-
+MACHINES_AT = "P1"  # the mill, the cutter and the charger stand at one pump, in the past as on the demo day; the others give water
 
 
 def _relabel(vil, pid: str, dlon: float, dlat: float) -> None:
@@ -191,7 +191,8 @@ def _pump_history(pid: str, vseed: int, ledger_from: date, day: date) -> list[Re
     pv_fc = _with_persistence_fill(pv_act, simdata.forecast_pv())
     last = day - timedelta(days=1)
     reqs = F.field_demand(vil, simdata.daily_weather(), ledger_from, last)
-    st = E.run_year(P.SinchaiSlot(), vil, reqs, E.build_year_data(pv_act, pv_fc, ledger_from, last), with_budget=True)
+    policy = P.SinchaiSlot() if pid == MACHINES_AT else P.SinchaiSlot(loads=frozenset())
+    st = E.run_year(policy, vil, reqs, E.build_year_data(pv_act, pv_fc, ledger_from, last), with_budget=True)
     return _receipts_of(pid, st, {r.id: r for r in reqs})
 
 
@@ -221,7 +222,8 @@ def _receipts_of(pid: str, st: E.State, reqs: dict) -> list[Receipt]:
         if run["kind"] == "water":
             r = reqs[run["req"]]
             out.append(make_water_receipt("", r.id, pid, r.plot, r.household, r.tenant, start, end, run["kwh"], run["m3"],
-                                          tariff if not r.owner else 0.0, m3_meter=run["m3"], m3_drive=_drive_count(run["m3"], pumped)))
+                                          tariff if not r.owner else 0.0, m3_meter=run["m3"], m3_drive=_drive_count(run["m3"], pumped),
+                                          owner=r.owner))
             pumped += run["m3"]
         else:
             out.append(make_load_receipt("", run["kind"], pid, start, end, run["kwh"]))

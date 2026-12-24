@@ -182,6 +182,7 @@ class VillageState:
     stood_since: datetime | None = None  # the machine stands still: a fault, a dry well, or a person said stop
     waiting: list[str] = field(default_factory=list)  # bookings whose farmers were told so
     told: dict[str, dict] = field(default_factory=dict)  # booking -> the change its farmer heard about last
+    times: dict[str, list[dict]] = field(default_factory=dict)  # booking -> every time its farmer was told, the first one first
     reset_at: datetime | None = None  # the drive was reset and has not yet shown that it runs
     dark_until: dict[str, int] = field(default_factory=dict)  # machine -> first slot it is planned again after too little sun
     before_restart: list[str] = field(default_factory=list)  # what the plan said when the server stopped
@@ -383,6 +384,8 @@ class VillageState:
                 if ks:
                     b.slot_start = self.slot_label(min(ks))
                     b.slot_end = self.slot_label(max(ks) + 1)
+                    if b.id not in self.times and b.status in db.OPEN:
+                        self.times[b.id] = [{"at": self.clock.strftime("%H:%M"), "kind": "booked", "start": b.slot_start, "end": b.slot_end}]
                 elif b.status in ("confirmed", "paid") and b.m3_delivered < b.m3_requested - 0.05:
                     b.slot_start = b.slot_end = None
             s.commit()
@@ -764,7 +767,16 @@ class VillageState:
             kw["old"] = i18n.clock(kw["old"], f.language)
         self._ring(f, i18n.say(key, f.language, name=i18n.person(f.display_name.split()[0], f.language), **kw), change)
 
+    def time_ahead(self, bid: str) -> dict | None:
+        """The hours this booking still has today, from now on; the ones that already ran are not in it."""
+        now = max(self.slot_index(), 0)
+        ks = [sp.slot for sp in self.plan.slots[now:] if sp.action == f"req:{bid}"] if self.plan else []
+        return {"start": max(self.slot_label(ks[0]), self.clock.strftime("%H:%M")), "end": self.slot_label(ks[-1] + 1)} if ks else None
+
     def _ring(self, f: db.Farmer, text: str, change: dict) -> None:
+        if (bid := change.get("subject")) and change["kind"] != "place":
+            self.times.setdefault(bid, []).append({"at": self.clock.strftime("%H:%M"), "kind": change["kind"],
+                                                   **(self.time_ahead(bid) or {"start": None, "end": None})})
         cb = {"at": self.clock.strftime("%H:%M"), "farmer_id": f.id, "name": f.display_name,
               "language": f.language, "channel": "ivr_callback", "text": str(text), "text_en": getattr(text, "en", None),
               "change": change}

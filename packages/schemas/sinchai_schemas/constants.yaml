@@ -373,17 +373,23 @@ constants:
     value: 0.25
     unit: fraction of sales
     kind: assumption
-    note: Only where a group hires an operator (Saur Mitra) instead of the owner running the pump.
+    note: Where a group hires an operator (Saur Mitra) instead of the owner running the pump. The share then covers the
+      helper at the machines too, and the rule is the same for every way of selling.
   platform_fee_rs_per_month:
     value: 500
     unit: Rs per pump and month
     kind: assumption
-    note: A flat fee, so the owner knows it in advance. Calls, SIM data and the shared server come to about Rs 300 a pump.
+    note: A flat fee, so the owner knows it in advance. It has to cover service_cost_rs_per_month.
+  service_cost_rs_per_month:
+    value: 300
+    unit: Rs per pump and month
+    kind: assumption
+    note: Calls, SIM data and a part of the shared server, at a hundred pumps. Our time is not in it.
   machine_cost_share:
     value: 0.25
     unit: fraction of what the mill and cutter earn
     kind: assumption
-    note: Helper, stones, belts and blades when the owner runs the pump himself.
+    note: Helper, stones, belts and blades when the owner runs the pump.
   sinchaislot_tariff_rs_per_m3:
     value: 4.0
     unit: Rs/m3
@@ -396,13 +402,32 @@ constants:
     unit: fraction
     kind: assumption
     note: Surface (flood/furrow) irrigation application efficiency, FAO typical range 0.6-0.7.
+  wheat_t_per_ha_for_one_more_watering:
+    value: 0.45
+    unit: t/ha
+    kind: published
+    source: ifpri_wheat_2021
+    note: One more irrigation, 7,649 wheat growers in Bihar and eastern Uttar Pradesh, winter 2017-18 (p. 19). A comparison of
+      farmers, not a trial. Two in three of Bihar's growers water once or twice; four to six are recommended.
+  wheat_rs_per_quintal_2018:
+    value: 1400
+    unit: Rs/quintal
+    kind: published
+    source: ifpri_wheat_2021
+    note: What the farmers of the same survey got in 2018. The support price for 2026-27 is far higher (wheat_msp_rs_per_quintal).
+  wheat_msp_rs_per_quintal:
+    value: 2585
+    unit: Rs/quintal
+    kind: published
+    source: msp_2026
+    note: Support price for the 2026-27 marketing season. Many of Bihar's farmers sell below it.
   seasonal_budget_mm:
     value: 234
     unit: mm/yr over command area
     kind: assumption
     note: Our calculation for the district - 70% of the 79,958 ha-m that can be drawn each year (CGWB 2025), less homes
       and industry, over 174,924 ha sown. CGWB's booklet also prints 117,303 ha sown, which would allow 349 mm; we use the
-      stricter. Reduced further in stressed blocks.
+      stricter. Where the same fields already drew more than this the year before, that is the cap; see decision 0016.
   samastipur_block_category:
     value: Safe
     unit: category
@@ -464,12 +489,32 @@ constants:
     unit: days
     kind: assumption
     note: Days a farmer waits for solar water after the crop needs it before buying diesel water.
+  group_pump_hours_employee:
+    value: 72
+    unit: h/yr
+    kind: published
+    source: field_paper
+    note: The one pump of the field paper that belongs to a group, 2016-17, run by an employee (71.8 hours, p. 7). All seven
+      pumps sold 80% more in the next year, so the employee is only a part of the reason.
+  group_pump_hours_contract:
+    value: 646
+    unit: h/yr
+    kind: published
+    source: field_paper
+    note: The same pump in 2017-18, after one farmer took it on contract for Rs 50,000 a year (p. 7).
+  hourly_min_flow_share:
+    value: 0.4
+    unit: fraction of the flow in full sun
+    kind: assumption
+    note: An owner who sells by the hour stops when the sun gives less than this, because nobody pays the full hour for a
+      trickle. One seller of the field paper counts fewer hours under a weak sun instead (p. 9). The sweep shows hourly
+      selling at any flow.
   queue_tariff_rs_per_m3:
     value: 4.0
     unit: Rs/m3
     kind: assumption
-    note: The per-m3 operator in the comparison. Same price as ours, inside the published Rs 3-4 band, so that the two differ
-      only in how the day is planned.
+    note: The plain queue in the comparison. Same price as ours, inside the published Rs 3-4 band, so that the two differ
+      only in who is told yes and in our fee.
   unpaid_release_min:
     value: 30
     unit: min

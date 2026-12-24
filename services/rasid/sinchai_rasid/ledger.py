@@ -66,8 +66,9 @@ class Receipt:
 
 def make_water_receipt(receipt_id: str, booking_id: str, pump_id: str, plot_id: str, farmer_ref: str,
                        tenant: bool, start: str, end: str, kwh: float, m3: float, tariff_rs_per_m3: float,
-                       m3_meter: float | None = None, m3_drive: float | None = None) -> Receipt:
-    dl = diesel_avoided_l(m3)
+                       m3_meter: float | None = None, m3_drive: float | None = None, owner: bool = False) -> Receipt:
+    """`owner`: water on the pump owner's own field. It had solar water before anybody shared the pump, so it saves no diesel."""
+    dl = 0.0 if owner else diesel_avoided_l(m3)
     return Receipt(
         receipt_id=receipt_id, kind="water", booking_id=booking_id, pump_id=pump_id, plot_id=plot_id,
         farmer_ref=farmer_ref, tenant=tenant, start=start, end=end, kwh=round(kwh, 4), m3=round(m3, 3),
@@ -76,6 +77,11 @@ def make_water_receipt(receipt_id: str, booking_id: str, pump_id: str, plot_id: 
         diesel_l_avoided=round(dl, 4), co2_kg_avoided=round(co2_avoided_kg(dl), 4),
         method="flow-meter" if m3_meter is not None else "drive-estimate",
     )
+
+
+def own_field(r: Receipt) -> bool:
+    """Water on the owner's own field: the only water that is written down without any diesel saved."""
+    return r.kind == "water" and r.m3 >= 0.1 and r.diesel_l_avoided == 0
 
 
 def load_quantity(kind: str, kwh: float) -> tuple[float, float]:

@@ -30,72 +30,83 @@
    "mill_kg": 9676.6
   },
   {
-   "rule": "Promise 60% of the expected water, finish what is started",
+   "rule": "Our promise in a notebook: last week's water, no optimiser",
+   "setting": null,
+   "runs": 14,
+   "full_service_share": 0.8285,
+   "half_watered_share": 0.0175,
+   "no_solar_share": 0.1513,
+   "promises_kept": 0.982,
+   "solar_m3": 23898.1,
+   "mill_kg": 9787.7
+  },
+  {
+   "rule": "Promise 60% of the expected water, water in the order of the promises",
    "setting": {
     "sure": 0.6
    },
    "runs": 14,
-   "full_service_share": 0.8273,
-   "half_watered_share": 0.0309,
-   "no_solar_share": 0.1446,
-   "promises_kept": 0.9939,
-   "solar_m3": 23429.4,
-   "mill_kg": 9538.75
+   "full_service_share": 0.8296,
+   "half_watered_share": 0.0253,
+   "no_solar_share": 0.1488,
+   "promises_kept": 0.9951,
+   "solar_m3": 23379.75,
+   "mill_kg": 9549.5
   },
   {
-   "rule": "Promise 70% of the expected water, finish what is started",
+   "rule": "Promise 70% of the expected water, water in the order of the promises",
    "setting": {
     "sure": 0.7
    },
    "runs": 14,
-   "full_service_share": 0.8289,
-   "half_watered_share": 0.0236,
-   "no_solar_share": 0.1514,
-   "promises_kept": 0.9876,
-   "solar_m3": 23678.15,
+   "full_service_share": 0.838,
+   "half_watered_share": 0.019,
+   "no_solar_share": 0.1496,
+   "promises_kept": 0.9919,
+   "solar_m3": 23711.4,
    "mill_kg": 9546.3
   },
   {
-   "rule": "Promise 80% of the expected water, finish what is started",
+   "rule": "Promise 80% of the expected water, water in the order of the promises",
    "setting": {
     "sure": 0.8
    },
    "runs": 14,
-   "full_service_share": 0.8302,
-   "half_watered_share": 0.018,
-   "no_solar_share": 0.1548,
-   "promises_kept": 0.9837,
-   "solar_m3": 23879.7,
-   "mill_kg": 9512.6
+   "full_service_share": 0.8409,
+   "half_watered_share": 0.014,
+   "no_solar_share": 0.1496,
+   "promises_kept": 0.9908,
+   "solar_m3": 24003.15,
+   "mill_kg": 9525.65
   },
   {
-   "rule": "Promise 90% of the expected water, finish what is started",
+   "rule": "Promise 90% of the expected water, water in the order of the promises",
    "setting": {
     "sure": 0.9
    },
    "runs": 14,
-   "full_service_share": 0.8126,
-   "half_watered_share": 0.0236,
-   "no_solar_share": 0.1612,
-   "promises_kept": 0.9741,
-   "solar_m3": 23959.1,
+   "full_service_share": 0.83,
+   "half_watered_share": 0.0157,
+   "no_solar_share": 0.1535,
+   "promises_kept": 0.9872,
+   "solar_m3": 24020.75,
    "mill_kg": 9437.7
   },
   {
-   "rule": "Promise 100% of the expected water, finish what is started",
+   "rule": "Promise 100% of the expected water, water in the order of the promises",
    "setting": {
     "sure": 1.0
    },
    "runs": 14,
-   "full_service_share": 0.8178,
-   "half_watered_share": 0.0192,
-   "no_solar_share": 0.151,
-   "promises_kept": 0.9671,
-   "solar_m3": 23978.6,
-   "mill_kg": 9421.7
+   "full_service_share": 0.832,
+   "half_watered_share": 0.0176,
+   "no_solar_share": 0.1492,
+   "promises_kept": 0.9755,
+   "solar_m3": 23945.1,
+   "mill_kg": 9477.7
   },
   {
-   "rule": "Promise 80%, follow the plan hour by hour",
+   "rule": "Promise 80%, water as the plan says hour by hour",
    "setting": {
     "sure": 0.8,
     "finish_first": false
@@ -103,23 +114,35 @@
    "runs": 14,
    "full_service_share": 0.8114,
    "half_watered_share": 0.0367,
-   "no_solar_share": 0.151,
-   "promises_kept": 0.9666,
-   "solar_m3": 23841.0,
+   "no_solar_share": 0.1475,
+   "promises_kept": 0.9685,
+   "solar_m3": 23860.65,
    "mill_kg": 9481.35
   },
   {
-   "rule": "Promise everybody, finish nothing first",
+   "rule": "No yes or no: everybody in the order in which the fields dry out",
+   "setting": {
+    "sure": null
+   },
+   "runs": 14,
+   "full_service_share": 0.8524,
+   "half_watered_share": 0.0584,
+   "no_solar_share": 0.0834,
+   "solar_m3": 24459.45,
+   "mill_kg": 9366.45
+  },
+  {
+   "rule": "No yes or no, water as the plan says",
    "setting": {
     "sure": null,
     "finish_first": false
    },
    "runs": 14,
-   "full_service_share": 0.714,
+   "full_service_share": 0.7172,
    "half_watered_share": 0.2425,
    "no_solar_share": 0.0484,
-   "solar_m3": 24282.5,
-   "mill_kg": 9387.8
+   "solar_m3": 24433.85,
+   "mill_kg": 9367.8
   }
  ]
 }

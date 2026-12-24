@@ -19,6 +19,7 @@ from functools import lru_cache
 
 import numpy as np
 import pandas as pd
+from sinchai_jal.budget import SEASON_SHARE, season_of
 from sinchai_planner import fao56
 from sinchai_schemas import constants as C
 
@@ -80,13 +81,13 @@ def _until(order: np.ndarray, areas: list[float], ha: float) -> set[int]:
 
 
 def field_demand(village: Village, daily: pd.DataFrame, start: date, end: date, share: float | None = None,
-                 lost: float = 0.0) -> list[IrrRequest]:
+                 lost: float = 0.0, window: int | None = None) -> list[IrrRequest]:
     """Irrigations asked from this pump in [start, end]. `share` is the fitted number; `lost` is the part of the
-    buyers who have left for another source, such as a grid connection."""
+    buyers who have left for another source, such as a grid connection; `window` is how many days a farmer waits."""
     share = bought_here() if share is None else share
     rng = np.random.default_rng(village.seed + 7919)
     gone_rng = np.random.default_rng(village.seed + 104729)
-    eff, window = C.get("application_efficiency"), int(C.get("request_window_days"))
+    eff, window = C.get("application_efficiency"), int(window or C.get("request_window_days"))
     spread = C.get("sowing_spread_days")
     hh = {h.id: h for h in village.households}
     leaves = {h.id: gone_rng.random() for h in village.households}
@@ -112,6 +113,14 @@ def field_demand(village: Village, daily: pd.DataFrame, start: date, end: date, 
                         deadline=ev.day + timedelta(days=window - 1 if crop.is_paddy else window),
                         net_mm=ev.net_mm, gross_m3=fao56.gross_m3(ev.net_mm, p.area_ha, eff)))
     out.sort(key=lambda r: (r.day, r.id))
+    return out
+
+
+def drawn_by_season(village: Village, daily: pd.DataFrame, year: int, share: float | None = None) -> dict[str, float]:
+    """Water the fields asked for in a year, m3 in each season, whichever pump gave it."""
+    out = dict.fromkeys(SEASON_SHARE, 0.0)
+    for r in field_demand(village, daily, date(year, 1, 1), date(year, 12, 31), share=share):
+        out[season_of(r.day)] += r.gross_m3
     return out
 
 

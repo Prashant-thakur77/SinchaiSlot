@@ -333,17 +333,22 @@ def village(pump: str = "P1") -> dict:
 
 @app.get("/api/bookings")
 def bookings(day: str | None = None) -> list[dict]:
-    d = day or state.get_state().day
+    """The bookings of a day. `slot_start` to `slot_end` is the whole time of a booking, with the hours that already ran;
+    `ahead` is what is left of it from now on, and `times` is every time its farmer was told, the first one first."""
+    st = state.get_state()
+    d = day or st.day
     with db.session() as s:
         fs = {f.id: f for f in s.query(db.Farmer).all()}
         ps = {p.id: p for p in s.query(db.Plot).all()}
-        run = (state.get_state().edge.status()["run"] or {}) if d == state.get_state().day else {}
+        run = (st.edge.status()["run"] or {}) if d == st.day else {}
         out = []
         for b in s.query(db.Booking).filter(db.Booking.day == d).order_by(db.Booking.slot_start).all():
             f, p = fs.get(b.farmer_id), ps.get(b.plot_id)
             out.append({"id": b.id, "pump_id": b.pump_id, "farmer_id": b.farmer_id, "farmer": f.display_name if f else b.farmer_id,
                         "tenant": bool(f and f.tenant), "language": f.language if f else "hi",
                         "crop": p.crop if p else None, "slot_start": b.slot_start, "slot_end": b.slot_end,
+                        "ahead": st.time_ahead(b.id) if d == st.day and b.pump_id == st.pump_id else None,
+                        "times": st.times.get(b.id, []) if d == st.day else [],
                         "m3": b.m3_requested, "price_rs": b.price_rs,
                         "m3_delivered": round(run["m3"] if run.get("booking_id") == b.id else b.m3_delivered, 1),
                         "running": run.get("booking_id") == b.id,
@@ -954,7 +959,8 @@ def ledger_pdf() -> Response:
     from pathlib import Path
     with db.session() as s, tempfile.TemporaryDirectory() as d:
         v = ledger_service.verify(s)
-        p = write_pdf(ledger_service.receipts(s), Path(d) / "report.pdf", checked=(v["ok"], v["checked"], v["n_problems"]))
+        p = write_pdf(ledger_service.receipts(s), Path(d) / "report.pdf", checked=(v["ok"], v["checked"], v["n_problems"]),
+                      label=ledger_service.village_label(s))
         return Response(p.read_bytes(), media_type="application/pdf",
                         headers={"Content-Disposition": "attachment; filename=rasid-funder-report.pdf"})
 

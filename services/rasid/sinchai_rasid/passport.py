@@ -128,6 +128,6 @@ def write_pdf(pp: dict, path) -> object:
                             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E8EFEA"))]))
     doc.build([Paragraph("Pump Passport", styles["Title"]), t, Spacer(1, 8 * mm),
                Paragraph("Scorecard", styles["Heading3"]), t2, Spacer(1, 6 * mm),
-               Paragraph(sc["note"] + " Receipts are drive-metered and hash-chained. Labels: "
+               Paragraph(sc["note"] + " Each receipt says whether the water meter or the drive counted the water. Labels: "
                          + "; ".join(f"{k}: {v}" for k, v in pp.get("labels", {}).items()), styles["Italic"])])
     return path

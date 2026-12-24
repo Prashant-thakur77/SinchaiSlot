@@ -17,7 +17,7 @@ in one village for April 2017 to March 2018: land, buyers and hours for each pum
 | Upkeep of ₹10,000 a year and ₹20 an hour, a helper for the machines, a flat fee of ₹500 a month | The owner | What is left is cash, not turnover | Our fee and the helper's share are assumptions | Built in `metrics.owner_cash` |
 | The kit is priced part by part | The buyer, and Schneider | A price one can argue with line by line | No vendor quote yet | `docs/schneider/bom.yaml`, 18% GST included |
 | Battery charging earns nothing | Anyone who knows that Bihar homes get 125 free units a month | One doubtful income less | The charger stays in the demo | No income counted; six packs a day is a case in the sweep |
-| Groundwater cap of 234 mm a year, not 450 | A block officer | Worked out from CGWB's figures for the district, the stricter of two readings | A district figure, not a village one | Built. In a safe block it does not bind; in stressed blocks it is cut further and does |
+| Groundwater cap of 234 mm a year, not 450 | A block officer | Worked out from CGWB's figures for the district, the stricter of two readings | A district figure, not a village one | Built. In a safe block it does not bind; in stressed blocks it is cut further and does. Changed in 0016 |
 
 ## The check against the logs
 Selling by the hour was simulated on the real sun and rain of 2017-18 and compared with the logs

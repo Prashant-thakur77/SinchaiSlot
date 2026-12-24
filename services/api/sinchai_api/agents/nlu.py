@@ -114,7 +114,8 @@ def detect_language(text: str, default: str = "hi") -> str:
         return default if default in best else best[0]
     if all(ord(c) < 128 for c in text) and re.search(r"[a-z]", tl):
         hinglish = ("hai", "chahiye", "kitna", "kab", "paani", "pani", "haan", "nahi", "mera", "meri", "mere", "kal", "fasal", "baad",
-                    "kyon", "paisa", "ghante", "zameen", "khet")
+                    "kyon", "paisa", "ghante", "zameen", "khet", "bijli", "sasta", "mahanga", "mehnga", "nalkoop", "nalkup", "padosi", "zyada", "jyada", "pahle", "pehle",
+                    "shaam", "raat", "sarson", "tambaku", "ganna", "haldi", "masoor")
         return "hi" if any(_has(tl, w) for w in hinglish) else "en"
     return default
 

@@ -153,7 +153,61 @@ def test_owner_cash_charges_everyone_the_same_running_cost():
     assert hourly == 80_000 - 10_000 - 20 * 1000
     assert hourly - ours == 12 * C.get("platform_fee_rs_per_month")
     assert metrics.owner_cash("A", 0, 0, 300) == 0
-    assert metrics.owner_cash("C", 80_000, 0, 1000) == hourly - 20_000
+    assert metrics.owner_cash("C", 80_000, 0, 1000) == hourly
+
+
+@pytest.mark.parametrize("hired", [False, True])
+def test_the_people_at_the_pump_cost_the_same_whoever_sells(hired):
+    """The comparison is about the way of selling, so a helper or a hired operator may not be cheaper for one side."""
+    keeps = {k: metrics.owner_cash(k, 80_000, 40_000, 1000, hired) for k in ("B", "C", "N", "D")}
+    assert keeps["B"] == keeps["C"] == keeps["N"] == keeps["D"] + 12 * C.get("platform_fee_rs_per_month")
+    people = 0.25 * 120_000 if hired else 0.25 * 40_000
+    assert keeps["B"] == 120_000 - 30_000 - people
+
+
+# ---- the same rule kept in a notebook ----
+
+def test_a_notebook_keeps_the_same_promises_without_a_forecast_or_an_optimiser(monkeypatch):
+    monkeypatch.setattr(P, "solve", lambda *a, **k: pytest.fail("a notebook has no optimiser"))
+    days = [E.replace(sunny(4.6), day=date.fromordinal(DAY.toordinal() + i), q50=np.zeros(12)) for i in range(3)]
+    st = E.run_year(P.Notebook(), field.field_village(0, (2023, 2024)), [ask(i, 40.0, 2) for i in range(1, 9)], E.YearData(days))
+    kept = [p for p in st.done if p.req.id in st.promised]
+    assert kept and all(p.solar_m3 >= 0.95 * p.req.gross_m3 for p in kept)
+    assert sum(d.get("mill_kg", 0) for d in st.daily) > 0
+
+
+@pytest.mark.parametrize("pol", [P.SinchaiSlot, P.Notebook])
+def test_the_field_that_dries_out_first_gets_the_water_first(pol):
+    days = [E.replace(sunny(4.6), day=date.fromordinal(DAY.toordinal() + i)) for i in range(3)]
+    st = E.run_year(pol(), field.field_village(0, (2023, 2024)), [ask(1, 60.0, 2), ask(2, 60.0, 1), ask(3, 60.0, 0)], E.YearData(days))
+    assert [x["req"] for x in st.slot_log][0] == "Q3"
+    first = {x["req"]: (x["day"], x["slot"], x["at"]) for x in reversed(st.slot_log)}
+    assert first["Q3"] < first["Q2"] < first["Q1"]
+
+
+def test_the_time_told_in_the_morning_is_right_when_the_sun_is_as_expected():
+    st = _run(P.SinchaiSlot(), [ask(i, 40.0) for i in range(1, 4)])
+    m = metrics.told_against_real(st)
+    assert m["told_off_min_p90"] < 1 and m["told_for_nothing"] == 0
+    cloudy = E.replace(sunny(4.6), pv=sunny(4.6).pv * 0.6)
+    late = E.run_year(P.SinchaiSlot(), field.field_village(0, (2023, 2024)), [ask(i, 40.0) for i in range(1, 4)], E.YearData([cloudy]))
+    assert metrics.told_against_real(late)["told_off_min_p90"] > 10
+
+
+def test_an_hourly_seller_stops_for_a_trickle_unless_told_otherwise():
+    weak = 1.0  # kW: the pump turns, but gives less than 40% of its full flow
+    assert 0 < float(E.default_pump().flow_for_power(weak)) < 0.4 * E.default_pump().q_rated_m3h
+    assert not _run(P.Chakhaji(), [ask(1, 15.0)], kw=weak).slot_log
+    assert _run(P.Chakhaji(), [ask(1, 15.0)], kw=weak, hourly_min_flow=0.0).slot_log
+
+
+def test_a_farmer_who_can_wait_longer_has_a_later_deadline():
+    from sinchai_sim import data
+    v = field.field_village(0, (2023, 2024))
+    span = (date(2024, 1, 1), date(2024, 3, 31))
+    three, seven = (field.field_demand(v, data.daily_weather(), *span, share=1.0, window=d) for d in (None, 7))
+    assert [r.id for r in three] == [r.id for r in seven] and three
+    assert {(b.deadline - a.deadline).days for a, b in zip(three, seven, strict=True)} == {4}
 
 
 def test_the_price_is_never_above_diesel_and_below_it_except_for_the_strongest_diesel_pump():

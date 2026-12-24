@@ -31,7 +31,7 @@ def save(st: VillageState) -> None:
     """Note how far the shared village has come. Called at every half hour and whenever the plan or a receipt changes."""
     if db.VILLAGE.get() is not None or st.edge is None:
         return
-    note = {"day": st.day, "clock": st.clock.isoformat(), "no_place": list(st.no_place), "released": sorted(st.released),
+    note = {"day": st.day, "clock": st.clock.isoformat(), "no_place": list(st.no_place), "released": sorted(st.released), "times": st.times,
             "expected": {k: [float(x) for x in v] for k, v in st.expected.items()}, "cloud_at": st.cloud_at, "nowcasts": st.nowcasts,
             "actions": [sp.action for sp in st.plan.slots] if st.plan else [],
             "stood_since": st.stood_since.isoformat() if st.stood_since else None, "edge": {k: getattr(st.edge, k) for k in EDGE}}
@@ -121,6 +121,7 @@ def _go_on(st: VillageState, note: dict) -> None:
     st.clock = max([datetime.fromisoformat(note["clock"]), *(datetime.fromisoformat(r.end) for r in mine)])  # a receipt may be newer
     st.before_restart = list(note.get("actions") or [])
     st.no_place, st.released = list(note["no_place"]), set(note["released"])
+    st.times = dict(note.get("times") or {})
     st.expected = {k: np.array(v) for k, v in note["expected"].items()}
     st.cloud_at, st.nowcasts = note["cloud_at"], note["nowcasts"]
     st.stood_since = datetime.fromisoformat(note["stood_since"]) if note.get("stood_since") else None

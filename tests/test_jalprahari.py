@@ -33,6 +33,20 @@ def test_category_scales_budget():
     assert WaterBudget.for_cluster(category="Critical").annual_m3 < WaterBudget.for_cluster(category="Safe").annual_m3
 
 
+def test_solar_water_may_replace_last_years_water_but_not_come_on_top():
+    ground = WaterBudget.for_cluster(10.0, "Safe")
+    more, less = {"rabi": 20_000.0, "zaid": 5_000.0, "kharif": 0.0}, {"rabi": 100.0, "zaid": 100.0, "kharif": 100.0}
+    safe = WaterBudget.for_cluster(10.0, "Safe", drawn_before=more)
+    assert safe.season_cap("rabi") == pytest.approx(20_000)  # those fields drew this much with diesel pumps already
+    assert safe.season_cap("zaid") == pytest.approx(ground.season_cap("zaid"))  # and here the ground can give more
+    assert WaterBudget.for_cluster(10.0, "Safe", drawn_before=less).annual_m3 == pytest.approx(ground.annual_m3)
+    semi = WaterBudget.for_cluster(10.0, "Semi-critical", drawn_before=more)
+    assert semi.annual_m3 == pytest.approx(25_000) and semi.remaining(date(2024, 8, 1)) == 0
+    for stressed in ("Critical", "Over-exploited"):  # no pump of ours starts there; an old one never gets more than a part
+        assert WaterBudget.for_cluster(10.0, stressed, drawn_before=more).annual_m3 < ground.annual_m3
+    assert WaterBudget.for_cluster(10.0, "Semi-critical", drawn_before=dict.fromkeys(more, 0.0)).remaining(date(2024, 1, 1)) == 0
+
+
 def test_seasons():
     assert season_of(date(2024, 1, 5)) == "rabi"
     assert season_of(date(2024, 5, 5)) == "zaid"

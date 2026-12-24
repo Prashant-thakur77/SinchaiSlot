@@ -40,18 +40,30 @@ def narrate(proof: dict) -> list[str]:
     pol, g = proof["policies"], proof["gains"]
     p50 = lambda k, m: pol[k][m]["p50"]  # noqa: E731
     out = []
-    if "C+loads" in pol:
-        d, f = g["solar_m3_D_vs_Cloads"]["p50"], g["full_service_D_vs_C"]
-        out.append(f"The planner does not pump more water. A metered pump with the same machines and a simple queue pumps "
-                   f"{abs(d) * 100:.1f}% {'more' if d < 0 else 'less'}. What planning changes is who can rely on it: "
-                   f"{pct(p50('D', 'full_service_share'))} of fields finished in time against {pct(p50('C+loads', 'full_service_share'))}, more in "
-                   f"{f['better_in']} of {f['n']} village-years, and {pct(p50('D', 'half_watered_share'))} left half watered against "
-                   f"{pct(p50('C+loads', 'half_watered_share'))}.")
+    if "N" in pol and "C+loads" in pol:
+        d = g["solar_m3_D_vs_Cloads"]["p50"]
+        out.append(f"The rules do the work, not the optimiser: finish the field that has started, then the one that dries out first, and say no at once when the sun "
+                   f"is short. Kept in a notebook, with last week's water in place of a forecast, they finish {pct(p50('N', 'full_service_share'))} of fields; ours "
+                   f"finishes {pct(p50('D', 'full_service_share'))}, a plain queue {pct(p50('C+loads', 'full_service_share'))}. The software keeps the rules for a hundred "
+                   f"families by phone, counts the water, and gives the mill the sun that is left. It does not pump more: the queue pumps {abs(d) * 100:.1f}% {'more' if d < 0 else 'less'}.")
+        free = p50("D-no-promise", "full_service_share")
+        out.append(f"The yes or no finishes no extra field. The same planner without it finishes {pct(free)}, but leaves {pct(p50('D-no-promise', 'half_watered_share'))} "
+                   f"half watered instead of {pct(p50('D', 'half_watered_share'))}. It is there for the answer: whoever hears a no can hire a pump the same day.")
+        more = p50("C+loads", "owner_cash_rs") - p50("D", "owner_cash_rs")
+        out.append(f"An owner with the same mill, a price per m³ and a plain queue keeps about {near(more, 500)} a year {'more' if more > 0 else 'less'} than with us; "
+                   f"{inr(12 * C.get('platform_fee_rs_per_month'))} of that is our fee.")
+        out.append(f"The biggest fields lose. Of the biggest quarter {pct(p50('D', 'biggest_quarter_no_solar_share'))} get no solar water, against "
+                   f"{pct(p50('C+loads', 'biggest_quarter_no_solar_share'))} in a queue, because a big field seldom fits between the others in three days. Of the "
+                   f"smallest quarter {pct(p50('D', 'smallest_quarter_full_share'))} are finished, against {pct(p50('C+loads', 'smallest_quarter_full_share'))}.")
     rich, ours = p50("B+loads", "owner_cash_rs"), p50("D", "owner_cash_rs")
     out.append(f"An owner who only wants money should sell by the hour and add the mill: that brings about {near(rich)} a year, ours {near(ours)}. "
                f"The difference stays with the farmers, who pay less, and {pct(p50('D', 'full_service_share'))} of fields are finished instead of "
-               f"{pct(p50('B+loads', 'full_service_share'))}. So the first customers are pumps that belong to a group, and owners whose pump waters only their "
-               f"own land today.")
+               f"{pct(p50('B+loads', 'full_service_share'))}.")
+    any_flow = next((r for r in proof["sweeps"].get("any_flow", [])), None)
+    if any_flow:
+        base = next(r for r in proof["sweeps"]["base"] if r["policy"] == "B")
+        out.append(f"We let an hourly seller stop when the sun gives less than {pct(C.get('hourly_min_flow_share'))} of the full flow. One who sells at any flow "
+                   f"finishes {(any_flow['full_service_share'] - base['full_service_share']) * 100:.0f} points more fields, and our lead over them is smaller by that much.")
     lost = next((r for r in proof["what_if"] if r["point"] == "25% of buyers gone"), None)
     if lost:
         out.append(f"We ask for the money before the water, or after the harvest for a small fee. Most sellers in the field paper take about "
@@ -64,9 +76,9 @@ def narrate(proof: dict) -> list[str]:
     if "D-persistence" in pol:
         f, more = g["full_service_D_vs_Dpersistence"]["p50"], g["full_service_Doracle_vs_D"]["p50"]
         fields = "it finishes no more fields" if abs(f) < 0.005 else f"it changes finished fields by {f * 100:+.1f} points"
+        perfect = "finish no more either" if more < 0.005 else f"add only {more * 100:.1f} points of finished fields"
         out.append(f"The solar forecast is worth little over planning on yesterday's sun: {fields} and the mill grinds "
-                   f"{g['mill_D_vs_Dpersistence']['p50'] * 100:.0f}% more flour. Even a perfect forecast would add only "
-                   f"{more * 100:.1f} points of finished fields.")
+                   f"{g['mill_D_vs_Dpersistence']['p50'] * 100:.0f}% more flour. Even a perfect forecast would {perfect}.")
     half = next((r for r in proof["what_if"] if r["point"] == "50% of buyers gone"), None)
     if half:
         out.append(f"Cheap farm power is the biggest risk. If half of the buyers get their own connection the owner keeps about "
@@ -90,7 +102,7 @@ def compare(p: dict) -> list[dict]:
             (diesel, m("B", "farmer_rs_per_m3_solar"), m("D", "farmer_rs_per_m3_solar")), lambda v: f"₹{v:.2f}"),
         row("Farmers' fields finished in time", "at least 95% of the water the field needed, from the sun",
             (0.0, m("B", "full_service_share"), m("D", "full_service_share")), pct),
-        row("Diesel not burned", "litres per hectare a year", share("diesel_l_avoided_per_ha"), lambda v: f"{v:,.0f} L"),
+        row("Diesel not burned", "litres per hectare a year, only on fields that buy water", share("diesel_l_avoided_per_ha"), lambda v: f"{v:,.0f} L"),
         row("Farmers save", "per hectare a year, against hired diesel water",
             (0.0, m("B", "farmers_save_rs_per_ha"), m("D", "farmers_save_rs_per_ha")), lambda v: near(v, 100)),
         row("The owner keeps", "cash a year after upkeep, helper and our fee; water on their own land not counted",
@@ -110,7 +122,8 @@ def same_machines(p: dict) -> list[dict]:
         row("Fields left half watered", "these farmers still have to hire a diesel pump", "half_watered_share", pct),
         row("What a farmer pays", "per m³ of solar water", "farmer_rs_per_m3_solar", lambda v: f"₹{v:.2f}"),
         row("A farming family saves", "a year, against hired diesel water", "farmers_save_rs_per_household", lambda v: near(v, 10)),
-        row("The owner keeps", "cash a year after upkeep, helper and our fee", "owner_cash_rs", near),
+        row("The owner keeps, running the pump", "cash a year after upkeep and a helper; with us also after our fee", "owner_cash_rs", near),
+        row("A group keeps, with an operator paid a quarter of the sales", "the same upkeep, and our fee with us", "hired_operator_cash_rs", near),
     ]
 
 
@@ -124,7 +137,7 @@ def by_land_alone() -> dict:
 
 def canonical(p: dict, ev: dict, fw: dict | None = None, consent: dict | None = None) -> dict:
     pol, g, cash, fc = p["policies"], p["gains"], p["money"], p["field_check"]
-    A, B, Q, D = pol["A"], pol["B"], pol["C+loads"], pol["D"]
+    A, B, Q, N, D = pol["A"], pol["B"], pol["C+loads"], pol["N"], pol["D"]
     m = lambda way, k: way[k]["p50"]  # noqa: E731
     flow = C.get("pump_rated_flow_m3h")
     tariff = C.get("sinchaislot_tariff_rs_per_m3")
@@ -172,6 +185,26 @@ def canonical(p: dict, ev: dict, fw: dict | None = None, consent: dict | None = 
     n["promises_kept"] = _e("Promises kept", m(D, "promises_kept"), "fraction",
                             f"{pct(m(D, 'promises_kept'))} of the fields it promised were finished in time", PROOF,
                             "A field is promised only if the coming days' sun, taken at 80%, can finish it")
+    years = p["by_year"]
+    n["finished_by_year"] = _e("Finished in time, year by year", {y: v["D"]["full_service_share"] for y, v in years.items()}, "fraction",
+                               " and ".join(f"{pct(v['D']['full_service_share'])} in {y}" for y, v in years.items()), PROOF,
+                               f"From {pct(pol['D']['full_service_share']['p10'])} in the poorest tenth of village-years to {pct(pol['D']['full_service_share']['p90'])} in the best",
+                               by_the_hour_text=" and ".join(pct(v["B"]["full_service_share"]) for v in years.values()))
+    n["notebook"] = _e("The same rules in a notebook", m(N, "full_service_share"), "fraction",
+                       f"{pct(m(N, 'full_service_share'))} of fields finished when the same rules are kept on paper, with last week's water in place of a forecast",
+                       PROOF, "No forecast, no optimiser, no new plan during the day; the same pump, mill, cutter and cap", ours=m(D, "full_service_share"))
+    W = pol["D-no-promise"]
+    n["without_yes"] = _e("The same planner without a yes or no", m(W, "full_service_share"), "fraction",
+                          f"without the yes or no the same planner finishes {pct(m(W, 'full_service_share'))} of fields and leaves {pct(m(W, 'half_watered_share'))} half "
+                          f"watered, against {pct(m(D, 'full_service_share'))} and {pct(m(D, 'half_watered_share'))} with it", PROOF,
+                          "The promise is there for the answer, and not for more finished fields", half_watered=m(W, "half_watered_share"))
+    n["told_time"] = _e("The time told in the morning", m(D, "told_within_hour"), "fraction",
+                        f"{pct(m(D, 'told_within_hour'))} of fields get their water within an hour of the time told that morning; {m(D, 'told_for_nothing') * 100:.0f}% "
+                        "do not get it that day", PROOF, "Before any second call", notebook=m(N, "told_within_hour"))
+    wait = {w["days"]: w for w in p["waits"]}
+    n["waits"] = _e("If farmers can wait longer", [w["over_queue"] for w in p["waits"]], "points",
+                    "our lead over a plain queue is " + ", ".join(f"{w['over_queue'] * 100:.0f} points {'if they wait' if i == 0 else 'at'} {d} days" for i, (d, w) in enumerate(wait.items())), PROOF,
+                    f"{C.get('request_window_days')} days is our assumption", over_hourly=[w["over_hourly"] for w in p["waits"]])
     n["no_solar"] = _e("Requests that get no solar water", m(D, "no_solar_share"), "fraction",
                        f"{pct(m(D, 'no_solar_share'))} of requests get no solar water in the busiest weeks and go to a diesel pump", PROOF,
                        baseline=m(B, "no_solar_share"))
@@ -193,23 +226,37 @@ def canonical(p: dict, ev: dict, fw: dict | None = None, consent: dict | None = 
     # ---- Diesel, carbon, water ----
     dl, dl_ha = m(D, "diesel_l_avoided"), m(D, "diesel_l_avoided_per_ha")
     n["diesel_avoided"] = _e("Diesel not burned, per pump", dl, "L/yr", f"about {round(dl, -2):,.0f} L a year per pump", PROOF,
-                             f"solar water ÷ {C.get('diesel_pump_flow_m3h')} m³/h × {C.get('diesel_l_per_hour_5hp')} L/h",
+                             f"solar water sold ÷ {C.get('diesel_pump_flow_m3h')} m³/h × {C.get('diesel_l_per_hour_5hp')} L/h. The owner's own field had the sun before, so it does not count",
                              range_text=f"{min(litres):,} to {max(litres):,} L for diesel pumps of 30 down to 15 m³/h", baseline=m(B, "diesel_l_avoided"))
     n["diesel_per_ha"] = _e("Diesel not burned, per hectare", dl_ha, "L/ha/yr",
-                            f"{dl_ha:,.0f} L per hectare a year, against {m(A, 'diesel_l_avoided_per_ha'):,.0f} L when the pump waters only its owner's land",
+                            f"{dl_ha:,.0f} L per hectare a year, against {m(B, 'diesel_l_avoided_per_ha'):,.0f} L when the water is sold by the hour",
                             PROOF)
     n["co2_avoided"] = _e("CO₂ not emitted, per pump", m(D, "co2_kg_avoided"), "kg/yr", f"about {m(D, 'co2_kg_avoided') / 1000:.1f} tonnes of CO₂ a year per pump",
                           PROOF, f"{C.get('co2_kg_per_l_diesel')} kg per litre of diesel (India GHG Program)")
     kg = C.get("co2_kg_per_l_diesel")
-    more_b, more_a = g["diesel_l_D_vs_B"]["p50"], g["diesel_l_D_vs_A"]["p50"]
+    more_b = g["diesel_l_D_vs_B"]["p50"]
     n["diesel_net"] = _e("Diesel saved beyond what is saved today", round(more_b), "L/yr",
-                         f"{more_b:,.0f} L a year more than a pump that already sells by the hour ({more_b * kg / 1000:.1f} t of CO₂), "
-                         f"{round(more_a, -1):,.0f} L more than one that waters only its owner's land ({more_a * kg / 1000:.1f} t)", PROOF,
-                         "The middle of the differences, village by village", against_own_land=round(more_a))
+                         f"{more_b:,.0f} L a year more than a pump that already sells by the hour ({more_b * kg / 1000:.1f} t of CO₂); "
+                         "a pump that waters only its owner's land saves its neighbours nothing", PROOF, "The middle of the differences, village by village")
     n["groundwater"] = _e("Groundwater drawn", m(D, "solar_abstraction_mm"), "mm/yr",
-                          f"{m(D, 'solar_abstraction_mm'):.0f} mm a year from the solar pump, inside the {C.get('seasonal_budget_mm')} mm the cap allows all pumps together in a safe block",
-                          f"{PROOF}; {CONST}", f"The cap is our calculation from CGWB's district figures, stricter in stressed blocks. The district already draws "
+                          f"{m(D, 'solar_abstraction_mm'):.0f} mm a year from the solar pump; the ground can give all pumps together {C.get('seasonal_budget_mm')} mm",
+                          f"{PROOF}; {CONST}", f"The {C.get('seasonal_budget_mm')} mm are our calculation from CGWB's district figures. The district already draws "
                           f"{pct(C.get('samastipur_gw_stage_2025'))} of what may be drawn, so this water has to replace diesel water and not come on top")
+    every = p["every_watering_mm"]["p50"]
+    n["whole_village"] = _e("All the waterings of the village", every, "mm/yr",
+                            f"all the waterings these fields need come to about {round(every, -1):.0f} mm a year, about {every / C.get('seasonal_budget_mm'):.0f} times what the ground "
+                            f"can give, and other pumps draw most of it", PROOF,
+                            f"Our simulation expects {pct(1 - fc['fitted']['share_of_irrigations_bought_here'])} of the waterings to be skipped or bought elsewhere: that is the one "
+                            f"number fitted to the seven logs ({fc['fitted']['share_of_irrigations_bought_here']})")
+    n["diesel_if_half_is_new"] = _e("Diesel not burned if half of the water is new", round(dl / 2), "L/yr",
+                                    f"about {round(dl / 2, -1):,.0f} L and {m(D, 'co2_kg_avoided') / 2000:.1f} tonnes of CO₂ if half of the water would not have been pumped at all", PROOF,
+                                    "In the field paper the summer area grew by 127% after the solar pumps came, so part of the water was new")
+    t_ha, rs_q = C.get("wheat_t_per_ha_for_one_more_watering"), C.get("wheat_rs_per_quintal_2018")
+    worth, water = t_ha * 10 * rs_q / C.get("katha_per_ha"), C.get("buyer_depth_mm") * 10 * tariff / C.get("katha_per_ha")
+    n["watering_worth"] = _e("What one more watering is worth in wheat", round(worth), "₹/kattha",
+                             f"one more watering of wheat brings {t_ha} t more a hectare, about ₹{worth:.0f} a kattha, for about ₹{water:.0f} of our water", CONST,
+                             f"{t_ha} t/ha and ₹{rs_q:,} a quintal, 7,649 growers in Bihar and eastern Uttar Pradesh in 2017-18; at the 2026-27 support price it would be "
+                             f"₹{t_ha * 10 * C.get('wheat_msp_rs_per_quintal') / C.get('katha_per_ha'):.0f}", water_rs=round(water))
     # ---- Money ----
     n["farmers_save"] = _e("Farmers save, per hectare", m(D, "farmers_save_rs_per_ha"), "₹/ha/yr",
                            f"about {near(m(D, 'farmers_save_rs_per_ha'), 100)} per hectare a year against hired diesel water", PROOF,
@@ -226,7 +273,8 @@ def canonical(p: dict, ev: dict, fw: dict | None = None, consent: dict | None = 
     n["kit"] = _e("The kit on an existing pump", kit, "₹", f"about {near(kit)} with 18% GST", "docs/schneider/bom.yaml",
                   f"Listed parts {inr(p['bom']['listed_rs'])} and allowances {inr(p['bom']['allowance_rs'])}, before tax; no vendor quote yet")
     beside = p["bom"]
-    laid, piped, water_only, together = cash["payback"]
+    back = {r["key"]: r for r in cash["payback"]}
+    laid, piped, water_only, together, small = (back[k] for k in ("laid", "piped", "water_only", "together", "small"))
     n["machines"] = _e("A flour mill and a chaff cutter", beside["machines_rs"], "₹", f"about {near(beside['machines_rs'])} with tax", "docs/schneider/bom.yaml",
                        "Three-phase motors; the middle of the prices on sale")
     n["pipe"] = _e("300 m of buried pipe", beside["pipe_rs"], "₹", f"about {near(beside['pipe_rs'])}, where none is laid yet", "docs/schneider/bom.yaml (field paper)",
@@ -237,7 +285,15 @@ def canonical(p: dict, ev: dict, fw: dict | None = None, consent: dict | None = 
                       f"{piped['years']:.1f} years with the pipe", PROOF, "All we ask an owner to buy ÷ the cash the owner keeps in a year, with every buyer there "
                       "from the first day", rows=cash["payback"],
                       water_only_text=f"{water_only['years']:.1f} years for the kit and the pipe with no machines",
-                      together_text=f"{together['years']:.1f} years when the farmers own the pump and count what they save as well")
+                      together_text=f"{together['years']:.1f} years when a group pays an operator and counts what its farmers save as well",
+                      hired_text=f"{back['hired_laid']['years']:.1f} years when a group pays an operator a quarter of the sales, {back['hired']['years']:.1f} with the pipe",
+                      small_text=f"{small['years']:.1f} years for a small group of 3 ha and 17 farmers with the pipe laid")
+    extra = cash["extra_over_hourly_rs"]
+    n["extra_over_hourly"] = _e("More than selling by the hour without a mill", extra, "₹/yr",
+                                f"an owner who already sells by the hour gains about {near(extra, 500)} a year from all of this, too little to pay for it", PROOF,
+                                f"Such an owner earns back a pipe in {cash['hourly_with_pipe_years']} years without us")
+    n["queue_owner"] = _e("The owner of a plain queue keeps", cash["queue_cash_rs"], "₹/yr",
+                          f"about {near(cash['queue_cash_rs'])} a year with the same mill, a price per m³ and no promise", PROOF)
     n["break_even"] = _e("Price that equals selling by the hour", cash["tariff_that_equals_hourly_selling"], "₹/m³",
                          f"at ₹{cash['tariff_that_equals_hourly_selling']:.2f}/m³ an owner earns the same as by selling hours", PROOF)
     n["without_machines"] = _e("The owner keeps, with no mill or cutter", cash["no_machine_owner_cash_rs"], "₹/yr",
@@ -247,8 +303,12 @@ def canonical(p: dict, ev: dict, fw: dict | None = None, consent: dict | None = 
     pay = m(D, "saur_mitra_rs_per_month")
     n["hired_operator"] = _e("With a hired operator", pay, "₹/month",
                              f"{pct(C.get('saur_mitra_revenue_share'))} of sales is about {near(pay, 100)} a month for some {hours / 12:.0f} hours, about "
-                             f"₹{pay * 12 / hours:.0f} an hour", PROOF, "Too little for a job. The owner, or a member of the group, runs the pump beside other work; the "
-                             f"group keeps about {near(m(D, 'hired_operator_cash_rs'))} a year after paying a share")
+                             f"₹{pay * 12 / hours:.0f} an hour", PROOF, "Too little for a job, so it has to be somebody who lives there and works beside the pump. The "
+                             f"group keeps about {near(m(D, 'hired_operator_cash_rs'))} a year after paying the share", group_keeps=m(D, "hired_operator_cash_rs"))
+    n["group_pump"] = _e("Why a group pump needs one person who earns from it", [C.get("group_pump_hours_employee"), C.get("group_pump_hours_contract")], "h/yr",
+                         f"the one group-owned pump in the field paper ran {C.get('group_pump_hours_employee'):.0f} hours a year with an employee and "
+                         f"{C.get('group_pump_hours_contract'):.0f} the year after, when one farmer took it on contract", f"{CONST} (field paper, p. 7)",
+                         "All seven pumps sold 80% more in that second year, so this is a part of the reason and not all of it")
     # ---- Method ----
     pr = fc["predicted"]
     n["field_check"] = _e("Check against real pumps", pr["correlation_of_hours_across_pumps"], "correlation",
@@ -265,9 +325,9 @@ def canonical(p: dict, ev: dict, fw: dict | None = None, consent: dict | None = 
     n["hours_today"] = _e("Hours a subsidised solar pump runs in Bihar", [lo, hi], "h/yr", f"{lo} to {hi} hours a year", f"{CONST} (India Forum)",
                           "Pumps given out one to a farmer, who waters mostly their own land")
     n["hours_check"] = _e("Hours, simulated against published", round(m(A, "pump_h")), "h/yr",
-                          f"{m(A, 'pump_h'):.0f} hours for the owner's land only (published: {lo} to {hi}) and {m(B, 'pump_h'):,.0f} when sold by the "
+                          f"{m(A, 'pump_h'):.0f} hours for an owner with {C.get('owner_plot_ha')} ha of their own (published: {lo} to {hi}) and {m(B, 'pump_h'):,.0f} when sold by the "
                           f"hour (sellers' logs: {logged:.0f} on average)", f"{PROOF}; {CONST}; reports/field_check.json",
-                          "The first of these was not fitted to anything. The published hours belong to small pumps of 2 to 3 kW")
+                          "The first of these follows from the land we assume for the owner. The published hours belong to small pumps of 2 to 3 kW")
     n["sim_scale"] = _e("Simulation", setup["runs_per_policy"], "years for each way",
                         f"{setup['runs_per_policy']} years for each way of running the pump: {setup['villages']} villages built from {setup['real_pumps']} real pumps, "
                         f"on the real weather of {' and '.join(map(str, setup['years']))}", PROOF)

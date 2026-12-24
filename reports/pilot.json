@@ -5,13 +5,13 @@
  "expected": {
   "pump_h": {
    "low": 261.127,
-   "middle": 535.826,
-   "high": 723.319
+   "middle": 544.339,
+   "high": 728.967
   },
   "m3": {
    "low": 5444.467,
-   "middle": 11017.458,
-   "high": 14243.675
+   "middle": 11031.112,
+   "high": 14290.508
   },
   "requests": {
    "low": 45.111,
@@ -20,43 +20,43 @@
   },
   "finished": {
    "low": 0.634,
-   "middle": 0.824,
+   "middle": 0.836,
    "high": 1.0
   },
   "promises_kept": {
-   "low": 0.957,
-   "middle": 0.989,
+   "low": 0.985,
+   "middle": 1.0,
    "high": 1.0
   },
   "mill_kg": {
-   "low": 1209.19,
-   "middle": 1819.793,
+   "low": 1213.132,
+   "middle": 1837.122,
    "high": 3541.65
   },
   "chaff_h": {
-   "low": 35.695,
+   "low": 36.294,
    "middle": 62.5,
-   "high": 129.615
+   "high": 128.814
   },
   "paid_rs": {
    "low": 15610.479,
-   "middle": 35328.674,
-   "high": 45307.833
+   "middle": 35414.058,
+   "high": 45320.774
   },
   "pump_h_3": {
    "low": 99.415,
    "middle": 201.589,
-   "high": 267.931
+   "high": 271.721
   },
   "pump_h_4": {
    "low": 116.992,
-   "middle": 261.482,
+   "middle": 260.529,
    "high": 332.904
   },
   "pump_h_5": {
    "low": 14.283,
-   "middle": 84.488,
-   "high": 161.664
+   "middle": 87.323,
+   "high": 164.519
   }
  },
  "sold_by_the_hour": {
@@ -116,26 +116,26 @@
   "error_at_the_seven_real_pumps": 0.144
  },
  "chance_to_see_the_difference": {
-  "6": 0.24,
-  "8": 0.31,
-  "10": 0.37,
-  "12": 0.42,
-  "16": 0.52,
-  "20": 0.64
+  "6": 0.28,
+  "8": 0.35,
+  "10": 0.42,
+  "12": 0.49,
+  "16": 0.58,
+  "20": 0.7
  },
  "chance_when_each_pump_changes_sides": {
-  "5": 0.45,
-  "6": 0.63,
-  "8": 0.7,
-  "10": 0.85,
-  "12": 0.88
+  "5": 0.55,
+  "6": 0.7,
+  "8": 0.81,
+  "10": 0.91,
+  "12": 0.94
  },
  "chance_for_the_planning_alone": {
-  "6": 0.4,
-  "8": 0.4,
-  "10": 0.55,
-  "12": 0.61,
-  "16": 0.74
+  "6": 0.46,
+  "8": 0.51,
+  "10": 0.64,
+  "12": 0.73,
+  "16": 0.85
  },
  "days_left_out_after_a_change": 3,
  "test": "one-sided exact permutation test at 5%, on the share of waterings finished in time"

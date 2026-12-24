@@ -3,6 +3,8 @@
 A  Owner-only        pump serves the owner's plots only; everyone else buys diesel water.
 B  Chakhaji          owner sells water by the hour, first come first served, owner first. PRIMARY BASELINE
 C  Metered queue     fixed per-m3 tariff, metered, FIFO; flour mill runs first-come when the pump is idle.
+N  Notebook          our promise with paper and pencil: the last seven days' water instead of a forecast, the field that
+                     dries out first goes first, no optimiser and no new plan during the day. Same cap, mill and cutter.
 D  SinchaiSlot       forecast (P10/P50/P90) + stochastic MILP + energy router (mill, chaff cutter, battery
                      packs) + groundwater budget + fairness, with intraday re-planning.
 Ablations
@@ -21,7 +23,7 @@ from sinchai_planner import nowcast
 from sinchai_planner.optimizer import Loads, PlanInput, Request, Scenario, solve
 from sinchai_planner.promise import SURE, Field, promises
 
-from .engine import SLOT_HOURS, DayInputs, Policy, State
+from .engine import SLOT_HOURS, DayInputs, Policy, State, expected_starts
 
 
 def day_water_m3(pump, pv_kw: np.ndarray, slots: list[int]) -> float:
@@ -110,7 +112,7 @@ class SinchaiSlot(Policy):
     tariff_attr = "tariff_d"
     forecast = "model"  # "model" | "persistence" | "oracle" | "noisy"
     # sure: the share of the expected water that is promised; None promises everybody everything (the ablation).
-    # finish_first: a promised field that has been started gets the pump until it is full, whatever the plan says next.
+    # finish_first: water goes by the order of the promises (_turn), whatever field the plan names for the hour.
     # Both were chosen on 2022-23 weather (sinchai_sim.tuning), not on the years that are compared.
 
     def __init__(self, forecast: str | None = None, noise_sd: float = 0.35, seed: int = 0,
@@ -133,6 +135,7 @@ class SinchaiSlot(Policy):
         self.rank: list[str] = []
         self.left_out: set[str] = set()  # households whose last field was not finished
         self.recent_m3: list[float] = []  # water the measured sun could have pumped on the last seven days
+        self.recent_sun: list[np.ndarray] = []
         self._today: np.ndarray | None = None
         self._seen = 0
 
@@ -203,16 +206,24 @@ class SinchaiSlot(Policy):
     def begin_day(self, st, di):
         if self._today is not None and self._today.any():  # a day out of service says nothing about the sun
             self.recent_m3 = [*self.recent_m3, self._water(st, self._today)][-7:]
+            self.recent_sun = [*self.recent_sun, self._today][-7:]
         self._today = di.pv
         self.scen = self._scenarios(di)
         self.replans_today = 0
         self._promise(st, di)
         self._solve(st, di, 0)
+        st.told += [(di.day, rid, hour) for rid, hour in expected_starts(st, self, di, self._expected_sun(di)).items() if rid in self.promised]
+
+    def _expected_sun(self, di: DayInputs) -> np.ndarray:
+        return next((s.pv_kw for s in self.scen if s.name == "P50"), di.persist)
 
     @staticmethod
     def _water(st: State, pv_kw: np.ndarray) -> float:
         """What the pump can lift in the working hours of a day with this sun, m3."""
         return day_water_m3(st.pump, pv_kw, st.cfg.operator_slots)
+
+    def _expected_today(self, st: State, di: DayInputs) -> float:
+        return float(sum(x.prob * self._water(st, x.pv_kw) for x in self.scen))
 
     def _promise(self, st, di) -> None:
         """Say yes only to fields that can be finished in time. The owner's own field always gets a yes."""
@@ -222,7 +233,7 @@ class SinchaiSlot(Policy):
             else:
                 self.left_out.add(p.req.household)
         self._seen = len(st.done)
-        today = sum(x.prob * self._water(st, x.pv_kw) for x in self.scen)
+        today = self._expected_today(st, di)
         later = float(np.mean(self.recent_m3)) if self.recent_m3 else today  # the days ahead are judged by the days behind
         self.promised &= st.pending.keys()
         if self.sure is None:
@@ -235,15 +246,21 @@ class SinchaiSlot(Policy):
             st.budget.remaining(di.day) if st.budget is not None else math.inf)
         st.promised |= self.promised
 
+    def _turn(self, st: State, rid: str) -> tuple:
+        """Promised fields first, and of those the one already started (half a watering still needs a diesel pump), then
+        the one that dries out first, as the promise counted them."""
+        p = st.pending[rid]
+        return (rid not in self.promised, p.first_water is None, p.req.deadline, p.remaining, rid)
+
     def slot_plan(self, st, di, t):
         a = self.plan_actions.get(t, "idle")
-        # The planned field, then the next ones in line when it is done. A machine waits while a field is unfinished, and
-        # so does every other field while a promised one is half watered: half a watering still needs a diesel pump.
+        # Water goes by the order of the promises; the plan picks the hours for the machines, which wait while a field is
+        # unfinished. Without finish_first the plan's own field goes first, then the next ones in line.
         first = self.plan_orders.get(t, [])
         order = first + [i for i in self.rank if i not in first]
         order = [i for i in order if i in st.pending and st.pending[i].remaining > 1e-6]
         if self.finish_first:
-            order.sort(key=lambda i: not (i in self.promised and st.pending[i].first_water is not None))
+            order.sort(key=lambda i: self._turn(st, i))
         if order and t in st.cfg.operator_slots and (a == "water" or di.pv[t] > st.pump.p_cutoff_kw):
             return "water", order
         if a == "water":
@@ -275,6 +292,33 @@ class SinchaiSlot(Policy):
         self._solve(st, di, t + 1, frozen_next)
         self.replans_today += 1
         st.replans += 1
+
+
+class Notebook(SinchaiSlot):
+    """The same yes and no, worked out by hand each morning. It shows what the rule does and what the software adds."""
+
+    name = "N_notebook"
+
+    def _expected_today(self, st, di):
+        # On the very first day nobody has written anything down yet: yesterday's sun is what people remember.
+        return float(np.mean(self.recent_m3)) if self.recent_m3 else self._water(st, di.persist)
+
+    def _expected_sun(self, di):
+        return np.mean(self.recent_sun, axis=0) if self.recent_sun else di.persist
+
+    def _solve(self, st, di, from_slot, frozen_action=None):
+        self.rank = sorted((i for i, p in st.pending.items() if p.remaining > 1e-6), key=lambda i: self._turn(st, i))
+
+    def slot_plan(self, st, di, t):
+        if t not in st.cfg.operator_slots:
+            return "idle", []
+        order = [i for i in self.rank if i in st.pending]
+        if order and di.pv[t] > st.pump.p_cutoff_kw:
+            return "water", order
+        return ("mill", []) if st.mill_queue else ("chaff", []) if st.chaff_left_h > 0 else ("idle", [])
+
+    def after_slot(self, st, di, t):
+        pass
 
 
 def all_policies(seed: int = 0) -> list[Policy]:

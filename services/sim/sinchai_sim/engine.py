@@ -10,6 +10,7 @@ Execution model shared by every policy (so differences come only from the policy
 
 from __future__ import annotations
 
+import copy
 import math
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
@@ -33,6 +34,7 @@ class Config:
     tariff_c: float = field(default_factory=lambda: C.get("queue_tariff_rs_per_m3"))
     solar_rs_per_hour: float = field(default_factory=lambda: C.get("solar_water_rs_per_hour"))
     diesel_rs_per_hour: float = field(default_factory=lambda: C.get("diesel_water_rs_per_hour"))
+    hourly_min_flow: float = field(default_factory=lambda: C.get("hourly_min_flow_share"))
     diesel_flow_m3h: float = field(default_factory=lambda: C.get("diesel_pump_flow_m3h"))
     diesel_l_per_h: float = field(default_factory=lambda: C.get("diesel_l_per_hour_5hp"))
     co2_per_l: float = field(default_factory=lambda: C.get("co2_kg_per_l_diesel"))
@@ -102,6 +104,7 @@ class State:
     solve_times: list[float] = field(default_factory=list)
     lost_mill_kg: float = 0.0
     promised: set[str] = field(default_factory=set)  # every field that was ever told yes
+    told: list[tuple[date, str, float]] = field(default_factory=list)  # each morning: day, field, hour its water should start
     budget_bound_days: int = 0
 
     # ---- daily accumulators ----
@@ -140,7 +143,7 @@ def _serve_water(st: State, pol: Policy, di: DayInputs, t: int, order: list[str]
     q = float(st.pump.flow_for_power(p_pump))  # m3 in this hour
     if q <= 1e-6 or not order:
         return 0.0
-    if pol.hourly_billing and q < 0.4 * st.pump.q_rated_m3h:
+    if pol.hourly_billing and q < st.cfg.hourly_min_flow * st.pump.q_rated_m3h:
         # Nobody pays Rs/hour for a trickle: the owner only sells hours with decent flow.
         return 0.0
     budget_left = st.budget.remaining(di.day) if st.budget is not None else math.inf
@@ -292,6 +295,24 @@ def run_day(st: State, pol: Policy, di: DayInputs, new_reqs: list[IrrRequest], d
     acc["useful_kwh"] = acc["pump_kwh"] + acc["mill_kwh"] + acc["chaff_kwh"] + acc["battery_kwh"]
     st.daily.append(dict(acc))
     return acc
+
+
+def expected_starts(st: State, pol: Policy, di: DayInputs, pv: np.ndarray) -> dict[str, float]:
+    """The hour each field's water would start today if the sun were `pv`: what a farmer can be told in the morning."""
+    left = {k: replace(p) for k, p in st.pending.items()}
+    twin = State(cfg=st.cfg, pump=st.pump, village=st.village, budget=copy.deepcopy(st.budget), pending=left,
+                 mill_queue=[list(i) for i in st.mill_queue], chaff_left_h=st.chaff_left_h)
+    day = replace(di, pv=pv)
+    acc: dict = defaultdict(float)
+    for t in range(len(SLOT_HOURS)):
+        action, order = pol.slot_plan(twin, day, t)
+        busy = _serve_water(twin, pol, day, t, order, acc) if action == "water" else 0.0
+        if action == "mill" or (action == "water" and "mill" in pol.loads):
+            _run_mill(twin, float(pv[t]), 1.0 - busy, acc)
+    out: dict[str, float] = {}
+    for x in twin.slot_log:
+        out.setdefault(x["req"], SLOT_HOURS[x["slot"]] + 0.5 + x["at"])
+    return out
 
 
 # ---------------------------------------------------------------------------

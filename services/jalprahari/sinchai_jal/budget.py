@@ -1,9 +1,15 @@
 """Jal Prahari: the cluster groundwater budget.
 
-The budget is a hard cap on what the shared pump extracts in a year and in each season. It is
-derived from an annual extraction depth over the command area (constants: seasonal_budget_mm)
-scaled by the block's CGWB category. Seasons get shares in proportion to their FAO-56 demand, so
-the rabi wheat irrigations are not eaten by summer vegetables.
+The budget is a hard cap on what the shared pump extracts in a year and in each season. Solar water may take the place of
+diesel water; it may not come on top of what the ground can give. So, by the block's CGWB category (docs/decisions/0016):
+
+  Safe            the larger of two things: what the ground can give the land served (constants: seasonal_budget_mm),
+                  and what the same fields drew the year before, from any pump
+  Semi-critical   what the same fields drew the year before, and nothing more
+  Critical, over-exploited   we do not start there; a pump that already stands gets a part of what the ground can give
+
+Seasons get shares in proportion to their FAO-56 demand, so the winter wheat is not left dry by summer vegetables. A cap on
+one pump cannot stop the diesel pumps around it: a farmer we refuse can still hire one.
 
 The engine is deterministic. Agents only explain it.
 """
@@ -15,8 +21,7 @@ from datetime import date
 
 from sinchai_schemas import constants as C
 
-# Scaling of the cap by CGWB block category. Modelling assumption, documented in
-# docs/decisions/0003: a Safe block keeps the full cap, each category step cuts it.
+# The part of what the ground can give that is left to this pump when nobody has counted last year's water. Our assumption.
 CATEGORY_FACTOR = {"Safe": 1.0, "Semi-critical": 0.8, "Critical": 0.6, "Over-exploited": 0.4}
 SEASON_SHARE = {"rabi": 0.35, "zaid": 0.40, "kharif": 0.25}
 ALERT_FRACTION = 0.8
@@ -58,11 +63,18 @@ class WaterBudget:
 
     @classmethod
     def for_cluster(cls, command_area_ha: float | None = None, category: str | None = None,
-                    depth_mm: float | None = None) -> WaterBudget:
+                    depth_mm: float | None = None, drawn_before: dict[str, float] | None = None) -> WaterBudget:
+        """`drawn_before`: m3 the same fields drew in each season of the year before, from any pump, if somebody counted."""
         area = command_area_ha if command_area_ha is not None else C.get("command_area_ha")
         depth = depth_mm if depth_mm is not None else C.get("seasonal_budget_mm")
         cat = category or C.get("samastipur_block_category")
-        return cls(annual_m3=depth * area * 10.0 * CATEGORY_FACTOR[cat])
+        ground = depth * area * 10.0 * CATEGORY_FACTOR[cat]
+        if drawn_before is None or cat not in ("Safe", "Semi-critical"):
+            return cls(annual_m3=ground)
+        caps = {s: max(ground * share, drawn_before.get(s, 0.0)) if cat == "Safe" else drawn_before.get(s, 0.0)
+                for s, share in SEASON_SHARE.items()}
+        year = sum(caps.values())
+        return cls(annual_m3=year, season_shares={s: c / year if year else 0.0 for s, c in caps.items()})
 
     def season_cap(self, season: str) -> float:
         return self.annual_m3 * self.season_shares[season]

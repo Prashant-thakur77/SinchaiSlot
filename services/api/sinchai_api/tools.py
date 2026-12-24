@@ -752,7 +752,7 @@ class ClaimIn(BaseModel):
 def claim_pack_tool(ctx: ToolContext, inp: ClaimIn) -> dict:
     with db.session() as s:
         cp = claim_pack(ledger_service.receipts(s), inp.funder, date.fromisoformat(inp.from_date),
-                        date.fromisoformat(inp.to_date))
+                        date.fromisoformat(inp.to_date), ledger_service.village_label(s))
     cp["receipt_hashes"] = cp["receipt_hashes"][:20] + (["..."] if len(cp["receipt_hashes"]) > 20 else [])
     return cp
 

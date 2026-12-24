@@ -146,6 +146,12 @@ T: dict[str, dict[str, str]] = {
         "bho": "{at} बजे बादर आ गइल, एही से रउरा समय {old} से {new} कइल गइल। पानी ओतने मिली।",
         "en": "Cloud came at {at}, so your time moved from {old} to {new}. You still get the same water.",
     },
+    "why_until": {
+        "hi": "{at} बजे बादल आ गए, इसलिए आपका पानी {end} बजे तक चलेगा, {old_end} बजे तक नहीं। पानी उतना ही मिलेगा।",
+        "mai": "{at} बजे मेघ आबि गेल, तैं अहाँक पानि {end} बजे धरि चलत, {old_end} बजे धरि नै। पानि ओतबे भेटत।",
+        "bho": "{at} बजे बादर आ गइल, एही से रउरा पानी {end} बजे ले चली, {old_end} बजे ले ना। पानी ओतने मिली।",
+        "en": "Cloud came at {at}, so your water runs until {end}, not {old_end}. You still get the same water.",
+    },
     "why_less": {
         "hi": "{at} बजे बादल आ गए, इसलिए आपका समय {old} से {new} किया गया। आज लगभग {today} कट्ठा भरेगा, बाकी {rest} कट्ठा {day} तक।",
         "mai": "{at} बजे मेघ आबि गेल, तैं अहाँक समय {old} सँ {new} कएल गेल। आइ करीब {today} कट्ठा भरत, बाँकी {rest} कट्ठा {day} धरि।",
@@ -197,6 +203,12 @@ T: dict[str, dict[str, str]] = {
         "mai": "प्रणाम {name} जी। मेघक कारण अहाँक पानिक समय {old} सँ बदलि कऽ {new} बजे कएल गेल अछि। पानि ओतबे भेटत।",
         "bho": "प्रणाम {name} जी। बादर के चलते रउरा पानी के समय {old} से बदल के {new} बजे कइल गइल बा। पानी ओतने मिली।",
         "en": "Hello {name}. Because of cloud, your water time moved from {old} to {new}. You still get the same water.",
+    },
+    "callback_until": {
+        "hi": "नमस्ते {name} जी। बादल की वजह से आपका पानी अब {end} बजे तक चलेगा, {old_end} बजे तक नहीं। पानी उतना ही मिलेगा।",
+        "mai": "प्रणाम {name} जी। मेघक कारण अहाँक पानि आब {end} बजे धरि चलत, {old_end} बजे धरि नै। पानि ओतबे भेटत।",
+        "bho": "प्रणाम {name} जी। बादर के चलते रउरा पानी अब {end} बजे ले चली, {old_end} बजे ले ना। पानी ओतने मिली।",
+        "en": "Hello {name}. Because of cloud, your water now runs until {end}, not {old_end}. You still get the same water.",
     },
     "callback_moved_partial": {
         "hi": "नमस्ते {name} जी। बादल आ गए हैं। आपका पानी अब {new} बजे: आज लगभग {today} कट्ठा भरेगा, बाकी {rest} कट्ठा {day} तक।",
@@ -400,6 +412,12 @@ T: dict[str, dict[str, str]] = {
         "mai": "घंटाक दाम मे मेघक नुकसान अहाँक होइत अछि: पानि कम, पाइ ओतबे। एतय अहाँक {kattha} कट्ठाक {price} टाका मात्र लागत, चाहे जतेक समय लागय।",
         "bho": "घंटा के दाम में बादर के नुकसान रउरा होला: पानी कम, पइसा ओतने। इहाँ रउरा {kattha} कट्ठा के {price} रुपया ही लागी, चाहे जेतना समय लागे।",
         "en": "When you pay by the hour, cloud is your loss: less water for the same money. Here your {kattha} kattha cost Rs {price}, however long it takes.",
+    },
+    "electric": {
+        "hi": "आपके पास खेती वाली सस्ती बिजली का कनेक्शन हो, तो उसी से पानी लीजिए, वह हमसे सस्ता पड़ता है। पड़ोसी का बिजली वाला पंप भी सस्ता हो सकता है, इसलिए पूरे खेत का दाम पूछ लीजिए। यहाँ आपके {kattha} कट्ठा का {price} रुपये लगेगा।",
+        "mai": "अहाँ लग खेतीबला सस्त बिजलीक कनेक्शन हो, तँ ओकरे पानि लिअ, ओ हमरा सँ सस्त पड़ैत अछि। पड़ोसीक बिजलीबला पंप सेहो सस्त भऽ सकैत अछि, तेँ पूरा खेतक दाम पूछि लिअ। एतय अहाँक {kattha} कट्ठाक {price} टाका लागत।",
+        "bho": "रउरा लगे खेती वाला सस्ता बिजली के कनेक्शन होखे, त ओही के पानी लीं, ऊ हमनी से सस्ता पड़ेला। पड़ोसी के बिजली वाला पंप भी सस्ता हो सकेला, एह से पूरा खेत के दाम पूछ लीं। इहाँ रउरा {kattha} कट्ठा के {price} रुपया लागी।",
+        "en": "If you have a cheap farm power connection, use it: its water costs less than ours. A neighbour's electric pump may be cheaper too, so ask the price for the whole field. Here your {kattha} kattha cost Rs {price}.",
     },
     "best_other": {
         "hi": "पास का सबसे सस्ता दूसरा पंप {seller} का है: लगभग {price} रुपये। जो सस्ता पड़े, वही लीजिए।",

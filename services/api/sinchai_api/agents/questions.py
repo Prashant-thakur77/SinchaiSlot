@@ -1,5 +1,5 @@
 """The questions farmers ask before they trust a new pump: why pay first, what is an hour, why not me, why dearer than
-the neighbour, who took extra money. Each has one short true answer; an open offer stays open behind it.
+the neighbour, why not an electric pump, who took extra money. Each has one short true answer; an open offer stays open behind it.
 
 The words in Maithili and Bhojpuri must be reviewed by native speakers before field use (docs/decisions/0005-languages.md).
 """
@@ -16,6 +16,11 @@ from .nlu import Parsed, has_any
 
 MONEY = ("पैसा", "पैसे", "पइसा", "पाइ", "टाका", "रुपया", "रुपये", "पेमेंट", "paisa", "paise", "rupaya", "rupaye", "money", "pay", "payment")
 WATER = ("पानी", "पानि", "pani", "paani", "water")
+# "The power is cut" is news about the feeder, not a question about buying water from an electric pump.
+POWER_CUT = ("बिजली नहीं", "बिजली नै", "बिजली नइखे", "बिजली ना", "बिजली गुल", "बिजली कट", "बिजली चली", "बिजली चल गे", "बिजली चल गइ", "बिजली गई", "बिजली गेल",
+             "बिजली गइल", "बिजली बंद", "बिजली कब", "बिजली कहिया", "बिजली आई", "बिजली आयी", "बिजली आइल", "बिजली आयल", "bijli nahi", "bijli nai", "bijli gul", "bijli kat", "bijli chali", "bijli gayi",
+             "bijli gai", "bijli band", "bijli kab", "bijli aai", "bijli aayi", "power cut", "power is cut", "power is gone", "power is off", "no power", "no electricity",
+             "electricity is gone", "electricity is off")
 WORDS: dict[str, tuple[tuple[str, ...], ...]] = {  # a question is heard when every group has a word in it
     "overcharge": (("ज़्यादा", "ज्यादा", "बेसी", "जादे", "जादा", "अलग से", "ऊपर से", "एक्स्ट्रा", "घूस", "extra", "zyada", "jyada", "besi", "jade", "bribe"),
                    ("मांग", "माँग", "ले रह", "लेत", "लिया", "लेलक", "लेलस", "mang", "maang", "asking", "asks", "asked", "took", "takes", "wants", "le rah")),
@@ -26,6 +31,8 @@ WORDS: dict[str, tuple[tuple[str, ...], ...]] = {  # a question is heard when ev
                    ("मुझे नहीं", "मुझे क्यों", "मेरा क्यों नहीं", "हमरा किएक", "हमरा काहे", "हमरा नै", "हमरा ना", "उसको", "उनको", "ओकरा", "हुनका", "बड़े किसान",
                     "बड़का", "not me", "big farmer", "bigger farmer", "him and not", "mujhe nahi", "mujhe kyon", "mujhe kyu", "hamra kiek",
                     "hamra kahe", "usko", "okra", "bada kisan")),
+    "electric": (("बिजली", "बिजुली", "इलेक्ट्रिक", "कनेक्शन", "नलकूप", "ट्यूबवेल", "bijli", "bijlee", "bijuli", "electric", "farm power", "power line",
+                  "power connection", "farm connection", "power pump", "nalkoop", "nalkup", "tubewell", "tube well"),),
     "dearer": (("महँगा", "महंगा", "महँग", "महंग", "सस्ता", "सस्त", "पड़ोसी", "पड़ोसिया", "mahanga", "mehnga", "mahang", "sasta", "padosi",
                 "dearer", "expensive", "costly", "cheaper", "neighbour", "neighbor"),),
     "evening": (("शाम", "साँझ", "सांझ", "रात", "राति", "shaam", "sham", "saanjh", "raat", "evening", "night"), WATER),
@@ -38,6 +45,8 @@ WORDS: dict[str, tuple[tuple[str, ...], ...]] = {  # a question is heard when ev
 def heard(p: Parsed) -> str | None:
     """Which of these questions was asked, if any."""
     k = next((k for k, groups in WORDS.items() if all(has_any(p.text, g) for g in groups)), None)
+    if k == "electric" and (has_any(p.text, POWER_CUT) or p.intent == "issue"):
+        return None
     return None if k == "other_crop" and p.intent in ("advice", "quality", "schemes") else k
 
 
@@ -69,7 +78,7 @@ def reply(key: str, p: Parsed, farmer_id: str, lang: str, who: i18n.Line, run: r
         return i18n.say(key, lang, per=per, issue_id=r.get("issue_id", "-"), operator=who)
     if key == "per_hour":
         return i18n.say(key, lang, per=per, k=f"{full_sun / m3_kattha:.1f}".removesuffix(".0"), kattha=kattha, hours=f"{max(round(m3 / full_sun * 2) / 2, 0.5):g}")
-    if key == "dearer":
+    if key in ("dearer", "electric"):
         line = i18n.say(key, lang, per=per, kattha=kattha, price=round(m3 * C.get("sinchaislot_tariff_rs_per_m3")))
         return line if not other else line + " " + i18n.say("best_other", lang, seller=i18n.person(other["name"], lang), price=other["price_rs"])
     if key == "why_not_me":

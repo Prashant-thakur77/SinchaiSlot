@@ -167,10 +167,21 @@ def health(pump_id: str) -> dict:
 
 # ---------------------------------------------------------------- views
 
+def _today_m3(st: VillageState, plan: Plan | None, b: db.Booking, given: float) -> float:
+    """What this field gets today: the water it has, and what the plan still holds for it from now on. Never more than was
+    booked. At the live pump the hours that already ran count with what they gave, not with what they were planned to give;
+    a neighbour does not report here what it gave, so its morning plan counts."""
+    now, left = max(st.slot_index(), 0), 1 - (st.clock.minute % SLOT_MIN) / SLOT_MIN
+    planned = {sp.slot: sp.water_m3.get("P50", 0.0) for sp in (plan.slots if plan else []) if sp.action == f"req:{b.id}"}
+    today = given + sum(m3 * (left if k == now else 1.0) for k, m3 in planned.items() if k >= now)
+    return min(today if b.pump_id == st.pump_id else max(today, sum(planned.values())), b.m3_requested)
+
+
 def overview() -> dict:
     st = get_state()
     nb = neighbours()
     out = []
+    run = (st.edge.status()["run"] or {}) if st.edge else {}
     with db.session() as s:
         pumps = s.query(db.Pump).order_by(db.Pump.id).all()
         for p in pumps:
@@ -188,7 +199,8 @@ def overview() -> dict:
             out.append({
                 "pump_id": p.id, "name": p.name, "kwp": p.kwp, "lon": p.lon, "lat": p.lat, "operator": p.operator,
                 "plots": n_plots, "bookings_today": len(bs),
-                "water_m3_p50": round(plan.total("water", "P50"), 1) if plan else 0.0,
+                "water_m3_p50": round(sum(_today_m3(st, plan, b, run["m3"] if run.get("booking_id") == b.id else b.m3_delivered)
+                                          for b in bs), 1),
                 "requested_m3": round(sum(b.m3_requested for b in bs), 1), "short_today": short,
                 "full_later": later, "told_no": sum(s.get(db.Plot, i).pump_id == p.id for i in st.no_place if s.get(db.Plot, i)),
                 "fault": fault if fault and fault != "NOF" else None, "live": p.id == st.pump_id,

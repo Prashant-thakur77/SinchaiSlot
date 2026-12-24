@@ -69,7 +69,7 @@ const steps = [
   ["Water rides first", "One farmer has booked. The rest of the sun goes to the flour mill and the chaff cutter.", morning, 3.6],
   ["Ramesh gives a missed call", english, call, 6],
   ["Ramesh takes the empty seats", "One press for yes, then the payment. The machines make room for the field.", shared, 3.6],
-  ["The drive runs and measures", "Speed and power of the Altivar Solar drive give the cubic metres.", running, 3],
+  ["The meter counts, the drive checks", "A meter on the pipe counts the water. The speed and power of the Altivar Solar drive check the meter.", running, 3],
   ["11:30, a cloud", "The day is planned again, and everybody whose time moves gets a call.", cloud, 5],
   ["A receipt for every run", "Change one afterwards and the chain shows it.", receipt, 3.6],
 ];

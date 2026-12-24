@@ -3,7 +3,7 @@
 import re
 
 import pytest
-from sinchai_api import db, state, tools
+from sinchai_api import db, promise_live, state, tools
 from sinchai_api.agents import i18n, questions, runtime, saathi
 from sinchai_schemas import constants as C
 
@@ -40,6 +40,8 @@ ASKED = {
     "pay_first": ["पैसा पहले क्यों दूँ अगर पानी नहीं आया तो", "पाइ पहिने किएक", "पइसा पहिले काहे दीं", "Why should I pay first if the water does not come?"],
     "per_hour": ["एक घंटे का कितना", "कतेक घंटा लागत", "केतना घंटा लागी", "How much for one hour?", "How many hours?"],
     "dearer": ["आप महंगे क्यों हैं", "पड़ोसी 100 रुपये घंटा देता है", "The neighbour gives it for 100 an hour, why are you dearer?", "sasta pump kaun hai"],
+    "electric": ["बिजली वाला पंप सस्ता है क्या", "बिजली के पंप से क्यों नहीं", "नलकूप का पानी सस्ता पड़ेगा", "बिजली बला पंप सँ किएक नै", "बिजली के पंप से काहे ना",
+                 "bijli ka pump sasta hai kya", "nalkoop se kyon nahi", "Is an electric pump cheaper?", "Why not farm power?", "my neighbour has a farm connection"],
     "why_not_me": ["मुझे क्यों नहीं मिला", "हमरा किएक नै", "हमरा काहे ना", "Why not me?", "Why did the big farmer get it?"],
     "overcharge": ["दीदी ज़्यादा पैसा मांग रही है", "बेसी पाइ माँगैत अछि", "जादे पइसा मांगत बा", "The operator is asking extra money"],
     "evening": ["शाम को पानी मिलेगा", "राति मे पानि भेटत", "साँझ के पानी मिली", "Water in the evening?"],
@@ -61,6 +63,25 @@ def test_the_question_is_understood_and_the_offer_stays_open(village, key, text)
     say(p.farmer_id, "1")
     with db.session() as s:
         assert s.query(db.Booking).filter(db.Booking.farmer_id == p.farmer_id).count() == 1
+
+
+@pytest.mark.parametrize(("lang", "text"), [("hi", "बिजली वाला पंप सस्ता है क्या"), ("mai", "बिजली बला पंप सँ किएक नै अछि"), ("bho", "बिजली के पंप से काहे ना बा"),
+                                          ("en", "Is an electric pump cheaper than you?")])
+def test_a_cheap_farm_connection_beats_us_and_we_say_so(village, lang, text):
+    p, offer = caller()
+    if lang == "hi":  # a farmer whose own language is Hindi; the other three are heard from the words
+        runtime.remember(p.farmer_id, "language", "hi")
+    out = say(p.farmer_id, text)
+    with db.session() as s:
+        other = promise_live.diesel_seller(s, p.need_m3)
+    assert out["reply"].startswith(i18n.T["electric"][lang].split("{")[0]), out["reply"]
+    assert str(other["price_rs"]) in out["reply"] and str(round(offer["price_rs"])) in out["reply"]
+
+
+@pytest.mark.parametrize("text", ["बिजली नहीं है", "बिजली कब आएगी", "bijli kat gayi", "The power is gone", "The electric motor is not working", "बिजली बंद है"])
+def test_a_power_cut_is_not_a_question_about_the_price(village, text):
+    p, _ = caller()
+    assert not say(p.farmer_id, text)["reply"].startswith(tuple(line.split("{")[0] for line in i18n.T["electric"].values()))
 
 
 def test_every_answer_exists_in_all_languages_with_the_same_numbers():

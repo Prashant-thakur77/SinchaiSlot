@@ -5,6 +5,8 @@ from __future__ import annotations
 from sinchai_schemas import constants as C
 from sinchai_schemas.money import inr
 
+from .numbers import near
+
 LIVE = "https://sinchaislot.prashantthakur.dev"
 MONTHS = {3: "March", 4: "April", 5: "May"}
 
@@ -50,19 +52,20 @@ down now, before anybody goes there, so that the season can prove us wrong.
 **One number decides:** the share of waterings asked for that were finished in time from the sun. Everything else in the table below explains it.
 
 ## Is this the right place?
-Every line has to be a yes before the kit is ordered. We look first at pumps that belong to a group (a farmer producer company, a women's group, a
-state programme) and at owners whose pump waters only their own land.
+Every line has to be a yes before the kit is ordered. We look first at a pump that belongs to a group and is run by one person who earns from every cubic
+metre. {t('group_pump')[:1].upper() + t('group_pump')[1:]}. {n['group_pump']['how']}. After that, owners whose pump waters only their own land.
 
 | Question | Why it matters | How we find out |
 |---|---|---|
 | Does a 5 HP three-phase solar pump stand there and work? | The kit goes on an existing pump | We run it for an hour at noon and measure flow and current |
-| Is there no cheap farm power line within reach of the fields? | Where there is one, electric water is cheaper than ours | A walk with the owner, and the date on which the power company plans a line |
+| Is there no cheap farm power line within reach of the fields? | Where there is one, electric water is cheaper than ours | The power company's list of farm feeders and connections for the block, then a walk with the owner |
+| Is the pump out of its supplier's care, or do the supplier and the agency agree in writing? | Suppliers of subsidised pumps have to maintain them for five years ([rules, 5.4]({C.source('mnre_kusum_2024')})), and we put another controller on them | The date on the pump's papers. We start with pumps older than five years |
 | Do we know how many households farm within reach of the pipe? | The seven real pumps had {fewest} buyers or more. With fewer, which is common, we run the simulation again for that number and show the owner the smaller income before anything is ordered | A list with each field's size and crop |
 | Does the owner want to sell water at a fixed price per m³? | The owner's own field always comes first; the rest is shared | A talk, then one page in Hindi with a signature |
 | Is a flour mill or a chaff cutter within 40 m, or wanted there? | It uses the sun that no field needs | A look, and what people pay for grinding today |
 | Is the block not over-used, and the well not falling? | We do not want to sell the last water | The CGWB block list, and the water level measured before and after |
 | Does one mobile network reach the pump? | Bookings come over it; the paid plan runs without it | A phone at the pump, morning and evening |
-| Is there a person who will be the operator? | Somebody opens the valve, takes cash and hears complaints | The owner names one; two days of training |
+| Is there one person who will run it for a share of the sales? | Somebody opens the valve and takes cash. A quarter of the sales is about {near(n['hired_operator']['value'], 100)} a month, so it has to be somebody who works beside the pump anyway | The group chooses; a page with the share, two days of training. Complaints about this person go to the group, by another number |
 
 ## Who does what
 | Who | Does |
@@ -73,6 +76,19 @@ state programme) and at owners whose pump waters only their own land.
 | Engineer from Schneider Electric | Reviews the design before anything is ordered and looks at the photos of the finished cabinet |
 | Partner on site | Introduces us, sits in the first village meeting, hears complaints about us |
 | We | Run the phone line and the plan, answer when something breaks, publish the numbers |
+
+## Calendar
+| Month | What |
+|---|---|
+| January 2027 | Two weeks of phone calls to thirty farmers and five groups; the site list; the supplier's quotes |
+| February 2027 | Kit fitted, ten test bookings |
+| March to May 2027 | One pump, one season of paid water |
+| June 2027 | The table below gets its third column, in the village first and then in public |
+| October 2027 to May 2028 | Ten pumps, each compared with itself |
+
+**If the kit is not there by 1 March,** the season starts without it. The promise needs a phone, a water meter and somebody who opens the valve: in the simulation the
+same rule kept in a notebook finishes {pct(n['notebook']['value'])} of fields. The controller, the mill and the cutter then follow in October. If no pump is found, we write down for one season what a
+pump sells by the hour today, field by field, which no public record shows.
 
 ## Steps
 | When | What | Done when |

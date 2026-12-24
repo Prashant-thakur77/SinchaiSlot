@@ -137,10 +137,11 @@ def _guesses(p: dict, clues: Clues) -> Iterator[dict]:
         co2s = _per("co2_kg_avoided", "diesel_l_avoided", own_and_near, co2_avoided_kg(1.0))
         tries |= {
             "tariff_rs": [*tariffs, *(round(a / b, d) for a in paid for b in m3 for d in (0, 1, 2))],
-            "m3": _around([*(a / t for a in paid for t in tariffs), *(x / f for x in diesel for f in litres)], 3, 5),
+            "m3": _around([*(a / t for a in paid for t in tariffs), *(x / f for x in diesel for f in litres), *_numbers(p.get("m3_meter"))], 3, 5),
             "amount_rs": _around((x * t for x in m3 for t in tariffs), 2, 2),
-            "diesel_l_avoided": _around([*(x * f for x in m3 for f in litres), *(x / f for x in co2 for f in co2s)], 4, 5),
-            "co2_kg_avoided": _around((x * f for x in diesel for f in co2s), 4, 5)}
+            # Nothing on the owner's own field, see make_water_receipt.
+            "diesel_l_avoided": [0.0, *_around([*(x * f for x in m3 for f in litres), *(x / f for x in co2 for f in co2s)], 4, 5)],
+            "co2_kg_avoided": [0.0, *_around((x * f for x in diesel for f in co2s), 4, 5)]}
     elif kind in ("mill", "chaff", "battery"):
         quantity, rs = load_quantity(kind, 1.0)
         tries |= {"tariff_rs": (0.0,), "m3": (0.0,), "diesel_l_avoided": (0.0,), "co2_kg_avoided": (0.0,),

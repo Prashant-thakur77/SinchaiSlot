@@ -35,10 +35,10 @@
 <rect x="435.0" y="394" width="355.0" height="180" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
 <rect x="435.0" y="410" width="6" height="148" rx="3" fill="#eba63a"/>
 <text x="459.0" y="432" font-family="'Yatra One',serif" font-size="25" font-weight="400" fill="#2b2a1b" text-anchor="start">Surya Planner</text>
-<text x="459.0" y="464" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Solar forecast from three weather</text>
+<text x="459.0" y="464" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Forecast from three weather</text>
 <text x="459.0" y="490" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">models: a low, middle and high day.</text>
-<text x="459.0" y="516" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">The optimiser (HiGHS) orders the day</text>
-<text x="459.0" y="542" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">and plans again under cloud.</text>
+<text x="459.0" y="516" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Says yes only when the sun can</text>
+<text x="459.0" y="542" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">finish the field in time.</text>
 <rect x="810.0" y="394" width="355.0" height="180" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
 <rect x="810.0" y="410" width="6" height="148" rx="3" fill="#1d6478"/>
 <text x="834.0" y="432" font-family="'Yatra One',serif" font-size="25" font-weight="400" fill="#2b2a1b" text-anchor="start">Jal Prahari</text>

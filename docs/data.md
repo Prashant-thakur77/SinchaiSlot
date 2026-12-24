@@ -16,6 +16,14 @@
 | Receipts before the demo day | the planner run on the demo village over the real weather of the year before 24 February 2024 | SIMULATED |
 | Agent eval utterances | written for the eval (dev/test split) | SAMPLE |
 
+One number of the yearly comparison is fitted: 31.3% of the waterings that the buyers' fields need are asked for at the solar pump
+(`reports/field_check.json`). The crops need about three times the water that the seven pumps sold; the rest is skipped, rained off or bought from
+another pump. The share is set so that the seven simulated pumps together sell the hours in the seven logs, and is the same for every way of selling.
+Shown beside the cap, all waterings together come to more than twice what the ground can give (`every_watering_mm` in `reports/proof.json`).
+
+Crops that are missing: winter maize, tobacco and mustard, all grown in Samastipur. A caller with another crop hears that
+one watering costs the same for every crop, and the operator corrects the list.
+
 Forecast training 2022-2023, held-out testing 2024-2025 (docs/decisions/0002). The day forecast on the home page is fitted on 2025 and tested
 on January to November 2026 (`services/data/snapshots/day_water_model.json`). Field geometry in the
 Village Twin is a schematic mosaic, not surveyed boundaries.
