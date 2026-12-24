@@ -56,6 +56,8 @@ def why_message(c: dict, at: str, lang: str) -> str:
           "today": round(c.get("new_m3", 0)), "rest": round(c.get("rest_m3", 0))}
     if c["kind"] == "released":
         return i18n.say("why_unpaid", lang, **kw)
+    if c.get("cause") == "standstill" and c.get("new_slots"):
+        return i18n.say("why_stopped", lang, **kw)
     if c.get("cause") != "weather":
         return i18n.say("why_free", lang, **kw)
     return i18n.say("why_less" if c.get("old_m3", 0) - c.get("new_m3", 0) > 2 else "why", lang, **kw)

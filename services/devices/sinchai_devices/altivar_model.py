@@ -265,7 +265,7 @@ class AltivarModel:
             A("RFR"): _u16(self.freq_hz * 10),
             A("RFRD"): _u16(self.freq_hz / 50 * NSP_RPM),
             A("LCR"): _u16(self._current(self.power_kw) * 10),
-            A("OPR"): _u16(self.power_kw / self.pump.rated_kw * 100),
+            A("OPR"): _u16(self.power_kw / (self.config_kw[self.config] or self.pump.rated_kw) * 100),
             A("UOP"): _u16(V_NOM * min(self.freq_hz / 50, 1.0)),
             A("ULN"): _u16(4200),  # mains-equivalent of the DC bus; simulated constant
             A("THD"): _u16(self.thermal_pct),

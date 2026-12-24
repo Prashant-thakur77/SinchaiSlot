@@ -27,23 +27,32 @@ The sequence (one step per state; the Edge runs it, the drive enforces its own c
                only opens it at speed, so it starts unloaded
   8. running   at speed
 
+The motor is started only if the plan still wants it when its contactor is in (`wanted`). A slot that has ended, a
+fault or a stop command ends the sequence with the contactor in and the motor off. After a failure no motor counts
+as connected, so the next request checks all three contactors again.
+
 Timings come from the drive's own settings (DEC, ACC, DBS, DAS); nothing here has run on hardware yet.
 """
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from .adapter import DriveAdapter
+from .adapter import MOTOR_KW, DriveAdapter
+
+SILENT = (OSError, TimeoutError)  # the drive did not answer on Modbus
 
 LOADS: dict[str, dict] = {
-    "pump": {"config": 0, "contactor": "K1", "label": "Pump", "kw": 3.7, "start": "Pump curve; no special start"},
-    "mill": {"config": 1, "contactor": "K2", "label": "Flour mill", "kw": 3.7,
+    "pump": {"config": 0, "contactor": "K1", "label": "Pump", "kw": MOTOR_KW[0], "start": "Pump curve; no special start"},
+    "mill": {"config": 1, "contactor": "K2", "label": "Flour mill", "kw": MOTOR_KW[1],
              "start": "Starts with the hopper shut; grain is fed only once the mill is at speed"},
-    "chaff": {"config": 2, "contactor": "K3", "label": "Chaff cutter", "kw": 1.5,
+    "chaff": {"config": 2, "contactor": "K3", "label": "Chaff cutter", "kw": MOTOR_KW[2],
               "start": "Starts with the feed rollers idle"},
 }
+COILS = ("K1", "K2", "K3")
+NOT_WANTED = "not wanted any more; the motor stays off"
 DC_SIDE = {"battery": {"label": "Battery packs", "device": "DC MPPT charge controller on the PV bus",
                        "rule": "Takes only sun the drive is not using; never fed from the drive output"}}
 
@@ -93,7 +102,7 @@ class Changeover:
 
     drive: DriveAdapter
     contactors: Contactors
-    current: str = "pump"
+    current: str | None = "pump"  # the motor behind the drive; None = not known, as after a failure
     stop_timeout_s: float = 30.0
     select_timeout_s: float = 2.0
     close_timeout_s: float = 0.15  # DBS factory setting
@@ -112,8 +121,7 @@ class Changeover:
             return
         self.target, self.failed, self.log = load, None, []
         self._t0 = t
-        self._go("stop", t, f"{LOADS[self.current]['label']} → {LOADS[load]['label']}")
-        self.drive.stop()
+        self._go("stop", t, f"{LOADS[self.current]['label'] if self.current else 'Nothing'} → {LOADS[load]['label']}")
 
     def ready(self, load: str) -> bool:
         """This motor is the one wired to the drive now: a run command is all it needs."""
@@ -129,32 +137,45 @@ class Changeover:
 
     def _fail(self, t: float, why: str) -> None:
         self.failed = why
-        self.drive.stop()
-        for k in ("K1", "K2", "K3"):
-            self.contactors.set(k, False)
+        with contextlib.suppress(*SILENT):  # the coils go off whether or not the drive answers
+            self.drive.stop()
+        self._open_all()
         self._go("failed", t, why)
+        self.state, self.target, self.current = "idle", None, None
+
+    def _open_all(self) -> None:
+        for k in COILS:
+            self.contactors.set(k, False)
+
+    def _finish(self, t: float, step: str, detail: str) -> None:
+        self.current = self.target
+        self._go(step, t, detail)
         self.state, self.target = "idle", None
 
-    def step(self, t: float) -> None:
+    def step(self, t: float, wanted: bool = True) -> None:
+        """One look at the drive. `wanted` is False when the plan no longer wants this motor to run."""
         if self.target is None:
             return
         tel = self.drive.read_telemetry()
-        old, new = LOADS[self.current], LOADS[self.target]
+        new = LOADS[self.target]
+        old = LOADS[self.current]["contactor"] if self.current else "all contactors"
         waited = t - self._since
         if self.state == "stop":
+            self.drive.stop()
             self._go("zero", t, f"decelerating from {tel.freq_hz:.1f} Hz")
         elif self.state == "zero":
             if tel.freq_hz == 0.0 and tel.state != "operation_enabled":
-                self.contactors.set(old["contactor"], False)
-                self._go("open", t, f"RFR = 0.0 Hz, drive {tel.state.replace('_', ' ')}; opening {old['contactor']}")
+                self._open_all()
+                self._go("open", t, f"RFR = 0.0 Hz, drive {tel.state.replace('_', ' ')}; opening {old}")
             elif waited > self.stop_timeout_s:
                 self._fail(t, f"drive did not reach 0 Hz in {self.stop_timeout_s:.0f} s (RFR {tel.freq_hz:.1f} Hz)")
         elif self.state == "open":
-            if self.contactors.feedback(old["contactor"]):
-                self._fail(t, f"{old['contactor']} stuck closed (FCF1): changeover stopped, all coils off")
+            stuck = [k for k in COILS if self.contactors.feedback(k)]
+            if stuck:
+                self._fail(t, f"{stuck[0]} stuck closed (FCF1): changeover stopped, all coils off")
                 return
             self.drive.select_configuration(new["config"])
-            self._go("select", t, f"{old['contactor']} open; requesting configuration {new['config']}")
+            self._go("select", t, f"{old} open; requesting configuration {new['config']}")
         elif self.state == "select":
             got = self.drive.active_configuration()
             if got == new["config"]:
@@ -162,23 +183,33 @@ class Changeover:
             elif waited > self.select_timeout_s:
                 self._fail(t, f"configuration {new['config']} not confirmed (CNFS {'changing' if got is None else got + 1})")
         elif self.state == "interlock":
-            if any(self.contactors.feedback(k) for k in ("K1", "K2", "K3")):
+            if any(self.contactors.feedback(k) for k in COILS):
                 self._fail(t, "interlock: a contactor still reads closed")
                 return
             self.contactors.set(new["contactor"], True)
             self._go("close", t, f"all open; closing {new['contactor']}")
         elif self.state == "close":
             if self.contactors.feedback(new["contactor"]):
-                self.drive.start(self.start_ref_hz)
+                if not wanted:
+                    self._finish(t, "off", NOT_WANTED)
+                    return
+                try:
+                    self.drive.start(self.start_ref_hz)
+                except SILENT as e:
+                    self._finish(t, "off", f"{new['contactor']} closed; the drive did not start ({e}). The start is tried again")
+                    return
                 self._go("start", t, f"{new['contactor']} closed; run command. {new['start']}")
             elif waited > self.close_timeout_s:
                 self._fail(t, f"{new['contactor']} did not close within DBS (FCF2)")
-        elif self.state == "start" and (tel.freq_hz >= 0.9 * self.start_ref_hz
-                                        or (tel.state == "operation_enabled" and waited > 30)):
-            self.current = self.target
-            self._go("running", t, f"{tel.freq_hz:.1f} Hz, {tel.power_kw:.2f} kW"
-                     + (". Hopper opens" if self.target == "mill" else ""))
-            self.state, self.target = "idle", None
+        elif self.state == "start":
+            if not wanted:
+                self.drive.stop()
+                self._finish(t, "off", NOT_WANTED)
+            elif tel.freq_hz >= 0.9 * self.start_ref_hz or (tel.state == "operation_enabled" and waited > 30):
+                self._finish(t, "running", f"{tel.freq_hz:.1f} Hz, {tel.power_kw:.2f} kW"
+                             + (". Hopper opens" if self.target == "mill" else ""))
+            elif waited > 30:
+                self._finish(t, "off", "the drive did not start; the contactor is in and the start is tried again")
 
     def run(self, load: str, clock: list[float], dt: float = 0.1, limit_s: float = 120.0) -> list[dict]:
         """Run the whole sequence on a simulated clock (clock[0] is advanced in place). Returns the log."""

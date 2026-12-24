@@ -685,7 +685,9 @@ def drive() -> dict:
     from sinchai_devices import altivar_map as M
     return {**t.model_dump(), "pv_kw_available": round(st.pv_now(), 3), "extras": st.model.ui_extras(),
             "label": "Schneider Altivar Solar - simulated", "unverified_registers": M.unverified(),
-            "meter": {"k": st.edge.meter.k, "k_rse": st.edge.meter.k_rse}}
+            "meter": {"k": st.edge.meter.k, "k_rse": st.edge.meter.k_rse},
+            "held": st.edge.held, "tripped": st.edge.tripped,
+            "stood_since": st.stood_since.strftime("%H:%M") if st.stood_since else None}
 
 
 @app.get("/api/drive/calibration")
@@ -740,10 +742,17 @@ def drive_dry(inp: DryIn) -> dict:
     return drive()
 
 
+@app.post("/api/drive/stop")
+def drive_stop() -> dict:
+    """Somebody at the pump presses stop. It holds, for every farmer and through a power cut, until /api/drive/reset."""
+    state.get_state().stop_machine()
+    return drive()
+
+
 @app.post("/api/drive/reset")
 def drive_reset() -> dict:
-    st = state.get_state()
-    st.edge.acknowledge(st.clock)
+    """The cause is fixed: clear the fault or the stop and plan the rest of the day again."""
+    state.get_state().start_again()
     return drive()
 
 

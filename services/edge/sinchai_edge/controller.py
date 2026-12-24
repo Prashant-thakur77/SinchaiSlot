@@ -182,6 +182,7 @@ class EdgeController:
     _mill_off_until: str = ""
     _charger_kwh: float | None = None
     tripped: str | None = None
+    held: bool = False  # somebody pressed stop: nothing runs until acknowledge()
     budget_used_m3: float = 0.0
     events: list[dict] = field(default_factory=list)
     switches: list[dict] = field(default_factory=list)  # today's changeovers, with their step logs
@@ -196,6 +197,7 @@ class EdgeController:
             self.delivered_m3 = st.get("delivered_m3", {})
             self.kwh_by_booking = st.get("kwh_by_booking", {})
             self.run_start = st.get("run_start", {})
+            self.held = st.get("held", False)
 
     def _persist(self, plan_changed: bool = False) -> None:
         if not self.state_dir:
@@ -205,7 +207,7 @@ class EdgeController:
             _write(self.state_dir / "plan.json", json.dumps(self.plan.to_json()))
         _write(self.state_dir / "state.json", json.dumps(
             {"last_counter": self.last_counter, "budget_used_m3": self.budget_used_m3, "delivered_m3": self.delivered_m3,
-             "kwh_by_booking": self.kwh_by_booking, "run_start": self.run_start}))
+             "kwh_by_booking": self.kwh_by_booking, "run_start": self.run_start, "held": self.held}))
 
     def receive_plan(self, d: dict) -> None:
         p = EdgePlan.from_json(d)
@@ -299,12 +301,30 @@ class EdgeController:
             return None
         return slot if load == slot.kind else EdgeSlot(slot.start, slot.end, load)
 
+    def stop(self, now: datetime | None = None) -> None:
+        """A person says stop. Nothing starts again by itself, not even for the next farmer or after a power cut: whoever
+        stopped it may have a hand in the machine. acknowledge() lets the plan go on. The red button on the cabinet does
+        not come through here; it cuts the drive's torque by wire."""
+        first, self.held = not self.held, True
+        self._persist()
+        self._stop_drive()
+        if first:
+            self._emit("event", {"type": "stopped", **({"ts": now.isoformat()} if now else {})})
+
     def acknowledge(self, now: datetime | None = None) -> None:
-        """Someone has looked at the machine and fixed the cause: clear the fault and let the plan go on."""
-        self.drive.reset_fault()
-        was, self.tripped, self._underload_s = self.tripped, None, 0.0
+        """Someone has looked at the machine and fixed the cause: clear the fault or the stop and let the plan go on."""
+        if self.tripped or self.held or self.active is None:  # never a reset under a running motor
+            self.drive.reset_fault()
+        was, self.tripped, self._underload_s = self.tripped or ("stopped" if self.held else None), None, 0.0
+        self.held = False
+        self._persist()
         if was:
             self._emit("event", {"type": "acknowledged", "fault": was, **({"ts": now.isoformat()} if now else {})})
+
+    def _stop_drive(self) -> None:
+        """A drive that does not hear this is told again at the next step, which finds it still running."""
+        with contextlib.suppress(OSError, TimeoutError):
+            self.drive.stop()
 
     # ---------------- control loop ----------------
     @property
@@ -323,7 +343,7 @@ class EdgeController:
             self.tripped = t.fault
             self._emit("event", {"type": "drive_fault", "fault": t.fault, "lft": t.fault_lft, "ts": now.isoformat()})
 
-        want = None if self.tripped or t.fault else self._wanted(self._slot_at(now), now)
+        want = None if self.tripped or t.fault or self.held else self._wanted(self._slot_at(now), now)
         if self.active and want and self._job(self.active) == self._job(want):
             self.active = want  # the same farmer's next slot, or a new plan: the machine keeps running
         elif self.active:
@@ -335,7 +355,7 @@ class EdgeController:
         elif want is not None:
             self._keep_running(t, now)
         elif t.state == "operation_enabled":
-            self.drive.stop()
+            self._stop_drive()
         self._charge(t, want, now)
 
         if (len(self.events) > n_events or self._saved_at is None
@@ -369,7 +389,7 @@ class EdgeController:
         self._underload_s = self._underload_s + dt_h * 3600 if self.dry_guard.underloaded(expected, t.power_kw) else 0.0
         if self._underload_s >= self.dry_guard.persist_s:
             self.tripped = "dry_run"
-            self.drive.stop()
+            self._stop_drive()
             self._emit("event", {"type": "dry_run_cutoff", "booking_id": job, "ts": now.isoformat()})
 
     def _begin(self, want: EdgeSlot, now: datetime) -> None:
@@ -406,15 +426,15 @@ class EdgeController:
         out = self.output
         assert out is not None
         before = out.current
-        out.step(now.timestamp())
+        motor = None if want is None else "pump" if want.kind == "water" else want.kind
+        out.step(now.timestamp(), wanted=motor == out.target)
         if out.failed:
             self.tripped = "changeover"
             self._emit("event", {"type": "changeover_failed", "why": out.failed, "ts": now.isoformat()})
             return
-        if self.active is None and want is not None and out.state in ("start", "idle"):
-            motor = "pump" if want.kind == "water" else want.kind
-            if motor == (out.target or out.current):
-                self._open(want, now)  # the contactor is closed and the run command is given: this job's energy counts
+        if self.active is None and want is not None and motor == (out.target or out.current) and (
+                out.state == "start" or out.log[-1]["step"] == "running"):
+            self._open(want, now)  # the contactor is closed and the run command is given: this job's energy counts
         if out.target is None:
             rec = {"at": now.isoformat(timespec="minutes"), "from": before, "to": out.current, "seconds": out.log[-1]["t"],
                    "steps": list(out.log)}
@@ -453,7 +473,7 @@ class EdgeController:
     def _close_slot(self, now: datetime) -> None:
         s = self.active
         self.active = None
-        self.drive.stop()
+        self._stop_drive()
         if s is None:
             return
         job = self._job(s)
@@ -479,7 +499,7 @@ class EdgeController:
         out = self.output
         return {"run": run,
                 "pump_id": self.pump_id, "plan_version": self.plan.version if self.plan else None,
-                "active": a.booking_id if a else None, "tripped": self.tripped,
+                "active": a.booking_id if a else None, "tripped": self.tripped, "held": self.held,
                 "budget_left_m3": round(self._budget_left(), 2), "outbox": len(self.outbox),
                 "uplink": self.uplink.connected,
                 "output": None if out is None else {

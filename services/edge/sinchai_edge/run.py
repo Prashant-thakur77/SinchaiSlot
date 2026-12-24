@@ -12,10 +12,13 @@ import argparse
 import contextlib
 import os
 import time
+from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
+from queue import Empty, SimpleQueue
 
 from sinchai_devices.adapter import AltivarModbusAdapter
+from sinchai_devices.changeover import Changeover, SimContactors
 from sinchai_devices.demo_clock import DemoClock
 
 from .controller import EdgeController, MqttUplink
@@ -84,6 +87,33 @@ def connect_drive(url: str) -> AltivarModbusAdapter:
             time.sleep(2)
 
 
+def serve(inbox: SimpleQueue, seconds: float) -> None:
+    """Handle messages as they come for this long. They wait here for the control loop, because the network runs in its own
+    thread and two threads must not talk on the drive's cable at once."""
+    end = time.monotonic() + seconds
+    while (left := end - time.monotonic()) > 0:
+        try:
+            handle, msg = inbox.get(timeout=left)
+        except Empty:
+            return
+        try:
+            handle(msg)
+        except Exception as e:  # noqa: BLE001 - one bad message must not end the loop
+            print(f"ignored a message: {type(e).__name__}: {e}", flush=True)
+
+
+def commands(ec: EdgeController, now: Callable[[], datetime]) -> Callable[[dict], None]:
+    def on_cmd(msg: dict) -> None:
+        if msg.get("type") == "unlock":
+            ec.enter_code(msg["booking_id"], msg["code"])
+        elif msg.get("type") == "stop":
+            ec.stop(now())
+        elif msg.get("type") == "reset_fault":
+            ec.acknowledge(now())
+
+    return on_cmd
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--pump", default=os.getenv("PUMP_ID", "P1"))
@@ -91,6 +121,9 @@ def main() -> None:
     ap.add_argument("--mqtt", default=os.getenv("MQTT_HOST", "localhost:1883"))
     ap.add_argument("--state-dir", default=os.getenv("EDGE_STATE_DIR", "/tmp/sinchai-edge"))
     ap.add_argument("--period", type=float, default=2.0)
+    ap.add_argument("--contactors", choices=("none", "simulated"), default=os.getenv("CONTACTORS", "none"),
+                    help="simulated: this computer also switches the simulated drive between pump, mill and cutter. On a real "
+                         "site the ESP32 firmware does this; here the pump is wired straight to the drive (none)")
     ap.add_argument("--demo-clock", type=float, default=0.0, metavar="SPEED",
                     help="play the plan's day at this many times the real speed (0 = use the real date and time)")
     a = ap.parse_args()
@@ -99,21 +132,14 @@ def main() -> None:
     mh, _, mp = a.mqtt.partition(":")
     up = MqttUplink(mh, int(mp or 1883), client_id=f"edge-{a.pump}")
     secret = (os.getenv("EDGE_SECRET") or "dev-only-secret").encode()
-    ec = EdgeController(a.pump, drive, secret, up, state_dir=Path(a.state_dir))
+    output = Changeover(drive, SimContactors(), current=None) if a.contactors == "simulated" else None
+    ec = EdgeController(a.pump, drive, secret, up, state_dir=Path(a.state_dir), output=output)
     with contextlib.suppress(ValueError, KeyError, TypeError):  # a damaged file: the platform sends the plan again
         ec.load_cached_plan()
     day = DemoDay(ec, DemoClock(a.demo_clock)) if a.demo_clock > 0 else RealDay(ec)
-    up.subscribe(f"sinchai/{a.pump}/plan", ec.receive_plan)
-
-    def on_cmd(msg: dict) -> None:
-        if msg.get("type") == "unlock":
-            ec.enter_code(msg["booking_id"], msg["code"])
-        elif msg.get("type") == "stop":
-            drive.stop()
-        elif msg.get("type") == "reset_fault":
-            ec.acknowledge(day.now())
-
-    up.subscribe(f"sinchai/{a.pump}/cmd", on_cmd)
+    inbox: SimpleQueue = SimpleQueue()
+    for topic, handle in (("plan", ec.receive_plan), ("cmd", commands(ec, day.now))):
+        up.subscribe(f"sinchai/{a.pump}/{topic}", lambda msg, handle=handle: inbox.put((handle, msg)))
     print(f"edge {a.pump} running", flush=True)
     last = ""
     while True:
@@ -124,7 +150,7 @@ def main() -> None:
             if str(e) != last:
                 print(f"step error: {e}", flush=True)
             last = str(e)
-        time.sleep(a.period)
+        serve(inbox, min(a.period, 1.0) if ec.switching else a.period)
 
 
 if __name__ == "__main__":

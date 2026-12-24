@@ -12,7 +12,7 @@ export function CloudStory({ snap, reload }: { snap: Snapshot | null; reload: ()
   const [step, setStep] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   if (!snap?.cloud_applied && !step) return null;
-  const calls = (snap?.callbacks ?? []).filter((c) => c.at >= "13:40" && c.change.kind !== "released");
+  const calls = (snap?.callbacks ?? []).filter((c) => c.at >= "13:40" && ["moved", "dropped", "added", "less"].includes(c.change.kind));
 
   const replay = async () => {
     setFailed(null);

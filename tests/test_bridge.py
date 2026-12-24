@@ -32,6 +32,7 @@ def world(seeded, tmp_path, monkeypatch):
     from sinchai_api import bridge, cluster, db, seed, state
     from sinchai_devices.adapter import InProcessAltivar
     from sinchai_devices.altivar_model import AltivarModel
+    from sinchai_devices.changeover import Changeover, SimContactors
     from sinchai_devices.demo_clock import DAY_S, DemoClock
     from sinchai_devices.sim_server import pv_profile
     from sinchai_edge.controller import EdgeController
@@ -48,10 +49,12 @@ def world(seeded, tmp_path, monkeypatch):
             self.clock = DemoClock(SPEED, lambda: self.t)
             self.boot()
 
-        def boot(self):
+        def boot(self, contactors=False):
             """The edge computer starts (again): only its disk is as it was."""
             model = AltivarModel(pv_kw=pv_profile("demo"), clock=self.clock.seconds)
             self.edge = EdgeController("P2", InProcessAltivar(model), b"dev-only-secret", self.broker, state_dir=tmp_path)
+            if contactors:  # --contactors simulated
+                self.edge.output = Changeover(self.edge.drive, SimContactors(), current=None)
             self.edge.load_cached_plan()
             self.day = DemoDay(self.edge, self.clock)
 
@@ -105,6 +108,28 @@ def test_one_demo_day_pumps_paid_bookings_and_writes_true_receipts(world):
     v = world.verify()
     assert v["ok"] and v["n_implausible"] == 0, (v["problems"], v["implausible"])
     assert all("2024-03-02T06:00" <= r[4] < r[5] <= "2024-03-02T18:30" for r in got), got
+
+
+def test_the_same_day_with_the_mill_and_the_cutter_on_the_drive(world):
+    from sinchai_api import db
+
+    world.boot(contactors=True)
+    plan = world.edge.plan.to_json()  # P2 sells only water, so two slots of the late morning go to the machines here
+    first, second = [s for s in plan["slots"] if s["start"][11:] >= "10:00"][:2]
+    for s, kind in ((first, "mill"), (second, "chaff")):
+        s.update(kind=kind, booking_id=None, m3=0.0)
+    world.edge.receive_plan({**plan, "version": plan["version"] + 1, "load_kwh": {"mill": 2.0, "chaff": 1.0}})
+    world.run(24)
+    kinds = {"mill", "chaff"}
+    said = [json.loads(raw) for topic, raw in world.broker.log if topic.endswith("/event")]
+    assert {e["load"] for e in said if e["type"] == "load_completed"} == kinds
+    assert not [e for e in said if e["type"] in ("changeover_failed", "drive_fault")]
+    water = world.receipts()
+    with db.session() as s:
+        loads = s.query(db.LedgerRow).filter(db.LedgerRow.pump_id == "P2", db.LedgerRow.kind.in_(kinds),
+                                             db.LedgerRow.start.like("2024-03-02%")).all()
+        assert {r.kind for r in loads} == kinds
+    assert len(water) > 3 and world.verify()["ok"] and world.verify()["n_implausible"] == 0
 
 
 def test_nothing_doubles_when_messages_repeat_and_the_day_starts_again(world):

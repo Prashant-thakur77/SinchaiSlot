@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from . import altivar_map as M
 from .altivar_model import AltivarModel
 
+MOTOR_KW = (3.7, 3.7, 1.5)  # rated power of configuration 0 pump, 1 flour mill, 2 chaff cutter
 COMM_TIMEOUT_DS = 50  # TTO, in 0.1 s: the drive waits 5 s for the controller
 
 
@@ -64,8 +65,10 @@ def decode_cnfs(v: int) -> int | None:
     return None if v == 0 else v - 1
 
 
-def _decode(regs: dict[int, int], rated_kw: float, source: str) -> DriveTelemetry:
+def _decode(regs: dict[int, int], motor_kw: tuple[float, ...], source: str) -> DriveTelemetry:
     A = M.addr
+    # OPR is a share of the rated power of the motor whose settings are active (CNFS). While it changes, nothing runs.
+    rated_kw = motor_kw[decode_cnfs(regs.get(A("CNFS"), 1)) or 0]
     eta = regs.get(A("ETA"), 0)
     unt = regs.get(A("UNT"), 1)
     aph_scale = {0: 0.001, 1: 1.0, 2: 1000.0}.get(unt & 0b11, 1.0)
@@ -90,7 +93,7 @@ class InProcessAltivar:
 
     def __init__(self, model: AltivarModel | None = None, rated_kw: float | None = None):
         self.model = model or AltivarModel()
-        self.rated_kw = rated_kw or self.model.pump.rated_kw
+        self.motor_kw = (rated_kw or self.model.pump.rated_kw, *self.model.config_kw[1:])
         self.cfg_bits = 0
 
     def _regs(self) -> dict[int, int]:
@@ -98,7 +101,7 @@ class InProcessAltivar:
         return dict(self.model.regs)
 
     def read_telemetry(self) -> DriveTelemetry:
-        return _decode(self._regs(), self.rated_kw, "Schneider Altivar Solar - simulated")
+        return _decode(self._regs(), self.motor_kw, "Schneider Altivar Solar - simulated")
 
     def _w(self, mn: str, v: int) -> None:
         self.model.write(M.addr(mn), v | self.cfg_bits if mn == "CMD" else v)
@@ -142,7 +145,7 @@ class AltivarModbusAdapter:
         from pymodbus.client import ModbusSerialClient, ModbusTcpClient
 
         self.unit = unit
-        self.rated_kw = rated_kw
+        self.motor_kw = (rated_kw, *MOTOR_KW[1:])
         self.cfg_bits = 0
         if serial_port:
             self.client = ModbusSerialClient(port=serial_port, baudrate=baudrate, parity="E", stopbits=1,
@@ -174,12 +177,12 @@ class AltivarModbusAdapter:
         # 3201..3209 are all documented (ETA RFR FRH LCR OTR ETI ULN UOP THD); 3210 is not, so OPR is read alone.
         for i, v in enumerate(self._read(base, 9)):
             regs[base + i] = v
-        for mn in ("OPR", "HMIS", "RFRD", "LFT"):
+        for mn in ("OPR", "HMIS", "RFRD", "LFT", "CNFS"):
             regs[A(mn)] = self._read(A(mn), 1)[0]
         aph, rth = self._read(A("APH"), 2)  # 3230, 3231
         regs[A("APH")], regs[A("RTH")] = aph, rth
         regs[A("UNT")] = self._read(A("UNT"), 1)[0]  # read after APH (NVE41295 p.66)
-        return _decode(regs, self.rated_kw, self.source)
+        return _decode(regs, self.motor_kw, self.source)
 
     def _wait_state(self, want: str, timeout_s: float = 3.0) -> None:
         t0 = time.monotonic()

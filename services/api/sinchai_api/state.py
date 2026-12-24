@@ -42,6 +42,7 @@ SLOT_MIN = 30
 DAY_START_H = 6
 N_SLOTS = 24  # 06:00 - 18:00
 CLOUD_AT = "13:40"
+STOOD_STILL = ("the pump stood still", "पंप रुका हुआ था")  # why a time changed, in English and Hindi
 
 
 def load_proof() -> dict:
@@ -142,6 +143,8 @@ class VillageState:
     battery_kwh: float = 6.0
     offers: dict = field(default_factory=dict)
     released: set[str] = field(default_factory=set)  # unpaid bookings that lost their held time
+    stood_since: datetime | None = None  # the machine stands still: a fault, a dry well, or a person said stop
+    waiting: list[str] = field(default_factory=list)  # bookings whose farmers were told so
     _slot_seen: int = -1
     neighbours: dict = field(default_factory=dict)  # pump id -> cluster.Neighbour
     joined: dict[str, str] = field(default_factory=dict)  # visitor's phone -> the farmer it plays
@@ -192,12 +195,13 @@ class VillageState:
         return [Scenario("P10", 0.3, q10), Scenario("P50", 0.4, q50), Scenario("P90", 0.3, q90)]
 
     def build_input(self, s, freeze_from_now: bool = False, extra: list[Request] | None = None,
-                    hold: bool = True) -> PlanInput:
+                    hold: bool = True, water_first: bool = False) -> PlanInput:
         """Plan input from the bookings and the current forecast. Past slots get zero sun in the copy the
         solver sees; the display and the plan-diff explainer keep the real forecast (self.scenarios).
 
         `hold` keeps every time already promised to a farmer: a new booking only gets sun that is still free. Only a
-        change in the weather re-plans without it."""
+        change in the weather re-plans without it. `water_first`: even the machine that is due now makes room, because
+        the pump stood still and a farmer is owed water."""
         self._sync_meter(s)
         reqs = self._requests(s) + list(extra or [])
         scen = self.scenarios_now()
@@ -214,6 +218,8 @@ class VillageState:
             # farmer cancelled or did not pay is free again, and so is the next slot if nothing was planned in it.
             for t in range(now_k, min(now_k + 60 // SLOT_MIN, N_SLOTS)):
                 a = self.plan.slots[t].action
+                if water_first and not a.startswith("req:"):
+                    continue
                 if not (a.startswith("req:") and a[4:] not in ids or a == "idle" and t > now_k):
                     frozen[t] = a
         if hold and self.plan is not None:
@@ -268,16 +274,18 @@ class VillageState:
             return max(self.edge.delivered_m3.get(self.edge.active.booking_id, 0.0)
                        - receipted(s, self.edge.active.booking_id)[0], 0.0)
 
-    def solve_plan(self, reason: str = "initial", freeze_from_now: bool = False, weather: bool = False) -> dict:
-        """Plan again. Times already promised stay where they are unless the weather changed."""
+    def solve_plan(self, reason: str = "initial", freeze_from_now: bool = False, cause: str = "bookings") -> dict:
+        """Plan again. Times already promised stay where they are unless the weather changed. `cause`: bookings, weather
+        or standstill."""
         with self.lock, db.session() as s:
-            inp = self.build_input(s, freeze_from_now, hold=not weather)
+            inp = self.build_input(s, freeze_from_now, hold=cause != "weather", water_first=cause == "standstill")
         plan = solve(inp)
-        return self.adopt(plan, inp, reason, self._display_scen, weather)
+        return self.adopt(plan, inp, reason, self._display_scen, cause)
 
-    def adopt(self, plan: Plan, inp: PlanInput, reason: str, display_scen: list[Scenario], weather: bool = False) -> dict:
+    def adopt(self, plan: Plan, inp: PlanInput, reason: str, display_scen: list[Scenario], cause: str = "bookings") -> dict:
         """Make `plan` the current plan: keep past slots as they ran, write slot times to bookings,
         explain the change, push it to the edge and publish it."""
+        weather = cause == "weather"
         with self.lock, db.session() as s:
             now_k = self.slot_index()
             old_plan, old_scen = self.plan, self.scenarios
@@ -305,7 +313,7 @@ class VillageState:
                 reason = reason.replace(bid, name)
             if old_plan is not None:
                 changes = [c.__dict__ for c in explain_diff(old_plan, plan, old_scen, display_scen, names)]
-                because = cause_of(old_plan, old_scen, display_scen, SLOT_MIN)
+                because = STOOD_STILL if cause == "standstill" else cause_of(old_plan, old_scen, display_scen, SLOT_MIN)
                 # Slots that already ran cannot have moved; drop artefacts from the frozen past.
                 cutoff = self.slot_label(now_k)
 
@@ -315,7 +323,7 @@ class VillageState:
 
                 kept = []
                 for c in changes:
-                    c["cause"] = "weather" if weather else "bookings"
+                    c["cause"] = cause
                     if c["subject"] == "battery":  # it fills up on what is left, whenever that is
                         continue
                     c["old_slots"] = [x for x in c["old_slots"] if x >= cutoff]
@@ -409,25 +417,93 @@ class VillageState:
             if self.slot_index() != self._slot_seen:
                 self._slot_seen = self.slot_index()
                 self._release_unpaid(self._slot_seen)
+                if self.stood_since is not None:
+                    self._tell_it_stopped()
                 if self._slot_seen >= N_SLOTS:
                     self.edge.finish_day(self.clock)
+                    self._owed_tomorrow()
             if not self.cloud_applied and hhmm >= CLOUD_AT:
                 self.cloud_applied = True
                 self.bus.publish(self.clock.isoformat(), "nowcast", {
                     "message": "Forecast band dropped: afternoon sun now tracking below P10",
                     "slots_affected": [self.slot_label(k) for k in range(self.slot_index(), N_SLOTS)
                                        if self.pv_actual[k] < 0.9 * self.q50[k] and self.q50[k] > 0.3]})
-                res = self.solve_plan(reason=f"cloud at {CLOUD_AT}", freeze_from_now=True, weather=True)
+                res = self.solve_plan(reason=f"cloud at {CLOUD_AT}", freeze_from_now=True, cause="weather")
                 self._callbacks_for(res["changes"])
-            n_before = len(self.edge.events)
-            self.edge.step(self.clock)
-            for ev in self.edge.events[n_before:]:
-                if ev["kind"] == "event":
-                    self._on_edge_event(ev)
+            self._at_controller(self.edge.step)
             t = self.edge.drive.read_telemetry()
             self.bus.publish(self.clock.isoformat(), "telemetry", {
                 **t.model_dump(), "pv_kw": round(self.pv_now(), 3), **(self.model.ui_extras() if self.model else {}),
                 "active_booking": self.edge.active.booking_id if self.edge.active else None})
+
+    def _at_controller(self, act: Any) -> None:
+        """Do one thing at the controller and deal with everything it reports back."""
+        with self.lock:
+            n_before = len(self.edge.events)
+            act(self.clock)
+            for ev in self.edge.events[n_before:]:
+                if ev["kind"] == "event":
+                    self._on_edge_event(ev)
+
+    # ---------------- a machine that stands still ----------------
+    def stop_machine(self) -> None:
+        """A person at the pump says stop. It holds until start_again()."""
+        self._at_controller(self.edge.stop)
+
+    def start_again(self) -> None:
+        """The cause is fixed and everybody is clear: reset the drive and plan what is left of the day."""
+        self._at_controller(self.edge.acknowledge)
+
+    def _tell_it_stopped(self) -> None:
+        """Phone the farmer whose time it is. Only once, and not when their water is already in the field."""
+        k = self.slot_index()
+        if self.plan is None or not 0 <= k < N_SLOTS or not self.plan.slots[k].action.startswith("req:"):
+            return
+        bid = self.plan.slots[k].action[4:]
+        with db.session() as s:
+            b = s.get(db.Booking, bid)
+        if bid in self.waiting or b is None or not b.paid or b.m3_delivered >= b.m3_requested - 0.3:
+            return
+        self.waiting.append(bid)
+        self._call(b.farmer_id, "callback_stopped", {"kind": "stopped", "subject": bid})
+
+    def _runs_again(self) -> None:
+        """Whoever lost their time gets the next free sun, before the mill, and hears it on the phone."""
+        since, self.stood_since = self.stood_since, None
+        waiting, self.waiting = self.waiting, []
+        if since is None or self.slot_index() >= N_SLOTS:
+            return
+        if self.clock > since:
+            res = self.solve_plan(reason=f"stood still {since:%H:%M} to {self.clock:%H:%M}", freeze_from_now=True, cause="standstill")
+            self._callbacks_for([c for c in res["changes"] if c.get("subject") not in waiting])
+        for bid in waiting:
+            self._tell_new_time(bid)
+
+    def _tell_new_time(self, bid: str) -> None:
+        from .agents.saathi import fmt_range
+
+        mine = [sp for sp in self.plan.slots[self.slot_index():] if sp.action == f"req:{bid}"]
+        with db.session() as s:
+            b = s.get(db.Booking, bid)
+        left = b.m3_requested - b.m3_delivered
+        today = min(sum(sp.water_m3.get("P50", 0.0) for sp in mine), left)
+        change = {"kind": "again" if mine else "tomorrow", "subject": bid, "new_m3": round(today, 1), "rest_m3": round(left - today, 1)}
+        if not mine:
+            self._call(b.farmer_id, "callback_again_tomorrow", change)
+            return
+        when = fmt_range([self.slot_label(sp.slot) for sp in mine])
+        now = self.clock.strftime("%H:%M")
+        when = now + when[5:] if when[:5] < now else when
+        self._call(b.farmer_id, "callback_again_partial" if left - today > 2 else "callback_again", change,
+                   new=when, today=round(today), rest=round(left - today))
+
+    def _owed_tomorrow(self) -> None:
+        """The day ended while the machine stood still."""
+        waiting, self.waiting = self.waiting, []
+        for bid in waiting:
+            with db.session() as s:
+                b = s.get(db.Booking, bid)
+            self._call(b.farmer_id, "callback_again_tomorrow", {"kind": "tomorrow", "subject": bid})
 
     def _release_unpaid(self, k: int) -> None:
         """A held time that is not paid half an hour before it starts goes to the next farmer or the mill."""
@@ -467,6 +543,11 @@ class VillageState:
 
         typ = ev.get("type")
         self.bus.publish(self.clock.isoformat(), "edge", ev)
+        if typ in ("stopped", "drive_fault", "dry_run_cutoff") and self.stood_since is None:
+            self.stood_since = self.clock
+            self._tell_it_stopped()
+        if typ == "acknowledged":
+            self._runs_again()
         if typ == "load_completed":
             with db.session() as s:
                 r = record_load_receipt(s, self.pump_id, ev["load"], ev["kwh"], datetime.fromisoformat(ev["start"]),

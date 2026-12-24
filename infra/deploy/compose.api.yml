@@ -26,7 +26,8 @@ services:
     build: {context: ../.., dockerfile: services/Dockerfile}
     image: sinchaislot-py
     # Only Caddy can reach this container, so its forwarded address is trusted.
-    command: ["uvicorn", "sinchai_api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+    # Caddy keeps idle connections for 120 s; closing them earlier here could cut off a request on its way.
+    command: ["uvicorn", "sinchai_api.main:app", "--host", "0.0.0.0", "--port", "8000", "--timeout-keep-alive", "150", "--proxy-headers", "--forwarded-allow-ips", "*"]
     environment:
       DATABASE_URL: postgresql+psycopg://sinchai:${POSTGRES_PASSWORD:-sinchai}@db:5432/sinchai
       REDIS_URL: redis://redis:6379/0

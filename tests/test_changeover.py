@@ -77,7 +77,8 @@ def test_stuck_contactor_aborts_with_everything_off():
     c = Changeover(d, k)
     log = c.run("chaff", clock)
     assert log[-1]["step"] == "failed" and "FCF1" in log[-1]["detail"]
-    assert not k.closed["K3"] and m.config == 0 and c.current == "pump"
+    assert not k.closed["K3"] and m.config == 0
+    assert c.current is None and not c.ready("pump"), "a welded pump contactor must be found again, not trusted"
 
 
 def test_contactor_that_will_not_close_aborts():

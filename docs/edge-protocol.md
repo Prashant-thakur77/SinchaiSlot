@@ -7,8 +7,8 @@ One protocol for the Python edge simulator (`services/edge/sinchai_edge`) and th
 |---|---|---|---|
 | `sinchai/<pump>/plan` | cloud → edge | yes | `{pump_id, version, budget_remaining_m3, load_kwh: {mill, chaff, battery}, slots: [{start, end, kind, booking_id, m3, paid}]}`; `kind` is `water`, `mill`, `chaff`, `battery` or `idle` |
 | `sinchai/<pump>/cmd` | cloud → edge | no | `{type: "unlock", booking_id, code}` · `{type: "stop"}` · `{type: "reset_fault"}` · `{type: "time", local_epoch}` |
-| `sinchai/<pump>/telemetry` | edge → cloud | no | drive telemetry (state, freq_hz, power_kw, energy_kwh, fault, ...) + `active_booking`, `budget_left_m3` |
-| `sinchai/<pump>/event` | edge → cloud | no | `plan_accepted`, `unlocked`, `unlock_rejected`, `slot_started`, `slot_completed {start, ts, m3, kwh, method}`, `load_completed {load, day, start, ts, kwh}`, `changeover {from, to, seconds}`, `changeover_failed {why}`, `mill_low_sun`, `start_failed`, `restart`, `acknowledged`, `drive_fault {fault, lft}`, `dry_run_cutoff`, `budget_cutoff` |
+| `sinchai/<pump>/telemetry` | edge → cloud | no | drive telemetry (state, freq_hz, power_kw, energy_kwh, fault, ...) + `active_booking`, `load`, `budget_left_m3`; the firmware adds `drive_ok`, `contactors: {K1, K2, K3}`, `charger_on`, `held` |
+| `sinchai/<pump>/event` | edge → cloud | no | `plan_accepted`, `unlocked`, `unlock_rejected`, `slot_started`, `slot_completed {start, ts, m3, kwh, method}`, `load_completed {load, day, start, ts, kwh}`, `changeover {from, to, seconds}`, `changeover_failed {why}`, `mill_low_sun`, `start_failed`, `restart`, `stopped`, `acknowledged {fault}`, `drive_fault {fault, lft}`, `dry_run_cutoff`, `budget_cutoff`; the firmware adds `boot {plan_version}`, `clock_set` and `bad_message {why}` |
 
 Rules
 - `start`/`end` are local ISO times to the minute; a slot runs only if `kind = water`, `paid = true`
@@ -21,6 +21,9 @@ Rules
 - Slots of one booking that follow each other are one run and one receipt. A new plan does not interrupt the
   farmer whose water is running.
 - Events are stamped when they happen, not when they are sent.
+- `stop` holds: nothing starts again until somebody sends `reset_fault`, not for the next farmer and not after a power cut, because
+  whoever stopped the machine may have a hand in it. The red button on the cabinet does not depend on any of this: it is
+  wired to the drive's STO input.
 - With no clock (no NTP yet and no `time` command after a power cut) the pump stays off.
 - The edge keeps working with no uplink: plan, unlock counter, delivered volumes and budget use are
   persisted to flash/disk; telemetry and events queue in an outbox and flush in order on reconnect. The firmware
@@ -39,7 +42,11 @@ One drive, several machines
 - `load_completed` carries the machine's energy for the day so far. The platform writes a receipt for the
   difference from earlier receipts, as it does for water.
 - A contactor that sticks or does not close stops everything (`changeover_failed`). Nothing starts again until
-  somebody sends `reset_fault`.
+  somebody sends `reset_fault`, and then all three contactors are checked again.
+- A slot that ends, a fault or a `stop` during a changeover leaves the next motor off.
+- The drive reports power as a share of the rated power of the motor it is set for: 3.7 kW pump, 3.7 kW mill, 1.5 kW cutter.
+- The firmware has no meter on the battery charger, so it reports only whether the charger is allowed. The Python controller
+  also reports its energy.
 - A drive that does not answer, or stops by itself, is started again every 30 seconds.
 
 Unlock codes

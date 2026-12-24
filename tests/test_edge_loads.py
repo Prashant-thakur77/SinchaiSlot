@@ -4,6 +4,7 @@ batteries off the array while the drive is tracking the sun, and writes one tota
 from datetime import datetime, timedelta
 
 import pytest
+from sinchai_devices import altivar_map as M
 from sinchai_devices.adapter import InProcessAltivar
 from sinchai_devices.altivar_model import AltivarModel
 from sinchai_devices.changeover import Changeover, SimContactors
@@ -117,6 +118,110 @@ def test_stuck_contactor_stops_everything_until_someone_looks():
     r.edge.acknowledge(r.t)
     r.run(10)
     assert r.edge.tripped is None and r.edge.active.kind == "mill"
+
+
+def test_a_fault_while_the_next_motor_starts_ends_the_changeover_and_a_reset_clears_it():
+    r = Rig([slot("10:00", "11:00", "mill")])
+    while r.edge.output.state != "start":
+        r.run(1 / 60)
+    r.model.inject_fault("OCF")
+    r.run(2)
+    assert not r.edge.switching and r.edge.tripped == "OCF", "a fault must not leave the changeover hanging"
+    assert r.model.state != "operation_enabled"
+    r.edge.acknowledge(r.t)
+    r.run(5)
+    assert r.edge.active.kind == "mill" and r.model.state == "operation_enabled"
+
+
+@pytest.mark.parametrize("kind", ["water", "mill"])
+def test_stop_holds_until_somebody_lets_it_go(kind, tmp_path):
+    r = Rig([slot("10:00", "11:00", kind, "B1" if kind == "water" else None, 100.0), slot("11:00", "12:00", "water", "B2", 50.0)],
+            state_dir=tmp_path)
+    r.run(10)
+    assert r.model.state == "operation_enabled"
+    r.edge.stop(r.t)
+    r.run(30)
+    assert r.model.state != "operation_enabled" and r.edge.active is None
+    assert len(r.events("stopped")) == 1 and r.edge.status()["held"] is True
+    r.edge = EdgeController("P1", r.edge.drive, b"test-secret", MemoryUplink(), state_dir=tmp_path, output=r.edge.output)
+    r.edge.load_cached_plan()  # a power cut in between
+    r.run(30)
+    assert r.model.state != "operation_enabled", "not for the next farmer and not after a power cut either"
+    r.edge.acknowledge(r.t)
+    r.run(5)
+    assert r.edge.active.booking_id == "B2" and r.edge.status()["held"] is False
+
+
+def test_stop_during_a_changeover_leaves_the_next_motor_off():
+    r = Rig([slot("10:00", "11:00", "mill")])
+    while r.edge.output.state != "select":
+        r.run(1 / 60)
+    r.edge.stop(r.t)
+    r.run(5)
+    assert not r.edge.switching and r.model.state != "operation_enabled" and r.edge.active is None
+
+
+def test_a_motor_whose_slot_ended_during_the_changeover_is_not_started():
+    r = Rig([slot("10:00", "10:20", "water", "B1", 100.0), slot("10:20", "10:21", "mill"), slot("10:21", "11:00", "idle")])
+    r.edge.output.stop_timeout_s = 300
+    r.model.regs[M.addr("DEC")] = 900  # a 90 s ramp: the mill's minute is over before its contactor is in
+    r.run(25)
+    assert not r.edge.switching and r.contactors.closed["K2"]
+    assert r.model.state != "operation_enabled" and r.edge.kwh_by_booking.get(f"mill:{DAY}", 0.0) == 0.0
+
+
+def test_a_contactor_still_welded_after_the_reset_is_found_again():
+    r = Rig([slot("10:00", "10:30", "mill"), slot("10:30", "11:30", "water", "B1", 100.0)])
+    r.contactors.stuck_closed = "K1"
+    r.run(5)
+    assert r.edge.tripped == "changeover"
+    r.run(30)  # the water slot has begun
+    r.edge.acknowledge(r.t)  # acknowledged without freeing it
+    r.run(5)
+    assert r.edge.tripped == "changeover" and r.model.state != "operation_enabled"
+    r.contactors.stuck_closed = None
+    r.contactors.set("K1", False)
+    r.edge.acknowledge(r.t)
+    r.run(5)
+    assert r.edge.active.booking_id == "B1" and r.contactors.closed == {"K1": True, "K2": False, "K3": False}
+
+
+def test_a_drive_that_is_silent_when_the_motor_should_start_is_tried_again(monkeypatch):
+    r = Rig([slot("10:00", "11:00", "mill")])
+    real, calls = r.edge.drive.start, []
+
+    def start(hz):
+        calls.append(hz)
+        if len(calls) < 3:
+            raise TimeoutError("no reply on Modbus")
+        real(hz)
+
+    monkeypatch.setattr(r.edge.drive, "start", start)
+    r.run(5)
+    assert r.edge.active.kind == "mill" and r.events("start_failed") and r.contactors.closed["K2"]
+
+
+def test_a_stop_the_drive_did_not_hear_still_gives_the_farmer_a_receipt(monkeypatch):
+    r = Rig([slot("10:00", "10:20", "water", "B1", 100.0), slot("10:20", "11:00", "idle")])
+    r.run(15)
+    real, calls = r.edge.drive.stop, []
+
+    def stop():
+        calls.append(1)
+        if len(calls) < 3:
+            raise OSError("no reply on Modbus")
+        real()
+
+    monkeypatch.setattr(r.edge.drive, "stop", stop)
+    r.run(10)
+    assert len(r.events("slot_completed")) == 1 and r.model.state != "operation_enabled"
+
+
+def test_the_cutter_is_metered_against_its_own_motor():
+    r = Rig([slot("10:00", "11:00", "chaff")])
+    r.run(30)
+    t = r.edge.drive.read_telemetry()
+    assert t.power_kw == pytest.approx(1.5, abs=0.02) and t.power_pct == pytest.approx(100, abs=1), "OPR is a share of this motor's power"
 
 
 def test_a_drive_that_does_not_answer_is_tried_again(monkeypatch):

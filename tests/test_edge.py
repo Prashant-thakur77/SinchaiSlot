@@ -132,3 +132,20 @@ def test_restart_in_mid_run_keeps_the_start_time_and_the_energy(tmp_path):
     done = [e for e in ec2.events if e.get("type") == "slot_completed"]
     assert len(done) == 1 and done[0]["start"][:16] == "2024-12-10T10:00"
     assert done[0]["kwh"] > kwh
+
+
+def test_messages_wait_for_the_control_loop_and_a_bad_one_is_skipped(capsys, tmp_path):
+    from queue import SimpleQueue
+
+    from sinchai_edge.run import commands, serve
+
+    ec, _, _, clk = setup(tmp_path)
+    inbox: SimpleQueue = SimpleQueue()
+    on_cmd = commands(ec, lambda: clk.t)
+    for msg in ({"type": "unlock"}, None, {"type": "no such thing"}, {"type": "stop"}):
+        inbox.put((on_cmd, msg))
+    serve(inbox, 0.05)
+    assert ec.held and capsys.readouterr().out.count("ignored a message") == 2
+    inbox.put((on_cmd, {"type": "reset_fault"}))
+    serve(inbox, 0.05)
+    assert not ec.held

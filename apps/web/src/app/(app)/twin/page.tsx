@@ -71,14 +71,17 @@ export default function TwinPage() {
     }
     if (e.kind === "nowcast") push(String((e as unknown as { message: string }).message));
     if (e.kind === "callback") {
-      const c = e as unknown as { name: string; language: string };
-      push(`Saathi calls ${c.name} (${c.language}) with the new time`);
+      const c = e as unknown as { name: string; language: string; change?: { kind?: string } };
+      const about = c.change?.kind === "stopped" ? "to say that the pump has stopped" : "with the new time";
+      push(`Saathi calls ${c.name} (${c.language}) ${about}`);
     }
     if (e.kind === "edge") {
       const ev = e as unknown as { type: string; booking_id?: string; fault?: string };
       if (ev.type === "slot_started") push(`Pump started for booking ${ev.booking_id}`);
       if (ev.type === "unlocked") push(`Booking ${ev.booking_id} paid: unlock code accepted by the pump`);
       if (ev.type === "drive_fault") push(`Drive fault ${ev.fault}`);
+      if (ev.type === "stopped") push("Somebody stopped the machine. It stays off until they start it again");
+      if (ev.type === "acknowledged") push("The machine may run again: the rest of the day is planned anew");
     }
     if (e.kind === "joined") push(`A phone joined the village as ${(e as unknown as { name: string }).name}`);
   }, [refreshLedger]);

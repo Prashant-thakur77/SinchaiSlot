@@ -525,13 +525,21 @@ def request_part(ctx: ToolContext, inp: PartIn) -> dict:
     return {"requested": True, "part": inp.part, "quantity": inp.quantity, "status": "queued for the FPO store"}
 
 
-@tool("reset_fault", "Reset the drive fault after the cause is fixed (needs confirmation).", ("operator", "system"),
+@tool("reset_fault", "Clear a fault or a stop after the cause is fixed, and plan the rest of the day again (needs confirmation).", ("operator", "system"),
       confirm=True)
 def reset_fault(ctx: ToolContext, inp: Empty) -> dict:
     st = get_state()
-    st.edge.acknowledge(st.clock)
+    st.start_again()
     t = st.edge.drive.read_telemetry()
     return {"state": t.state, "fault": t.fault}
+
+
+@tool("stop_machine", "Stop the machine that is running, at once. It stays off until reset_fault. No confirmation: a hand may be in the belt.",
+      ("operator", "system"))
+def stop_machine(ctx: ToolContext, inp: Empty) -> dict:
+    st = get_state()
+    st.stop_machine()
+    return {"held": st.edge.held, "at": st.clock.strftime("%H:%M")}
 
 
 class InjectIn(BaseModel):

@@ -94,6 +94,25 @@ test("cluster shows three pumps and a Pump Passport with a scorecard", async ({ 
   await expect(page.getByRole("img", { name: /Scorecard \d+ of 100/ })).toBeVisible();
 });
 
+test("the operator stops the machine; it stays off until somebody starts it @mobile", async ({ page, request }) => {
+  await request.post("/api/demo/reset");
+  await request.post("/api/demo/run_to", { data: { hhmm: "09:40" } });
+  await page.goto("/mitra");
+  await page.getByRole("button", { name: "English" }).click();
+  await page.getByRole("button", { name: "Stop the machine" }).click();
+  await expect(page.getByRole("heading", { name: "The machine is stopped" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop the machine" })).toHaveCount(0);
+  await request.post("/api/demo/run_to", { data: { hhmm: "10:10" } });
+  await expect(page.getByText("STOP", { exact: true })).toBeVisible();
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+  expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
+  await page.getByRole("button", { name: "Start it again" }).click();
+  await expect(page.getByText("Is everybody away from the machine")).toBeVisible();
+  await page.getByRole("button", { name: "Yes, start it" }).click();
+  await expect(page.getByRole("heading", { name: "The machine is stopped" })).toHaveCount(0);
+  await request.post("/api/demo/reset");
+});
+
 test("Saur Mitra reads the sample soil card and applies it @mobile", async ({ page }) => {
   await page.goto("/mitra");
   await page.getByRole("button", { name: "मिट्टी" }).click();

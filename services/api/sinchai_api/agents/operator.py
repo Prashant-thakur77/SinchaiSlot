@@ -10,6 +10,7 @@ from . import runtime
 from .nlu import parse
 
 FAULT_RE = re.compile(r"\b([A-Z]{2,4}[0-9]?)\b")
+STOP_RE = re.compile(r"\bstop\b|\broko\b|\brok do\b|रोको|रोक दो|रोक दीजिए|बंद करो|बंद कर दो|band karo")
 
 
 def copilot(session_id: str, text: str, step: int = 0, observation: str = "") -> dict:
@@ -24,6 +25,9 @@ def copilot(session_id: str, text: str, step: int = 0, observation: str = "") ->
         r = run.call(pend.tool, pend.args, ctx, confirmed=True)
         return {**run.finish(f"Done: {pend.tool}"), "result": r}
     tl = text.lower()
+    if STOP_RE.search(tl):
+        r = run.call("stop_machine", {}, ctx)
+        return {**run.finish("मशीन रोक दी। जब तक आप चालू नहीं करेंगे, बंद रहेगी। | Stopped. It stays off until you start it again."), "result": r}
     codes = [c for c in FAULT_RE.findall(text) if c in _fault_codes()]
     if codes or any(k in tl for k in ("fault", "फ़ॉल्ट", "फॉल्ट", "error", "band", "बंद", "trip", "diagnos")):
         r = run.call("diagnose", {"fault_code": codes[0] if codes else None, "symptoms": text, "step": step,

@@ -7,15 +7,15 @@ import { OPERATOR_TOKEN, postJSON, useApi } from "@/lib/api";
 type Booking = { id: string; pump_id: string; farmer_id: string; farmer: string; tenant: boolean; crop: string | null; slot_start: string | null; slot_end: string | null; m3: number; m3_delivered: number; price_rs: number; status: string; paid: boolean; channel: string };
 type Cash = { paid_rs: number; due_rs: number; bookings: number; saur_mitra_share_rs: number };
 type Budget = { season: string; season_cap_m3: number; used_m3: number; used_fraction: number; alert: boolean };
-type Drive = { state: string; fault: string | null; fault_name: string | null; freq_hz: number; power_kw: number };
+type Drive = { state: string; fault: string | null; fault_name: string | null; freq_hz: number; power_kw: number; held?: boolean; stood_since?: string | null };
 type Issue = { id: number; kind: string; note: string; status: string; at: string };
 type Offer = { eligible: boolean; pay_now_rs: number; after_harvest_rs: number; fee_rs: number; due: string | null; reason_hi: string; reason_en: string };
 type SoilRes = { taw_mm_per_m: number; taw_basis: string; texture_hi: string | null; irrigate_when_depleted_mm: number; default_irrigate_when_depleted_mm: number; interval_change: number; ratings: Record<string, string | null>; ph_class: string | null; flags: { en: string; hi: string }[]; card: Record<string, number | string | null> };
 type Diag = { step?: number; of?: number; instruction_en: string; instruction_hi: string | null; done: boolean };
 
 const T = {
-  hi: { today: "आज", cash: "पैसा", alerts: "अलर्ट", fix: "मरम्मत", water: "पानी", collect: "नकद लिया", paid: "भुगतान हो गया", noSlot: "आज समय नहीं", confirm: "पक्का करें", cancel: "रहने दें", code: "कोड", due: "बाकी", got: "जमा", share: "आपका हिस्सा", offline: "इंटरनेट नहीं है: पिछला डेटा दिखा रहे हैं", nofault: "ड्राइव ठीक चल रहा है", start: "मरम्मत शुरू करें", next: "हो गया, आगे", reset: "ड्राइव रीसेट करें", budget: "भूजल बजट", fault: "फ़ॉल्ट", m3: "घन मीटर", rs: "₹", tenant: "बटाईदार", lang: "English", issues: "शिकायतें", harvest: "आधा अभी, बाकी फ़सल के बाद", later: "फ़सल के बाद", soil: "मिट्टी", scan: "नमूना कार्ड पढ़ें", upload: "कार्ड की फ़ोटो लें", farmerPick: "किसान", useCard: "खेत पर लागू करें", applied: "लागू हो गया", water_every: "पानी तब दें जब इतना सूखे", manual: "फ़ोटो नहीं पढ़ी जा सकी: मान हाथ से भरें" },
-  en: { today: "Today", cash: "Cash", alerts: "Alerts", fix: "Repair", water: "water", collect: "Cash received", paid: "Paid", noSlot: "no slot today", confirm: "Confirm", cancel: "Cancel", code: "Code", due: "Due", got: "Collected", share: "Your share", offline: "Offline: showing the last saved data", nofault: "Drive is running normally", start: "Start the guided fix", next: "Done, next", reset: "Reset the drive", budget: "Groundwater budget", fault: "Fault", m3: "m³", rs: "₹", tenant: "tenant", lang: "हिंदी", issues: "Complaints", harvest: "Half now, rest after harvest", later: "after harvest", soil: "Soil", scan: "Read the sample card", upload: "Photograph a card", farmerPick: "Farmer", useCard: "Apply to the plot", applied: "Applied", water_every: "Water when the root zone has dried by", manual: "Photo could not be read: type the values" },
+  hi: { today: "आज", cash: "पैसा", alerts: "अलर्ट", fix: "मरम्मत", water: "पानी", collect: "नकद लिया", paid: "भुगतान हो गया", noSlot: "आज समय नहीं", confirm: "पक्का करें", cancel: "रहने दें", code: "कोड", due: "बाकी", got: "जमा", share: "आपका हिस्सा", offline: "इंटरनेट नहीं है: पिछला डेटा दिखा रहे हैं", nofault: "ड्राइव ठीक चल रहा है", start: "मरम्मत शुरू करें", next: "हो गया, आगे", reset: "ड्राइव रीसेट करें", budget: "भूजल बजट", fault: "फ़ॉल्ट", m3: "घन मीटर", rs: "₹", tenant: "बटाईदार", lang: "English", issues: "शिकायतें", harvest: "आधा अभी, बाकी फ़सल के बाद", later: "फ़सल के बाद", soil: "मिट्टी", scan: "नमूना कार्ड पढ़ें", upload: "कार्ड की फ़ोटो लें", farmerPick: "किसान", useCard: "खेत पर लागू करें", applied: "लागू हो गया", water_every: "पानी तब दें जब इतना सूखे", manual: "फ़ोटो नहीं पढ़ी जा सकी: मान हाथ से भरें", stop: "मशीन रोकें", held: "मशीन रुकी है", heldSince: "{at} से रुकी है।", heldNote: "अपने आप नहीं चलेगी, अगले किसान के लिए भी नहीं। जिनका पानी बाकी है, उन्हें फ़ोन कर दिया है।", again: "फिर चालू करें", againAsk: "क्या सब लोग मशीन से दूर हैं और ढक्कन बंद है?", againYes: "हाँ, चालू करें" },
+  en: { today: "Today", cash: "Cash", alerts: "Alerts", fix: "Repair", water: "water", collect: "Cash received", paid: "Paid", noSlot: "no slot today", confirm: "Confirm", cancel: "Cancel", code: "Code", due: "Due", got: "Collected", share: "Your share", offline: "Offline: showing the last saved data", nofault: "Drive is running normally", start: "Start the guided fix", next: "Done, next", reset: "Reset the drive", budget: "Groundwater budget", fault: "Fault", m3: "m³", rs: "₹", tenant: "tenant", lang: "हिंदी", issues: "Complaints", harvest: "Half now, rest after harvest", later: "after harvest", soil: "Soil", scan: "Read the sample card", upload: "Photograph a card", farmerPick: "Farmer", useCard: "Apply to the plot", applied: "Applied", water_every: "Water when the root zone has dried by", manual: "Photo could not be read: type the values", stop: "Stop the machine", held: "The machine is stopped", heldSince: "Stopped since {at}.", heldNote: "It will not start by itself, not even for the next farmer. Whoever is waiting for water has been called.", again: "Start it again", againAsk: "Is everybody away from the machine and the cover closed?", againYes: "Yes, start it" },
 };
 
 const CROP_HI: Record<string, string> = { wheat: "गेहूँ", maize: "मक्का", paddy: "धान", potato: "आलू", veg_summer: "सब्ज़ी", fallow: "परती" };
@@ -39,7 +39,7 @@ export default function MitraPage() {
   const { data: allBookings, error, reload } = useApi<Booking[]>("/api/bookings", 4000);
   const bookings = useMemo(() => allBookings?.filter((b) => (b.pump_id ?? "P1") === "P1"), [allBookings]);
   const { data: budget } = useApi<Budget>("/api/budget", 8000);
-  const { data: drive } = useApi<Drive>("/api/drive", 3000);
+  const { data: drive, reload: reloadDrive } = useApi<Drive>("/api/drive", 3000);
   const { data: snap } = useApi<{ clock: string }>("/api/state", 3000);
   const { data: issues } = useApi<Issue[]>("/api/issues", 8000);
   const [cashBook, setCashBook] = useState<Cash | null>(null);
@@ -49,6 +49,8 @@ export default function MitraPage() {
   const [step, setStep] = useState(0);
   const [online, setOnline] = useState(true);
   const [offer, setOffer] = useState<Offer | null>(null);
+  const [askStart, setAskStart] = useState(false);
+  const [sending, setSending] = useState(false);
   const [laterNote, setLaterNote] = useState<Record<string, string>>({});
   const [soilFarmer, setSoilFarmer] = useState("H01");
   const [card, setCard] = useState<Record<string, number | string | null> | null>(null);
@@ -117,7 +119,20 @@ export default function MitraPage() {
     setDiag(r.diagnosis);
     setStep(k);
   };
+  const machine = async (what: "stop" | "reset") => {
+    setSending(true);
+    try {
+      await postJSON(`/api/drive/${what}`);
+      setAskStart(false);
+      await reloadDrive();
+    } catch {
+      /* the banner above says that the server is away; the button stays where it is */
+    } finally {
+      setSending(false);
+    }
+  };
   const alerts = [
+    ...(drive?.held ? [{ k: "held", text: `${t.held} (${drive.stood_since ?? ""})`, red: true }] : []),
     ...(drive?.fault ? [{ k: "fault", text: `${t.fault} ${drive.fault}: ${drive.fault_name}`, red: true }] : []),
     ...(budget ? [{ k: "budget", text: `${t.budget}: ${Math.round(budget.used_fraction * 100)}% (${Math.round(budget.used_m3)} / ${Math.round(budget.season_cap_m3)} ${t.m3})`, red: budget.alert }] : []),
   ];
@@ -131,8 +146,8 @@ export default function MitraPage() {
           <div className="text-[13px] text-[#3d4a43]">Pump P1 · Sunita Kumari</div>
         </div>
         <div className="flex items-center gap-2">
-          <span className={`rounded-full px-2.5 py-1 text-[13px] font-medium ${drive?.fault ? "bg-fault text-white" : "bg-[#14652a] text-white"}`}>
-            {drive?.fault ? drive.fault : drive?.state === "operation_enabled" ? `${drive.freq_hz.toFixed(0)} Hz` : "RDY"}
+          <span className={`rounded-full px-2.5 py-1 text-[13px] font-medium ${drive?.fault || drive?.held ? "bg-fault text-white" : "bg-[#14652a] text-white"}`}>
+            {drive?.held ? "STOP" : drive?.fault ? drive.fault : drive?.state === "operation_enabled" ? `${drive.freq_hz.toFixed(0)} Hz` : "RDY"}
           </span>
           <button onClick={() => setLang(lang === "hi" ? "en" : "hi")} className="rounded-full border border-ink/20 px-3 py-1.5 text-[13px]">
             {t.lang}
@@ -155,9 +170,32 @@ export default function MitraPage() {
                   <div className="h-full rounded-full bg-white transition-[width] duration-700" style={{ width: `${Math.min(100, (now.m3_delivered / Math.max(1, now.m3)) * 100)}%` }} />
                 </div>
               )}
+              <button onClick={() => machine("stop")} disabled={sending} className="deva mt-4 min-h-14 w-full rounded-xl bg-fault text-[18px] font-semibold text-white disabled:opacity-60">
+                {t.stop}
+              </button>
             </section>
           );
         })()}
+        {tab === "today" && drive?.held && (
+          <section aria-live="assertive" className="rounded-2xl border-2 border-fault bg-[#fffcf4] p-4">
+            <h2 className="deva text-[20px] font-semibold text-fault">{t.held}</h2>
+            <p className="deva mt-1 text-[15px]">
+              {drive.stood_since && <b className="font-semibold">{t.heldSince.replace("{at}", drive.stood_since)} </b>}
+              {t.heldNote}
+            </p>
+            {askStart ? (
+              <div className="mt-4">
+                <p className="deva text-[17px] font-semibold">{t.againAsk}</p>
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  <button onClick={() => setAskStart(false)} className="deva min-h-12 rounded-xl border border-ink/20 text-[16px]">{t.cancel}</button>
+                  <button onClick={() => machine("reset")} disabled={sending} className="deva min-h-12 rounded-xl bg-[#14652a] text-[16px] font-semibold text-white disabled:opacity-60">{t.againYes}</button>
+                </div>
+              </div>
+            ) : (
+              <button onClick={() => setAskStart(true)} className="deva mt-4 min-h-12 w-full rounded-xl bg-ink text-[17px] font-semibold text-paper">{t.again}</button>
+            )}
+          </section>
+        )}
         {tab === "today" &&
           (bookings ?? []).map((b) => (
             <article key={b.id} className="rounded-2xl border border-ink/15 bg-[#fffcf4] bg-[repeating-linear-gradient(0deg,transparent_0_27px,rgba(20,40,30,.06)_27px_28px)] p-4">

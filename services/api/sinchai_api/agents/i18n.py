@@ -175,6 +175,12 @@ T: dict[str, dict[str, str]] = {
         "bho": "{old} बजे वाला समय रउरा खातिर रोकल रहे, बाकिर आधा घंटा पहिले ले पइसा ना मिलल, एह से ऊ दोसरा के मिलल।",
         "en": "The {old} time was held for you, but it was still unpaid half an hour before it started, so it went to the next in line.",
     },
+    "why_stopped": {
+        "hi": "पंप कुछ देर रुका रहा और {at} बजे फिर चला, इसलिए आपका समय अब {new} बजे है।",
+        "mai": "पंप किछु काल रुकल रहल आ {at} बजे फेर चलल, तैं अहाँक समय आब {new} बजे अछि।",
+        "bho": "पंप कुछ देर रुकल रहल आ {at} बजे फेर चलल, एही से रउरा समय अब {new} बजे बा।",
+        "en": "The pump stood still for a while and ran again at {at}, so your time is now {new}.",
+    },
     "why_none": {
         "hi": "आपके समय में कोई बदलाव नहीं हुआ है।", "mai": "अहाँक समय मे कोनो बदलाव नै भेल अछि।",
         "bho": "रउरा समय में कवनो बदलाव नइखे भइल।", "en": "Your time has not changed.",
@@ -236,6 +242,30 @@ T: dict[str, dict[str, str]] = {
         "mai": "प्रणाम {name} जी। रौदक एकटा समय खाली भेल अछि। आब अहाँक पानि {new} बजे, आइ करीब {today} घन मीटर।",
         "bho": "प्रणाम {name} जी। घाम के एगो समय खाली भइल बा। अब रउरा पानी {new} बजे, आज करीब {today} घन मीटर।",
         "en": "Hello {name}. Some sun has become free. Your water is now {new}, about {today} cubic metres today.",
+    },
+    "callback_stopped": {
+        "hi": "नमस्ते {name} जी। पंप अभी रुका हुआ है। आपका पानी बाकी है, पंप चलते ही फ़ोन करेंगे।",
+        "mai": "प्रणाम {name} जी। पंप एखन रुकल अछि। अहाँक पानि बाँकी अछि, पंप चलिते फोन करब।",
+        "bho": "प्रणाम {name} जी। पंप अभी रुकल बा। रउरा पानी बाकी बा, पंप चलते फोन करब।",
+        "en": "Hello {name}. The pump has stopped for now. Your water is still owed to you, and we will call as soon as it runs again.",
+    },
+    "callback_again": {
+        "hi": "नमस्ते {name} जी। पंप फिर चल पड़ा है। आपका पानी अब {new} बजे, आज लगभग {today} घन मीटर।",
+        "mai": "प्रणाम {name} जी। पंप फेर चलि पड़ल अछि। अहाँक पानि आब {new} बजे, आइ करीब {today} घन मीटर।",
+        "bho": "प्रणाम {name} जी। पंप फेर चल पड़ल बा। रउरा पानी अब {new} बजे, आज करीब {today} घन मीटर।",
+        "en": "Hello {name}. The pump runs again. Your water is now {new}, about {today} cubic metres today.",
+    },
+    "callback_again_partial": {
+        "hi": "नमस्ते {name} जी। पंप फिर चल पड़ा है। आपका पानी अब {new} बजे, आज लगभग {today} घन मीटर, बाकी {rest} कल सुबह पहले नंबर पर।",
+        "mai": "प्रणाम {name} जी। पंप फेर चलि पड़ल अछि। अहाँक पानि आब {new} बजे, आइ करीब {today} घन मीटर, बाँकी {rest} काल्हि भोरे पहिल नम्बर पर।",
+        "bho": "प्रणाम {name} जी। पंप फेर चल पड़ल बा। रउरा पानी अब {new} बजे, आज करीब {today} घन मीटर, बाकी {rest} काल्ह बिहान पहिला नंबर पर।",
+        "en": "Hello {name}. The pump runs again. Your water is now {new}: about {today} cubic metres today, the remaining {rest} first thing tomorrow.",
+    },
+    "callback_again_tomorrow": {
+        "hi": "नमस्ते {name} जी। पंप रुका रहा और आज की धूप अब नहीं बची। आपका बाकी पानी कल सुबह पहले नंबर पर है।",
+        "mai": "प्रणाम {name} जी। पंप रुकल रहल आ आइ रौद आब नै बाँचल। अहाँक बाँकी पानि काल्हि भोरे पहिल नम्बर पर अछि।",
+        "bho": "प्रणाम {name} जी। पंप रुकल रहल आ आज के घाम अब नइखे बचल। रउरा बाकी पानी काल्ह बिहान पहिला नंबर पर बा।",
+        "en": "Hello {name}. The pump stood still and no sun is left for it today. The rest of your water is first in line tomorrow morning.",
     },
     "ask_again_book": {
         "hi": "साफ़ हाँ नहीं सुनाई दी, इसलिए कुछ बुक नहीं किया। आज {start} से {end} बजे, {price} रुपये। बुक करने के लिए 1, नहीं के लिए 2।",
