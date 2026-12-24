@@ -108,6 +108,17 @@ class LedgerRow(Base):
     payload: Mapped[dict[str, Any]] = mapped_column(JSON)
     hash: Mapped[str] = mapped_column(String(64))
     prev_hash: Mapped[str] = mapped_column(String(64))
+    sig: Mapped[str] = mapped_column(String(64), default="")  # the seal, see sinchai_rasid.integrity
+
+
+class LedgerHead(Base):
+    """One row: the seal of the last receipt, so receipts cut off the end are missed."""
+
+    __tablename__ = "ledger_head"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)  # always 1
+    receipt_id: Mapped[str] = mapped_column(String(32))
+    hash: Mapped[str] = mapped_column(String(64))
+    sig: Mapped[str] = mapped_column(String(64))
 
 
 class Seller(Base):
@@ -208,6 +219,7 @@ class Credit(Base):
 
 _engine = None
 _Session = None
+LOCK_WAIT_S = 5.0  # how long SQLite waits for another writer before it gives up
 
 # Code of the visitor's private village for the current request; None is the base village (see villages.py).
 VILLAGE: ContextVar[str | None] = ContextVar("village", default=None)
@@ -236,13 +248,15 @@ def engine():
             from pathlib import Path
 
             Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
-            _engine = create_engine(url, connect_args={"check_same_thread": False})
+            _engine = create_engine(url, pool_size=5, max_overflow=20, pool_timeout=10,
+                                    connect_args={"check_same_thread": False, "timeout": LOCK_WAIT_S})
 
             @event.listens_for(_engine, "connect")
             def _pragma(dbapi_conn, _):  # noqa: ANN001
                 dbapi_conn.execute("PRAGMA journal_mode=WAL")
         else:
-            _engine = create_engine(url, pool_pre_ping=True)
+            # A connection that died while it was idle is replaced before it is used.
+            _engine = create_engine(url, pool_pre_ping=True, pool_timeout=10, pool_recycle=1800)
         _Session = sessionmaker(bind=_engine, expire_on_commit=False)
     return _engine
 

@@ -6,16 +6,19 @@ of the seeded village: its own SQLite file, clock, pump, plan, receipts and agen
 the same code share a village, which is how a phone joins the screen on the wall.
 
 Requests with no code (curl, the MCP server, scripts, tests) use the base village, as before. Private villages are
-disposable: the least recently used one is dropped when MAX_VILLAGES is reached.
+disposable: when MAX_VILLAGES is reached, the one nobody has used for longest makes room. A village that is answering
+a request right now is never dropped; if all of them are, the newcomer is asked to try again.
 """
 
 from __future__ import annotations
 
+import logging
 import re
 import shutil
 import tempfile
 import threading
 import time
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -23,17 +26,22 @@ from http.cookies import SimpleCookie
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs
+from weakref import WeakValueDictionary
 
 from sqlalchemy import create_engine, event, insert, select
 from sqlalchemy.orm import sessionmaker
 
 from . import db
+from .guard import Busy, trim
 from .settings import settings
 
 if TYPE_CHECKING:
     from .state import VillageState
 
-CODE = re.compile(r"^[a-z0-9]{6,12}$")
+log = logging.getLogger("sinchai.villages")
+CODE = re.compile(r"^[a-z0-9]{6,12}\Z")
+CLOSED = "village_closed"  # last event of a stream
+KEEP_OFFERS = 30  # price offers held per village; each one holds a whole plan
 SKIP_TABLES = {"telemetry", "agent_runs", "tool_calls"}  # other people's typing and the live edge's log stay out
 
 
@@ -44,18 +52,24 @@ class Village:
     engine: Any
     make_session: Any
     state: VillageState | None = None
+    phones: Any = None  # this village's phone simulators (main.py)
     opened: float = field(default_factory=time.time)
     used: float = field(default_factory=time.monotonic)
 
 
 _open: dict[str, Village] = {}
 _lock = threading.RLock()
+_active: Counter[str] = Counter()  # requests being answered, by village code
+_clocks: WeakValueDictionary[str | None, Any] = WeakValueDictionary()
 _dir: Path | None = None
 _template: Path | None = None
+_servers = 0  # running apps in this process that use the folder (more than one only in tests)
 
 
 def _engine(path: Path):
-    eng = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
+    # One idle connection per village keeps the number of open files small; more are opened while they are needed.
+    eng = create_engine(f"sqlite:///{path}", pool_size=1, max_overflow=20, pool_timeout=10,
+                        connect_args={"check_same_thread": False, "timeout": db.LOCK_WAIT_S})
 
     @event.listens_for(eng, "connect")
     def _pragma(conn, _):  # noqa: ANN001
@@ -67,8 +81,9 @@ def _engine(path: Path):
 
 def prepare() -> None:
     """Copy the freshly restored base village into one SQLite file that new villages start from."""
-    global _dir, _template
+    global _dir, _template, _servers
     with _lock:
+        _servers += 1
         close_all()
         if _dir is None:
             _dir = Path(tempfile.mkdtemp(prefix="sinchai-villages-"))
@@ -117,6 +132,24 @@ def ready() -> bool:
     return _template is not None
 
 
+@contextmanager
+def moving_clock(code: str | None, wait_s: float = 60.0) -> Iterator[bool]:
+    """Held while a village's clock is moved or its day restarted, so the two never overlap: a jump that is still
+    running would write yesterday's receipts into the new day. With wait_s = 0 it yields False instead of waiting."""
+    with _lock:
+        lk = _clocks.get(code)
+        if lk is None:
+            lk = _clocks[code] = threading.Lock()
+    got = lk.acquire(timeout=wait_s) if wait_s else lk.acquire(blocking=False)
+    if not got and wait_s:
+        raise Busy("the day is still moving; please try again in a moment")
+    try:
+        yield got
+    finally:
+        if got:
+            lk.release()
+
+
 def get(code: str) -> Village:
     """The visitor's village, opened from the template on first use."""
     v = _open.get(code)
@@ -130,16 +163,27 @@ def get(code: str) -> Village:
 def _create(code: str) -> Village:
     from . import state
 
-    assert _dir is not None and _template is not None
+    if _dir is None or _template is None:
+        raise Busy("the demo is starting; please try again in a moment")
     while len(_open) >= settings().max_villages:
-        close(min(_open.values(), key=lambda x: x.used).code)
+        idle = [x for x in _open.values() if not _active[x.code]]
+        if not idle:
+            raise Busy("too many people are using the demo right now; please try again in a moment")
+        close(min(idle, key=lambda x: x.used).code)
     path = _dir / f"{code}-{time.time_ns()}.db"
-    shutil.copyfile(_template, path)
-    eng = _engine(path)
-    v = Village(code, path, eng, sessionmaker(bind=eng, expire_on_commit=False))
-    _open[code] = v
-    with _as(code):
-        v.state = state.build_state(from_initial=True)
+    try:
+        shutil.copyfile(_template, path)
+        eng = _engine(path)
+        v = _open[code] = Village(code, path, eng, sessionmaker(bind=eng, expire_on_commit=False))
+        with _as(code):
+            v.state = state.build_state(from_initial=True)
+    except BaseException as e:  # never leave half a village behind: the next request starts clean
+        close(code)
+        path.unlink(missing_ok=True)
+        if isinstance(e, OSError):
+            log.error("no room for another village: %s", e)
+            raise Busy("the demo is full right now; please try again in a moment") from e
+        raise
     return v
 
 
@@ -148,14 +192,14 @@ def reset(code: str) -> Village:
     with _lock:
         old = _open.get(code)
         bus = old.state.bus if old and old.state else None
-        close(code)
+        close(code, tell_screens=False)
         v = get(code)
         if bus is not None and v.state is not None:
             bus.take_over(v.state)
         return v
 
 
-def close(code: str) -> None:
+def close(code: str, tell_screens: bool = True) -> None:
     from .agents import runtime
 
     with _lock:
@@ -163,6 +207,10 @@ def close(code: str) -> None:
         runtime.forget(code)
         if v is None:
             return
+        if v.state is not None:
+            v.state.autoplay = False
+            if tell_screens:  # their streams end and they connect again, to a fresh village
+                v.state.bus.publish(v.state.clock.isoformat(), CLOSED, {})
         v.engine.dispose()
         for suffix in ("", "-wal", "-shm"):
             Path(f"{v.path}{suffix}").unlink(missing_ok=True)
@@ -171,6 +219,19 @@ def close(code: str) -> None:
 def close_all() -> None:
     for code in list(_open):
         close(code)
+
+
+def shutdown() -> None:
+    """The server stops: close every village and, with the last server in this process, remove the folder they were in."""
+    global _dir, _template, _servers
+    with _lock:
+        _servers = max(_servers - 1, 0)
+        close_all()
+        if _servers:
+            return
+        if _dir is not None:
+            shutil.rmtree(_dir, ignore_errors=True)
+        _dir = _template = None
 
 
 def all_open() -> list[Village]:
@@ -221,5 +282,24 @@ class VillageMiddleware:
 
     async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
         code = code_from(scope) if scope["type"] == "http" and scope["path"].startswith("/api/") and ready() else None
-        with _as(code):
-            await self.app(scope, receive, send)
+        counted = code is not None and scope["path"] != "/api/events"  # an open screen alone does not hold a village
+        if counted:
+            _active[code] += 1
+        try:
+            with _as(code):
+                await self.app(scope, receive, send)
+        finally:
+            if counted:
+                _active[code] -= 1
+                if _active[code] <= 0:
+                    del _active[code]
+            _tidy(code)
+
+
+def _tidy(code: str | None) -> None:
+    from . import state
+
+    v = _open.get(code) if code is not None else None
+    st = v.state if v is not None else state._STATE if code is None else None
+    if st is not None:
+        trim(st.offers, KEEP_OFFERS)

@@ -1,9 +1,12 @@
 """Rasid: verified receipts and an append-only, hash-chained ledger.
 
-Every completed booking produces one receipt. Each receipt carries the SHA-256 of the previous
-receipt, so editing or deleting any past receipt breaks every hash after it; `verify()` detects it.
-A Merkle root over a period's receipt hashes goes into each funder report and claim pack, so a
-funder can check a single receipt against the report without the whole ledger.
+Every completed run of water or of a machine produces one receipt. Each receipt carries the SHA-256 of the
+previous one, so a past receipt cannot be edited or deleted without every later one changing too. The chain alone
+does not show receipts cut off the end, or a chain rebuilt by somebody with write access: integrity.py adds a seal
+to every receipt and to the end of the ledger, and names what was changed.
+
+A Merkle root over a period's receipt hashes goes into each funder report and claim pack, so a funder can check a
+single receipt against the report without the whole ledger.
 """
 
 from __future__ import annotations

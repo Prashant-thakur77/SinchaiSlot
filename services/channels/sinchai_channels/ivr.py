@@ -74,7 +74,8 @@ class SimulatedIVR:
 
     def _say(self, cs: CallState, out: dict) -> None:
         audio = self.tts.synthesize(out.get("reply", ""), out.get("language", "hi")) if self.tts else None
-        cs.transcript.add("saathi", out.get("reply", ""), audio=audio, tool_calls=[c["tool"] for c in out.get("tool_calls", [])])
+        cs.transcript.add("saathi", out.get("reply", ""), en=out.get("reply_en"), audio=audio,
+                          tool_calls=[c["tool"] for c in out.get("tool_calls", [])])
 
 
 class HttpIVR:

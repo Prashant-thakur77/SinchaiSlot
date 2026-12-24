@@ -52,6 +52,14 @@ def to_csv(receipts: list[Receipt]) -> str:
     return buf.getvalue()
 
 
+def _diesel_pump_flow(receipts: list[Receipt]) -> str:
+    """The flow these receipts were written with; it may have been changed since, or in the middle of the period."""
+    per_l = C.get("diesel_l_per_hour_5hp")
+    flows = [round(r.m3 / r.diesel_l_avoided * per_l) for r in receipts if r.kind == "water" and r.m3 >= 1 and r.diesel_l_avoided > 0]
+    lo, hi = (min(flows), max(flows)) if flows else (C.get("diesel_pump_flow_m3h"),) * 2
+    return f"{lo:g}" if lo == hi else f"{lo:g} to {hi:g}"
+
+
 def claim_pack(receipts: list[Receipt], funder: str, period_from: date, period_to: date) -> dict:
     """An Anudan Meter claim: totals, method statement, factors with sources, receipt hashes."""
     sel = [r for r in receipts if period_from.isoformat() <= r.start[:10] <= period_to.isoformat()]
@@ -63,13 +71,14 @@ def claim_pack(receipts: list[Receipt], funder: str, period_from: date, period_t
         "method": {
             "water": "Estimated from Altivar drive power and speed via the calibrated pump curve; flow meter where fitted.",
             "diesel_counterfactual": f"{C.get('diesel_l_per_hour_5hp')} L/h for a 5 HP diesel pump delivering "
-                                     f"{C.get('diesel_pump_flow_m3h')} m3/h",
+                                     f"{_diesel_pump_flow(sel)} m3/h",
             "co2_factor_kg_per_l": C.get("co2_kg_per_l_diesel"),
             "sources": {
                 "diesel": C.entry("diesel_l_per_hour_5hp").source_url,
                 "co2": C.entry("co2_kg_per_l_diesel").source_url,
             },
-            "integrity": "SHA-256 hash chain per receipt; Merkle root over the period's receipts.",
+            "integrity": "Each receipt is fingerprinted (SHA-256), chained to the one before and sealed (HMAC-SHA256); "
+                         "Merkle root over the period's receipts.",
         },
         "subsidy_equivalent_rs": round(s["diesel_l_avoided"] * C.get("bihar_diesel_subsidy_rs_per_l"), 0),
         "receipt_hashes": [r.hash for r in sel],
@@ -77,7 +86,9 @@ def claim_pack(receipts: list[Receipt], funder: str, period_from: date, period_t
     }
 
 
-def write_pdf(receipts: list[Receipt], path: Path, title: str = "SinchaiSlot funder report") -> Path:
+def write_pdf(receipts: list[Receipt], path: Path, title: str = "SinchaiSlot funder report",
+              checked: tuple[bool, int, int] | None = None) -> Path:
+    """`checked`: the result of the ledger check made for this report (passed, receipts checked, problems found)."""
     s = summarise(receipts)
     styles = getSampleStyleSheet()
     doc = SimpleDocTemplate(str(path), pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm)
@@ -91,6 +102,9 @@ def write_pdf(receipts: list[Receipt], path: Path, title: str = "SinchaiSlot fun
         ["Receipts", f"{s['receipts']}"],
         ["Merkle root", s["merkle_root"][:32] + "..."],
     ]
+    if checked is not None:
+        ok, n, bad = checked
+        rows.append(["Ledger check", f"passed, {n} receipts" if ok else f"FAILED: {bad} problems in {n} receipts"])
     t = Table(rows, colWidths=[70 * mm, 95 * mm])
     t.setStyle(TableStyle([
         ("FONT", (0, 0), (-1, -1), "Helvetica", 10),
@@ -115,7 +129,8 @@ def write_pdf(receipts: list[Receipt], path: Path, title: str = "SinchaiSlot fun
         Paragraph("Latest water receipts", styles["Heading3"]), t2,
         Spacer(1, 6 * mm),
         Paragraph("Diesel counterfactual and CO2 factor as cited in the claim pack. Water estimated from "
-                  "drive telemetry. Hash-chained ledger; any edit breaks verification.", styles["Italic"]),
+                  "drive telemetry. Receipts are chained and sealed when they are written; the ledger check compares "
+                  "every field with what was sealed.", styles["Italic"]),
     ])
     return path
 

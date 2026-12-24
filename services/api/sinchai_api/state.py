@@ -32,7 +32,7 @@ from sinchai_devices.physics import default_pump
 from sinchai_edge.controller import EdgeController, EdgePlan, EdgeSlot, MemoryUplink
 from sinchai_jal.budget import WaterBudget
 from sinchai_planner.optimizer import Loads, Plan, PlanInput, Request, Scenario, solve
-from sinchai_planner.replan import explain_diff, ranges
+from sinchai_planner.replan import cause_of, explain_diff, say
 from sinchai_schemas import constants as C
 
 from . import db
@@ -173,8 +173,10 @@ class VillageState:
             if left <= 0.05 or (not b.paid and b.id in self.released):
                 continue
             p = s.get(db.Plot, b.plot_id)
-            # When cloud leaves too little sun, water that is paid for comes before water that is only held.
-            prio = 1.0 + (0.5 if p and p.stage == "mid" else 0.0) + (1.0 if b.paid else 0.0)
+            # When cloud leaves too little sun, a field that is half watered is finished first, then water that is paid
+            # for, then water that is only held.
+            started = b.paid and b.m3_delivered > 0.05
+            prio = 1.0 + (0.5 if p and p.stage == "mid" else 0.0) + (1.0 if b.paid else 0.0) + (1.0 if started else 0.0)
             out.append(Request(b.id, b.farmer_id, left, prio, due_today=b.paid, tenant=bool(f and f.tenant)))
         return out
 
@@ -297,8 +299,13 @@ class VillageState:
                     b.slot_start = b.slot_end = None
             s.commit()
             changes = []
+            bookings = {b.id: b for b in s.query(db.Booking).filter(db.Booking.day == self.day, db.Booking.pump_id == self.pump_id)}
+            names = {bid: (f.display_name if (f := s.get(db.Farmer, b.farmer_id)) else bid) for bid, b in bookings.items()}
+            for bid, name in names.items():  # people read names, not booking numbers
+                reason = reason.replace(bid, name)
             if old_plan is not None:
-                changes = [c.__dict__ for c in explain_diff(old_plan, plan, old_scen, display_scen)]
+                changes = [c.__dict__ for c in explain_diff(old_plan, plan, old_scen, display_scen, names)]
+                because = cause_of(old_plan, old_scen, display_scen, SLOT_MIN)
                 # Slots that already ran cannot have moved; drop artefacts from the frozen past.
                 cutoff = self.slot_label(now_k)
 
@@ -309,38 +316,27 @@ class VillageState:
                 kept = []
                 for c in changes:
                     c["cause"] = "weather" if weather else "bookings"
+                    if c["subject"] == "battery":  # it fills up on what is left, whenever that is
+                        continue
                     c["old_slots"] = [x for x in c["old_slots"] if x >= cutoff]
                     c["new_slots"] = [x for x in c["new_slots"] if x >= cutoff]
                     if c["old_slots"] == c["new_slots"]:
                         continue
+                    b, done = bookings.get(c["subject"]), False
                     if c["kind"] in ("moved", "added", "dropped"):
-                        a = f"req:{c['subject']}"
-                        c["old_m3"] = round(future_m3(old_plan, a), 1)
-                        c["new_m3"] = round(future_m3(plan, a), 1)
-                        if not c["old_slots"] and c["new_slots"]:
-                            c["kind"] = "added"
-                        elif c["old_slots"] and not c["new_slots"]:
-                            c["kind"] = "dropped"
-                    cause_en, cause_hi = c["reason_en"].split(": ")[0], c["reason_hi"].split(": ")[0]
-                    if c["kind"] == "load_moved" and c["subject"] == "battery":
-                        pass
-                    elif c["kind"] == "added":
-                        c["reason_en"] = f"{cause_en}: water added {ranges(c['new_slots'])}"
-                        c["reason_hi"] = f"{cause_hi}: {ranges(c['new_slots'])} बजे पानी का समय जोड़ा गया"
-                    elif c["kind"] == "dropped":
-                        c["reason_en"] = f"{cause_en}: {ranges(c['old_slots'])} released, carried to the next sunny window"
-                        c["reason_hi"] = f"{cause_hi}: {ranges(c['old_slots'])} का समय अगली धूप वाली खिड़की में"
-                    else:
-                        c["reason_en"] = f"{cause_en}: {c['subject']} {ranges(c['old_slots'])} -> {ranges(c['new_slots'])}"
-                        c["reason_hi"] = f"{cause_hi}: {ranges(c['old_slots'])} से {ranges(c['new_slots'])}"
+                        act = f"req:{c['subject']}"
+                        c["old_m3"] = round(future_m3(old_plan, act), 1)
+                        c["new_m3"] = round(future_m3(plan, act), 1)
+                        c["kind"] = "moved" if c["old_slots"] and c["new_slots"] else "added" if c["new_slots"] else "dropped"
+                        done = b is not None and b.m3_delivered >= b.m3_requested - 0.3
+                    c["reason_en"], c["reason_hi"] = say(c["kind"], c["subject"], names.get(c["subject"], c["subject"]), c["old_slots"],
+                                                         c["new_slots"], cause=because, done=done, step=SLOT_MIN)
                     kept.append(c)
                 if weather:
-                    kept += self._less_water(old_plan, plan, future_m3, {c["subject"] for c in kept})
-                with_rest = {b.id: b.m3_requested - b.m3_delivered for b in s.query(db.Booking).filter(
-                    db.Booking.day == self.day, db.Booking.pump_id == self.pump_id).all()}
+                    kept += self._less_water(old_plan, plan, future_m3, {c["subject"] for c in kept}, names, because)
                 for c in kept:
-                    if c["subject"] in with_rest:  # what is left for tomorrow after today's new time
-                        c["rest_m3"] = round(max(with_rest[c["subject"]] - c.get("new_m3", 0.0), 0.0), 1)
+                    if (b := bookings.get(c["subject"])) is not None:  # what is left for tomorrow after today's new time
+                        c["rest_m3"] = round(max(b.m3_requested - b.m3_delivered - c.get("new_m3", 0.0), 0.0), 1)
                 changes = kept
                 self.diffs.append({"version": self.plan_version, "at": self.clock.strftime("%H:%M"), "reason": reason,
                                    "changes": changes})
@@ -351,7 +347,8 @@ class VillageState:
             return {"version": self.plan_version, "status": plan.status, "solve_s": round(plan.solve_s, 3),
                     "mip_gap": plan.mip_gap, "changes": changes, "summary": summary}
 
-    def _less_water(self, old: Plan, new: Plan, future_m3: Any, already: set[str]) -> list[dict]:
+    def _less_water(self, old: Plan, new: Plan, future_m3: Any, already: set[str], names: dict[str, str],
+                    because: tuple[str, str]) -> list[dict]:
         """Farmers who keep their time but will get clearly less water in it. They must hear it from us first."""
         out = []
         for action in sorted({sp.action for sp in new.slots[self.slot_index():] if sp.action.startswith("req:")}):
@@ -360,10 +357,9 @@ class VillageState:
                 continue
             ks = [self.slot_label(sp.slot) for sp in new.slots if sp.action == action and sp.slot >= self.slot_index()]
             hh = next(sp.household for sp in new.slots if sp.action == action)
+            en, hi = say("less", action[4:], names.get(action[4:], action[4:]), ks, ks, cause=because, m3=(before, after), step=SLOT_MIN)
             out.append({"kind": "less", "subject": action[4:], "household": hh, "old_slots": ks, "new_slots": ks,
-                        "old_m3": round(before, 1), "new_m3": round(after, 1), "cause": "weather",
-                        "reason_en": f"less sun now expected: about {after:.0f} m3 instead of {before:.0f} in the same time",
-                        "reason_hi": f"कम धूप का अनुमान: उसी समय में {before:.0f} की जगह लगभग {after:.0f} घन मीटर"})
+                        "old_m3": round(before, 1), "new_m3": round(after, 1), "cause": "weather", "reason_en": en, "reason_hi": hi})
         return out
 
     def plan_summary(self) -> dict:
@@ -421,7 +417,7 @@ class VillageState:
                     "message": "Forecast band dropped: afternoon sun now tracking below P10",
                     "slots_affected": [self.slot_label(k) for k in range(self.slot_index(), N_SLOTS)
                                        if self.pv_actual[k] < 0.9 * self.q50[k] and self.q50[k] > 0.3]})
-                res = self.solve_plan(reason=f"cloud band at {CLOUD_AT}", freeze_from_now=True, weather=True)
+                res = self.solve_plan(reason=f"cloud at {CLOUD_AT}", freeze_from_now=True, weather=True)
                 self._callbacks_for(res["changes"])
             n_before = len(self.edge.events)
             self.edge.step(self.clock)
@@ -521,7 +517,8 @@ class VillageState:
 
     def _ring(self, f: db.Farmer, text: str, change: dict) -> None:
         cb = {"at": self.clock.strftime("%H:%M"), "farmer_id": f.id, "name": f.display_name,
-              "language": f.language, "channel": "ivr_callback", "text": text, "change": change}
+              "language": f.language, "channel": "ivr_callback", "text": str(text), "text_en": getattr(text, "en", None),
+              "change": change}
         self.callbacks.append(cb)
         self.bus.publish(self.clock.isoformat(), "callback", cb)
 

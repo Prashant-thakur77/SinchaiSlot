@@ -119,11 +119,13 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--soak", type=int, default=0)
     a = ap.parse_args()
+    outdated = db.schema_outdated()
     db.init_db()
     with db.session() as s:
-        if s.query(db.Farmer).count() == 0:
-            from .seed import seed
-            seed()
+        empty = outdated or s.query(db.Farmer).count() == 0
+    if empty:  # the same rule as the API: a database from an older version is built afresh
+        from .seed import seed
+        seed()
     if not a.soak:
         out = run_once(verbose=True)
         _p("Checks", json.dumps(out["checks"], indent=1))

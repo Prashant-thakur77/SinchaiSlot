@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
+from sinchai_schemas.money import inr
 
 ROOT = Path(__file__).resolve().parents[3]
 MANUAL = "PKR47019.03"
@@ -155,7 +156,7 @@ def pack() -> dict:
 
 
 def markdown(d: dict) -> str:
-    rs = lambda x: f"₹{x:,.0f}"  # noqa: E731
+    rs = inr
     out = ["# Design pack: one Altivar Solar drive for a pump, a mill and a chaff cutter", "",
            "For the electrician and the engineer who check the design. Nothing here has been built or tested on hardware yet. "
            "Limits are from Schneider's Altivar Solar ATV320 manual, PKR47019.03 (11/2024); temperatures are the coldest and hottest "

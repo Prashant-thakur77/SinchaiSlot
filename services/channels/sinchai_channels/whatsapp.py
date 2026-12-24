@@ -35,7 +35,7 @@ class SimulatedWhatsApp:
             heard = self.asr.transcribe(voice_note, language)["text"] if self.asr else voice_note
         tr.add("farmer", heard, kind=kind)
         out = self.handler(farmer_id, tr.session_id, heard, False)
-        tr.add("saathi", out.get("reply", ""), tool_calls=[c["tool"] for c in out.get("tool_calls", [])])
+        tr.add("saathi", out.get("reply", ""), en=out.get("reply_en"), tool_calls=[c["tool"] for c in out.get("tool_calls", [])])
         return {**out, "transcript": tr.turns}
 
 

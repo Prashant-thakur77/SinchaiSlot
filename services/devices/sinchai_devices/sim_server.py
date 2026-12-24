@@ -2,8 +2,9 @@
 
 Run:  uv run python -m sinchai_devices.sim_server --port 5020 --profile clear --speed 60
 
-Profiles drive the available PV power: `clear` (bell curve), `demo` (the real held-out demo day from
-reports/proof.json, compressed by --speed), or `constant`. A small HTTP control endpoint is not
+Profiles drive the available PV power: `clear` (bell curves of 12 hours, the first one starting with the simulator),
+`demo` (the real held-out demo day from reports/proof.json, at the time of day of demo_clock.py, so an edge started with
+the same --demo-clock sees the same sun), or `constant`. --speed makes the day pass faster. A small HTTP control endpoint is not
 needed: faults and dry-run are injected through the platform API, which holds the model in-process,
 or by writing to the simulator-only control register block described below.
 
@@ -18,39 +19,31 @@ import argparse
 import asyncio
 import json
 import math
-import time
+from collections.abc import Callable
 from pathlib import Path
 
+import numpy as np
 from pymodbus.server import StartAsyncTcpServer
 from pymodbus.simulator import DataType, SimData, SimDevice
 
 from . import altivar_map as M
 from .altivar_model import AltivarModel
+from .demo_clock import DAY_S, DemoClock
 
 SIM_CTRL_FAULT = 60000
 SIM_CTRL_DRY = 60001
 
 
-def pv_profile(kind: str, speed: float, peak_kw: float = 4.2):
-    t0 = time.monotonic()
+def pv_profile(kind: str, peak_kw: float = 4.2, start: float = 0.0) -> Callable[[float], float]:
+    """Available PV power (kW) at a demo time in seconds; `start` is when a `clear` day began."""
     if kind == "constant":
         return lambda now: peak_kw
     if kind == "demo":
         proof = Path(__file__).resolve().parents[3] / "reports" / "proof.json"
-        day = json.loads(proof.read_text())["demo_day"]
-        series = day["pv_actual_kw"]
-
-        def f(now: float) -> float:
-            h = ((now - t0) * speed / 3600) % len(series)
-            i = int(h)
-            j = min(i + 1, len(series) - 1)
-            return series[i] + (series[j] - series[i]) * (h - i)
-        return f
-
-    def bell(now: float) -> float:
-        h = 6 + ((now - t0) * speed / 3600) % 12
-        return max(0.0, math.sin(math.pi * (h - 6) / 12)) * peak_kw
-    return bell
+        series = json.loads(proof.read_text())["demo_day"]["pv_actual_kw"]
+        hours = [7.0 + i for i in range(len(series))]  # hourly means at the centre of their hour, as the planner reads them
+        return lambda now: float(np.interp(now % DAY_S / 3600, hours, series, left=0.0, right=0.0))
+    return lambda now: max(0.0, math.sin(math.pi * ((now - start) / 3600 % 12) / 12)) * peak_kw
 
 
 def build_device(model: AltivarModel, device_id: int = 1) -> SimDevice:
@@ -83,8 +76,8 @@ def build_device(model: AltivarModel, device_id: int = 1) -> SimDevice:
 
 
 async def serve(port: int, profile: str, speed: float) -> None:
-    clock_t0 = time.monotonic()
-    model = AltivarModel(pv_kw=pv_profile(profile, speed), clock=lambda: clock_t0 + (time.monotonic() - clock_t0) * speed)
+    clock = DemoClock(speed)
+    model = AltivarModel(pv_kw=pv_profile(profile, start=clock.seconds()), clock=clock.seconds)
     model.regs[M.addr("ADD")] = 1
     device = build_device(model)
 

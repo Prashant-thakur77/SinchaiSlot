@@ -81,6 +81,11 @@ def call(name: str, args: dict, ctx: ToolContext) -> dict:
         if getattr(inp, "farmer_id", None) not in (None, ctx.user_ref):
             raise ToolError("farmers can only act on their own bookings")
         inp.farmer_id = ctx.user_ref
+    if ctx.role == "farmer" and (t.confirm or hasattr(inp, "booking_id")):
+        if ctx.user_ref is None:
+            raise ToolError("farmer_id is needed")
+        if getattr(inp, "booking_id", None) is not None:
+            _own_booking(ctx, inp.booking_id)
     return t.fn(ctx, inp)
 
 
@@ -220,10 +225,10 @@ def book_slot(ctx: ToolContext, inp: BookIn) -> dict:
         for r in pinp.requests:
             if r.id == "NEW":
                 r.id = bid
-        st.adopt(plan, pinp, f"new booking {bid}", offer["display"])
+        st.adopt(plan, pinp, f"{bid} booked", offer["display"])
         honoured = True
     else:
-        st.solve_plan(reason=f"new booking {bid}", freeze_from_now=st.slot_index() > 0)
+        st.solve_plan(reason=f"{bid} booked", freeze_from_now=st.slot_index() > 0)
         honoured = False
     with db.session() as s:
         b = s.get(db.Booking, bid)
@@ -254,7 +259,7 @@ def cancel_slot(ctx: ToolContext, inp: BookingRef) -> dict:
         f.balance_rs += refund
         s.commit()
         bid = b.id
-    st.solve_plan(reason=f"cancelled {bid}")
+    st.solve_plan(reason=f"{bid} cancelled")
     return {"cancelled": True, "booking_id": bid, "refund_to_balance_rs": refund}
 
 
@@ -323,7 +328,10 @@ def record_payment(ctx: ToolContext, inp: RecordPaymentIn) -> dict:
         b.unlock_counter = counter
         s.commit()
         code = unlock_code(settings().edge_secret.encode(), b.pump_id, b.id, b.m3_requested, counter)
+        pump_id = b.pump_id
     st.paid(inp.booking_id)
+    if (n := st.neighbours.get(pump_id)) is not None:
+        n._publish(st)  # the pump next door learns that this booking may run
     if st.edge and any(x.booking_id == inp.booking_id for x in st.edge.plan.slots):
         st.edge.enter_code(inp.booking_id, code)
     return {"paid": True, "booking_id": inp.booking_id, "method": inp.method, "unlock_code": code,
@@ -335,6 +343,8 @@ def record_payment(ctx: ToolContext, inp: RecordPaymentIn) -> dict:
 def check_schemes(ctx: ToolContext, inp: FarmerRef) -> dict:
     with db.session() as s:
         f = s.get(db.Farmer, inp.farmer_id)
+        if f is None:
+            raise ToolError("unknown farmer")
         area_acres = sum(p.area_ha for p in s.query(db.Plot).filter(db.Plot.farmer_id == f.id).all()) / 0.404686
     out = [{
         "scheme": "Bihar diesel subsidy (Kharif 2026)",
@@ -428,7 +438,10 @@ def what_if(ctx: ToolContext, inp: WhatIfIn) -> dict:
     plan = solve(replace(base, scenarios=scen))
     for t in range(min(max(st.slot_index(), 0), N_SLOTS)):
         plan.slots[t] = st.plan.slots[t]
-    diff = explain_diff(st.plan, plan, base.scenarios, scen)
+    with db.session() as x:
+        names = {b.id: f.display_name for b, f in x.query(db.Booking, db.Farmer).join(db.Farmer, db.Farmer.id == db.Booking.farmer_id).filter(
+            db.Booking.day == st.day)}
+    diff = explain_diff(st.plan, plan, base.scenarios, scen, names)
     return {"water_m3_p50_before": round(st.plan.total("water"), 1), "water_m3_p50_after": round(plan.total("water"), 1),
             "mill_kwh_before": round(st.plan.total("mill"), 2), "mill_kwh_after": round(plan.total("mill"), 2),
             "battery_kwh_after": round(plan.total("battery"), 2), "changes": [c.__dict__ for c in diff]}
@@ -558,7 +571,7 @@ def budget_status(ctx: ToolContext, inp: Empty) -> dict:
     return {"season": sea, "season_cap_m3": round(cap, 0), "used_m3": round(used, 0),
             "remaining_m3": round(st.budget.remaining(d), 0), "used_fraction": round(used / cap, 3),
             "alert": used / cap >= 0.8, "category": C.get("samastipur_block_category"),
-            "category_status": "UNVERIFIED"}
+            "category_source": C.entry("samastipur_block_category").source_url}
 
 
 class AwdIn(BaseModel):

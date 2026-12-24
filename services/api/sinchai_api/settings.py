@@ -3,12 +3,19 @@ local simulators (docs/decisions/0004-adapters-and-simulators.md)."""
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import logging
+import secrets
 from functools import lru_cache
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[3]
+DEMO_TOKEN = "dev-operator-token"  # public on purpose: works on a developer's machine and inside a visitor's own village
+DEMO_SECRET = "dev-only-secret"
+log = logging.getLogger("sinchai.settings")
 
 
 class Settings(BaseSettings):
@@ -38,14 +45,39 @@ class Settings(BaseSettings):
     whatsapp_phone_id: str | None = None
     upi_vpa: str = "sinchaislot@testbank"  # test mode only, never a real VPA by default
 
-    edge_secret: str = "dev-only-secret"
-    api_token: str = "dev-operator-token"  # bearer token for operator / funder routes
+    app_env: str = "dev"  # "production" switches off the public demo token in the shared village
+    edge_secret: str = DEMO_SECRET
+    ledger_key: str | None = None  # seals receipts; made from EDGE_SECRET when not set
+    api_token: str = DEMO_TOKEN  # bearer token for operator / funder routes
     rate_limit_per_min: int = 120
     demo_speed: float = 1.0
     max_villages: int = 40  # private demo villages kept open at once (about 15 MB of disk each)
     pump_id: str = "P1"
 
+    def ledger_secret(self) -> bytes:
+        """The key that seals receipts. Whoever holds it can check and also write them; see sinchai_rasid.integrity."""
+        return (self.ledger_key or "").encode() or hmac.digest(self.edge_secret.encode(), b"rasid ledger", hashlib.sha256)
+
+    @property
+    def public_ledger_key(self) -> bool:
+        """True while receipts are sealed with the key that is printed in this repository."""
+        return not self.ledger_key and self.edge_secret == DEMO_SECRET
+
+
+def check(s: Settings) -> Settings:
+    """In production nobody gets in with a token that is printed in this repository."""
+    if not s.api_token.strip():
+        s.api_token = DEMO_TOKEN if s.app_env != "production" else ""
+    if s.app_env == "production":
+        if s.api_token in ("", DEMO_TOKEN):
+            s.api_token = secrets.token_urlsafe(32)
+            log.warning("API_TOKEN is not set: a random one was made for this run, so the operator routes of the shared "
+                        "village are closed. Set API_TOKEN to use them.")
+        if s.edge_secret == DEMO_SECRET:
+            log.warning("EDGE_SECRET is not set: unlock codes and receipt seals use the key printed in the repository.")
+    return s
+
 
 @lru_cache(maxsize=1)
 def settings() -> Settings:
-    return Settings()
+    return check(Settings())

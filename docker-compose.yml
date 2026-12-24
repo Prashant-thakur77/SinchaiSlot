@@ -1,4 +1,6 @@
 # docker compose up  ->  web :3000, api :8000, drive simulator (Modbus) :5020, MQTT :1883
+# Other ports: API_PORT=18000 WEB_PORT=13000 DRIVE_PORT=15020 MQTT_PORT=11883 docker compose up
+# Pump P2 runs on its own edge controller and drive. Its demo day of 24 hours passes in 24 minutes, again and again.
 name: sinchaislot
 
 services:
@@ -19,7 +21,7 @@ services:
 
   mqtt:
     image: eclipse-mosquitto:2
-    ports: ["1883:1883"]
+    ports: ["${MQTT_PORT:-1883}:1883"]
     volumes: [./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro]
 
   api:
@@ -29,7 +31,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       MQTT_HOST: mqtt
     env_file: [{path: .env, required: false}]
-    ports: ["8000:8000"]
+    ports: ["${API_PORT:-8000}:8000"]
     depends_on:
       db: {condition: service_healthy}
       mqtt: {condition: service_started}
@@ -42,22 +44,28 @@ services:
   drive-sim:
     build: {context: ., dockerfile: services/Dockerfile}
     command: ["python", "-m", "sinchai_devices.sim_server", "--port", "5020", "--profile", "demo", "--speed", "60"]
-    ports: ["5020:5020"]
+    ports: ["${DRIVE_PORT:-5020}:5020"]
+    restart: unless-stopped
 
   edge:
     build: {context: ., dockerfile: services/Dockerfile}
-    command: ["python", "-m", "sinchai_edge.run", "--pump", "P2", "--drive", "tcp://drive-sim:5020", "--mqtt", "mqtt:1883"]
+    command: ["python", "-m", "sinchai_edge.run", "--pump", "P2", "--drive", "tcp://drive-sim:5020", "--mqtt", "mqtt:1883",
+              "--demo-clock", "60", "--period", "0.5"]  # the same speed as drive-sim, so both see the same time of day
     environment:
-      EDGE_STATE_DIR: /tmp/edge
+      EDGE_STATE_DIR: /var/lib/edge
+    env_file: [{path: .env, required: false}]  # EDGE_SECRET must be the API's
+    volumes: [edgestate:/var/lib/edge]
     depends_on: [drive-sim, mqtt]
+    restart: unless-stopped
 
   web:
     build: {context: ., dockerfile: apps/web/Dockerfile}
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_API_URL: http://localhost:${API_PORT:-8000}
       API_INTERNAL_URL: http://api:8000
-    ports: ["3000:3000"]
+    ports: ["${WEB_PORT:-3000}:3000"]
     depends_on: [api]
 
 volumes:
   dbdata:
+  edgestate:

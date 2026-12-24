@@ -87,8 +87,13 @@ def test_hisaab_sql_guard(client):
         assert run_readonly_sql(bad).get("rejected"), bad
     ok = run_readonly_sql("SELECT kind, count(*) FROM ledger GROUP BY kind")
     assert ok["row_count"] >= 1
-    a = client.post("/api/agents/hisaab", json={"text": "How much diesel did we avoid in February 2024?"}).json()
-    assert "diesel" in a["answer"]
+    ask = lambda q: client.post("/api/agents/hisaab", json={"text": q}).json()["answer"]  # noqa: E731
+    assert "litres of diesel not burned" in ask("How much diesel did we avoid in all?")
+    assert "डीज़ल बचा" in ask("कितना डीज़ल बचा?")
+    # A month without receipts is said in words: a sum over nothing is empty, not a number.
+    assert ask("How much diesel did we avoid in July 2031?") == "No solar water was given in July 2031, so there are no receipts to add up."
+    for q in ("Water to tenants and landholders", "Revenue by service", "Mill and battery energy", "Daily water", "How many farmers were served?"):
+        assert "None" not in ask(q) and "rows." not in ask(q), q
 
 
 def test_copilot_guided_fault_fix(client):
@@ -118,6 +123,19 @@ def test_cloud_scenario_replans_and_calls_back(client):
     receipts = client.get("/api/events/recent", params={"kind": "receipt"}).json()
     assert receipts, "water slots before 14:00 should have produced verified receipts"
     assert client.get("/api/ledger/verify").json()["ok"]
+
+
+def test_every_spoken_line_carries_its_english(client):
+    from sinchai_api.agents import i18n
+
+    assert not [key for key, table in i18n.T.items() if "en" not in table]
+    client.post("/api/demo/reset")
+    call = client.post("/api/channels/ivr/missed_call", json={"farmer_id": "H01"}).json()
+    said = call["transcript"][-1]
+    assert said["text"] == call["reply"] and "गहूम" in said["text"]
+    assert said["en"].startswith("Hello Ramesh") and "wheat" in said["en"] and "गहूम" not in said["en"]
+    client.post("/api/channels/ivr/say", json={"session_id": call["session_id"], "dtmf": "2"})
+    client.post("/api/demo/reset")
 
 
 def _day_receipts(client):
@@ -175,7 +193,9 @@ def test_planner_and_auditor_agents(client):
 
 def test_canonical_numbers_and_changeover_endpoints(client):
     n = client.get("/api/numbers").json()["numbers"]
-    assert n["price_solar"]["value"] == 3.0 and n["price_diesel"]["value"] == 4.0
+    from sinchai_schemas import constants as C
+
+    assert n["price_solar"]["value"] == C.get("sinchaislot_tariff_rs_per_m3") < n["price_diesel"]["value"]
     assert all(v["source"] and v["text"] for v in n.values())
     co = client.get("/api/drive/changeover").json()
     assert [s["key"] for s in co["steps"]][:3] == ["stop", "zero", "open"]
@@ -187,6 +207,21 @@ def test_canonical_numbers_and_changeover_endpoints(client):
     assert not bad["ok"] and "FCF1" in bad["log"][-1]["detail"]
     assert client.post("/api/drive/changeover", json={"start": "pump", "to": "battery"}).status_code == 400
     assert len(client.get("/api/retrofit").json()["rows"]) >= 8
+
+
+@pytest.mark.parametrize("name", ["firmware", "design", "doctor", "scale", "numbers"])
+def test_result_files_are_served_and_a_missing_one_is_a_404(client, name, tmp_path, monkeypatch):
+    from sinchai_api import main
+
+    ok = client.get(f"/api/{name}")
+    assert ok.status_code == 200 and ok.json()
+    monkeypatch.setattr(main, "ROOT", tmp_path)
+    gone = client.get(f"/api/{name}")
+    assert gone.status_code == 404 and name in gone.json()["detail"]
+    (tmp_path / "reports").mkdir()
+    for text in ("", '{"half": ', "[1, 2]", '{"x": NaN}', "\x00"):  # for example while it is being written
+        (tmp_path / "reports" / f"{name}.json").write_text(text)
+        assert client.get(f"/api/{name}").status_code == 404, text
 
 
 # ---------------------------------------------------------------- private villages
@@ -226,7 +261,9 @@ def test_private_ledger_verifies_and_a_bad_code_falls_back(client):
     base = client.get("/api/ledger/verify").json()
     client.post("/api/demo/run_to", json={"hhmm": "12:00"}, headers=h)
     v = client.get("/api/ledger/verify", headers=h).json()
-    assert v["ok"] and v["checked"] > base["checked"]
+    day = client.get("/api/state", headers=h).json()
+    told = [e for e in client.get("/api/events/recent", params={"limit": 200}, headers=h).json() if e["kind"] != "telemetry"]
+    assert v["ok"] and v["checked"] > base["checked"], (day["clock"], day["edge"], [x["action"] for x in day["slots"]], told)
     assert client.get("/api/ledger/verify").json()["checked"] == base["checked"]
     assert client.get("/api/village/mine", headers=_in("../../etc")).json()["private"] is False
 

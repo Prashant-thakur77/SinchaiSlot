@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[3]
 REPORTS = ROOT / "reports"
 FC_CACHE = REPORTS / "cache" / "forecast_test_ghi.parquet"
 FC_METRICS = REPORTS / "cache" / "forecast_metrics.json"
+FC_TUNING = REPORTS / "cache" / "forecast_tuning_ghi.parquet"
 
 
 @lru_cache(maxsize=1)
@@ -46,17 +47,24 @@ def ensure_forecasts(refit: bool = False) -> tuple[pd.DataFrame, dict]:
 
 @lru_cache(maxsize=1)
 def forecast_pv() -> pd.DataFrame:
-    preds, _ = ensure_forecasts()
+    return _to_pv(ensure_forecasts()[0])
+
+
+@lru_cache(maxsize=1)
+def tuning_forecast_pv() -> pd.DataFrame:
+    """2022 and 2023, each predicted by a model fitted on the other year."""
+    if not FC_TUNING.exists():
+        FC_TUNING.parent.mkdir(parents=True, exist_ok=True)
+        F.cross_year_predictions(F.build_frame()).to_parquet(FC_TUNING)
+    return _to_pv(pd.read_parquet(FC_TUNING))
+
+
+def _to_pv(ghi: pd.DataFrame) -> pd.DataFrame:
     o = observations_ist()
-    idx = preds.index.tz_convert("Asia/Kolkata")
-    arr = default_array()
+    idx = ghi.index.tz_convert("Asia/Kolkata")
     t = o["temp_c"].reindex(idx).ffill()
     w = o["wind_ms"].reindex(idx).ffill()
-    out = {}
-    for q in ("q10", "q50", "q90"):
-        g = pd.Series(preds[q].to_numpy(), index=idx)
-        out[q] = arr.dc_power_kw(g, t, w)
-    return pd.DataFrame(out)
+    return pd.DataFrame({q: default_array().dc_power_kw(pd.Series(ghi[q].to_numpy(), index=idx), t, w) for q in ("q10", "q50", "q90")})
 
 
 @lru_cache(maxsize=1)

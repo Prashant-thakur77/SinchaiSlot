@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
 import numpy as np
@@ -30,7 +30,7 @@ SLOT_HOURS = list(range(6, 18))  # IST hour labels; each slot is the hour starti
 class Config:
     pv_kwp: float = field(default_factory=lambda: C.get("pv_kwp"))
     tariff_d: float = field(default_factory=lambda: C.get("sinchaislot_tariff_rs_per_m3"))
-    tariff_c: float = field(default_factory=lambda: C.get("oorja_style_tariff_rs_per_m3"))
+    tariff_c: float = field(default_factory=lambda: C.get("queue_tariff_rs_per_m3"))
     solar_rs_per_hour: float = field(default_factory=lambda: C.get("solar_water_rs_per_hour"))
     diesel_rs_per_hour: float = field(default_factory=lambda: C.get("diesel_water_rs_per_hour"))
     diesel_flow_m3h: float = field(default_factory=lambda: C.get("diesel_pump_flow_m3h"))
@@ -48,6 +48,7 @@ class Config:
     packs_per_day: float = field(default_factory=lambda: C.get("battery_packs_per_day"))
     pack_rs: float = field(default_factory=lambda: C.get("battery_pack_rs_per_charge"))
     battery_max_kw: float = 2.0
+    availability: float = 1.0  # share of days the unit works at all
     op_start: int = field(default_factory=lambda: int(C.get("operator_start_hour")))
     op_end: int = field(default_factory=lambda: int(C.get("operator_end_hour")))
 
@@ -65,6 +66,7 @@ class Pending:
     req: IrrRequest
     remaining: float
     first_water: date | None = None
+    finished: date | None = None  # the day the sun gave the last of it
     solar_m3: float = 0.0  # useful (<= need)
     pumped_m3: float = 0.0  # including over-application
     diesel_m3: float = 0.0
@@ -98,6 +100,7 @@ class State:
     replans: int = 0
     solve_times: list[float] = field(default_factory=list)
     lost_mill_kg: float = 0.0
+    promised: set[str] = field(default_factory=set)  # every field that was ever told yes
     budget_bound_days: int = 0
 
     # ---- daily accumulators ----
@@ -151,20 +154,15 @@ def _serve_water(st: State, pol: Policy, di: DayInputs, t: int, order: list[str]
         if pdg is None or pdg.remaining <= 1e-6:
             continue
         cap = q * time_left
+        pumped = useful = min(cap, pdg.remaining, budget_left)
+        used_time = pumped / q
         if pol.hourly_billing:
-            # Hour-sold water: the buyer pays for the whole hour and uses it.
-            pumped = min(cap, budget_left)
-            useful = min(pumped, pdg.remaining)
-            used_time = time_left
+            # Water sold by the clock: the buyer pays for the minutes, however little a weak sun gives in them.
             if not pdg.req.owner:
                 pdg.paid_rs += st.cfg.solar_rs_per_hour * used_time
                 pdg.hours_billed += used_time
-        else:
-            pumped = min(cap, pdg.remaining, budget_left)
-            useful = pumped
-            used_time = pumped / q
-            if not pdg.req.owner:
-                pdg.paid_rs += pumped * tariff
+        elif not pdg.req.owner:
+            pdg.paid_rs += pumped * tariff
         if pumped <= 0:
             break
         pdg.remaining -= useful
@@ -181,9 +179,9 @@ def _serve_water(st: State, pol: Policy, di: DayInputs, t: int, order: list[str]
         time_left -= used_time
         st.slot_log.append({"day": di.day, "slot": t, "req": rid, "m3": pumped, "kwh": p_pump * used_time})
         if pdg.remaining <= 1e-6:
+            pdg.finished = di.day
             st.done.append(st.pending.pop(rid))
-        if pol.hourly_billing:
-            break
+    acc["pump_h"] += 1.0 - time_left
     return 1.0 - time_left
 
 
@@ -223,8 +221,11 @@ def _charge(st: State, kwh_avail: float, acc: dict) -> None:
         acc["battery_kwh"] += e
 
 
-def run_day(st: State, pol: Policy, di: DayInputs, new_reqs: list[IrrRequest]) -> dict:
+def run_day(st: State, pol: Policy, di: DayInputs, new_reqs: list[IrrRequest], down: bool = False) -> dict:
     cfg = st.cfg
+    panels = di.pv
+    if down:  # broken, stolen or nobody there: the sun shines and nothing runs
+        di = replace(di, pv=di.pv * 0)
     acc: dict = defaultdict(float)
     acc["day"] = di.day
     # Arrivals.
@@ -245,7 +246,7 @@ def run_day(st: State, pol: Policy, di: DayInputs, new_reqs: list[IrrRequest]) -
     pol.begin_day(st, di)
     for t in range(len(SLOT_HOURS)):
         pv = float(di.pv[t])
-        acc["pv_kwh"] += pv
+        acc["pv_kwh"] += float(panels[t])
         action, order = pol.slot_plan(st, di, t)
         busy = 0.0
         used = 0.0
@@ -306,19 +307,27 @@ def build_year_data(pv_actual: pd.Series, fc_pv: pd.DataFrame, start: date, end:
 
 
 def run_year(pol: Policy, village: Village, reqs: list[IrrRequest], yd: YearData, cfg: Config | None = None,
-             with_budget: bool = False) -> State:
+             with_budget: bool = False, budget: WaterBudget | None = None) -> State:
     cfg = cfg or Config()
-    st = State(cfg=cfg, pump=default_pump(), village=village,
-               budget=WaterBudget.for_cluster(command_area_ha=village.area_ha) if with_budget else None)
+    if budget is None and with_budget:
+        budget = WaterBudget.for_cluster(command_area_ha=village.area_ha)
+    st = State(cfg=cfg, pump=default_pump(), village=village, budget=budget)
     by_day: dict[date, list[IrrRequest]] = defaultdict(list)
     for r in reqs:
         by_day[r.day].append(r)
+    # The same days are lost under every policy. A repair takes three days on average.
+    rng = np.random.default_rng(village.seed * 1000 + yd.days[0].day.year)
+    out_of_service = 0
     for di in yd.days:
-        run_day(st, pol, di, by_day.get(di.day, []))
+        if out_of_service == 0 and cfg.availability < 1 and rng.random() < (1 - cfg.availability) / 3 / cfg.availability:
+            out_of_service = int(rng.integers(1, 6))
+        run_day(st, pol, di, by_day.get(di.day, []), down=out_of_service > 0)
+        out_of_service = max(out_of_service - 1, 0)
     # Close anything still pending at year end as diesel (end-of-window truncation).
     for rid in list(st.pending):
         p = st.pending.pop(rid)
         p.diesel_m3 += p.remaining
+        p.paid_rs += 0.0 if p.req.owner else p.remaining * cfg.diesel_rs_per_m3
         p.remaining = 0
         st.done.append(p)
     return st

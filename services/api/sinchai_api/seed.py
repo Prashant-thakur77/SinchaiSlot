@@ -76,6 +76,7 @@ def save_snapshot(s) -> None:
     """Remember the seeded state so a demo reset can restore it exactly (demo mode only)."""
     snap = {
         "ledger_seq": max([r.seq for r in s.query(db.LedgerRow).all()] or [0]),
+        "ledger_head": ledger_service.head(s),
         "bookings": [{c: getattr(b, c) for c in SNAPSHOT_COLS} for b in s.query(db.Booking).all()],
         "balances": {f.id: f.balance_rs for f in s.query(db.Farmer).all()},
     }
@@ -84,12 +85,13 @@ def save_snapshot(s) -> None:
 
 
 def restore_snapshot() -> None:
-    with db.session() as s:
+    with ledger_service.WRITING, db.session() as s:  # no receipt may be half written meanwhile
         m = s.get(db.Memory, ("H00", "__demo_snapshot__"))
         if m is None:
             return
         snap = m.value
         s.query(db.LedgerRow).filter(db.LedgerRow.seq > snap["ledger_seq"]).delete()
+        ledger_service.set_head(s, snap.get("ledger_head"))  # the head sealed at seeding, not a new one
         s.query(db.Booking).delete()
         for b in snap["bookings"]:
             s.add(db.Booking(**b))
@@ -186,16 +188,22 @@ def _pump_history(pid: str, vseed: int, ledger_from: date, day: date) -> list[Re
     hist_reqs = [r for r in reqs if r.day < day]
     st = E.run_year(P.SinchaiSlot(), vil, hist_reqs, yd, with_budget=True)
     req_by_id = {r.id: r for r in hist_reqs}
+    hours: dict[tuple[date, int], list[dict]] = {}
     for log in st.slot_log:
-        r = req_by_id.get(log["req"])
-        if r is None or log["m3"] <= 0.01:
-            continue
-        h = E.SLOT_HOURS[log["slot"]]
-        start = datetime.combine(log["day"], datetime.min.time()) + timedelta(hours=h, minutes=30)
-        end = start + timedelta(hours=1)
-        out.append(make_water_receipt("", r.id, pid, r.plot, r.household, r.tenant,
-                                      start.isoformat(timespec="minutes"), end.isoformat(timespec="minutes"),
-                                      log["kwh"], log["m3"], tariff if not r.owner else 0.0))
+        if log["req"] in req_by_id and log["m3"] > 0.01:
+            hours.setdefault((log["day"], log["slot"]), []).append(log)
+    for (d0, slot), logs in hours.items():
+        # Plots that share an hour are watered one after the other: each gets the part its energy took.
+        start = datetime.combine(d0, datetime.min.time()) + timedelta(hours=E.SLOT_HOURS[slot], minutes=30)
+        total, used = sum(x["kwh"] for x in logs), 0.0
+        for k, log in enumerate(logs, start=1):
+            r = req_by_id[log["req"]]
+            a = start + timedelta(minutes=round(60 * used / total)) if total else start
+            used += log["kwh"]
+            b = start + timedelta(minutes=round(60 * used / total) if total and k < len(logs) else 60)
+            out.append(make_water_receipt("", r.id, pid, r.plot, r.household, r.tenant,
+                                          a.isoformat(timespec="minutes"), b.isoformat(timespec="minutes"),
+                                          log["kwh"], log["m3"], tariff if not r.owner else 0.0))
     for d in st.daily:
         dd = d["day"]
         for kind, kwh, qty, amount in (

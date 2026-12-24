@@ -1,23 +1,20 @@
 """Hisaab: questions over the ledger in plain language.
 
 Offline path: a small set of question templates (Hindi and English) mapped to parameterised SQL.
-LLM path (LLM_PROVIDER=anthropic): the hosted LLM writes the SQL. Either way the SQL goes through the same
-guard: one statement, SELECT/WITH only, allow-listed tables, no writes or pragmas, LIMIT forced,
-executed in a read-only transaction.
+LLM path (LLM_PROVIDER=anthropic): the hosted LLM writes the SQL. Either way the SQL goes through sqlbox.py: one
+SELECT over allow-listed tables and functions, checked by a parser and again by the database, with a row and a time limit.
 """
 
 from __future__ import annotations
 
 import re
-
-from sqlalchemy import text
+from datetime import date
 
 from .. import db
+from . import sqlbox
 
-FORBIDDEN = re.compile(r"\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|replace|grant|"
-                       r"revoke|truncate|copy|call|exec|execute|into|set)\b", re.I)
-TABLE_REF = re.compile(r"\b(?:from|join)\s+([a-zA-Z_][a-zA-Z0-9_]*)", re.I)
 MAX_ROWS = 200
+FROM_RECEIPTS = "from the receipts"
 
 SCHEMA = (
     "ledger(seq, receipt_id, kind[water|mill|chaff|battery], booking_id, pump_id, plot_id, farmer_ref, tenant, "
@@ -28,52 +25,19 @@ SCHEMA = (
 )
 
 
-class SqlRejected(ValueError):
-    pass
-
-
-def guard(sql: str) -> str:
-    s = sql.strip().rstrip(";").strip()
-    if ";" in s:
-        raise SqlRejected("only one statement is allowed")
-    if not re.match(r"^(select|with)\b", s, re.I):
-        raise SqlRejected("only SELECT queries are allowed")
-    if FORBIDDEN.search(s):
-        raise SqlRejected("write or admin keywords are not allowed")
-    if "--" in s or "/*" in s:
-        raise SqlRejected("comments are not allowed")
-    ctes = {m.lower() for m in re.findall(r"\b([a-zA-Z_][a-zA-Z0-9_]*)\s+as\s*\(", s, re.I)}
-    tables = {t.lower() for t in TABLE_REF.findall(s)} - ctes
-    bad = tables - db.ANALYST_TABLES
-    if bad:
-        raise SqlRejected(f"table not allowed: {', '.join(sorted(bad))}")
-    if not re.search(r"\blimit\s+\d+\s*$", s, re.I):
-        s = f"SELECT * FROM ({s}) AS q LIMIT {MAX_ROWS}"
-    return s
-
-
 def run_readonly_sql(sql: str) -> dict:
     try:
-        safe = guard(sql)
-    except SqlRejected as e:
+        safe = sqlbox.check(sql, MAX_ROWS)
+    except sqlbox.Refused as e:
         return {"error": str(e), "rejected": True}
-    eng = db.engine()
-    with eng.connect() as c:
-        if eng.dialect.name == "postgresql":
-            c.execute(text("SET TRANSACTION READ ONLY"))
-        elif eng.dialect.name == "sqlite":
-            c.exec_driver_sql("PRAGMA query_only = ON")
-        try:
-            res = c.execute(text(safe))
-            cols = list(res.keys())
-            rows = [[float(x) if hasattr(x, "is_finite") else x for x in r] for r in res.fetchmany(MAX_ROWS)]
-        except Exception as e:  # noqa: BLE001 - report query errors to the asker instead of failing the request
-            return {"error": f"query failed: {str(e).splitlines()[0][:200]}", "sql": safe}
-        finally:
-            if eng.dialect.name == "sqlite":
-                c.exec_driver_sql("PRAGMA query_only = OFF")
-            c.rollback()
-    return {"sql": safe, "columns": cols, "rows": rows, "row_count": len(rows)}
+    try:
+        cols, rows = sqlbox.read_only(db.engine(), safe, MAX_ROWS)
+    except sqlbox.Refused as e:
+        return {"error": str(e), "sql": safe}
+    except Exception as e:  # noqa: BLE001 - report query errors to the asker instead of failing the request
+        return {"error": f"query failed: {(str(e).splitlines() or ['no reason given'])[0][:200]}", "sql": safe}
+    out = [[float(x) if hasattr(x, "is_finite") else x for x in r] for r in rows]
+    return {"sql": safe, "columns": cols, "rows": out, "row_count": len(out)}
 
 
 MONTHS = {"jan": "01", "feb": "02", "mar": "03", "apr": "04", "may": "05", "jun": "06", "jul": "07", "aug": "08",
@@ -108,12 +72,12 @@ def template_sql(question: str) -> tuple[str, str] | None:
     if any(k in q for k in ("revenue", "income", "कमाई", "आमदनी", "पैसा")):
         cond = f"WHERE substr(start, 1, 7) = '{month}'" if month else ""
         return f"SELECT kind, round(CAST(sum(amount_rs) AS numeric), 0) AS revenue_rs FROM ledger {cond} GROUP BY kind", "revenue"
-    if any(k in q for k in ("water", "पानी", "m3", "litre", "लीटर")):
-        return (f"SELECT round(CAST(sum(m3) AS numeric), 1) AS m3, round(CAST(sum(m3) * 1000 AS numeric), 0) AS litres, count(*) AS receipts "
-                f"FROM ledger {where}", "water")
     if any(k in q for k in ("daily", "per day", "रोज")):
         return (f"SELECT substr(start, 1, 10) AS day, round(CAST(sum(m3) AS numeric), 1) AS m3 FROM ledger {where} GROUP BY day "
                 f"ORDER BY day", "daily")
+    if any(k in q for k in ("water", "पानी", "m3", "litre", "लीटर")):
+        return (f"SELECT round(CAST(sum(m3) AS numeric), 1) AS m3, round(CAST(sum(m3) * 1000 AS numeric), 0) AS litres, count(*) AS receipts "
+                f"FROM ledger {where}", "water")
     if any(k in q for k in ("farmer", "किसान", "served")):
         return f"SELECT count(DISTINCT farmer_ref) AS farmers_served FROM ledger {where}", "farmers"
     return None
@@ -131,28 +95,59 @@ def answer(question: str) -> dict:
         kind = "llm"
     if not sql:
         return {"answer": "I can answer questions on water, diesel, CO2, tenants, revenue, mill and battery use, "
-                          "by month. Try: 'How much diesel did we avoid in February 2024?'", "sql": None}
+                          "by month. Try: 'How much diesel did we avoid in January 2024?'", "sql": None}
     res = run_readonly_sql(sql)
     if "error" in res:
         return {"answer": f"Query rejected: {res['error']}", "sql": sql}
-    return {"answer": _phrase(kind, res), "sql": res["sql"], "columns": res["columns"], "rows": res["rows"],
+    from .. import ledger_service
+    with db.session() as s:
+        whole = ledger_service.verify(s)["ok"]
+    told = _phrase(kind, res, _month(question), bool(re.search(r"[\u0900-\u097f]", question)))
+    if whole:
+        told = told.replace(FROM_RECEIPTS, "from verified receipts")
+    else:
+        told += " Careful: the ledger check fails, so some of these receipts were changed after they were written."
+    return {"answer": told, "sql": res["sql"], "columns": res["columns"], "rows": res["rows"],
             "chart": kind in ("daily", "tenants", "secondary", "revenue")}
 
 
-def _phrase(kind: str, res: dict) -> str:
+NAMES = {"water": "water", "mill": "flour mill", "chaff": "chaff cutter", "battery": "battery packs"}
+
+
+def _phrase(kind: str, res: dict, month: str | None = None, hindi: bool = False) -> str:
     r = res["rows"]
-    if not r:
-        return "No receipts match."
-    row = dict(zip(res["columns"], r[0], strict=False))
+    # sum() over no receipts is empty, not zero.
+    if not r or all(x is None or x == 0 for x in r[0]):
+        when = f" in {date.fromisoformat(month + '-01'):%B %Y}" if month else ""
+        what = {"secondary": "No machine ran", "revenue": "Nothing was sold", "llm": "No receipts match"}.get(kind, "No solar water was given")
+        return f"{what}{when}, so there are no receipts to add up."
+    rows = [dict(zip(res["columns"], x, strict=False)) for x in r]
+    row = rows[0]
     if kind == "diesel":
-        return f"{row['diesel_l_avoided']} litres of diesel avoided ({row['co2_kg']} kg CO2), from verified receipts."
+        if hindi:
+            return f"{row['diesel_l_avoided']:,.0f} लीटर डीज़ल बचा ({row['co2_kg']:,.0f} kg CO2), {FROM_RECEIPTS}."
+        return f"{row['diesel_l_avoided']:,.0f} litres of diesel not burned ({row['co2_kg']:,.0f} kg CO2), {FROM_RECEIPTS}."
     if kind == "co2":
-        return f"{row['co2_kg_avoided']} kg of CO2 avoided, from verified receipts."
+        return f"{row['co2_kg_avoided']:,.0f} kg of CO2 kept out of the air, {FROM_RECEIPTS}."
     if kind == "water":
-        return f"{row['m3']} m3 ({int(row['litres'] or 0):,} litres) of solar water over {row['receipts']} receipts."
+        if hindi:
+            return f"{row['m3']:,.0f} घन मीटर सोलर पानी, {row['receipts']:,} रसीदें, {FROM_RECEIPTS}."
+        return f"{row['m3']:,.0f} m3 of solar water on {row['receipts']:,} receipts, {FROM_RECEIPTS}."
     if kind == "farmers":
-        return f"{row['farmers_served']} farmers received solar water."
-    return f"{len(r)} rows."
+        return f"{row['farmers_served']} farmers received solar water, {FROM_RECEIPTS}."
+    if kind == "tenants":
+        said = [f"{x['farmers']} {'tenants' if x['tenant'] else 'landholders'} got {x['m3']:,.0f} m3" for x in rows]
+        return f"{' and '.join(said)}, {FROM_RECEIPTS}."
+    if kind == "secondary":
+        said = [f"the {NAMES.get(x['kind'], x['kind'])} used {x['kwh']:,.0f} kWh and earned Rs {x['revenue_rs']:,.0f}" for x in rows]
+        return f"In spare sun, {' and '.join(said)}, {FROM_RECEIPTS}."
+    if kind == "revenue":
+        said = [f"Rs {x['revenue_rs']:,.0f} from {NAMES.get(x['kind'], x['kind'])}" for x in sorted(rows, key=lambda x: -x["revenue_rs"])]
+        return f"Rs {sum(x['revenue_rs'] for x in rows):,.0f} in all: {', '.join(said)}, {FROM_RECEIPTS}."
+    if kind == "daily":
+        best = max(rows, key=lambda x: x["m3"])
+        return f"Water on {len(rows)} days, most on {best['day']} ({best['m3']:,.0f} m3), {FROM_RECEIPTS}."
+    return f"{len(r)} row{'' if len(r) == 1 else 's'}."
 
 
 def llm_sql(question: str) -> str | None:
@@ -160,11 +155,12 @@ def llm_sql(question: str) -> str | None:
 
     from ..settings import settings
 
+    dialect = "SQLite" if db.engine().dialect.name == "sqlite" else "PostgreSQL (cast to numeric before round)"
     client = anthropic.Anthropic()
     resp = client.beta.messages.create(
         model=settings().anthropic_model, max_tokens=16000, output_config={"effort": "low"},
         betas=["server-side-fallback-2026-07-01"], fallbacks="default",
-        system=("Write one SQLite SELECT that answers the question over this schema: " + SCHEMA +
+        system=(f"Write one {dialect} SELECT that answers the question over this schema: " + SCHEMA +
                 " Reply with the SQL only, no prose, no code fences."),
         messages=[{"role": "user", "content": f"<question>{question[:500]}</question>"}],
     )

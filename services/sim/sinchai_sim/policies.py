@@ -2,7 +2,7 @@
 
 A  Owner-only        pump serves the owner's plots only; everyone else buys diesel water.
 B  Chakhaji          owner sells water by the hour, first come first served, owner first. PRIMARY BASELINE
-C  Oorja-style       fixed per-m3 tariff, metered, FIFO; flour mill runs first-come when the pump is idle.
+C  Metered queue     fixed per-m3 tariff, metered, FIFO; flour mill runs first-come when the pump is idle.
 D  SinchaiSlot       forecast (P10/P50/P90) + stochastic MILP + energy router (mill, chaff cutter, battery
                      packs) + groundwater budget + fairness, with intraday re-planning.
 Ablations
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import numpy as np
 from sinchai_planner.optimizer import Loads, PlanInput, Request, Scenario, solve
+from sinchai_planner.promise import Field, promises
 
 from .engine import SLOT_HOURS, DayInputs, Policy, State
 
@@ -50,8 +51,8 @@ class Chakhaji(Policy):
         return ("water", q) if q else ("idle", [])
 
 
-class OorjaStyle(Policy):
-    name = "C_oorja_style"
+class MeteredQueue(Policy):
+    name = "C_metered_queue"
     loads = frozenset({"mill"})
     tariff_attr = "tariff_c"
 
@@ -66,7 +67,7 @@ class OorjaStyle(Policy):
         return "idle", []
 
 
-class OorjaPlusLoads(OorjaStyle):
+class MeteredQueuePlusLoads(MeteredQueue):
     name = "C_plus_loads"
     loads = frozenset({"mill", "chaff", "battery"})
 
@@ -86,8 +87,16 @@ class SinchaiSlot(Policy):
     forecast = "model"  # "model" | "persistence" | "oracle" | "noisy"
     replan_threshold = 0.35
     max_replans = 3
+    # sure: the share of the expected water that is promised; None promises everybody everything (the ablation).
+    # finish_first: a promised field that has been started gets the pump until it is full, whatever the plan says next.
+    # Both were chosen on 2022-23 weather (sinchai_sim.tuning), not on the years that are compared.
 
-    def __init__(self, forecast: str | None = None, noise_sd: float = 0.35, seed: int = 0):
+    def __init__(self, forecast: str | None = None, noise_sd: float = 0.35, seed: int = 0,
+                 loads: frozenset[str] | None = None, sure: float | None = 0.8, finish_first: bool = True):
+        if loads is not None:
+            self.loads = loads
+        self.sure = sure
+        self.finish_first = finish_first
         if forecast:
             self.forecast = forecast
             self.name = {"model": "D_sinchaislot", "persistence": "D_persistence", "oracle": "D_oracle",
@@ -98,6 +107,12 @@ class SinchaiSlot(Policy):
         self.plan_orders: dict[int, list[str]] = {}
         self.scen: list[Scenario] = []
         self.replans_today = 0
+        self.promised: set[str] = set()
+        self.rank: list[str] = []
+        self.left_out: set[str] = set()  # households whose last field was not finished
+        self.recent_m3: list[float] = []  # water the measured sun could have pumped on the last seven days
+        self._today: np.ndarray | None = None
+        self._seen = 0
 
     # ---- forecast scenarios ----
     def _scenarios(self, di: DayInputs) -> list[Scenario]:
@@ -113,28 +128,21 @@ class SinchaiSlot(Policy):
 
     def _solve(self, st: State, di: DayInputs, from_slot: int, frozen_action: dict[int, str] | None = None):
         cfg = st.cfg
-        len(SLOT_HOURS)
         reqs = []
-        pend = [p for p in st.pending.values() if p.remaining > 1e-6]
-        for p in pend:
-            waited = (di.day - p.req.day).days
-            due = di.day >= p.req.deadline
-            prio = 1.0 + 0.5 * waited + (1.5 if due else 0.0) + (0.5 if p.req.stage == "mid" else 0.0)
-            reqs.append(Request(p.req.id, p.req.household, p.remaining, prio, due_today=due, tenant=p.req.tenant))
-        p50 = next((s for s in self.scen if s.name == "P50"), self.scen[0]).pv_kw
-        cap50 = float(np.sum(st.pump.flow_for_power(np.minimum(p50, st.pump.rated_kw))))
+        for p in st.pending.values():
+            if p.remaining <= 1e-6:
+                continue
+            waited, due = (di.day - p.req.day).days, di.day >= p.req.deadline
+            yes = p.req.id in self.promised
+            prio = 1.0 + 0.5 * waited + (4.0 if yes else 0.0) + (1.5 if yes and due else 0.0) + \
+                (2.0 if p.first_water is not None else 0.0)  # a field that has been started is finished first
+            reqs.append(Request(p.req.id, p.req.household, p.remaining, prio, due_today=yes and due, tenant=p.req.tenant))
         tot = sum(r.remaining_m3 for r in reqs)
-        fair = None
-        if tot > 0:
-            by_hh: dict[str, float] = {}
-            for r in reqs:
-                by_hh[r.household] = by_hh.get(r.household, 0.0) + r.remaining_m3
-            fair = {h: 0.5 * min(v, cap50 * v / tot) for h, v in by_hh.items()}
         mill_kg = sum(k for k, _ in st.mill_queue)
         loads = Loads(
             mill_backlog_kg=mill_kg, mill_kwh_per_kg=cfg.mill_kwh_per_kg, mill_min_kw=cfg.mill_min_kw,
             mill_max_kw=cfg.mill_max_kw, mill_value_rs_per_kwh=cfg.mill_rs_per_kg / cfg.mill_kwh_per_kg,
-            chaff_hours=st.chaff_left_h, chaff_kw=cfg.chaff_kw, chaff_value_rs_per_kwh=cfg.chaff_rs_per_h / cfg.chaff_kw,
+            chaff_hours=st.chaff_left_h if "chaff" in self.loads else 0.0, chaff_kw=cfg.chaff_kw, chaff_value_rs_per_kwh=cfg.chaff_rs_per_h / cfg.chaff_kw,
             battery_kwh_demand=st.battery_left_kwh, battery_max_kw=cfg.battery_max_kw,
             battery_value_rs_per_kwh=cfg.pack_rs / cfg.pack_kwh,
         )
@@ -150,7 +158,8 @@ class SinchaiSlot(Policy):
             slot_starts=[f"{di.day.isoformat()}T{h:02d}:30" for h in SLOT_HOURS], slot_h=1.0,
             scenarios=scen, requests=reqs, loads=loads,
             budget_remaining_m3=st.budget.remaining(di.day) if st.budget is not None else float("inf"),
-            operator_slots=cfg.operator_slots, fair_m3=fair, frozen=frozen, time_limit_s=5.0, mip_rel_gap=5e-3,
+            operator_slots=cfg.operator_slots, frozen=frozen, time_limit_s=5.0, mip_rel_gap=5e-3,
+            water_early=20.0,
         )
         plan = solve(inp, st.pump)
         st.solve_times.append(plan.solve_s)
@@ -160,30 +169,63 @@ class SinchaiSlot(Policy):
                 st.budget_bound_days += 1
         self.plan_actions = {}
         self.plan_orders = {}
-        prio = {r.id: r.priority for r in reqs}
-        planned_ids = [s.action[4:] for s in plan.slots if s.action.startswith("req:")]
+        self.rank = [r.id for r in sorted(reqs, key=lambda r: (-r.priority, r.remaining_m3))]
         for sp in plan.slots:
-            if sp.slot < from_slot:
-                continue
-            if sp.action.startswith("req:"):
-                first = sp.action[4:]
-                rest = sorted(set(planned_ids) - {first}, key=lambda i: -prio.get(i, 0))
-                self.plan_actions[sp.slot] = "water"
-                self.plan_orders[sp.slot] = [first, *rest]
-            else:
-                self.plan_actions[sp.slot] = sp.action
+            if sp.slot >= from_slot:
+                water = sp.action.startswith("req:")
+                self.plan_actions[sp.slot] = "water" if water else sp.action
+                if water:
+                    self.plan_orders[sp.slot] = [sp.action[4:]]
         return plan
 
     def begin_day(self, st, di):
+        if self._today is not None and self._today.any():  # a day out of service says nothing about the sun
+            self.recent_m3 = [*self.recent_m3, self._water(st, self._today)][-7:]
+        self._today = di.pv
         self.scen = self._scenarios(di)
         self.replans_today = 0
+        self._promise(st, di)
         self._solve(st, di, 0)
+
+    @staticmethod
+    def _water(st: State, pv_kw: np.ndarray) -> float:
+        """What the pump can lift in the working hours of a day with this sun, m3."""
+        flow = st.pump.flow_for_power(np.minimum(pv_kw, st.pump.rated_kw))
+        return float(sum(flow[t] for t in st.cfg.operator_slots))
+
+    def _promise(self, st, di) -> None:
+        """Say yes only to fields that can be finished in time. The owner's own field always gets a yes."""
+        for p in st.done[self._seen:]:
+            if p.solar_m3 >= 0.95 * p.req.gross_m3:
+                self.left_out.discard(p.req.household)
+            else:
+                self.left_out.add(p.req.household)
+        self._seen = len(st.done)
+        today = sum(x.prob * self._water(st, x.pv_kw) for x in self.scen)
+        later = float(np.mean(self.recent_m3)) if self.recent_m3 else today  # the days ahead are judged by the days behind
+        self.promised &= st.pending.keys()
+        if self.sure is None:
+            self.promised = set(st.pending)
+            return
+        self.promised = promises(
+            [Field(p.req.id, p.remaining, max((p.req.deadline - di.day).days, 0),
+                   promised=p.req.owner or p.req.id in self.promised, left_out_before=p.req.household in self.left_out)
+             for p in st.pending.values() if p.remaining > 1e-6], [self.sure * today, self.sure * later])
+        st.promised |= self.promised
 
     def slot_plan(self, st, di, t):
         a = self.plan_actions.get(t, "idle")
+        # The planned field, then the next ones in line when it is done. A machine waits while a field is unfinished, and
+        # so does every other field while a promised one is half watered: half a watering still needs a diesel pump.
+        first = self.plan_orders.get(t, [])
+        order = first + [i for i in self.rank if i not in first]
+        order = [i for i in order if i in st.pending and st.pending[i].remaining > 1e-6]
+        if self.finish_first:
+            order.sort(key=lambda i: not (i in self.promised and st.pending[i].first_water is not None))
+        if order and t in st.cfg.operator_slots and (a == "water" or di.pv[t] > st.pump.p_cutoff_kw):
+            return "water", order
         if a == "water":
-            order = [i for i in self.plan_orders.get(t, []) if i in st.pending]
-            return ("water", order) if order else ("idle", [])
+            a = "mill" if st.mill_queue else "idle"
         if a == "mill" and not st.mill_queue:
             return "idle", []
         return a, []
@@ -221,4 +263,4 @@ class SinchaiSlot(Policy):
 
 
 def all_policies(seed: int = 0) -> list[Policy]:
-    return [OwnerOnly(), Chakhaji(), OorjaStyle(), SinchaiSlot()]
+    return [OwnerOnly(), Chakhaji(), MeteredQueue(), SinchaiSlot()]

@@ -68,7 +68,11 @@ def planner(text: str) -> dict:
         a = f"{int(m.group(1)):02d}:{m.group(2) or '00'}"
         b = f"{int(m.group(3)):02d}:{m.group(4) or '00'}"
         factor = 1 - int(f.group(1)) / 100 if f else 0.5
+        if int(m.group(1)) > 23 or int(m.group(3)) > 23 or int(m.group(2) or 0) > 59 or int(m.group(4) or 0) > 59:
+            return run.finish("Give the hours as times of day, for example: what if cloud 13-15 50%.")
         r = run.call("what_if", {"cloud_factor": max(0.0, factor), "from_hhmm": a, "to_hhmm": b}, ctx)
+        if "error" in r:
+            return run.finish(f"That could not be worked out: {r['error']}", "error")
         return {**run.finish(f"With {int((1 - factor) * 100)}% less sun {a}-{b}: water {r['water_m3_p50_before']} -> "
                              f"{r['water_m3_p50_after']} m3, mill {r['mill_kwh_before']} -> {r['mill_kwh_after']} kWh; "
                              f"{len(r['changes'])} slot changes."), "result": r}
@@ -91,7 +95,8 @@ def auditor(text: str) -> dict:
     v = run.call("verify_ledger", {}, ctx)
     a = run.call("audit_ledger", {}, ctx)
     s = run.call("ledger_summary", {}, ctx)
-    msg = (f"Ledger {'verified' if v['ok'] else 'BROKEN at ' + str(v['first_bad_seq'])} over {v['checked']} receipts. "
+    broken = f"BROKEN at {v.get('first_bad_receipt') or 'the sealed head'} ({v.get('n_problems')} problems)"
+    msg = (f"Ledger {'verified' if v['ok'] else broken} over {v['checked']} receipts. "
            f"{s['m3']} m3 solar water, {s['diesel_l_avoided']} L diesel and {s['co2_kg_avoided']} kg CO2 avoided. "
            f"{a['n_findings']} audit findings.")
     return {**run.finish(msg), "verify": v, "audit": a, "summary": s}

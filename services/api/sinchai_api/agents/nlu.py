@@ -107,6 +107,9 @@ def detect_language(text: str, default: str = "hi") -> str:
     return default
 
 
+MOST_M3 = 100_000.0  # nobody means more than this; the crop's need is the real cap
+
+
 DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 
@@ -125,7 +128,7 @@ def parse(text: str, default_lang: str = "hi") -> Parsed:
     hours = None
     mm = re.search(r"(\d+(?:\.\d+)?)\s*(m3|m³|घन\s*मीटर|cubic|क्यूबिक|kyubik)", tl)
     if mm:
-        m3 = float(mm.group(1))
+        m3 = min(float(mm.group(1)), MOST_M3)
     mh = re.search(r"(\d+(?:\.\d+)?)\s*(घंटा|घंटे|घंटा|ghanta|ghante|hour|hours|hr)", tl)
     if mh:
         hours = float(mh.group(1))

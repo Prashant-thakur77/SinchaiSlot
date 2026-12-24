@@ -13,13 +13,20 @@ Providers
 from __future__ import annotations
 
 import json
+import logging
 import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from .. import db, tools
+from ..guard import Busy, trim
 from ..settings import settings
+
+log = logging.getLogger("sinchai.agents")
+KEEP_SESSIONS = 3000  # conversations kept in memory; the oldest are dropped
 
 
 @dataclass
@@ -53,6 +60,7 @@ def get_session(session_id: str, agent: str, role: str, user_ref: str | None, ch
     if s is None:
         s = Session(session_id, agent, role, user_ref, language or "hi", channel)
         SESSIONS[key] = s
+        trim(SESSIONS, KEEP_SESSIONS)
     return s
 
 
@@ -77,7 +85,13 @@ class Run:
             s.commit()
 
     def call(self, name: str, args: dict, ctx: tools.ToolContext, confirmed: bool | None = None) -> dict:
-        result, ms, err = tools.timed_call(name, args, ctx)
+        try:
+            result, ms, err = tools.timed_call(name, args, ctx)
+        except (SQLAlchemyError, Busy):
+            raise  # the API tries again or answers "busy"
+        except Exception as e:  # noqa: BLE001 - one failed tool must not end the conversation
+            log.exception("tool %s failed", name)
+            result, ms, err = {"error": "this did not work; the problem has been logged"}, 0.0, repr(e)[:300]
         self._record(name, args, result, False, confirmed, err, ms)
         return result
 

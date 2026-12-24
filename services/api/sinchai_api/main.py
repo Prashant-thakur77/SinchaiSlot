@@ -6,17 +6,20 @@ Run: uv run uvicorn sinchai_api.main:app --port 8000
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
+import logging
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
-from datetime import datetime
-from typing import Any, Literal
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import Annotated, Any, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sinchai_channels.ivr import SimulatedIVR
 from sinchai_channels.ussd import SimulatedUSSD
 from sinchai_channels.whatsapp import SimulatedWhatsApp
@@ -24,50 +27,109 @@ from sinchai_rasid.reports import to_csv, write_pdf
 from sinchai_schemas import constants as C
 from sinchai_speech.adapters import make_asr, make_tts
 
-from . import db, ledger_service, state, tools, villages
+from . import db, guard, ledger_service, state, tools, villages
 from .agents import hisaab as hisaab_agent
 from .agents import operator, saathi
-from .settings import ROOT, settings
+from .guard import Id, Number, Text, TimeOfDay
+from .settings import DEMO_TOKEN, ROOT, settings
+
+log = logging.getLogger("sinchai.api")
+S = settings()
+ASR = make_asr(S.speech_provider, S.speech_asr_url, S.speech_api_key)
+TTS = make_tts(S.speech_provider, S.speech_tts_url, S.speech_api_key)
 
 
 def _turn(farmer_id: str, session_id: str, text: str, opening: bool) -> dict:
     return saathi.handle(session_id, farmer_id, text, channel=session_id.split("-")[0], opening=opening)
 
 
-S = settings()
-ASR = make_asr(S.speech_provider, S.speech_asr_url, S.speech_api_key)
-TTS = make_tts(S.speech_provider, S.speech_tts_url, S.speech_api_key)
-IVR = SimulatedIVR(_turn, asr=None, tts=TTS)
-WA = SimulatedWhatsApp(_turn, asr=ASR)
-USSD = SimulatedUSSD(_turn)
+@dataclass
+class Phones:
+    """The phone simulators of one village, so nobody sees another visitor's calls and messages."""
+    ivr: SimulatedIVR
+    wa: SimulatedWhatsApp
+    ussd: SimulatedUSSD
+
+    def tidy(self) -> None:
+        guard.trim(self.ivr.calls, 300)
+        guard.trim(self.ussd.sessions, 300)
+        for chat in self.wa.chats.values():
+            del chat.turns[:-100]
 
 
-async def _play(code: str | None, st: state.VillageState) -> None:
-    with villages.inside(code):
-        await asyncio.to_thread(st.advance, st.speed * 0.5 / 60, 20.0)
+def _new_phones() -> Phones:
+    return Phones(SimulatedIVR(_turn, asr=None, tts=TTS), SimulatedWhatsApp(_turn, asr=ASR), SimulatedUSSD(_turn))
 
 
-async def _ticker():
-    """Moves the clock of every village where Play is on. A village that is re-planning does not hold up the others."""
+_BASE_PHONES = _new_phones()
+
+
+def phones() -> Phones:
+    code = villages.current()
+    if code is None:
+        p = _BASE_PHONES
+    else:
+        v = villages.get(code)
+        p = v.phones = v.phones or _new_phones()
+    p.tidy()
+    return p
+
+
+# ---------------------------------------------------------------- the clock
+
+GIVE_UP_AFTER = 5  # failed steps in a row before Play is switched off
+
+
+def _move(st: state.VillageState, minutes: float) -> None:
+    """Move the clock, but never past the end of the simulated day."""
+    end = datetime.fromisoformat(f"{st.day}T23:59")
+    st.advance(max(0.0, min(minutes, (end - st.clock).total_seconds() / 60)))
+
+
+def _play_step(code: str | None, st: state.VillageState) -> None:
+    with villages.moving_clock(code, wait_s=0) as free:
+        if free and st.autoplay:
+            _move(st, st.speed * 0.5 / 60)
+
+
+async def _play(code: str | None, st: state.VillageState, failed: dict[int, int]) -> None:
+    try:
+        with villages.inside(code):
+            await asyncio.to_thread(_play_step, code, st)
+        failed.pop(id(st), None)
+    except Exception:  # noqa: BLE001 - logged; the next tick tries again
+        failed[id(st)] = failed.get(id(st), 0) + 1
+        log.exception("playing the day of village %s failed (%d in a row)", code or "(shared)", failed[id(st)])
+        if failed[id(st)] >= GIVE_UP_AFTER:
+            st.autoplay = False
+            failed.pop(id(st), None)
+
+
+async def _ticker(period_s: float = 0.5) -> None:
+    """Moves the clock of every village where Play is on. A village that is re-planning does not hold up the others,
+    and nothing that goes wrong in one tick ends the loop."""
     moving: dict[int, asyncio.Task] = {}
+    failed: dict[int, int] = {}
     while True:
-        await asyncio.sleep(0.5)
-        moving = {k: t for k, t in moving.items() if not t.done()}
-        for code, st in [(None, state.get_state()), *((v.code, v.state) for v in villages.all_open())]:
-            if st is None or not st.autoplay or id(st) in moving:
-                continue
-            if st.clock.hour >= 18:
-                st.autoplay = False
-                continue
-            moving[id(st)] = asyncio.create_task(_play(code, st))
+        await asyncio.sleep(period_s)
+        try:
+            moving = {k: t for k, t in moving.items() if not t.done()}
+            for code, st in [(None, state.get_state()), *((v.code, v.state) for v in villages.all_open())]:
+                if st is None or not st.autoplay or id(st) in moving:
+                    continue
+                if st.clock.hour >= 18:
+                    st.autoplay = False
+                    continue
+                moving[id(st)] = asyncio.create_task(_play(code, st, failed))
+        except Exception:  # noqa: BLE001
+            log.exception("the clock missed a tick")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    guard.allow_many_files()
     outdated = db.schema_outdated()
     db.init_db()
-    from . import bridge
-    bridge.start()
     with db.session() as s:
         empty = s.query(db.Farmer).count() == 0
     if empty or outdated:  # first run, or a database from an older version: build the demo data afresh
@@ -77,19 +139,28 @@ async def lifespan(app: FastAPI):
         from .seed import restore_snapshot
         await asyncio.to_thread(restore_snapshot)
     await asyncio.to_thread(state.get_state)
-    from . import cluster
+    from . import bridge, cluster
+    bridge.start()  # only now: messages that waited at the broker need a village to go to
     await asyncio.to_thread(cluster.neighbours)  # plans P2 and P3 and sends P2's plan to its edge
     await asyncio.to_thread(state.remember_morning)
     await asyncio.to_thread(_ramesh_offer)
-    await asyncio.to_thread(villages.prepare)
+    try:
+        await asyncio.to_thread(villages.prepare)
+    except Exception:  # noqa: BLE001 - for example a full disk: everybody shares the base village then
+        log.exception("private villages are not available")
+        villages.shutdown()
     task = asyncio.create_task(_ticker())
     yield
     task.cancel()
-    villages.close_all()
+    bridge.stop()
+    villages.shutdown()
 
 
 app = FastAPI(title="SinchaiSlot API", version="0.1.0", lifespan=lifespan)
+app.router.route_class = guard.RetryRoute
+guard.install(app)
 app.add_middleware(villages.VillageMiddleware)
+app.add_middleware(guard.BodyGuard)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 _hits: dict[str, deque] = defaultdict(deque)
@@ -106,13 +177,57 @@ async def rate_limit(request: Request, call_next):
         if len(q) >= S.rate_limit_per_min * 10 and ip not in ("127.0.0.1", "testclient"):
             return JSONResponse({"detail": "rate limit"}, status_code=429)
         q.append(now)
+        if len(_hits) > 5000:  # forget addresses that have been quiet for a minute
+            for k in [k for k, v in _hits.items() if not v or now - v[-1] > 60]:
+                del _hits[k]
     return await call_next(request)
 
 
+@app.exception_handler(tools.ToolError)
+async def _tool_error(_: Request, e: Exception) -> Response:
+    return JSONResponse({"detail": str(e)[:300]}, 400)
+
+
+def _known_farmer(farmer_id: str) -> str:
+    with db.session() as s:
+        if s.get(db.Farmer, farmer_id) is None:
+            raise HTTPException(404, "no such farmer")
+    return farmer_id
+
+
+def _known_pump(pump_id: str) -> str:
+    with db.session() as s:
+        if s.get(db.Pump, pump_id) is None:
+            raise HTTPException(404, "no such pump")
+    return pump_id
+
+
+def _same(a: str, b: str) -> bool:
+    return bool(b) and hmac.compare_digest(a.encode(), b.encode())
+
+
 def role_from(authorization: str | None = Header(None)) -> str:
-    if authorization and authorization.removeprefix("Bearer ").strip() == S.api_token:
+    """The operator token opens the operator's routes. The demo token is printed in this repository, so in production
+    it works only inside a visitor's own village, where the visitor plays every part."""
+    token = (authorization or "").removeprefix("Bearer ").strip()
+    if _same(token, S.api_token) or (_same(token, DEMO_TOKEN) and villages.current() is not None):
         return "operator"
     return "public"
+
+
+def farmer_token(farmer_id: str) -> str:
+    """Proof that this device was given this farmer in this village (see /api/village/join)."""
+    msg = f"farmer|{villages.current() or ''}|{farmer_id}".encode()
+    return f"{farmer_id}.{hmac.digest(S.ledger_secret(), msg, 'sha256').hex()[:32]}"
+
+
+def caller(x_farmer_token: str | None = Header(None)) -> str | None:
+    """The farmer a request comes from, when it can show it."""
+    if x_farmer_token is None:
+        return None
+    if not _same(x_farmer_token, farmer_token(x_farmer_token.partition(".")[0])):
+        raise HTTPException(401, "this farmer token is not valid here")
+    return x_farmer_token.partition(".")[0]
 
 
 def require_operator(role: str = Depends(role_from)) -> str:
@@ -208,7 +323,7 @@ def farmer(farmer_id: str) -> dict:
     with db.session() as s:
         f = s.get(db.Farmer, farmer_id)
         if f is None:
-            raise HTTPException(404)
+            raise HTTPException(404, "no such farmer")
         plots = s.query(db.Plot).filter(db.Plot.farmer_id == farmer_id).all()
         bs = s.query(db.Booking).filter(db.Booking.farmer_id == farmer_id).all()
         return {"id": f.id, "name": f.display_name, "tenant": f.tenant, "language": f.language,
@@ -224,16 +339,16 @@ def farmer(farmer_id: str) -> dict:
 # ---------------------------------------------------------------------------
 
 class AdvanceIn(BaseModel):
-    minutes: float = 10
+    minutes: Number = 10
 
 
 class RunToIn(BaseModel):
-    hhmm: str
+    hhmm: TimeOfDay = Field(examples=["13:45"])
 
 
 class AutoplayIn(BaseModel):
     on: bool = True
-    speed: float = 60.0  # simulated minutes per real minute... per 30 s tick scaled below
+    speed: Number = 60.0  # simulated minutes per real minute... per 30 s tick scaled below
 
 
 @app.get("/api/village/mine")
@@ -272,27 +387,33 @@ def join_village(inp: JoinIn) -> dict:
             s.commit()
         p = s.query(db.Plot).filter(db.Plot.farmer_id == fid).order_by(db.Plot.need_m3.desc()).first()
         out = {"farmer_id": fid, "name": f.display_name, "tenant": f.tenant, "language": f.language, "crop": p.crop,
-               "stage": p.stage, "area_ha": p.area_ha, "need_m3": p.need_m3, "phones": len(st.joined)}
+               "stage": p.stage, "area_ha": p.area_ha, "need_m3": p.need_m3, "phones": len(st.joined),
+               "token": farmer_token(fid)}
     if new:
         st.bus.publish(st.clock.isoformat(), "joined", {"farmer_id": fid, "name": out["name"], "phones": out["phones"]})
     return out
 
 
 @app.post("/api/demo/reset")
-def demo_reset(reseed: bool = False) -> dict:
+def demo_reset(reseed: bool = False, role: str = Depends(role_from)) -> dict:
     code = villages.current()
+    if reseed and code is None and role != "operator":
+        raise HTTPException(401, "building the demo data again needs the operator token")
     if code is not None:
-        st = villages.reset(code).state
+        state.get_state().autoplay = False
+        with villages.moving_clock(code):
+            st = villages.reset(code).state
         assert st is not None
         return st.snapshot()
     state.get_state().autoplay = False
-    if reseed:
-        from .seed import seed
-        seed(verbose=False)
-    else:
-        from .seed import restore_snapshot
-        restore_snapshot()
-    st = state.reset_state()
+    with villages.moving_clock(None):
+        if reseed:
+            from .seed import seed
+            seed(verbose=False)
+        else:
+            from .seed import restore_snapshot
+            restore_snapshot()
+        st = state.reset_state()
     from .agents import runtime
     runtime.forget(None)
     return st.snapshot()
@@ -300,18 +421,17 @@ def demo_reset(reseed: bool = False) -> dict:
 
 @app.post("/api/demo/advance")
 def demo_advance(inp: AdvanceIn) -> dict:
-    st = state.get_state()
-    st.advance(max(0.0, min(inp.minutes, 720.0)))
+    with villages.moving_clock(villages.current()):
+        st = state.get_state()
+        _move(st, min(inp.minutes, 720.0))
     return st.snapshot()
 
 
 @app.post("/api/demo/run_to")
 def demo_run_to(inp: RunToIn) -> dict:
-    st = state.get_state()
-    target = datetime.fromisoformat(f"{st.day}T{inp.hhmm}")
-    mins = (target - st.clock).total_seconds() / 60
-    if mins > 0:
-        st.advance(mins)
+    with villages.moving_clock(villages.current()):
+        st = state.get_state()
+        _move(st, (datetime.fromisoformat(f"{st.day}T{inp.hhmm}") - st.clock).total_seconds() / 60)
     return st.snapshot()
 
 
@@ -322,28 +442,40 @@ def demo_autoplay(inp: AutoplayIn) -> dict:
     return {"on": st.autoplay, "speed": st.speed}
 
 
+MAX_SCREENS = 1000  # event streams open at once over all villages
+KEEPALIVE_S = 15.0
+_screens: set[state.Subscriber] = set()
+
+
 @app.get("/api/events")
 async def events(request: Request):
-    bus = state.get_state().bus  # kept across a reset
+    if len(_screens) >= MAX_SCREENS:
+        raise guard.Busy("too many screens are open right now; please try again in a moment")
+    bus = (await asyncio.to_thread(state.get_state)).bus  # kept across a reset
     me = state.Subscriber(asyncio.get_running_loop())
-    with bus.lock:
-        bus.subscribers.append(me)
 
     async def gen():
+        # Subscribed only once the stream runs: a visitor who left before that never leaves anything behind.
+        _screens.add(me)
+        with bus.lock:
+            bus.subscribers.append(me)
         try:
             yield "retry: 2000\n\n"
             while True:
                 if await request.is_disconnected():
                     break
                 try:
-                    await asyncio.wait_for(me.wake.wait(), timeout=15)
+                    await asyncio.wait_for(me.wake.wait(), timeout=KEEPALIVE_S)
                 except TimeoutError:
                     yield ": keepalive\n\n"
                     continue
                 for ev in me.drain():
+                    if ev.kind == villages.CLOSED:
+                        return
                     yield f"event: {ev.kind}\ndata: {json.dumps({'ts': ev.ts, **ev.data}, default=str)}\n\n"
                 await asyncio.sleep(0.1)  # while the clock runs fast, send telemetry at most ten times a second
         finally:
+            _screens.discard(me)
             with bus.lock:
                 if me in bus.subscribers:
                     bus.subscribers.remove(me)
@@ -354,10 +486,12 @@ async def events(request: Request):
 
 
 @app.get("/api/events/recent")
-def events_recent(kind: str | None = None, limit: int = 100) -> list[dict]:
+def events_recent(kind: str | None = None, limit: Annotated[int, Query(ge=1, le=2000)] = 100) -> list[dict]:
     """Events of the day so far, oldest first. Telemetry only when asked for by kind."""
     bus = state.get_state().bus
-    evs = [e for e in (bus.telemetry if kind == "telemetry" else bus.log) if kind is None or e.kind == kind]
+    with bus.lock:
+        evs = list(bus.telemetry if kind == "telemetry" else bus.log)
+    evs = [e for e in evs if kind is None or e.kind == kind]
     return [{"ts": e.ts, **e.data, "kind": e.kind} for e in evs[-limit:]]
 
 
@@ -366,53 +500,55 @@ def events_recent(kind: str | None = None, limit: int = 100) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 class MissedCallIn(BaseModel):
-    farmer_id: str
+    farmer_id: Id
 
 
 class SayIn(BaseModel):
-    session_id: str
-    text: str | None = None
-    dtmf: str | None = None
+    session_id: Id
+    text: Text | None = None
+    dtmf: Text | None = None
 
 
 class WaIn(BaseModel):
-    farmer_id: str
-    text: str | None = None
-    voice_note: str | None = None
+    farmer_id: Id
+    text: Text | None = None
+    voice_note: Text | None = None
 
 
 class UssdPress(BaseModel):
-    session_id: str
-    key: str
+    session_id: Id
+    key: Text
 
 
 @app.post("/api/channels/ivr/missed_call")
 def ivr_missed(inp: MissedCallIn) -> dict:
-    return IVR.missed_call(inp.farmer_id)
+    return phones().ivr.missed_call(_known_farmer(inp.farmer_id))
 
 
 @app.post("/api/channels/ivr/say")
 def ivr_say(inp: SayIn) -> dict:
-    if inp.session_id not in IVR.calls:
+    ivr = phones().ivr
+    if inp.session_id not in ivr.calls:
         raise HTTPException(404, "no such call")
-    return IVR.farmer_says(inp.session_id, inp.text, inp.dtmf)
+    return ivr.farmer_says(inp.session_id, inp.text, inp.dtmf)
 
 
 @app.post("/api/channels/whatsapp")
 def wa(inp: WaIn) -> dict:
-    return WA.receive(inp.farmer_id, inp.text, inp.voice_note)
+    return phones().wa.receive(_known_farmer(inp.farmer_id), inp.text, inp.voice_note)
 
 
 @app.post("/api/channels/ussd/dial")
 def ussd_dial(inp: MissedCallIn) -> dict:
-    return USSD.dial(inp.farmer_id)
+    return phones().ussd.dial(_known_farmer(inp.farmer_id))
 
 
 @app.post("/api/channels/ussd/press")
 def ussd_press(inp: UssdPress) -> dict:
-    if inp.session_id not in USSD.sessions:
-        raise HTTPException(404)
-    return USSD.press(inp.session_id, inp.key)
+    ussd = phones().ussd
+    if inp.session_id not in ussd.sessions:
+        raise HTTPException(404, "no such session; dial again")
+    return ussd.press(inp.session_id, inp.key)
 
 
 @app.get("/api/channels/callbacks")
@@ -425,18 +561,18 @@ def callbacks() -> list[dict]:
 # ---------------------------------------------------------------------------
 
 class AgentIn(BaseModel):
-    text: str
-    session_id: str = "web"
-    farmer_id: str | None = None
-    step: int = 0
-    observation: str = ""
+    text: Text
+    session_id: Id = "web"
+    farmer_id: Id | None = None
+    step: int = Field(0, ge=0, le=100)
+    observation: Text = ""
 
 
 @app.post("/api/agents/saathi")
 def agent_saathi(inp: AgentIn) -> dict:
     if not inp.farmer_id:
         raise HTTPException(400, "farmer_id required")
-    return saathi.handle(inp.session_id, inp.farmer_id, inp.text, channel="web")
+    return saathi.handle(inp.session_id, _known_farmer(inp.farmer_id), inp.text, channel="web")
 
 
 @app.post("/api/agents/copilot")
@@ -469,22 +605,58 @@ def list_tools() -> list[dict]:
     return tools.describe()
 
 
+NO_SUCH_FAULT = "no such drive fault; see /api/drive/faults"
+
+
 class ToolIn(BaseModel):
     args: dict[str, Any] = {}
     confirm: bool = False
 
 
+def _check_args(t: tools.Tool, args: dict[str, Any]) -> None:
+    """Refuse arguments no tool could use, with a sentence that says why."""
+    from sinchai_devices import altivar_map as M
+
+    why = guard.odd_value(args)
+    if why:
+        raise HTTPException(400, why)
+    try:
+        t.input_model.model_validate(args)
+        for k in ("from_hhmm", "to_hhmm"):
+            if k in args:
+                guard.time_of_day(args[k])
+        for k in ("from_date", "to_date"):
+            if args.get(k) is not None:
+                guard.day(args[k])
+    except ValidationError as e:
+        raise HTTPException(422, guard.plain(e)) from e
+    except ValueError as e:
+        raise HTTPException(422, f"{k}: {e}") from e
+    if args.get("farmer_id") is not None:
+        _known_farmer(args["farmer_id"])
+    elif t.name == "check_schemes":
+        raise HTTPException(400, "farmer_id is needed")
+    if args.get("pump_id") is not None:
+        _known_pump(args["pump_id"])
+    if t.name == "inject_fault" and args.get("fault", "OHF") not in M.faults():
+        raise HTTPException(400, NO_SUCH_FAULT)
+
+
 @app.post("/api/tools/{name}")
-def call_tool(name: str, inp: ToolIn, role: str = Depends(role_from)) -> dict:
+def call_tool(name: str, inp: ToolIn, role: str = Depends(role_from), me: str | None = Depends(caller)) -> dict:
     t = tools.REGISTRY.get(name)
     if t is None:
         raise HTTPException(404, "unknown tool")
-    ctx = tools.ToolContext(role="operator" if role == "operator" else "farmer",
-                            user_ref=inp.args.get("farmer_id"), channel="api")
     if role != "operator" and "farmer" not in t.roles:
         raise HTTPException(401, "operator token required for this tool")
+    _check_args(t, inp.args)
+    ctx = tools.ToolContext(role="operator" if role == "operator" else "farmer",
+                            user_ref=me or inp.args.get("farmer_id"), channel="api")
     if t.confirm and not inp.confirm:
         return {"needs_confirmation": True, "tool": name, "args": inp.args}
+    if t.confirm and role != "operator" and me is None and villages.current() is None:
+        # In a visitor's own village all farmers are the visitor's to play. In the shared one a name is not enough.
+        raise HTTPException(401, "show who you are: send the farmer token from /api/village/join, or the operator token")
     from .agents import runtime
     run = runtime.Run("api", "api", ctx.user_ref, "direct", f"{name} {json.dumps(inp.args)}", "en")
     r = run.call(name, inp.args, ctx, confirmed=True if t.confirm else None)
@@ -553,6 +725,9 @@ def drive_registers() -> list[dict]:
 
 @app.post("/api/drive/fault")
 def drive_fault(inp: FaultIn) -> dict:
+    from sinchai_devices import altivar_map as M
+    if inp.fault not in M.faults():
+        raise HTTPException(400, NO_SUCH_FAULT)
     st = state.get_state()
     st.model.inject_fault(inp.fault)
     st.bus.publish(st.clock.isoformat(), "edge", {"type": "drive_fault", "fault": inp.fault, "injected": True})
@@ -573,9 +748,9 @@ def drive_reset() -> dict:
 
 
 class ChangeoverIn(BaseModel):
-    to: str = "mill"
-    start: str = "pump"
-    fault: str | None = None  # stuck_closed | fails_to_close
+    to: Id = "mill"
+    start: Id = "pump"
+    fault: Literal["stuck_closed", "fails_to_close"] | None = None
 
 
 @app.get("/api/drive/changeover")
@@ -637,7 +812,8 @@ def retrofit() -> dict:
 # ---------------------------------------------------------------------------
 
 @app.get("/api/ledger")
-def ledger(limit: int = 50, offset: int = 0, kind: str | None = None) -> dict:
+def ledger(limit: Annotated[int, Query(ge=0, le=10_000)] = 50, offset: Annotated[int, Query(ge=0, le=10_000_000)] = 0,
+           kind: str | None = None) -> dict:
     limit = max(1, min(limit, 500))
     with db.session() as s:
         q = s.query(db.LedgerRow)
@@ -650,9 +826,61 @@ def ledger(limit: int = 50, offset: int = 0, kind: str | None = None) -> dict:
 
 
 @app.get("/api/ledger/verify")
-def ledger_verify() -> dict:
+def ledger_verify(count: Annotated[int | None, Query(ge=1, le=10**9)] = None,
+                  hash: Annotated[str | None, Query(max_length=64)] = None) -> dict:  # noqa: A002 - the name in the URL
+    """Every receipt, field by field. With `count` and `hash`, a head noted earlier, also whether it is still there."""
     with db.session() as s:
-        return ledger_service.verify(s)
+        return ledger_service.verify(s, count, hash)
+
+
+@app.get("/api/ledger/head")
+def ledger_head() -> dict:
+    """The end of the ledger: note it, and ask /api/ledger/verify?count=&hash= later."""
+    with db.session() as s:
+        return {**ledger_service.public_head(s), "alg": "HMAC-SHA256 over '<receipt_id>|<hash>'", "who_can_check": WHO_CAN_CHECK,
+                "public_key_in_use": S.public_ledger_key}
+
+
+WHO_CAN_CHECK = (
+    "The seal's key stays with the platform, so only the platform, or an auditor it gives the key to, can check the seal. "
+    "Anyone can check the ledger without it: note this count and hash and ask for them again later. If a receipt up to this "
+    "one was changed, deleted or moved in between, they no longer match.")
+
+
+class TamperIn(BaseModel):
+    receipt_id: Id
+    field: Id
+    value: Any = None
+
+
+def _own_ledger_only() -> None:
+    if villages.current() is None:
+        raise HTTPException(403, "the shared ledger cannot be edited; this works in your own village only (X-Village header)")
+
+
+@app.post("/api/ledger/tamper")
+def ledger_tamper(inp: TamperIn) -> dict:
+    """Try to cheat: change one field of one receipt in your own village's database, past the ledger."""
+    _own_ledger_only()
+    why = guard.odd_value(inp.value)
+    if why:
+        raise HTTPException(400, why)
+    with db.session() as s:
+        try:
+            return ledger_service.tamper(s, inp.receipt_id, inp.field, inp.value)
+        except ledger_service.BadEdit as e:
+            raise HTTPException(400, str(e)) from e
+        except KeyError as e:
+            raise HTTPException(404, "no such receipt") from e
+
+
+@app.post("/api/ledger/restore")
+def ledger_restore() -> dict:
+    """Undo every edit made with /api/ledger/tamper in this village."""
+    _own_ledger_only()
+    with db.session() as s:
+        n = ledger_service.restore(s)
+        return {"restored": n, "verify": ledger_service.verify(s)}
 
 
 @app.get("/api/ledger/audit")
@@ -672,7 +900,8 @@ def ledger_pdf() -> Response:
     import tempfile
     from pathlib import Path
     with db.session() as s, tempfile.TemporaryDirectory() as d:
-        p = write_pdf(ledger_service.receipts(s), Path(d) / "report.pdf")
+        v = ledger_service.verify(s)
+        p = write_pdf(ledger_service.receipts(s), Path(d) / "report.pdf", checked=(v["ok"], v["checked"], v["n_problems"]))
         return Response(p.read_bytes(), media_type="application/pdf",
                         headers={"Content-Disposition": "attachment; filename=rasid-funder-report.pdf"})
 
@@ -684,8 +913,10 @@ def ledger_pdf() -> Response:
 def _tool(name: str, args: dict | None = None) -> dict:
     try:
         return tools.call(name, args or {}, tools.ToolContext(role="system"))
+    except ValidationError as e:
+        raise HTTPException(400, guard.plain(e)) from e
     except (tools.ToolError, ValueError) as e:
-        raise HTTPException(400, str(e)) from e
+        raise HTTPException(400, str(e)[:300]) from e
 
 
 @app.get("/api/cluster")
@@ -695,6 +926,8 @@ def cluster_view() -> dict:
 
 @app.get("/api/cluster/suggest")
 def cluster_suggest(pump: str | None = None) -> dict:
+    if pump is not None:
+        _known_pump(pump)
     return _tool("suggest_transfers", {"pump_id": pump})
 
 
@@ -704,13 +937,15 @@ def cluster_transfer_options(booking_id: str) -> dict:
 
 
 @app.get("/api/cluster/recharge")
-def cluster_recharge(pump: str | None = None, share: float = 1.0) -> dict:
+def cluster_recharge(pump: str | None = None, share: Number = 1.0) -> dict:
+    if pump is not None:
+        _known_pump(pump)
     return _tool("recharge_plan", {"pump_id": pump, "offset_share": share})
 
 
 @app.get("/api/pumps/{pump_id}/passport")
 def pump_passport(pump_id: str) -> dict:
-    return _tool("pump_passport", {"pump_id": pump_id})
+    return _tool("pump_passport", {"pump_id": _known_pump(pump_id)})
 
 
 @app.get("/api/pumps/{pump_id}/passport.pdf")
@@ -719,7 +954,7 @@ def pump_passport_pdf(pump_id: str) -> Response:
     from pathlib import Path
 
     from sinchai_rasid.passport import write_pdf as passport_pdf
-    pp = _tool("pump_passport", {"pump_id": pump_id})
+    pp = _tool("pump_passport", {"pump_id": _known_pump(pump_id)})
     with tempfile.TemporaryDirectory() as d:
         p = passport_pdf(pp, Path(d) / "passport.pdf")
         return Response(Path(p).read_bytes(), media_type="application/pdf",
@@ -760,8 +995,12 @@ def soil_read(inp: SoilReadIn) -> dict:
 
 
 @app.get("/api/ledger/claim")
-def ledger_claim(from_date: str = "2024-01-01", to_date: str = "2024-12-31", funder: str = "CSR funder") -> dict:
-    return tools.call("claim_pack", {"funder": funder, "from_date": from_date, "to_date": to_date}, tools.ToolContext())
+def ledger_claim(from_date: date = date(2024, 1, 1), to_date: date = date(2024, 12, 31),
+                 funder: Annotated[str, Query(max_length=200)] = "CSR funder") -> dict:
+    pack = tools.call("claim_pack", {"funder": funder, "from_date": from_date.isoformat(), "to_date": to_date.isoformat()},
+                      tools.ToolContext())
+    with db.session() as s:
+        return {**pack, "ledger_verified": ledger_service.verify(s)["ok"]}
 
 
 # ---------------------------------------------------------------------------
@@ -769,7 +1008,7 @@ def ledger_claim(from_date: str = "2024-01-01", to_date: str = "2024-12-31", fun
 # ---------------------------------------------------------------------------
 
 @app.get("/api/traces")
-def traces(limit: int = 50, agent: str | None = None) -> list[dict]:
+def traces(limit: Annotated[int, Query(ge=0, le=10_000)] = 50, agent: str | None = None) -> list[dict]:
     with db.session() as s:
         q = s.query(db.AgentRun)
         if agent:
@@ -823,28 +1062,56 @@ def story() -> dict:
             "receipt": receipt, "replay": replay if replay and replay.get("day") == st.day else None}
 
 
+def _report(name: str) -> dict:
+    """A result file from reports/. 404 with a plain sentence when it is missing or only half written."""
+    def not_json(word: str) -> None:
+        raise ValueError(f"{word} is not JSON")
+
+    try:
+        out = json.loads((ROOT / "reports" / f"{name}.json").read_text(), parse_constant=not_json)
+    except FileNotFoundError as e:
+        raise HTTPException(404, f"there is no {name} report here yet") from e
+    except (OSError, ValueError) as e:
+        log.warning("reports/%s.json cannot be read: %s", name, e)
+        raise HTTPException(404, f"the {name} report cannot be read") from e
+    if not isinstance(out, dict):
+        raise HTTPException(404, f"the {name} report cannot be read")
+    return out
+
+
 @app.get("/api/evals")
 def evals() -> dict:
     p = ROOT / "reports" / "evals.json"
-    return json.loads(p.read_text()) if p.exists() else {"status": "run `make evals`"}
+    return _report("evals") if p.exists() else {"status": "run `make evals`"}
+
+
+@app.get("/api/firmware")
+def firmware() -> dict:
+    """What the compiled ESP32 firmware did in the emulator against the simulated drive."""
+    return _report("firmware")
+
+
+@app.get("/api/design")
+def design() -> dict:
+    return _report("design")
 
 
 @app.get("/api/doctor")
 def doctor() -> dict:
     """Pump Doctor: measured accuracy, one example pump per fault, and the advice given for each cause."""
     from sinchai_devices.doctor import ADVICE
-    return {**json.loads((ROOT / "reports" / "doctor.json").read_text()), "advice": ADVICE}
+    return {**_report("doctor"), "advice": ADVICE}
 
 
 @app.get("/api/scale")
 def scale() -> dict:
-    return json.loads((ROOT / "reports" / "scale.json").read_text())
+    return _report("scale")
 
 
 @app.get("/api/numbers")
 def canonical_numbers() -> dict:
     """The canonical numbers (price, impact, fairness, business model), each with its source."""
-    return json.loads((ROOT / "reports" / "numbers.json").read_text())
+    return _report("numbers")
 
 
 @app.get("/api/budget")

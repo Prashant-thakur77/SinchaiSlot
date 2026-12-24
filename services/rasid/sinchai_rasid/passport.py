@@ -3,7 +3,7 @@
 Everything on it is computed from verified Rasid receipts, the drive's fault log and the telemetry uptime:
 utilisation, water delivered, who it served, revenue, uptime, faults, repayment record and a transparent
 creditworthiness scorecard. The scorecard is illustrative (fixed weights, shown on the page), not a lender's
-model; its point is that every input is measured, not self-reported.
+model; its point is that every input comes from receipts and the fault log, not from the owner's word.
 """
 
 from __future__ import annotations
@@ -49,10 +49,10 @@ def passport(meta: PumpMeta, receipts: list[Receipt], as_of: date, *, uptime: fl
     tenant_m3 = sum(r.m3 for r in water if r.tenant)
     farmers = {r.farmer_ref for r in water if r.farmer_ref}
     revenue = sum(r.amount_rs for r in rs)
-    by_kind = defaultdict(float)
+    by_kind: dict[str, float] = defaultdict(float)
     for r in rs:
         by_kind[r.kind] += r.amount_rs
-    monthly = defaultdict(float)
+    monthly: dict[str, float] = defaultdict(float)
     monthly_kind: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     for r in rs:
         monthly[r.start[:7]] += r.amount_rs
@@ -82,7 +82,7 @@ def passport(meta: PumpMeta, receipts: list[Receipt], as_of: date, *, uptime: fl
         "repayment_on_time": repayment_on_time, "ledger_verified": ledger_verified, "data_health": data_health,
         "score": {"value": round(score), "grade": _grade(score), "weights": WEIGHTS,
                   "parts": {k: round(v, 3) for k, v in parts.items()},
-                  "note": "Illustrative scorecard with fixed, published weights; every input is measured."},
+                  "note": "Illustrative scorecard with fixed, published weights; inputs come from receipts and the fault log (simulated here)."},
     }
 
 

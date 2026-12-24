@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import lightgbm as lgb
 import numpy as np
@@ -143,7 +144,7 @@ class QuantileForecaster:
     def predict(self, f: pd.DataFrame) -> dict[float, np.ndarray]:
         b = self.predict_base(f)
         x = pd.concat([b, f[["cs_ghi", "zenith", "hour_ist", "doy"]]], axis=1)
-        qs = {a: m.predict(x) for a, m in self.meta.items()}
+        qs: dict[float, np.ndarray] = {a: np.asarray(m.predict(x)) for a, m in self.meta.items()}
         if self.cqr_margin:
             widen = self.cqr_margin * f["cs_ghi"].to_numpy()
             qs[0.1] = qs[0.1] - widen
@@ -226,7 +227,7 @@ def evaluate(frame: pd.DataFrame, model: QuantileForecaster) -> dict:
     te = frame[frame["year"].isin(TEST_YEARS) & frame["y"].notna() & (frame["zenith"] < 90)]
     te = te.dropna(subset=["persist"])
     y = te["y"].to_numpy()
-    res = {}
+    res: dict[str, Any] = {}
     for name, qs in {
         "sinchaislot_meta": model.predict(te),
         "persistence": persistence_quantiles(frame, te.index),
@@ -262,3 +263,15 @@ def test_predictions(frame: pd.DataFrame, model: QuantileForecaster) -> pd.DataF
     out["obs"] = te["y"]
     out["persist"] = te["persist"]
     return out
+
+
+def cross_year_predictions(frame: pd.DataFrame) -> pd.DataFrame:
+    """Forecasts for the training years that never saw the day they predict: fitted on one year, used on the other.
+    Rules of the planner are chosen on these, so that the held-out years are used once, for the comparison."""
+    parts = []
+    for fitted, used in (TRAIN_YEARS, TRAIN_YEARS[::-1]):
+        m = fit(frame[frame["year"] == fitted], calibrate=False)
+        f = frame[frame["year"] == used]
+        qs = m.predict(f)
+        parts.append(pd.DataFrame({f"q{int(a * 100)}": qs[a] for a in QUANTILES}, index=f.index))
+    return pd.concat(parts).sort_index()

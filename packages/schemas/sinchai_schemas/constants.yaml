@@ -9,6 +9,8 @@
 sources:
   india_forum: https://www.theindiaforum.in/public-policy/solar-pumps-are-key-bihars-rural-electrification-strategy
   chakhaji: https://ngobox.org/detail_impax_Chakhaji-Model---Catalyzing-%E2%80%98Buyer-Friendly%E2%80%99-Solar-Irrigation-Service-Markets_164
+  field_paper: https://prod-qt-images.s3.amazonaws.com/indiawaterportal/import/sites/default/files/iwp2/catalysing_competitive_solar_irrigation_service_markets_rahul_banerjee_and_dheeraj_kumar_gupta_iwmi_akrsp.pdf
+  csisa_wheat: https://csisa.org/wp-content/uploads/sites/2/2021/06/CSISA-Research-Note-19-Low-wheat-yields-in-Bihar-June-2021.pdf
   iwmi_shg: https://cgspace.cgiar.org/server/api/core/bitstreams/1ad4f8d3-4c1d-42dc-99ea-cdd4ad07a10c/content
   iwmi_holding: https://cgspace.cgiar.org/server/api/core/bitstreams/ca974c06-3a0d-490e-8ee6-fc2fc2cb50e6/content
   aciar: https://research.aciar.gov.au/sdip/wp-content/uploads/2023/03/ElectrifyingAgricultureinBihar_postreview_Final.pdf
@@ -19,8 +21,7 @@ sources:
   cgwb_2025: https://pib.gov.in/PressReleasePage.aspx?PRID=2220203
   kusum_progress: https://ianslive.in/over-10-lakh-standalone-solar-pumps-installed-13-lakh-grid-connected-pumps-solarised--20260311092345
   kusum_iisd: https://www.iisd.org/system/files/2026-02/beyond-irrigation-solar-pumps-india.pdf
-  oorja_solve: https://solve.mit.edu/challenges/2024-global-climate-challenge/solutions/89851?hsLang=en
-  oorja_agfund: https://www.arabnews.com/node/2651514/world
+  per_m3_operator: https://solve.mit.edu/challenges/2024-global-climate-challenge/solutions/89851?hsLang=en
   se_impact: https://www.se.com/ww/en/about-us/sustainability/impact-investing
   se_astha: https://blog.se.com/sustainability/2024/10/30/powering-systemic-sustainable-change-with-smart-village-solutions
   altivar_solar: https://www.se.com/za/en/product-range/247470166-altivar-solar
@@ -36,6 +37,17 @@ sources:
   vistaar_launch: https://www.tribuneindia.com/news/india/shivraj-chouhan-launches-ai-powered-bharat-vistaar-platform-for-farmers/
   nasa_power: https://power.larc.nasa.gov/
   open_meteo: https://open-meteo.com/
+  frontiers_pumps: https://www.frontiersin.org/journals/environmental-science/articles/10.3389/fenvs.2024.1398822/full
+  gorai_pst: https://horizonepublishing.com/journals/index.php/PST/article/download/8818/11072/68541
+  cgwb_national_2025: https://www.jalshakti-dowr.gov.in/static/uploads/2025/11/711d8d476bbf498cd90f8038e7371227.pdf
+  cgwb_bihar_2024: https://cgwb.gov.in/cgwbpnm/public/uploads/documents/1743584819841710360file.pdf
+  chakhaji_block: https://www.iamrenew.com/green-energy/farmers-samastipur-get-solar-boost/
+  hces_591: https://www.mospi.gov.in/sites/default/files/publication_reports/Report_591_HCES_2022-23New.pdf
+  cea_v19: https://cea.nic.in/api/cdm-report-version/view-pdf/en/74
+  mnre_draft_2026: https://cdnbbsr.s3waas.gov.in/s3716e1b8c6cd17b771da77391355749f3/uploads/2026/08/20260812862826306.pdf
+  bihar_free_units: https://www.newsonair.gov.in/bihar-cabinet-approves-125-unitsof-free-electricity-for-domestic-consumers
+  bihar_farm_tariff: https://patnapress.com/bihar-energy-department-2025-free-power-profits-investment/
+  solar_didi_2026: https://yourstory.com/herstory/2026/09/meet-the-solar-didis-turning-sunlight-into-a-source-of-livelihood-in-rural-bihar
   giz_uspc: https://www.giz.de/sites/default/files/media/pkb-document/2026-02/giz2023-en-productive-use-solar-water-pumps-uspc.pdf
 
 constants:
@@ -44,24 +56,31 @@ constants:
     value: 120
     unit: Rs/h
     kind: published
-    source: chakhaji
-    note: Diesel pump water price in Chakhaji, Samastipur (also India Forum).
+    source: field_paper
+    note: Diesel water price in Chakhaji, Samastipur, before the solar pilot (2016 to 2018). An old price, so it favours
+      us less than today's would.
+  diesel_water_rs_per_hour_2021:
+    value: 160
+    unit: Rs/h
+    kind: published
+    source: frontiers_pumps
+    note: One Samastipur farmer, August 2021. Used in the sweep, never in a headline.
   solar_water_rs_per_hour:
     value: 100
     unit: Rs/h
     kind: published
     source: chakhaji
     note: Solar water price charged by Chakhaji solar pump owners.
-  oorja_tariff_rs_per_m3_low:
+  per_m3_operator_tariff_low:
     value: 3
     unit: Rs/m3
     kind: published
-    source: oorja_solve
-  oorja_tariff_rs_per_m3_high:
+    source: per_m3_operator
+  per_m3_operator_tariff_high:
     value: 4
     unit: Rs/m3
     kind: published
-    source: oorja_solve
+    source: per_m3_operator
   unit_capex_rs:
     value: 600000
     unit: Rs
@@ -114,11 +133,42 @@ constants:
     unit: fraction
     kind: published
     source: iwmi_shg
+    note: Minor Irrigation Census, before most of today's farm power connections. Always quoted with that date.
+  bihar_owner_pump_hours_low:
+    value: 250
+    unit: h/yr
+    kind: published
+    source: india_forum
+    note: Solar pumps given out one to a farmer under Bihar's subsidy scheme run 250 to 400 hours a year.
+  bihar_owner_pump_hours_high:
+    value: 400
+    unit: h/yr
+    kind: published
+    source: india_forum
+  shared_pump_hours_low:
+    value: 1000
+    unit: h/yr
+    kind: published
+    source: india_forum
+    note: The same size of pump when the owner sells water, in the Samastipur pilot.
+  shared_pump_hours_high:
+    value: 1500
+    unit: h/yr
+    kind: published
+    source: india_forum
+  electric_water_rs_per_hour_2021:
+    value: 90
+    unit: Rs/h
+    kind: published
+    source: frontiers_pumps
+    note: Water from an electric pump, one Samastipur farmer, August 2021 (Rs 80 to 90). Where a neighbour has a cheap farm
+      connection, solar water sold by volume is not cheaper.
   bihar_farmers_buying_irrigation:
     value: 0.719
     unit: fraction
     kind: published
     source: india_forum
+    note: National Sample Survey, 77th round (2019).
   bihar_irrigation_market_rs_crore:
     value: 2000
     unit: Rs crore/yr
@@ -230,10 +280,12 @@ constants:
     kind: assumption
     note: Below about 60% speed a centrifugal pump at this head delivers no water.
   diesel_pump_flow_m3h:
-    value: 30
+    value: 20
     unit: m3/h
     kind: assumption
-    note: Same delivery as the solar pump, so one diesel hour equals one solar pump hour at rated flow.
+    note: Water a hired diesel pump puts on the field in an hour. Farmers water 1.5 to 2 times more land per hour with the
+      solar pump (India Forum; field paper p. 6), which gives 15 to 20 against its 30 m3/h; pump costs in Gorai and the
+      state diesel norm give 20 to 30. Swept from 15 to 30.
   pv_system_derate:
     value: 0.80
     unit: fraction
@@ -254,15 +306,23 @@ constants:
     unit: kW
     kind: assumption
   mill_rs_per_kg:
-    value: 3
+    value: 2.0
     unit: Rs/kg
     kind: assumption
-    note: Village grinding charge. Swept in the sensitivity analysis.
+    note: Uttar Pradesh survey of 2024 - Rs 1.9 at mills run from solar pumps, 2.33 at diesel or electric mills, 1.0 at a
+      rival (IISD). No Bihar figure found. Swept from 1.0 to 2.7.
+  mill_wheat_kg_per_household_month:
+    value: 25.7
+    unit: kg/household/month
+    kind: published
+    source: kusum_iisd
+    note: Households whose main mill runs from a solar pump, Uttar Pradesh, 2024.
   mill_demand_kg_per_day:
-    value: 120
+    value: 40
     unit: kg/day
     kind: assumption
-    note: Swept in the sensitivity analysis.
+    note: A hundred buyer households at 25.7 kg a month would bring 85 kg a day; in the Uttar Pradesh villages 27% of
+      households came, which is 23. Swept from 15 to 85.
   chaff_cutter_kw:
     value: 1.5
     unit: kW
@@ -281,41 +341,76 @@ constants:
     kind: assumption
     note: Swappable lithium pack for lights, phone charging and small loads.
   battery_packs_per_day:
-    value: 6
+    value: 0
     unit: packs/day
     kind: assumption
+    note: No income is counted. Bihar homes get 125 free units a month, so few would pay. The live demo shows the charger;
+      six packs a day is a case in the sweep.
   battery_pack_rs_per_charge:
     value: 20
     unit: Rs/charge
     kind: assumption
   saur_mitra_revenue_share:
     value: 0.25
-    unit: fraction
+    unit: fraction of sales
     kind: assumption
-  platform_revenue_share:
-    value: 0.10
-    unit: fraction
+    note: Only where a group hires an operator (Saur Mitra) instead of the owner running the pump.
+  platform_fee_rs_per_month:
+    value: 500
+    unit: Rs per pump and month
     kind: assumption
+    note: A flat fee, so the owner knows it in advance. Calls, SIM data and the shared server come to about Rs 300 a pump.
+  machine_cost_share:
+    value: 0.25
+    unit: fraction of what the mill and cutter earn
+    kind: assumption
+    note: Helper, stones, belts and blades when the owner runs the pump himself.
   sinchaislot_tariff_rs_per_m3:
-    value: 3.0
+    value: 3.5
     unit: Rs/m3
     kind: assumption
-    note: Set at the low end of the published Oorja band and under the diesel price per m3.
+    note: The middle of the published Rs 3-4 a per-m3 operator charges. An owner earns about what selling by the hour earns,
+      and farmers stay below the diesel price in every case of the sweep. See docs/decisions/0011.
   application_efficiency:
     value: 0.65
     unit: fraction
     kind: assumption
     note: Surface (flood/furrow) irrigation application efficiency, FAO typical range 0.6-0.7.
   seasonal_budget_mm:
-    value: 450
+    value: 234
     unit: mm/yr over command area
     kind: assumption
-    note: Annual extraction cap for the cluster. Set from block recharge; confirm against the CGWB block report for the pilot block.
+    note: Our calculation for the district - 70% of the 79,958 ha-m that can be drawn each year (CGWB 2025), less homes
+      and industry, over 174,924 ha sown. CGWB's booklet also prints 117,303 ha sown, which would allow 349 mm; we use the
+      stricter. Reduced further in stressed blocks.
   samastipur_block_category:
     value: Safe
     unit: category
-    kind: assumption
-    note: UNVERIFIED. Most Samastipur blocks are assessed Safe; confirm the pilot block category from the CGWB dynamic groundwater assessment.
+    kind: published
+    source: cgwb_national_2025
+    note: Pusa block, which contains Chakhaji. Not on the 2025 list of stressed blocks.
+  pusa_gw_stage_2024:
+    value: 0.5895
+    unit: fraction of the water that can be drawn each year
+    kind: published
+    source: cgwb_bihar_2024
+  gw_safe_limit:
+    value: 0.70
+    unit: fraction of the water that can be drawn each year
+    kind: published
+    source: cgwb_national_2025
+    note: Above this a block is semi-critical, above 0.90 critical, above 1.00 over-exploited.
+  samastipur_gw_stage_2025:
+    value: 0.6835
+    unit: fraction of the water that can be drawn each year
+    kind: published
+    source: cgwb_national_2025
+  samastipur_stressed_blocks:
+    value: {Tajpur: critical, Dalsinghsarai: critical, Ujiyarpur: semi-critical, Morwa: semi-critical, Mohiuddin Nagar: semi-critical, Bibhutipur: semi-critical}
+    unit: category
+    kind: published
+    source: cgwb_national_2025
+    note: The other 14 of the district's 20 blocks are safe.
   households_per_pump:
     value: 50
     unit: households
@@ -348,11 +443,11 @@ constants:
     unit: days
     kind: assumption
     note: Days a farmer waits for solar water after the crop needs it before buying diesel water.
-  oorja_style_tariff_rs_per_m3:
+  queue_tariff_rs_per_m3:
     value: 3.5
     unit: Rs/m3
     kind: assumption
-    note: Mid-point of the published Oorja Rs 3-4/m3 band, used for baseline C.
+    note: Mid-point of the published Rs 3-4/m3 band of a pay-per-use irrigation operator, used for baseline C.
   unpaid_release_min:
     value: 30
     unit: min
@@ -367,11 +462,6 @@ constants:
     value: 17
     unit: h IST
     kind: assumption
-  om_rs_per_year:
-    value: 15000
-    unit: Rs/yr
-    kind: assumption
-    note: Annual operation and maintenance of a 5 kWp shared pump (cleaning, small parts). Confirm with operators.
 
   uspc_owners_surveyed:
     value: 51
@@ -395,6 +485,110 @@ constants:
     unit: Rs
     kind: assumption
     note: Drive, edge controller and cabling on an existing pump. No vendor quote yet; adjustable in the rollout screen.
+
+  # ---- The field: seven shared solar pumps in one Samastipur village, logged in 2017-18 ----
+  field_pumps:
+    value:
+      - {winter_ha: 11.6, summer_ha: 14.4, winter_buyers: 100, summer_buyers: 100, hours: 790.6}
+      - {winter_ha: 13.2, summer_ha: 12.3, winter_buyers: 104, summer_buyers: 106, hours: 887.1}
+      - {winter_ha: 30.7, summer_ha: 21.7, winter_buyers: 91, summer_buyers: 55, hours: 1418.3}
+      - {winter_ha: 17.0, summer_ha: 10.9, winter_buyers: 132, summer_buyers: 98, hours: 1083.3}
+      - {winter_ha: 22.5, summer_ha: 12.2, winter_buyers: 124, summer_buyers: 90, hours: 1124.1}
+      - {winter_ha: 16.6, summer_ha: 12.9, winter_buyers: 131, summer_buyers: 110, hours: 813.5}
+      - {winter_ha: 11.3, summer_ha: 9.7, winter_buyers: 112, summer_buyers: 94, hours: 646.3}
+    unit: ha, buyers, hours of water supplied April 2017 to March 2018
+    kind: published
+    source: field_paper
+    note: Table 4. Sellers' logs. Each simulated village in the yearly comparison is one of these seven pumps.
+  field_crop_mix_winter:
+    value: {wheat: 0.45, potato: 0.55}
+    unit: share of winter area
+    kind: assumption
+    note: With the summer mix this gives 34% cereals, 66% vegetables, spices and others, as in Table 3 of the field
+      paper. Potato stands for all winter vegetables.
+  field_crop_mix_summer:
+    value: {maize: 0.20, veg_summer: 0.80}
+    unit: share of summer area
+    kind: assumption
+    note: See field_crop_mix_winter.
+  sowing_spread_days:
+    value: {wheat: 10, maize: 10, paddy: 10, potato: 25, veg_summer: 25}
+    unit: days, standard deviation around the usual date
+    kind: assumption
+    note: The field paper counts 32 vegetable varieties in the village, sown through the season; cereals are sown
+      within a few weeks.
+  buyer_depth_mm:
+    value: 65
+    unit: mm of water put on the field each time
+    kind: assumption
+    note: One hour at 30 m3/h waters 3 kathas (India Forum). That is 55 mm with the 55 kathas to a hectare of the field
+      paper and 79 mm with the 79 of the India Forum article; 65 is between them.
+  buyer_patience:
+    value: 1.2
+    unit: x FAO-56 trigger
+    kind: assumption
+    note: A farmer who pays by the hour waits a little longer than FAO-56 advises.
+  buyer_most_irrigations:
+    value: {wheat: 2, potato: 4, maize: 4, veg_summer: 6, paddy: 1}
+    unit: bought irrigations per season at most
+    kind: assumption
+    note: Wheat from the CSISA survey (most Bihar farmers irrigate once or twice). The rest is our reading of the field
+      paper; the fitted share below corrects the total.
+
+  solar_didi_farmers_per_pump:
+    value: 17
+    unit: farmers
+    kind: published
+    source: solar_didi_2026
+    note: 3,200 farmers and 1,410 acres over 189 women-run 5 HP pumps, Muzaffarpur, September 2026. The low case.
+  solar_didi_ha_per_pump:
+    value: 3.0
+    unit: ha
+    kind: published
+    source: solar_didi_2026
+  paid_at_watering_share:
+    value: 0.30
+    unit: fraction of the charge
+    kind: published
+    source: field_paper
+    note: The rest came later in instalments, for all sellers but one (p. 10).
+  gorai_irrigation_mm:
+    value: {wheat: 215, maize_spring: 372, maize_rabi: 563, paddy: 738}
+    unit: mm per crop
+    kind: published
+    source: gorai_pst
+    note: Farmers with nearly free electric power, 2021-22. An upper guide for people who pay for water.
+  om_fixed_rs_per_year:
+    value: 10000
+    unit: Rs/yr
+    kind: published
+    source: field_paper
+    note: Maintenance and the cloth pipes that carry water to the field (p. 9). The paper's own costing rule, not receipts.
+  om_rs_per_hour:
+    value: 20
+    unit: Rs per hour of pumping
+    kind: published
+    source: field_paper
+    note: The running cost the paper charges for each hour sold (p. 9).
+
+  # ---- Power from the grid ----
+  bihar_farm_tariff_rs_per_kwh:
+    value: 0.55
+    unit: Rs/kWh
+    kind: published
+    source: bihar_farm_tariff
+  bihar_free_domestic_units_per_month:
+    value: 125
+    unit: kWh/month
+    kind: published
+    source: bihar_free_units
+    note: Homes, from 1 August 2025.
+  grid_co2_kg_per_kwh:
+    value: 0.716
+    unit: kg CO2/kWh
+    kind: published
+    source: cea_v19
+    note: FY 2022-23, Version 19.0. Newer versions exist but could not be opened.
 
   # ---- Extras: cluster, health, credit, water quality, recharge, advisory ----
   cluster_pump_offsets_deg:

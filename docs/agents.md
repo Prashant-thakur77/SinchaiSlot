@@ -18,11 +18,11 @@ back in the user's language and runs it only on a clear yes in the next turn.
 - Offers are tokens: on yes, exactly the offered plan is adopted; if the plan changed in between, the
   farmer gets a fresh offer.
 - Prompt-injection patterns are flagged and never sent to the hosted LLM.
-- After two turns it cannot understand, Saathi hands over to the Saur Mitra.
+- The third time in a row it does not understand, Saathi hands over to the Saur Mitra.
 - Every run and tool call is stored (`/api/traces`, Agent trace screen).
 
 ## Providers
-`rules` (default, offline, deterministic) or an optional hosted LLM (`LLM_PROVIDER=anthropic`).
+`rules` (default, offline, deterministic) or an optional hosted model (see `.env.example`).
 
 ## Evaluation
 `make evals`: 204 held-out scripted conversations (Hindi, Maithili, Bhojpuri, English, romanised,

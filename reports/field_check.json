@@ -1,0 +1,72 @@
+{
+  "generated_by": "python -m sinchai_sim.field",
+  "label": "SIMULATED hourly selling on the real sun and rain of April 2017 to March 2018, against sellers' logs of seven pumps in one Samastipur village",
+  "fitted": {
+    "share_of_irrigations_bought_here": 0.313,
+    "fitted_on": "total hours sold by the seven pumps",
+    "logged_total_h": 6763.2,
+    "simulated_total_h": 6771.0
+  },
+  "pumps": [
+    {
+      "pump": 1,
+      "logged_h": 790.6,
+      "simulated_h": 914.1,
+      "logged_h_per_ha": 54.9,
+      "simulated_h_per_ha": 63.5
+    },
+    {
+      "pump": 2,
+      "logged_h": 887.1,
+      "simulated_h": 920.9,
+      "logged_h_per_ha": 67.2,
+      "simulated_h_per_ha": 69.8
+    },
+    {
+      "pump": 3,
+      "logged_h": 1418.3,
+      "simulated_h": 1144.6,
+      "logged_h_per_ha": 46.2,
+      "simulated_h_per_ha": 37.3
+    },
+    {
+      "pump": 4,
+      "logged_h": 1083.3,
+      "simulated_h": 937.6,
+      "logged_h_per_ha": 63.7,
+      "simulated_h_per_ha": 55.2
+    },
+    {
+      "pump": 5,
+      "logged_h": 1124.1,
+      "simulated_h": 1074.4,
+      "logged_h_per_ha": 50.0,
+      "simulated_h_per_ha": 47.8
+    },
+    {
+      "pump": 6,
+      "logged_h": 813.5,
+      "simulated_h": 976.5,
+      "logged_h_per_ha": 49.0,
+      "simulated_h_per_ha": 58.8
+    },
+    {
+      "pump": 7,
+      "logged_h": 646.3,
+      "simulated_h": 803.0,
+      "logged_h_per_ha": 57.2,
+      "simulated_h_per_ha": 71.1
+    }
+  ],
+  "predicted": {
+    "correlation_of_hours_across_pumps": 0.899,
+    "mean_error_per_pump": 0.144,
+    "worst_error_per_pump": 0.242,
+    "revenue_rs_mean": 96729,
+    "revenue_rs_field_mean": 96617,
+    "own_field_hours_mean": 212,
+    "buyers_mean": 97,
+    "buyers_field_mean_winter": 113
+  },
+  "unmet_share_of_requests_m3": 0.266
+}

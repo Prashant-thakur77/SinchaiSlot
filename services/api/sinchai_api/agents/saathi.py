@@ -32,7 +32,7 @@ def _farmer(fid: str) -> db.Farmer:
         return f
 
 
-def callback_message(f: db.Farmer, change: dict) -> str:
+def callback_message(f: db.Farmer, change: dict) -> i18n.Line:
     lang = f.language if f.language in ("hi", "mai", "bho", "en") else "hi"
     old = fmt_range(change.get("old_slots") or [])
     new = fmt_range(change.get("new_slots") or [])
@@ -132,7 +132,8 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
             reply += " " + i18n.say("ask_again", lang)
         runtime.remember(farmer_id, "language", lang)
         runtime.remember(farmer_id, "last_channel", channel)
-        out = run.finish(reply, status)
+        out = run.finish(str(reply), status)
+        out["reply_en"] = i18n.english(reply) if lang != "en" and isinstance(reply, i18n.Line) else None
         out["pending"] = {"tool": sess.pending.tool, "args": sess.pending.args} if sess.pending else None
         out["intent"] = p.intent
         out["injection_flag"] = p.injection_flag
@@ -264,7 +265,7 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
         if "error" in r:
             return done(i18n.say("no_bookings", lang))
         if not r["eligible"]:
-            return done(i18n.say("harvest_no", lang, reason=r["reason_hi"] if lang != "en" else r["reason_en"],
+            return done(i18n.say("harvest_no", lang, reason=i18n.Line(r["reason_hi"] if lang != "en" else r["reason_en"], r["reason_en"]),
                                  price=int(r["price_rs"])))
         sess.pending = runtime.Pending("pay_after_harvest", {"farmer_id": farmer_id, "booking_id": r["booking_id"]}, r)
         run.propose("pay_after_harvest", sess.pending.args)
@@ -272,7 +273,7 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
                              due=r["due"][8:10] + "/" + r["due"][5:7]))
     if intent == "advice":
         r = run.call("vistaar_handoff", {"farmer_id": farmer_id, "question": p.text}, ctx)
-        return done(i18n.say("advice", lang, topic=r["topic_hi"] if lang != "en" else r["topic_en"], ref=r["reference"],
+        return done(i18n.say("advice", lang, topic=i18n.Line(r["topic_hi"] if lang != "en" else r["topic_en"], r["topic_en"]), ref=r["reference"],
                              helpline=r["helpline"]))
     if intent == "schemes":
         r = run.call("check_schemes", {"farmer_id": farmer_id}, ctx)
@@ -303,7 +304,7 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
         with db.session() as s:
             plot = s.query(db.Plot).filter(db.Plot.farmer_id == farmer_id).order_by(db.Plot.need_m3.desc()).first()
         return done(i18n.say("quality", lang, crop=i18n.crop_name(plot.crop if plot else "wheat", lang),
-                             verdict=i18n.QUALITY[r["restriction"]][lang], ec=r["ec_dsm"]))
+                             verdict=i18n.quality(r["restriction"], lang), ec=r["ec_dsm"]))
     if intent == "no":
         return done(i18n.say("declined", lang))
     if intent == "help":

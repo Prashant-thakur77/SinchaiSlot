@@ -25,4 +25,4 @@ sentences still need a check by a native speaker.
 ## Water early, machines late
 The mill and the cutter can wait until evening, water cannot, and afternoon cloud is what the forecast misses most.
 When two plans are worth about the same, the live planner now puts water in the earlier sun (`water_early`). The
-yearly comparison in `reports/proof.json` runs without this preference.
+yearly comparison has the same preference, and keeps the mill waiting while any promised field is unfinished (0011).

@@ -31,6 +31,7 @@ services:
       DATABASE_URL: postgresql+psycopg://sinchai:${POSTGRES_PASSWORD:-sinchai}@db:5432/sinchai
       REDIS_URL: redis://redis:6379/0
       MQTT_HOST: mqtt
+      APP_ENV: production  # the demo token printed in this repository opens nothing in the shared village
     env_file: [{path: ../../.env, required: false}]
     depends_on:
       db: {condition: service_healthy}
@@ -50,9 +51,11 @@ services:
 
   edge:
     image: sinchaislot-py
-    command: ["python", "-m", "sinchai_edge.run", "--pump", "P2", "--drive", "tcp://drive-sim:5020", "--mqtt", "mqtt:1883"]
-    environment: {EDGE_STATE_DIR: /tmp/edge}
+    command: ["python", "-m", "sinchai_edge.run", "--pump", "P2", "--drive", "tcp://drive-sim:5020", "--mqtt", "mqtt:1883",
+              "--demo-clock", "60", "--period", "0.5"]  # the same speed as drive-sim, so both see the same time of day
+    environment: {EDGE_STATE_DIR: /var/lib/edge}
     env_file: [{path: ../../.env, required: false}]
+    volumes: [edgestate:/var/lib/edge]
     depends_on: [drive-sim, mqtt]
     restart: unless-stopped
 
@@ -66,4 +69,5 @@ services:
 
 volumes:
   dbdata:
+  edgestate:
   caddydata:

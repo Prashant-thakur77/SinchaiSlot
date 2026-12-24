@@ -1,0 +1,162 @@
+"""The villages are seven real pumps, and the rule for promising water."""
+
+import json
+from datetime import date
+
+import numpy as np
+import pytest
+from sinchai_planner.promise import Field, promises
+from sinchai_schemas import constants as C
+from sinchai_sim import engine as E
+from sinchai_sim import field, metrics
+from sinchai_sim import policies as P
+from sinchai_sim.village import IrrRequest
+
+DAY = date(2024, 3, 1)
+
+
+def sunny(kw: float) -> E.DayInputs:
+    pv = np.array([0, 0, *[kw] * 8, 0, 0], dtype=float)
+    return E.DayInputs(DAY, pv, pv, pv, pv, pv)
+
+
+def ask(i: int, m3: float, days: int = 0, owner: bool = False) -> IrrRequest:
+    return IrrRequest(id=f"Q{i}", plot=f"H{i:03d}P0", household="H000" if owner else f"H{i:03d}", tenant=False, owner=owner,
+                      crop="wheat", stage="mid", day=DAY, deadline=date.fromordinal(DAY.toordinal() + days), net_mm=40, gross_m3=m3)
+
+
+# ---- who gets a yes ----
+
+def test_a_field_that_cannot_be_finished_is_not_promised():
+    assert promises([Field("a", 60, 0), Field("b", 50, 0)], [100]) == {"b"}
+
+
+def test_the_most_fields_are_finished_by_leaving_out_the_biggest():
+    fields = [Field("big", 90, 0), Field("s1", 30, 0), Field("s2", 30, 0), Field("s3", 30, 0)]
+    assert promises(fields, [100]) == {"s1", "s2", "s3"}
+
+
+def test_a_promise_is_never_taken_back_for_somebody_else():
+    fields = [Field("big", 90, 0, promised=True), Field("s1", 30, 0), Field("s2", 5, 0)]
+    assert promises(fields, [100]) == {"big", "s2"}
+
+
+def test_who_was_left_out_last_time_goes_first():
+    fields = [Field("big", 60, 0, left_out_before=True), Field("small", 50, 0)]
+    assert promises(fields, [100]) == {"big"}
+
+
+def test_tomorrow_counts_for_those_who_can_wait():
+    assert promises([Field("a", 80, 0), Field("b", 80, 1)], [100, 100]) == {"a", "b"}
+    assert promises([Field("a", 80, 0), Field("b", 80, 1)], [100, 20]) == {"a"}
+
+
+@pytest.mark.parametrize("fields,water", [([], [10]), ([Field("a", 5, 0)], []), ([Field("a", 5, 9)], [0, 0]), ([Field("a", 0, 0)], [0])])
+def test_odd_inputs_do_not_break_it(fields, water):
+    assert promises(fields, water) <= {f.id for f in fields}
+
+
+# ---- the real pumps ----
+
+def test_the_seven_pumps_match_the_published_totals():
+    pumps = field.pumps()
+    assert len(pumps) == 7
+    assert sum(p["hours"] for p in pumps) == pytest.approx(6763, abs=1)
+
+
+def test_a_village_has_the_land_and_buyers_of_its_pump():
+    for seed in range(7):
+        spec, v = field.pumps()[seed], field.field_village(seed, (2023, 2024))
+        assert v.area_ha == pytest.approx(max(spec["winter_ha"], spec["summer_ha"]), rel=0.01)
+        assert len(v.households) == max(spec["winter_buyers"], spec["summer_buyers"]) + 1
+        sown = sum(p.area_ha for p in v.plots if p.crops[2024]["rabi"] != "fallow")
+        assert sown == pytest.approx(spec["winter_ha"], rel=0.12)
+
+
+def test_the_field_check_is_the_one_in_the_repo():
+    """The published check must be what the code gives today: change a constant and this fails until it is run again."""
+    saved = json.loads(field.CHECK.read_text())
+    share = saved["fitted"]["share_of_irrigations_bought_here"]
+    logged = [p["hours"] for p in field.pumps()]
+    rows = [np.mean([field._hourly_seller(i + 7 * d, share)["hours_sold"] for d in range(4)]) for i in range(7)]
+    assert np.round(rows, 1).tolist() == [p["simulated_h"] for p in saved["pumps"]]
+    assert saved["fitted"]["logged_total_h"] == pytest.approx(sum(logged), abs=0.1)
+    assert abs(sum(rows) / sum(logged) - 1) < 0.01
+
+
+def test_buyers_who_leave_for_the_grid_leave_for_good():
+    from sinchai_sim import data
+    v = field.field_village(1, (2023, 2024))
+    span = (date(2024, 1, 1), date(2024, 12, 31))
+    everyone = field.field_demand(v, data.daily_weather(), *span, share=0.3)
+    fewer = field.field_demand(v, data.daily_weather(), *span, share=0.3, lost=0.5)
+    stayed = {r.household for r in fewer if not r.owner}
+    assert len(fewer) < len(everyone)
+    assert {r.id.split("-")[0] for r in fewer} == {r.id.split("-")[0] for r in everyone}
+    assert sum(1 for r in everyone if r.household in stayed and not r.owner) == sum(1 for r in fewer if not r.owner)
+
+
+# ---- running a day ----
+
+def _run(pol, reqs, kw=4.6, **cfg):
+    v = field.field_village(0, (2023, 2024))
+    return E.run_year(pol, v, reqs, E.YearData([sunny(kw)]), E.replace(E.Config(), **cfg))
+
+
+def test_water_sold_by_the_hour_is_billed_by_the_minute():
+    st = _run(P.Chakhaji(), [ask(1, 15.0)])
+    p = st.done[0]
+    assert p.solar_m3 == pytest.approx(15.0)
+    assert 0 < p.hours_billed < 1
+    assert p.paid_rs == pytest.approx(100 * p.hours_billed)
+
+
+def test_a_dead_pump_sells_nothing_under_any_policy():
+    for pol in (P.Chakhaji(), P.MeteredQueue(), P.SinchaiSlot()):
+        st = E.State(cfg=E.Config(), pump=E.default_pump(), village=field.field_village(0, (2023, 2024)), budget=None)
+        E.run_day(st, pol, sunny(4.6), [ask(1, 20.0)], down=True)
+        assert sum(p.solar_m3 for p in st.done) == 0
+        assert st.done[0].diesel_m3 == pytest.approx(20.0)
+
+
+def test_the_same_days_are_lost_under_every_policy():
+    days = E.YearData([E.replace(sunny(4.6), day=date.fromordinal(DAY.toordinal() + i)) for i in range(60)])
+    v, cfg = field.field_village(0, (2023, 2024)), E.replace(E.Config(), availability=0.7)
+    dead = [[d["day"] for d in E.run_year(p, v, [ask(1, 9e5, 59)], days, cfg).daily if not d.get("pump_kwh")]
+            for p in (P.Chakhaji(), P.MeteredQueue(), P.SinchaiSlot())]
+    assert dead[0] == dead[1] == dead[2]
+    assert 0 < len(dead[0]) < 60
+
+
+def test_the_mill_waits_while_a_field_is_unfinished():
+    st = _run(P.SinchaiSlot(), [ask(1, 9000.0)])
+    assert sum(d.get("mill_kg", 0) for d in st.daily) == 0
+    idle = _run(P.SinchaiSlot(), [ask(1, 20.0)])
+    assert sum(d.get("mill_kg", 0) for d in idle.daily) > 0
+
+
+def test_promised_fields_are_finished_when_the_forecast_holds():
+    st = _run(P.SinchaiSlot(), [ask(i, 40.0) for i in range(1, 9)])
+    kept = [p for p in st.done if p.req.id in st.promised]
+    assert kept and all(p.solar_m3 >= 0.95 * p.req.gross_m3 for p in kept)
+
+
+def test_the_owner_always_gets_a_yes():
+    st = _run(P.SinchaiSlot(), [ask(0, 500.0, owner=True), ask(1, 10.0)])
+    assert "Q0" in st.promised
+
+
+# ---- the money ----
+
+def test_owner_cash_charges_everyone_the_same_running_cost():
+    hourly, ours = metrics.owner_cash("B", 80_000, 0, 1000), metrics.owner_cash("D", 80_000, 0, 1000)
+    assert hourly == 80_000 - 10_000 - 20 * 1000
+    assert hourly - ours == 12 * C.get("platform_fee_rs_per_month")
+    assert metrics.owner_cash("A", 0, 0, 300) == 0
+    assert metrics.owner_cash("C", 80_000, 0, 1000) == hourly - 20_000
+
+
+def test_the_price_stays_below_diesel_in_every_case_we_test():
+    tariff = C.get("sinchaislot_tariff_rs_per_m3")
+    for flow in (15, 20, 25, 30):
+        assert tariff < C.get("diesel_water_rs_per_hour") / flow

@@ -1,0 +1,125 @@
+{
+ "years": [
+  2022,
+  2023
+ ],
+ "villages": 7,
+ "kept": {
+  "sure": 0.8,
+  "finish_first": true
+ },
+ "table": [
+  {
+   "rule": "Sold by the hour",
+   "setting": null,
+   "runs": 14,
+   "full_service_share": 0.7216,
+   "half_watered_share": 0.0916,
+   "no_solar_share": 0.1845,
+   "solar_m3": 23148.3,
+   "mill_kg": 0.0
+  },
+  {
+   "rule": "Plain queue, same machines",
+   "setting": null,
+   "runs": 14,
+   "full_service_share": 0.7713,
+   "half_watered_share": 0.0759,
+   "no_solar_share": 0.1591,
+   "solar_m3": 24459.45,
+   "mill_kg": 9676.6
+  },
+  {
+   "rule": "Promise 60% of the expected water, finish what is started",
+   "setting": {
+    "sure": 0.6
+   },
+   "runs": 14,
+   "full_service_share": 0.8273,
+   "half_watered_share": 0.0309,
+   "no_solar_share": 0.1446,
+   "promises_kept": 0.9939,
+   "solar_m3": 23429.4,
+   "mill_kg": 9538.75
+  },
+  {
+   "rule": "Promise 70% of the expected water, finish what is started",
+   "setting": {
+    "sure": 0.7
+   },
+   "runs": 14,
+   "full_service_share": 0.8289,
+   "half_watered_share": 0.0236,
+   "no_solar_share": 0.1514,
+   "promises_kept": 0.9876,
+   "solar_m3": 23678.15,
+   "mill_kg": 9546.3
+  },
+  {
+   "rule": "Promise 80% of the expected water, finish what is started",
+   "setting": {
+    "sure": 0.8
+   },
+   "runs": 14,
+   "full_service_share": 0.8302,
+   "half_watered_share": 0.018,
+   "no_solar_share": 0.1548,
+   "promises_kept": 0.9837,
+   "solar_m3": 23879.7,
+   "mill_kg": 9512.6
+  },
+  {
+   "rule": "Promise 90% of the expected water, finish what is started",
+   "setting": {
+    "sure": 0.9
+   },
+   "runs": 14,
+   "full_service_share": 0.8126,
+   "half_watered_share": 0.0236,
+   "no_solar_share": 0.1612,
+   "promises_kept": 0.9741,
+   "solar_m3": 23959.1,
+   "mill_kg": 9437.7
+  },
+  {
+   "rule": "Promise 100% of the expected water, finish what is started",
+   "setting": {
+    "sure": 1.0
+   },
+   "runs": 14,
+   "full_service_share": 0.8178,
+   "half_watered_share": 0.0192,
+   "no_solar_share": 0.151,
+   "promises_kept": 0.9671,
+   "solar_m3": 23978.6,
+   "mill_kg": 9421.7
+  },
+  {
+   "rule": "Promise 80%, follow the plan hour by hour",
+   "setting": {
+    "sure": 0.8,
+    "finish_first": false
+   },
+   "runs": 14,
+   "full_service_share": 0.8114,
+   "half_watered_share": 0.0367,
+   "no_solar_share": 0.151,
+   "promises_kept": 0.9666,
+   "solar_m3": 23841.0,
+   "mill_kg": 9481.35
+  },
+  {
+   "rule": "Promise everybody, finish nothing first",
+   "setting": {
+    "sure": null,
+    "finish_first": false
+   },
+   "runs": 14,
+   "full_service_share": 0.714,
+   "half_watered_share": 0.2425,
+   "no_solar_share": 0.0484,
+   "solar_m3": 24282.5,
+   "mill_kg": 9387.8
+  }
+ ]
+}

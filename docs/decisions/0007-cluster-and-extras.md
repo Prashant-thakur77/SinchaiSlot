@@ -15,7 +15,7 @@ forecast (labelled in `seed.py`). The proof's held-out years never use this fill
 in parallel processes; seeding takes about 75 s.
 
 **Scorecard.** The Pump Passport score has fixed published weights (utilisation 30, uptime 20, repayment 20,
-revenue steadiness 15, data 15). It is illustrative, not a lender's model; the point is that every input is measured.
+revenue steadiness 15, data 15). It is illustrative, not a lender's model; the point is that every input comes from receipts and the fault log, not from the owner's word.
 
 **Simulated parts, labelled in the UI:** borewell EC readings, P3's outage, the fault and after-harvest credit history,
 the soil-card sample (a made-up card) and the VISTAAR handoff.

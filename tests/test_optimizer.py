@@ -4,7 +4,8 @@ crop-water caps respected, secondary loads never take energy the pump needs."""
 import numpy as np
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
-from sinchai_planner.optimizer import Loads, PlanInput, Request, scenarios_from_quantiles, solve
+from sinchai_devices.physics import default_pump
+from sinchai_planner.optimizer import Loads, PlanInput, Request, by_rule, scenarios_from_quantiles, solve
 from sinchai_planner.replan import explain_diff, replan
 
 SLOTS = [f"2024-12-10T{h:02d}:00" for h in range(6, 18)]
@@ -29,7 +30,7 @@ def make_input(n_req=6, budget=1e9, peak=4.2, mill=100.0, battery=4.0, seed=0, d
 
 
 def check_invariants(inp: PlanInput, plan) -> None:
-    assert plan.status in ("Optimal", "Time limit reached", "Empty")
+    assert plan.status in ("Optimal", "Time limit reached", "Empty") or plan.status.startswith("Simple rule")
     # No double booking: each slot has exactly one action.
     assert len({s.slot for s in plan.slots}) == len(plan.slots)
     for s in plan.scenarios if hasattr(plan, "scenarios") else inp.scenarios:
@@ -91,6 +92,39 @@ def test_invariants_random(n_req, budget, peak, mill, battery, seed, due):
     check_invariants(inp, solve(inp))
 
 
+@settings(max_examples=40, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(st.integers(1, 10), st.sampled_from([0.0, 60.0, 1e9]), st.floats(0.5, 5), st.floats(0, 200), st.integers(0, 99))
+def test_the_simple_rule_keeps_every_limit(n_req, budget, peak, mill, seed):
+    inp = make_input(n_req, budget, peak, mill, 4.0, seed, due=min(n_req, 3) if budget == 1e9 else 0)
+    check_invariants(inp, by_rule(inp, default_pump(), "time limit reached", 0.0))
+
+
+def test_a_village_never_gets_an_empty_day():
+    """The solver out of time, two promises for the same slot, a cutter already over its hours, a gap in the forecast."""
+    out_of_time = make_input(10, due=3)
+    out_of_time.time_limit_s = 0.0
+    plan = solve(out_of_time)
+    assert plan.status.startswith("Simple rule")
+    assert any(s.action.startswith("req:") for s in plan.slots)
+    check_invariants(out_of_time, plan)
+
+    clash = make_input(2, due=2)
+    clash.requests = [Request(id=i, household=i, remaining_m3=20, due_today=True, allowed_slots=[5]) for i in "ab"]
+    plan = solve(clash)
+    assert plan.slots[5].action in ("req:a", "req:b")
+
+    over = make_input(3)
+    over.loads.chaff_hours = 1
+    over.frozen = {2: "chaff", 3: "chaff"}
+    plan = solve(over)
+    assert [plan.slots[t].action for t in (2, 3)] == ["chaff", "chaff"]
+    assert any(s.action.startswith("req:") for s in plan.slots)
+
+    gap = make_input(3)
+    gap.scenarios[0].pv_kw = np.full(len(SLOTS), np.nan)
+    assert any(s.action.startswith("req:") for s in solve(gap).slots)
+
+
 def test_replan_freezes_and_explains():
     inp = make_input(n_req=6)
     plan = solve(inp)
@@ -107,3 +141,14 @@ def test_replan_freezes_and_explains():
         assert p2.slots[t].action == plan.slots[t].action
     diff = explain_diff(plan, p2, inp.scenarios, new)
     assert all(c.reason_en and c.reason_hi for c in diff)
+
+
+def test_plan_changes_read_like_sentences():
+    from sinchai_planner.replan import ranges, say
+    assert ranges(["10:00"]) == "10:00-10:30"
+    assert ranges(["10:00", "10:30", "11:00", "14:00"]) == "10:00-11:30, 14:00-14:30"
+    assert say("dropped", "B1", "Kavita", ["10:00"], [], done=True)[0] == "Kavita has all the water, so 10:00-10:30 is free"
+    assert say("moved", "mill", "", ["10:00"], ["11:00"])[0] == "Flour mill: now 11:00-11:30, was 10:00-10:30"
+    en, hi = say("less", "B1", "Ramesh", ["13:30"], ["13:30"], cause=("less sun now expected 13:30-17:30", "x"), m3=(59, 52))
+    assert en == "less sun now expected 13:30-17:30. Ramesh: same time, about 52 m³ instead of 59"
+    assert "Ramesh" in hi

@@ -272,10 +272,36 @@ T: dict[str, dict[str, str]] = {
 }
 
 
-def say(key: str, lang: str, **kw) -> str:
+class Line(str):
+    """A sentence in the farmer's language that also carries its English, so a listener who reads neither Maithili nor
+    Hindi can follow. Joining lines joins both."""
+    en: str
+
+    def __new__(cls, text: str, en: str) -> Line:
+        line = super().__new__(cls, text)
+        line.en = en
+        return line
+
+    def __add__(self, other: str) -> Line:
+        return Line(str.__add__(self, other), self.en + english(other))
+
+    def __radd__(self, other: str) -> Line:
+        return Line(str.__add__(str(other), self), english(other) + self.en)
+
+
+def english(text: object) -> str:
+    return text.en if isinstance(text, Line) else str(text)
+
+
+def say(key: str, lang: str, **kw) -> Line:
     table = T[key]
-    return table.get(lang, table["hi"]).format(**kw)
+    return Line(table.get(lang, table["hi"]).format(**kw), table["en"].format(**{k: english(v) for k, v in kw.items()}))
 
 
-def crop_name(key: str, lang: str) -> str:
-    return CROP.get(key, {}).get(lang, key)
+def crop_name(key: str, lang: str) -> Line:
+    names = CROP.get(key, {})
+    return Line(names.get(lang, key), names.get("en", key))
+
+
+def quality(degree: str, lang: str) -> Line:
+    return Line(QUALITY[degree][lang], QUALITY[degree]["en"])

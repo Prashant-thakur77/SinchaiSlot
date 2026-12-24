@@ -18,6 +18,27 @@ def gini(x: np.ndarray) -> float:
     return float((2 * np.arange(1, n + 1) - n - 1).dot(x) / (n * x.sum()))
 
 
+FULL = 0.95  # a field counts as finished when the sun gave this much of what it needed
+
+
+def owner_cash(policy: str, water_rs: float, machines_rs: float, pump_h: float) -> float:
+    """What is left for the owner in a year, before counting water on the owner's own land.
+
+    Owner-only: nothing is sold and, to our own disadvantage, upkeep is taken as nil. Selling by the hour: the field
+    paper's costs. Per-m3 operator: the same costs and a hired operator. SinchaiSlot: the same costs, the helper and
+    spares for the machines, and the flat platform fee.
+    """
+    if policy.startswith("A"):
+        return 0.0
+    upkeep = C.get("om_fixed_rs_per_year") + C.get("om_rs_per_hour") * pump_h
+    out = water_rs + machines_rs - upkeep
+    if policy.startswith("C"):
+        return out - (water_rs + machines_rs) * C.get("saur_mitra_revenue_share")
+    if policy.startswith("D"):
+        return out - machines_rs * C.get("machine_cost_share") - 12 * C.get("platform_fee_rs_per_month")
+    return out
+
+
 def year_metrics(st: State, policy_name: str) -> dict:
     cfg = st.cfg
     d = pd.DataFrame(st.daily)
@@ -39,7 +60,6 @@ def year_metrics(st: State, policy_name: str) -> dict:
     solar_paid = sum(p.paid_rs - p.diesel_m3 * cfg.diesel_rs_per_m3 for p in solar_buyers)
     solar_buyer_m3 = sum(p.solar_m3 for p in solar_buyers)
 
-    waits = np.array([(p.first_water - p.req.day).days for p in done if p.first_water is not None and p.solar_m3 > 0])
     tenants = [p for p in done if p.req.tenant]
     tenant_need = sum(p.req.gross_m3 for p in tenants)
     tenant_solar = sum(p.solar_m3 for p in tenants)
@@ -62,38 +82,28 @@ def year_metrics(st: State, policy_name: str) -> dict:
     grain_kg = sum(cereal_area_yield.values())
     area_acres = st.village.area_ha / 0.404686
 
-    # Revenue.
+    # Money. Every price is a field of cfg, so the sweep can change it without running the year again (see money()).
     water_rev = sum(p.paid_rs - p.diesel_m3 * cfg.diesel_rs_per_m3 for p in buyers)
-    mill_rev = float(d.get("mill_kg", pd.Series([0])).sum()) * cfg.mill_rs_per_kg
-    chaff_rev = float(d.get("chaff_h", pd.Series([0])).sum()) * cfg.chaff_rs_per_h
-    batt_rev = float(d.get("battery_kwh", pd.Series([0])).sum()) / cfg.pack_kwh * cfg.pack_rs
+    total = lambda k: float(d.get(k, pd.Series([0.0])).fillna(0).sum())  # noqa: E731
+    mill_rev = total("mill_kg") * cfg.mill_rs_per_kg
+    chaff_rev = total("chaff_h") * cfg.chaff_rs_per_h
+    batt_rev = total("battery_kwh") / cfg.pack_kwh * cfg.pack_rs
     revenue = water_rev + mill_rev + chaff_rev + batt_rev
-    owner_own_m3 = sum(p.solar_m3 for p in done if p.req.owner)
+    pump_h = total("pump_h")
+    own = [p for p in done if p.req.owner]
+    owner_own_m3 = sum(p.solar_m3 for p in own)
     owner_saving = owner_own_m3 * cfg.diesel_rs_per_m3
-    om = C.get("om_rs_per_year")
-    if policy_name.startswith("D"):
-        mitra = revenue * C.get("saur_mitra_revenue_share")
-        platform = revenue * C.get("platform_revenue_share")
-    elif policy_name.startswith("C"):
-        mitra = revenue * C.get("saur_mitra_revenue_share")
-        platform = 0.0
-    else:
-        mitra = platform = 0.0
-    owner_income = revenue - mitra - platform - om + owner_saving
-    capex = C.get("unit_capex_rs")
+    cash = owner_cash(policy_name, water_rev, mill_rev + chaff_rev + batt_rev, pump_h)
+    full = [p.solar_m3 >= FULL * p.req.gross_m3 for p in buyers]
+    none = [p.solar_m3 <= 1e-6 for p in buyers]
+    days_to_finish = np.array([(p.finished - p.req.day).days for p in buyers if p.finished is not None])
+    kept = [p for p in buyers if p.req.id in st.promised]
+    others = [p for p in buyers if not p.req.tenant]
+    others_share = sum(p.solar_m3 for p in others) / max(sum(p.req.gross_m3 for p in others), 1e-9)
+    area = st.village.area_ha
 
-    budget_cap = None
-    if st.budget is not None:
-        budget_cap = st.budget.annual_m3
     from sinchai_jal.budget import WaterBudget
-    ref_budget = WaterBudget.for_cluster(command_area_ha=st.village.area_ha)
-
-    # Seasonal extraction vs the budget, for policies that do not enforce it.
-    dd = d.copy()
-    dd["day"] = pd.to_datetime(dd["day"])
-    season = dd["day"].dt.month.map(lambda m: "rabi" if m in (11, 12, 1, 2) else ("zaid" if m in (3, 4, 5, 6) else "kharif"))
-    seasonal = dd.groupby(season)["water_m3"].sum().to_dict()
-    exceeded = {s: bool(v > ref_budget.season_cap(s) + 1e-6) for s, v in seasonal.items()}
+    ref_budget = WaterBudget.for_cluster(command_area_ha=area)
 
     return {
         "policy": policy_name,
@@ -108,7 +118,6 @@ def year_metrics(st: State, policy_name: str) -> dict:
         "mill_kg": round(float(d.get("mill_kg", pd.Series([0])).sum()), 1),
         "solar_m3": round(solar_m3, 1),
         "pumped_m3": round(pumped_m3, 1),
-        "over_application_m3": round(pumped_m3 - solar_m3, 1),
         "diesel_m3": round(diesel_m3, 1),
         "need_m3": round(need_m3, 1),
         "solar_share_of_need": round(solar_m3 / need_m3, 4) if need_m3 else 0.0,
@@ -120,27 +129,45 @@ def year_metrics(st: State, policy_name: str) -> dict:
         "farmer_rs_per_irrigation": round(buyer_paid / len(buyers), 1) if buyers else None,
         "farmer_rs_per_irrigation_diesel_only": round(
             sum(p.req.gross_m3 for p in buyers) * cfg.diesel_rs_per_m3 / len(buyers), 1) if buyers else None,
-        "wait_days_p50": float(np.percentile(waits, 50)) if len(waits) else None,
-        "wait_days_p95": float(np.percentile(waits, 95)) if len(waits) else None,
         "tenant_share_served_by_solar": round(tenant_solar / tenant_need, 4) if tenant_need else 0.0,
         "gini_solar_share_by_household": round(gini(share), 4),
         "m3_per_acre": round((pumped_m3 + diesel_m3) / area_acres, 1),
         "m3_per_kg_cereal": round(cereal_m3 / grain_kg, 3) if grain_kg else None,
-        "budget_cap_m3": round(budget_cap, 1) if budget_cap else round(ref_budget.annual_m3, 1),
-        "solar_extraction_m3": round(pumped_m3, 1),
+        "budget_cap_m3": round(st.budget.annual_m3 if st.budget is not None else ref_budget.annual_m3, 1),
         "budget_enforced": st.budget is not None,
         "budget_bound_days": st.budget_bound_days,
-        "budget_exceeded_seasons": [s for s, e in exceeded.items() if e],
+        "abstraction_mm": round((pumped_m3 + diesel_m3) / area / 10, 1),
+        "solar_abstraction_mm": round(pumped_m3 / area / 10, 1),
+        "full_service_share": round(float(np.mean(full)), 4) if full else 0.0,
+        "no_solar_share": round(float(np.mean(none)), 4) if none else 0.0,
+        "half_watered_share": round(1 - float(np.mean(full)) - float(np.mean(none)), 4) if full else 0.0,
+        "tenant_parity": round(tenant_solar / tenant_need / others_share, 4) if tenant_need and others_share else None,
+        "owner_need_met": round(owner_own_m3 / sum(p.req.gross_m3 for p in own), 4) if own else None,
+        "days_to_finish_p50": float(np.percentile(days_to_finish, 50)) if len(days_to_finish) else None,
+        "days_to_finish_p95": float(np.percentile(days_to_finish, 95)) if len(days_to_finish) else None,
+        "promised_share": round(len(kept) / len(buyers), 4) if kept else None,
+        "promises_kept": round(float(np.mean([p.solar_m3 >= FULL * p.req.gross_m3 for p in kept])), 4) if kept else None,
+        "area_ha": round(area, 2),
+        "buyer_households": len({p.req.household for p in buyers}),
+        "pump_h": round(pump_h, 1),
+        "pump_h_per_ha": round(pump_h / area, 1),
+        "owner_m3": round(owner_own_m3, 1),
+        "buyers_solar_m3": round(sum(p.solar_m3 for p in buyers), 1),
+        "buyers_need_m3": round(sum(p.req.gross_m3 for p in buyers), 1),
+        "chaff_h": round(total("chaff_h"), 1),
+        "farmers_save_rs": round(sum(p.solar_m3 for p in buyers) * cfg.diesel_rs_per_m3 - water_rev, 0),
+        "farmers_save_rs_per_ha": round((sum(p.solar_m3 for p in buyers) * cfg.diesel_rs_per_m3 - water_rev) / area, 0),
         "revenue_rs": round(revenue, 0),
         "revenue_water_rs": round(water_rev, 0),
         "revenue_mill_rs": round(mill_rev, 0),
         "revenue_chaff_rs": round(chaff_rev, 0),
         "revenue_battery_rs": round(batt_rev, 0),
         "owner_own_water_value_rs": round(owner_saving, 0),
-        "saur_mitra_rs_per_month": round(mitra / 12, 0),
-        "platform_rs_per_year": round(platform, 0),
-        "owner_fpo_income_rs": round(owner_income, 0),
-        "payback_years": round(capex / owner_income, 2) if owner_income > 0 else None,
+        "owner_cash_rs": round(cash, 0),
+        "owner_income_rs": round(cash + owner_saving, 0),
+        "hired_operator_cash_rs": round(cash + (mill_rev + chaff_rev + batt_rev) * C.get("machine_cost_share")
+                                        - revenue * C.get("saur_mitra_revenue_share"), 0),
+        "saur_mitra_rs_per_month": round(revenue * C.get("saur_mitra_revenue_share") / 12, 0),
         "replans": st.replans,
         "solve_s_p50": round(float(np.median(st.solve_times)), 4) if st.solve_times else None,
         "solve_s_p95": round(float(np.percentile(st.solve_times, 95)), 4) if st.solve_times else None,

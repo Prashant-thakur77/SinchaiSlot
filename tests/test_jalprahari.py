@@ -6,8 +6,8 @@ from sinchai_jal.budget import DryRunGuard, WaterBudget, awd_irrigate, season_of
 
 def test_budget_from_constants():
     b = WaterBudget.for_cluster()
-    # 450 mm over 20 acres (8.09 ha) = about 36,400 m3
-    assert 36000 < b.annual_m3 < 37000
+    # 234 mm over 20 acres (8.09 ha) = about 18,900 m3
+    assert 18_900 < b.annual_m3 < 19_000
 
 
 def test_budget_never_exceeded():

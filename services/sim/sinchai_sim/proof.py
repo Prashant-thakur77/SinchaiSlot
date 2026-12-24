@@ -2,9 +2,10 @@
 
 Steps
   1. Forecast backtest on held-out 2024-2025 (pinball loss vs persistence and climatology).
-  2. Monte Carlo: N synthetic villages x 2 held-out weather years x policies A-D and ablations.
-  3. Sensitivity sweep (mill demand, battery packs, diesel delivery, budget depth, forecast noise).
-  4. Negative results (monsoon weeks; cost of holding the groundwater budget).
+  2. Fourteen villages, two for each of the seven real pumps in sinchai_sim.field, x 2 held-out weather years x every
+     way of running the pump (policies A-D and ablations).
+  3. Sweeps: what happens when an assumption is wrong. Some need the year run again; prices are arithmetic on the runs.
+  4. What did not work, written from the numbers.
   5. Demo-day extract (a real held-out day where cloud cut the afternoon) for the UI.
 Every number in README, deck, video and UI is copied from the files this script writes.
 """
@@ -21,29 +22,34 @@ from datetime import date
 
 import numpy as np
 import pandas as pd
+import yaml
+from sinchai_schemas import constants as C
 
-from . import data
+from . import data, field
 from . import engine as E
 from . import metrics as M
 from . import policies as P
-from .village import demand_trace, make_village
+from .numbers import narrate
 
 YEARS = (2024, 2025)
-POLICY_KEYS = ["A", "B", "C", "C+loads", "D", "D-nobudget", "D-persistence", "D-oracle", "D-noisy"]
+POLICY_KEYS = ["A", "B", "C", "C+loads", "D", "D-water-only", "D-no-promise", "D-persistence", "D-oracle", "D-noisy"]
+SMALL_PUMP = {"winter_ha": C.get("solar_didi_ha_per_pump"), "summer_ha": C.get("solar_didi_ha_per_pump"),
+              "winter_buyers": C.get("solar_didi_farmers_per_pump"), "summer_buyers": C.get("solar_didi_farmers_per_pump")}
 
 
-def make_policy(key: str, seed: int) -> tuple[E.Policy, bool]:
+def make_policy(key: str, seed: int) -> E.Policy:
     return {
-        "A": (P.OwnerOnly(), False),
-        "B": (P.Chakhaji(), False),
-        "C": (P.OorjaStyle(), False),
-        "C+loads": (P.OorjaPlusLoads(), False),
-        "D": (P.SinchaiSlot(), True),
-        "D-nobudget": (P.SinchaiSlot(), False),
-        "D-persistence": (P.SinchaiSlot("persistence"), True),
-        "D-oracle": (P.SinchaiSlot("oracle"), True),
-        "D-noisy": (P.SinchaiSlot("noisy", noise_sd=0.35, seed=seed), True),
-    }[key]
+        "A": lambda: P.OwnerOnly(),
+        "B": lambda: P.Chakhaji(),
+        "C": lambda: P.MeteredQueue(),
+        "C+loads": lambda: P.MeteredQueuePlusLoads(),
+        "D": lambda: P.SinchaiSlot(),
+        "D-water-only": lambda: P.SinchaiSlot(loads=frozenset()),
+        "D-no-promise": lambda: P.SinchaiSlot(sure=None),
+        "D-persistence": lambda: P.SinchaiSlot("persistence"),
+        "D-oracle": lambda: P.SinchaiSlot("oracle"),
+        "D-noisy": lambda: P.SinchaiSlot("noisy", noise_sd=0.35, seed=seed),
+    }[key]()
 
 
 _YD: dict[int, E.YearData] = {}
@@ -51,62 +57,34 @@ _YD: dict[int, E.YearData] = {}
 
 def _year_data(year: int) -> E.YearData:
     if year not in _YD:
-        _YD[year] = E.build_year_data(data.pv_actual(), data.forecast_pv(), date(year, 1, 1), date(year, 12, 31))
+        fc = data.forecast_pv() if year in YEARS else data.tuning_forecast_pv()
+        _YD[year] = E.build_year_data(data.pv_actual(), fc, date(year, 1, 1), date(year, 12, 31))
     return _YD[year]
 
 
 def run_one(task: dict) -> dict:
-    seed, year, key = task["seed"], task["year"], task["policy"]
-    cfg = E.Config()
-    for k, v in task.get("cfg", {}).items():
-        cfg = replace(cfg, **{k: v})
-    vil = make_village(seed)
-    reqs = demand_trace(vil, data.daily_weather(), date(year, 1, 1), date(year, 12, 31))
-    pol, budget = make_policy(key, seed)
-    if "noise_sd" in task:
-        pol = P.SinchaiSlot("noisy", noise_sd=task["noise_sd"], seed=seed)
-    budget_mm = task.get("budget_mm")
-    t0 = time.perf_counter()
-    if budget and budget_mm:
-        state = _run_with_budget_depth(pol, vil, reqs, _year_data(year), cfg, budget_mm)
-    else:
-        state = E.run_year(pol, vil, reqs, _year_data(year), cfg, with_budget=budget)
-    m = M.year_metrics(state, pol.name)
-    m.update({"seed": seed, "year": year, "key": key, "runtime_s": round(time.perf_counter() - t0, 1)})
-    m.update({f"cfg_{k}": v for k, v in task.get("cfg", {}).items()})
-    if budget_mm is not None:
-        m["cfg_budget_mm"] = budget_mm
-    if "noise_sd" in task:
-        m["cfg_noise_sd"] = task["noise_sd"]
-    if task.get("weekly"):
-        w = M.weekly_series(state)
-        m["weekly"] = {
-            "week": [d.strftime("%Y-%m-%d") for d in w.index],
-            "pv_kwh": w["pv_kwh"].round(1).tolist(),
-            "useful_kwh": w["useful_kwh"].round(1).tolist(),
-            "pump_kwh": w["pump_kwh"].round(1).tolist(),
-            "water_m3": w["water_m3"].round(1).tolist(),
-        }
-    return m
-
-
-def _run_with_budget_depth(pol, vil, reqs, yd, cfg, depth_mm) -> E.State:
-    from sinchai_devices.physics import default_pump
     from sinchai_jal.budget import WaterBudget
 
-    st = E.State(cfg=cfg, pump=default_pump(), village=vil,
-                 budget=WaterBudget.for_cluster(command_area_ha=vil.area_ha, depth_mm=depth_mm))
-    by_day: dict = {}
-    for r in reqs:
-        by_day.setdefault(r.day, []).append(r)
-    for di in yd.days:
-        E.run_day(st, pol, di, by_day.get(di.day, []))
-    for rid in list(st.pending):
-        p = st.pending.pop(rid)
-        p.diesel_m3 += p.remaining
-        p.remaining = 0
-        st.done.append(p)
-    return st
+    seed, year, key = task["seed"], task["year"], task["policy"]
+    cfg = replace(E.Config(), **task.get("cfg", {}))
+    vil = field.field_village(seed, (year - 1, year), SMALL_PUMP if task.get("small_pump") else None)
+    reqs = field.field_demand(vil, data.daily_weather(), date(year, 1, 1), date(year, 12, 31),
+                              share=task.get("share"), lost=task.get("lost", 0.0))
+    pol = make_policy(key, seed)
+    if "noise_sd" in task:
+        pol = P.SinchaiSlot("noisy", noise_sd=task["noise_sd"], seed=seed)
+    if "rules" in task:
+        pol = P.SinchaiSlot(**task["rules"])
+    budget = WaterBudget.for_cluster(command_area_ha=vil.area_ha, category=task.get("block")) if key.startswith("D") else None
+    t0 = time.perf_counter()
+    state = E.run_year(pol, vil, reqs, _year_data(year), cfg, budget=budget)
+    m = M.year_metrics(state, pol.name)
+    m.update({"seed": seed, "year": year, "key": key, "runtime_s": round(time.perf_counter() - t0, 1)})
+    if task.get("weekly"):
+        w = M.weekly_series(state)
+        m["weekly"] = {"week": [d.strftime("%Y-%m-%d") for d in w.index],
+                       **{k: w[k].round(1).tolist() for k in ("pv_kwh", "useful_kwh", "pump_kwh", "water_m3")}}
+    return m
 
 
 def _pool_map(tasks: list[dict], workers: int) -> list[dict]:
@@ -114,114 +92,163 @@ def _pool_map(tasks: list[dict], workers: int) -> list[dict]:
         return [run_one(t) for t in tasks]
     # Heaviest tasks first for better packing.
     order = sorted(range(len(tasks)), key=lambda i: 0 if tasks[i]["policy"].startswith("D") else 1)
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        res = list(ex.map(run_one, [tasks[i] for i in order], chunksize=1))
     out: list[dict] = [None] * len(tasks)  # type: ignore[list-item]
-    for i, r in zip(order, res, strict=True):
-        out[i] = r
+    with ProcessPoolExecutor(max_workers=workers) as ex:
+        for n, (i, r) in enumerate(zip(order, ex.map(run_one, [tasks[i] for i in order], chunksize=1), strict=True), 1):
+            out[i] = r
+            if n % 40 == 0:
+                print(f"  {n} of {len(tasks)} years done", flush=True)
     return out
 
 
-NUMERIC_KEYS = [
-    "utilisation_kwh_per_kwp", "solar_share_used", "solar_m3", "diesel_m3", "over_application_m3",
-    "diesel_l_avoided", "co2_kg_avoided", "farmer_rs_per_m3_solar", "farmer_rs_per_m3_all_sources",
-    "farmer_rs_per_irrigation", "farmer_rs_per_irrigation_diesel_only", "wait_days_p95",
-    "tenant_share_served_by_solar", "gini_solar_share_by_household", "m3_per_acre", "m3_per_kg_cereal",
-    "solar_extraction_m3", "budget_bound_days", "revenue_rs", "revenue_water_rs", "revenue_mill_rs",
-    "revenue_chaff_rs", "revenue_battery_rs", "owner_fpo_income_rs", "saur_mitra_rs_per_month",
-    "platform_rs_per_year", "payback_years", "mill_kg", "battery_kwh", "chaff_kwh", "pump_kwh", "useful_kwh",
-    "pv_available_kwh", "solar_share_of_need", "replans", "solve_s_p50", "solve_s_p95", "need_m3",
-]
+SKIP = {"seed", "year", "runtime_s"}
+
+
+def per_hectare(rows: list[dict]) -> None:
+    """Villages differ in size, so diesel is also given per hectare of each run before the middle run is taken."""
+    for r in rows:
+        r["diesel_l_avoided_per_ha"] = round(r["diesel_l_avoided"] / r["area_ha"], 2)
 
 
 def bands(rows: list[dict]) -> dict:
+    """P10, P50 and P90 of every number a year of simulation gives."""
     out = {}
-    for k in NUMERIC_KEYS:
-        v = np.array([r[k] for r in rows if r.get(k) is not None], dtype=float)
-        if len(v):
-            out[k] = {"p10": round(float(np.percentile(v, 10)), 4), "p50": round(float(np.percentile(v, 50)), 4),
-                      "p90": round(float(np.percentile(v, 90)), 4), "n": int(len(v))}
-    seasons = [s for r in rows for s in r.get("budget_exceeded_seasons", [])]
-    out["runs_exceeding_budget_share"] = round(sum(1 for r in rows if r.get("budget_exceeded_seasons")) / len(rows), 3)
-    out["budget_exceeded_season_counts"] = {s: seasons.count(s) for s in set(seasons)}
+    for k in rows[0]:
+        v = [r[k] for r in rows if isinstance(r.get(k), (int, float)) and not isinstance(r[k], bool)]
+        if v and k not in SKIP:
+            lo, mid, hi = np.percentile(np.array(v, dtype=float), [10, 50, 90])
+            out[k] = {"p10": round(float(lo), 4), "p50": round(float(mid), 4), "p90": round(float(hi), 4), "n": len(v)}
     return out
 
 
-def paired_gain(rows: list[dict], a: str, b: str, key: str) -> dict:
-    """Relative gain of policy a over b on the same (seed, year), with bands."""
+def paired(rows: list[dict], a: str, b: str, key: str, relative: bool = True) -> dict:
+    """Policy a against b on the same village and year: the change in `key`, as a share of b or as a difference."""
     idx = {(r["seed"], r["year"], r["key"]): r for r in rows}
     g = []
     for (s, y, k), r in idx.items():
-        if k == a and (s, y, b) in idx and idx[(s, y, b)][key]:
-            g.append(r[key] / idx[(s, y, b)][key] - 1)
-    g = np.array(g)
-    return {"p10": round(float(np.percentile(g, 10)), 4), "p50": round(float(np.percentile(g, 50)), 4),
-            "p90": round(float(np.percentile(g, 90)), 4), "n": int(len(g))}
+        o = idx.get((s, y, b))
+        if k == a and o is not None and (o[key] or not relative):
+            g.append(r[key] / o[key] - 1 if relative else r[key] - o[key])
+    lo, mid, hi = np.percentile(np.array(g), [10, 50, 90])
+    return {"p10": round(float(lo), 4), "p50": round(float(mid), 4), "p90": round(float(hi), 4), "n": len(g),
+            "better_in": sum(1 for x in g if x > 0)}
 
 
-def negative_results(main_rows: list[dict]) -> dict:
-    """Where the router adds little: weekly utilisation of D vs C+loads and vs B, monsoon vs dry season."""
-    wk = {r["key"]: r["weekly"] for r in main_rows if "weekly" in r}
-    out = {}
-    if {"D", "B", "C+loads"} <= wk.keys():
-        df = pd.DataFrame({"week": pd.to_datetime(wk["D"]["week"]), "pv": wk["D"]["pv_kwh"],
-                           "D": wk["D"]["useful_kwh"], "B": wk["B"]["useful_kwh"], "Cl": wk["C+loads"]["useful_kwh"],
-                           "Dpump": wk["D"]["pump_kwh"]})
-        mon = df["week"].dt.month.isin([7, 8, 9])
-        def gain(col, mask):
-            base = df.loc[mask, col].sum()
-            return round(float(df.loc[mask, "D"].sum() / base - 1), 4) if base else None
-        out["monsoon_weeks"] = "July-September"
-        out["gain_vs_B_monsoon"] = gain("B", mon)
-        out["gain_vs_B_dry"] = gain("B", ~mon)
-        out["gain_vs_Cloads_monsoon"] = gain("Cl", mon)
-        out["gain_vs_Cloads_dry"] = gain("Cl", ~mon)
-        out["monsoon_pump_share_of_useful"] = round(float(df.loc[mon, "Dpump"].sum() / max(df.loc[mon, "D"].sum(), 1)), 4)
-        out["monsoon_pv_share_of_year"] = round(float(df.loc[mon, "pv"].sum() / df["pv"].sum()), 4)
+# ---------------------------------------------------------------------------
+# Money: prices do not change what the pump does, so they are applied to the finished runs
+# ---------------------------------------------------------------------------
+
+def bill_of_materials() -> dict:
+    bom = yaml.safe_load((data.ROOT / "docs" / "schneider" / "bom.yaml").read_text())
+    total = lambda kind: sum(p["qty"] * p["rs"] for p in bom["parts"] if p["kind"] in kind)  # noqa: E731
+    net = total(("listed", "allowance"))
+    return {"parts": bom["parts"], "gst": bom["gst"], "listed_rs": round(total(("listed",))),
+            "allowance_rs": round(total(("allowance",))), "total_rs": round(net * (1 + bom["gst"]))}
+
+
+def cash_at(r: dict, tariff: float | None = None, mill_rs: float | None = None, machines: bool = True) -> float:
+    """The owner's cash in one simulated year at other prices."""
+    cfg = E.Config()
+    water = r["buyers_solar_m3"] * (tariff if tariff is not None else cfg.tariff_d)
+    mach = r["mill_kg"] * (mill_rs if mill_rs is not None else cfg.mill_rs_per_kg) + r["revenue_chaff_rs"] if machines else 0.0
+    return M.owner_cash("D", water, mach, r["pump_h"])
+
+
+def money(rows: list[dict], bom: dict) -> dict:
+    """What farmer and owner get, against the two ways a pump is run today, at the prices that matter."""
+    med = lambda f, k="D": float(np.median([f(r) for r in rows if r["key"] == k]))  # noqa: E731
+    hourly = med(lambda r: r["owner_cash_rs"], "B")
+    hourly_m3 = med(lambda r: r["farmer_rs_per_m3_solar"], "B")
+    per_h, lph = C.get("diesel_water_rs_per_hour"), C.get("diesel_l_per_hour_5hp")
+    kit = bom["total_rs"]
+    tariffs = []
+    for t in (3.0, 3.5, 4.0):
+        cash = med(lambda r, t=t: cash_at(r, t))
+        tariffs.append({"tariff": t, "cheaper_than_diesel": round(1 - t / (per_h / C.get("diesel_pump_flow_m3h")), 3),
+                        "cheaper_than_hourly_solar": round(1 - t / hourly_m3, 3), "owner_cash_rs": round(cash),
+                        "vs_hourly_seller_rs": round(cash - hourly), "kit_paid_back_years": round(kit / cash, 1)})
+    same = [t for t in np.arange(2.5, 5.01, 0.05) if med(lambda r, t=t: cash_at(r, t)) >= hourly]
+    tariff = C.get("sinchaislot_tariff_rs_per_m3")
+    diesel = [{"flow_m3h": q, "rs_per_hour": h, "rs_per_m3": round(h / q, 2), "cheaper": round(1 - tariff / (h / q), 3),
+               "litres_avoided": round(med(lambda r, q=q: r["solar_m3"] / q * lph))}
+              for q in (15, 20, 25, 30) for h in (per_h, C.get("diesel_water_rs_per_hour_2021"))]
+    mill = [{"rs_per_kg": m, "owner_cash_rs": round(med(lambda r, m=m: cash_at(r, mill_rs=m)))} for m in (1.0, 2.0, 2.7)]
+    return {"kit_rs": kit, "tariffs": tariffs, "tariff_that_equals_hourly_selling": round(float(same[0]), 2) if same else None,
+            "hourly_seller_cash_rs": round(hourly), "diesel": diesel, "mill_price": mill,
+            "no_machine_owner_cash_rs": round(med(lambda r: cash_at(r, machines=False)))}
+
+
+# ---------------------------------------------------------------------------
+# Sweeps that need the year run again
+# ---------------------------------------------------------------------------
+
+SWEEPS: dict[str, tuple[list[str], list[tuple[str, dict]]]] = {
+    "grain": (["D"], [(f"{v} kg a day at the mill", {"cfg": {"mill_kg_per_day": v}}) for v in (15, 85)]),
+    "packs": (["D"], [("6 battery packs a day", {"cfg": {"packs_per_day": 6}})]),
+    "days_out_of_service": (["B", "D"], [(f"works {a:.0%} of days", {"cfg": {"availability": a}}) for a in (0.9, 0.8)]),
+    "buyers_lost_to_the_grid": (["B", "D"], [(f"{x:.0%} of buyers gone", {"lost": x}) for x in (0.25, 0.5, 0.75)]),
+    "more_demand": (["B", "D"], [("every irrigation of every field asked here", {"share": 1.0})]),
+    "small_pump": (["A", "B", "D"], [("3 ha and 17 farmers", {"small_pump": True})]),
+    "stressed_block": (["D"], [(f"{b.lower()} block", {"block": b}) for b in ("Semi-critical", "Critical")]),
+    "worse_forecast": (["D"], [(f"forecast error {v}", {"noise_sd": v}) for v in (0.2, 0.6)]),
+}
+SWEEP_KEYS = ["solar_share_used", "solar_m3", "full_service_share", "no_solar_share", "owner_cash_rs", "diesel_l_avoided",
+              "abstraction_mm", "solar_abstraction_mm", "budget_bound_days", "promises_kept", "revenue_mill_rs",
+              "revenue_battery_rs", "farmer_rs_per_m3_solar"]
+
+
+def sweep_tasks(villages: int) -> list[dict]:
+    out = []
+    base = {"base": (["A", "B", "D"], [("as published", {})])}
+    for name, (keys, points) in {**base, **SWEEPS}.items():
+        for label, setting in points:
+            out += [{"seed": s, "year": YEARS[0], "policy": k, "sweep": name, "point": label, **setting}
+                    for s in range(villages) for k in keys]
     return out
 
 
-def sp(x: float, d: int = 1) -> str:
-    return f"{'+' if x >= 0 else '-'}{abs(x) * 100:.{d}f}%"
+def sweep_table(tasks: list[dict], rows: list[dict]) -> dict:
+    out: dict[str, list[dict]] = {}
+    seen = []
+    for t in tasks:
+        key = (t["sweep"], t["point"], t["policy"])
+        if key in seen:
+            continue
+        seen.append(key)
+        got = [r for u, r in zip(tasks, rows, strict=True) if (u["sweep"], u["point"], u["policy"]) == key]
+        med = {k: round(float(np.median([r[k] for r in got if r.get(k) is not None])), 4)
+               for k in SWEEP_KEYS if any(r.get(k) is not None for r in got)}
+        out.setdefault(t["sweep"], []).append({"point": t["point"], "policy": t["policy"], **med})
+    return out
 
 
-def narrate(proof: dict, rows: list[dict]) -> None:
-    """Write the result statements from the numbers (no claim is typed by hand)."""
-    pol, neg = proof["policies"], proof["negative_results"]
-    g = proof["gains"]
-    if "D-nobudget" in pol and "C+loads" in pol:
-        g["utilisation_Dnobudget_vs_Cloads"] = paired_gain(rows, "D-nobudget", "C+loads", "utilisation_kwh_per_kwp")
-        g["diesel_D_vs_C"] = paired_gain(rows, "D", "C", "diesel_l_avoided")
-    statements = []
-    if "utilisation_D_vs_Cloads" in g:
-        a = g["utilisation_D_vs_Cloads"]
-        statements.append(
-            f"Against the same mill, cutter and battery packs run greedily, SinchaiSlot with the groundwater cap uses "
-            f"{sp(a['p50'])} solar energy (P10 {sp(a['p10'])} to P90 {sp(a['p90'])}): the planner does not add sun on its own; "
-            f"the extra loads do. Its gains are elsewhere: Gini of access {pol['D']['gini_solar_share_by_household']['p50']:.2f} "
-            f"vs {pol['C+loads']['gini_solar_share_by_household']['p50']:.2f}, and the cap held in "
-            f"{(1 - pol['D']['runs_exceeding_budget_share']) * 100:.0f}% of runs vs "
-            f"{(1 - pol['C+loads']['runs_exceeding_budget_share']) * 100:.0f}%.")
-    if "utilisation_Dnobudget_vs_Cloads" in g:
-        statements.append(f"Without the cap the planner uses {sp(g['utilisation_Dnobudget_vs_Cloads']['p50'])} solar energy "
-                          f"vs greedy dispatch and meets {pol['D-nobudget']['tenant_share_served_by_solar']['p50'] * 100:.0f}% "
-                          f"of tenant need.")
-    if "gain_vs_Cloads_monsoon" in neg:
-        statements.append(f"By season (one village, first held-out year): {sp(neg['gain_vs_Cloads_monsoon'])} vs greedy loads in "
-                          f"monsoon weeks, {sp(neg['gain_vs_Cloads_dry'])} in the rest of the year, when water demand fills the "
-                          f"pump and the cap holds water back.")
-    if "budget_tradeoff" in neg and "diesel_D_vs_C" in g:
-        statements.append(f"The cap holds back {neg['budget_tradeoff']['solar_m3_lost_to_budget_p50']:,.0f} m3 of solar water a "
-                          f"year, so SinchaiSlot avoids {abs(g['diesel_D_vs_C']['p50']) * 100:.1f}% {'less' if g['diesel_D_vs_C']['p50'] < 0 else 'more'} diesel than the per-m3 "
-                          f"operator model without a cap; that water goes to diesel sellers on the same aquifer unless they "
-                          f"share the cluster budget.")
-    if "utilisation_D_vs_Dpersistence" in g:
-        statements.append(f"The solar forecast adds {sp(g['utilisation_D_vs_Dpersistence']['p50'])} over planning on yesterday's "
-                          f"sun; a perfect forecast would add {sp(g['utilisation_Doracle_vs_D']['p50'])} more.")
-    neg["statements"] = statements
-    neg["explanation"] = statements[0] if statements else ""
-    if "budget_tradeoff" in neg and len(statements) > 3:
-        neg["budget_tradeoff"]["explanation"] = statements[3]
+GROUPS = {"grain": "Grain", "packs": "Battery charging", "days_out_of_service": "Breakdowns", "buyers_lost_to_the_grid": "Farm power arrives",
+          "more_demand": "More demand", "small_pump": "Smaller group", "stressed_block": "Groundwater under stress",
+          "worse_forecast": "Worse forecast"}
+
+
+def what_if(tasks: list[dict], rows: list[dict], policies: dict, cash: dict) -> list[dict]:
+    """One assumption changed at a time. The change is measured village by village and applied to the published figures,
+    so this table and the headline always start from the same place. Rupees and sun are applied as a difference; finished
+    fields as the change in what is left unfinished, so that no row can pass 100%."""
+    head = {k: policies["D"][k]["p50"] for k in ("owner_cash_rs", "full_service_share", "solar_share_used")}
+    ours = [(t, r) for t, r in zip(tasks, rows, strict=True) if t["policy"] == "D"]
+    base = {t["seed"]: r for t, r in ours if t["sweep"] == "base"}
+    points = dict.fromkeys((t["sweep"], t["point"]) for t, _ in ours if t["sweep"] != "base")
+    out = []
+    for sweep, point in points:
+        got = [(r, base[t["seed"]]) for t, r in ours if (t["sweep"], t["point"]) == (sweep, point)]
+        now = {k: v + float(np.median([r[k] - b[k] for r, b in got])) for k, v in head.items()}
+        left = float(np.median([(1 - r["full_service_share"]) / max(1 - b["full_service_share"], 0.01) for r, b in got]))
+        now["full_service_share"] = max(1 - (1 - head["full_service_share"]) * left, 0.0)
+        out.append({"group": GROUPS[sweep], "point": point, "owner_cash_rs": round(now["owner_cash_rs"]),
+                    "full_service_share": round(now["full_service_share"], 3), "solar_share_used": round(now["solar_share_used"], 3)})
+    tariff = C.get("sinchaislot_tariff_rs_per_m3")
+    same = next(t["owner_cash_rs"] for t in cash["tariffs"] if t["tariff"] == tariff)
+    price = [("Water price", f"₹{t['tariff']:.2f} per m³", t["owner_cash_rs"]) for t in cash["tariffs"] if t["tariff"] != tariff]
+    price += [("Mill price", f"₹{m['rs_per_kg']:.2f} a kg", m["owner_cash_rs"]) for m in cash["mill_price"] if m["rs_per_kg"] != C.get("mill_rs_per_kg")]
+    price += [("No machines", "water only", cash["no_machine_owner_cash_rs"])]
+    return out + [{"group": g, "point": p, "owner_cash_rs": round(head["owner_cash_rs"] + v - same)} for g, p, v in price]
 
 
 def demo_day() -> dict:
@@ -257,55 +284,59 @@ def figures(proof: dict, out_dir) -> list[str]:
     import matplotlib.pyplot as plt
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "axes.spines.top": False,
-                         "axes.spines.right": False})
-    files = []
+    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "axes.spines.top": False, "axes.spines.right": False})
+    files: list[str] = []
     pol = proof["policies"]
-    keys = ["A", "B", "C", "C+loads", "D"]
-    labels = ["A Owner-only", "B Chakhaji", "C Per-m³ operator", "C + loads", "D SinchaiSlot"]
-    colors = ["#9AA59F", "#C9A86A", "#7FA3B8", "#6C8C9E", "#F5B83D"]
+    names = {"A": "Owner's own land only", "B": "Sold by the hour", "C": "Per-m³ operator", "D": "SinchaiSlot"}
+    colors = {"A": "#9AA59F", "B": "#C9A86A", "C": "#7FA3B8", "D": "#F5B83D"}
 
-    def bar(metric: str, title: str, fname: str, fmt="{:.0f}"):
-        fig, ax = plt.subplots(figsize=(7, 3.6))
-        ks = [k for k in keys if metric in pol[k]]  # e.g. owner-only sells no water, so it has no price
-        lab = [labels[keys.index(k)] for k in ks]
-        col = [colors[keys.index(k)] for k in ks]
-        p50 = [pol[k][metric]["p50"] for k in ks]
-        lo = [pol[k][metric]["p50"] - pol[k][metric]["p10"] for k in ks]
-        hi = [pol[k][metric]["p90"] - pol[k][metric]["p50"] for k in ks]
-        ax.bar(lab, p50, color=col, yerr=[lo, hi], capsize=4, ecolor="#333")
-        for i, v in enumerate(p50):
-            ax.text(i, v, fmt.format(v), ha="center", va="bottom", fontsize=9)
-        ax.set_title(title, loc="left", fontsize=11)
-        ax.tick_params(axis="x", labelsize=8.5)
+    def save(fig, name: str) -> None:
         fig.tight_layout()
         for ext in ("png", "svg"):
-            fig.savefig(out_dir / f"{fname}.{ext}", dpi=160)
+            fig.savefig(out_dir / f"{name}.{ext}", dpi=160)
         plt.close(fig)
-        files.append(fname)
+        files.append(name)
 
-    bar("utilisation_kwh_per_kwp", "Solar kWh used per kWp per year (P50, bars P10-P90)", "utilisation")
-    bar("tenant_share_served_by_solar", "Share of tenant water need met by solar", "tenants", "{:.2f}")
-    bar("gini_solar_share_by_household", "Gini of solar share across households (lower is fairer)", "fairness", "{:.2f}")
-    bar("farmer_rs_per_m3_solar", f"Farmer Rs per m3 of solar water (diesel = Rs {proof['headline']['diesel_rs_per_m3']:.1f})", "rs_per_m3", "{:.2f}")
+    def bar(metric: str, title: str, fname: str, fmt="{:.0f}", scale: float = 1.0, keys="ABCD"):
+        fig, ax = plt.subplots(figsize=(7, 3.6))
+        b = [pol[k][metric] for k in keys]
+        mid = [x["p50"] * scale for x in b]
+        err = [[(x["p50"] - x["p10"]) * scale for x in b], [(x["p90"] - x["p50"]) * scale for x in b]]
+        ax.bar([names[k] for k in keys], mid, color=[colors[k] for k in keys], yerr=err, capsize=4, ecolor="#333")
+        for i, v in enumerate(mid):
+            ax.text(i + 0.06, v, fmt.format(v), ha="left", va="bottom", fontsize=10)
+        ax.set_title(title, loc="left", fontsize=11)
+        ax.tick_params(axis="x", labelsize=9)
+        save(fig, fname)
+
+    bar("solar_share_used", "Sun put to work, % of what the panels can give (middle run, bars P10 to P90)", "utilisation", "{:.0f}%", 100)
+    bar("full_service_share", "Farmers' fields finished with solar water in time, %", "finished", "{:.0f}%", 100, "BCD")
+    bar("farmer_rs_per_m3_solar", f"What farmers pay per m³ of solar water (diesel: ₹{proof['headline']['diesel_rs_per_m3']:.2f})",
+        "rs_per_m3", "₹{:.2f}", 1, "BCD")
+    bar("owner_cash_rs", "What the owner keeps in a year, ₹ thousand, after running costs", "owner", "{:.0f}", 1e-3)
+
+    fc = proof["field_check"]
+    fig, ax = plt.subplots(figsize=(7, 3.4))
+    x = np.arange(len(fc["pumps"]))
+    ax.bar(x - 0.2, [p["logged_h"] for p in fc["pumps"]], 0.38, color="#3F5B4B", label="Seller's log, 2017-18")
+    ax.bar(x + 0.2, [p["simulated_h"] for p in fc["pumps"]], 0.38, color="#F5B83D", label="Our simulation, same sun and rain")
+    ax.set_xticks(x, [f"Pump {p['pump']}" for p in fc["pumps"]])
+    ax.set_ylabel("hours of water sold in a year")
+    ax.legend(fontsize=8, frameon=False)
+    ax.set_title("Check against seven real pumps in one Samastipur village", loc="left", fontsize=11)
+    save(fig, "field_check")
 
     wk = proof.get("weekly_example", {})
     if wk:
         fig, ax = plt.subplots(figsize=(8, 3.4))
         weeks = pd.to_datetime(wk["D"]["week"])
-        ax.fill_between(weeks, wk["D"]["pv_kwh"], color="#F5B83D", alpha=0.18, label="Solar available")
-        for k, c in [("B", "#C9A86A"), ("C+loads", "#6C8C9E"), ("D", "#E39B12")]:
-            ax.plot(weeks, wk[k]["useful_kwh"], color=c, lw=1.6, label=f"{k} used")
-        ax.axvspan(pd.Timestamp(f"{weeks[0].year}-07-01"), pd.Timestamp(f"{weeks[0].year}-09-30"), color="#3BA7E5",
-                   alpha=0.08, label="Monsoon (negative result)")
-        ax.set_ylabel("kWh / week")
+        ax.fill_between(weeks, wk["D"]["pv_kwh"], color="#F5B83D", alpha=0.18, label="Sun available")
+        for k in "BD":
+            ax.plot(weeks, wk[k]["useful_kwh"], color=colors[k], lw=1.8, label=names[k])
+        ax.set_ylabel("kWh a week")
         ax.legend(fontsize=8, ncol=3, frameon=False)
-        ax.set_title("Weekly solar used, one village, held-out year", loc="left", fontsize=11)
-        fig.tight_layout()
-        for ext in ("png", "svg"):
-            fig.savefig(out_dir / f"weekly.{ext}", dpi=160)
-        plt.close(fig)
-        files.append("weekly")
+        ax.set_title("Sun used, week by week: one village, held-out year", loc="left", fontsize=11)
+        save(fig, "weekly")
 
     dd = proof["demo_day"]
     fig, ax = plt.subplots(figsize=(7, 3.2))
@@ -317,176 +348,125 @@ def figures(proof: dict, out_dir) -> list[str]:
     ax.set_ylabel("PV kW")
     ax.legend(fontsize=8, frameon=False)
     ax.set_title(f"Demo day {dd['date']}: forecast band vs actual sun", loc="left", fontsize=11)
-    fig.tight_layout()
-    for ext in ("png", "svg"):
-        fig.savefig(out_dir / f"demo_day.{ext}", dpi=160)
-    plt.close(fig)
-    files.append("demo_day")
+    save(fig, "demo_day")
 
-    sens = proof.get("sensitivity", {})
-    if sens:
-        rows = []
-        for name, pts in sens.items():
-            vals = [p["utilisation_kwh_per_kwp"] for p in pts]
-            rows.append((name, min(vals), max(vals)))
-        base = pol["D"]["utilisation_kwh_per_kwp"]["p50"]
-        fig, ax = plt.subplots(figsize=(7, 3.2))
-        for i, (_n, lo, hi) in enumerate(rows):
-            ax.barh(i, hi - lo, left=lo, color="#3BA7E5", alpha=0.7)
-        ax.axvline(base, color="#E39B12", lw=1.2)
-        ax.set_yticks(range(len(rows)), [r[0] for r in rows], fontsize=8)
-        ax.set_xlabel("D utilisation, kWh/kWp/yr")
-        ax.set_title("Sensitivity of the headline to assumptions", loc="left", fontsize=11)
-        fig.tight_layout()
-        for ext in ("png", "svg"):
-            fig.savefig(out_dir / f"sensitivity.{ext}", dpi=160)
-        plt.close(fig)
-        files.append("sensitivity")
+    rows = sorted(proof["what_if"], key=lambda r: r["owner_cash_rs"])
+    base = proof["headline"]["owner_cash_D"] / 1000
+    fig, ax = plt.subplots(figsize=(7.4, 0.3 * len(rows) + 1.1))
+    for i, r in enumerate(rows):
+        v = r["owner_cash_rs"] / 1000
+        ax.barh(i, v - base, left=base, color="#3BA7E5" if v >= base else "#C4553B", alpha=0.75)
+    ax.axvline(base, color="#0E1512", lw=1.2)
+    ax.set_yticks(range(len(rows)), [f"{r['group']}: {r['point']}" for r in rows], fontsize=8)
+    ax.invert_yaxis()
+    ax.set_xlabel("what the owner keeps in a year, ₹ thousand")
+    ax.set_title("If one assumption is wrong", loc="left", fontsize=11)
+    save(fig, "sensitivity")
     return files
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--seeds", type=int, default=10)
-    ap.add_argument("--sens-seeds", type=int, default=3)
-    ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 2))
+    ap.add_argument("--villages", type=int, default=14, help="7 real pumps, drawn this many times in turn")
+    ap.add_argument("--sweep-villages", type=int, default=7)
+    ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 4))
     ap.add_argument("--refit-forecast", action="store_true")
-    ap.add_argument("--quick", action="store_true", help="2 seeds, 1 year, small sweep (CI smoke)")
-    ap.add_argument("--figures-only", action="store_true", help="redraw figures from the existing proof.json")
+    ap.add_argument("--quick", action="store_true", help="2 villages, 1 year, no sweeps (CI smoke)")
+    ap.add_argument("--rewrite", action="store_true", help="redo tables, sentences and figures from the saved runs")
     a = ap.parse_args()
-    if a.figures_only:
-        proof = json.loads((data.REPORTS / "proof.json").read_text())
-        rows = [r for r in json.loads((data.REPORTS / "runs.json").read_text()) if "sweep" not in r and r.get("seed", 0) < 100]
-        narrate(proof, rows)
-        (data.REPORTS / "proof.json").write_text(json.dumps(proof, indent=2, default=str))
-        print(figures(proof, data.REPORTS / "figures"))
-        return
     t0 = time.time()
-    preds, fc_metrics = data.ensure_forecasts(refit=a.refit_forecast)
+    name = "proof_quick" if a.quick else "proof"
     years = YEARS[:1] if a.quick else YEARS
-    seeds = 2 if a.quick else a.seeds
-    keys = ["A", "B", "C", "C+loads", "D"] if a.quick else POLICY_KEYS
+    villages = 2 if a.quick else a.villages
+    keys = ["A", "B", "C", "D"] if a.quick else POLICY_KEYS
+    tasks = [{"seed": s, "year": y, "policy": k, "weekly": s == 0} for s in range(villages) for y in years for k in keys]
+    extra = [] if a.quick else sweep_tasks(a.sweep_villages)
+    runs = data.REPORTS / "runs.json"
+    if a.rewrite:
+        saved = json.loads(runs.read_text())
+        rows, fc_metrics, took = saved["rows"], saved["forecast"], saved["runtime_s"]
+    else:
+        field.bought_here()  # fails early, before an hour of work, when the field check has not been run
+        _, fc_metrics = data.ensure_forecasts(refit=a.refit_forecast)
+        print(f"{len(tasks)} years to compare and {len(extra)} for the sweeps, on {a.workers} workers")
+        rows = _pool_map(tasks + extra, a.workers)
+        took = round(time.time() - t0, 1)
+        if not a.quick:
+            runs.write_text(json.dumps({"rows": rows, "forecast": fc_metrics, "runtime_s": took}, default=str))
+    per_hectare(rows)
+    main_rows, extra_rows = rows[: len(tasks)], rows[len(tasks):]
 
-    tasks = [{"seed": s, "year": y, "policy": k, "weekly": s == 0} for s in range(seeds) for y in years for k in keys]
-    sens_tasks = []
-    ss = 1 if a.quick else a.sens_seeds
-    sweep = {
-        "mill_demand_kg_per_day": [{"cfg": {"mill_kg_per_day": v}} for v in (60, 120, 240)],
-        "battery_packs_per_day": [{"cfg": {"packs_per_day": v}} for v in (0, 6, 12)],
-        "budget_depth_mm": [{"budget_mm": v} for v in (300, 450, 700)],
-        "forecast_noise_sd": [{"noise_sd": v} for v in (0.2, 0.4, 0.6)],
-    }
-    if not a.quick:
-        sweep["diesel_flow_m3h"] = [{"cfg": {"diesel_flow_m3h": v}} for v in (20, 30)]
-    for name, pts in sweep.items():
-        for j, pt in enumerate(pts):
-            for s in range(ss):
-                for k in (["D", "B"] if name == "diesel_flow_m3h" else ["D"]):
-                    sens_tasks.append({"seed": 100 + s, "year": 2024, "policy": k, "sweep": name, "point": j, **pt})
-
-    print(f"running {len(tasks)} main + {len(sens_tasks)} sensitivity simulations on {a.workers} workers")
-    res = _pool_map(tasks + sens_tasks, a.workers)
-    main_rows = res[: len(tasks)]
-    sens_rows = res[len(tasks):]
-
-    by_key: dict[str, list[dict]] = {}
-    for r in main_rows:
-        by_key.setdefault(r["key"], []).append(r)
-    policies = {k: bands(v) for k, v in by_key.items()}
-
-    sensitivity: dict[str, list[dict]] = {}
-    for t, r in zip(sens_tasks, sens_rows, strict=True):
-        if r["key"] != "D":
-            continue
-        sensitivity.setdefault(t["sweep"], [])
-    for name, pts in sweep.items():
-        for j, pt in enumerate(pts):
-            rows = [r for t, r in zip(sens_tasks, sens_rows, strict=True)
-                    if t["sweep"] == name and t["point"] == j and r["key"] == "D"]
-            brow = [r for t, r in zip(sens_tasks, sens_rows, strict=True)
-                    if t["sweep"] == name and t["point"] == j and r["key"] == "B"]
-            val = pt.get("cfg", {}) or {k: v for k, v in pt.items() if k in ("budget_mm", "noise_sd")}
-            entry = {"setting": val,
-                     "utilisation_kwh_per_kwp": round(float(np.median([r["utilisation_kwh_per_kwp"] for r in rows])), 1),
-                     "solar_m3": round(float(np.median([r["solar_m3"] for r in rows])), 0),
-                     "farmer_rs_per_m3_solar": round(float(np.median([r["farmer_rs_per_m3_solar"] for r in rows])), 3),
-                     "owner_fpo_income_rs": round(float(np.median([r["owner_fpo_income_rs"] for r in rows])), 0),
-                     "budget_bound_days": round(float(np.median([r["budget_bound_days"] for r in rows])), 0)}
-            if brow:
-                entry["B_farmer_rs_per_m3_solar"] = round(float(np.median([r["farmer_rs_per_m3_solar"] for r in brow])), 3)
-                entry["diesel_rs_per_m3"] = round(float(np.median([r["diesel_rs_per_m3"] for r in brow])), 3)
-            sensitivity.setdefault(name, []).append(entry)
-
+    policies = {k: bands([r for r in main_rows if r["key"] == k]) for k in keys}
     gains = {
-        "utilisation_D_vs_B": paired_gain(main_rows, "D", "B", "utilisation_kwh_per_kwp"),
-        "utilisation_D_vs_C": paired_gain(main_rows, "D", "C", "utilisation_kwh_per_kwp"),
-        "utilisation_D_vs_Cloads": paired_gain(main_rows, "D", "C+loads", "utilisation_kwh_per_kwp"),
-        "tenant_share_D_vs_B": paired_gain(main_rows, "D", "B", "tenant_share_served_by_solar"),
-        "rs_per_m3_solar_D_vs_B": paired_gain(main_rows, "D", "B", "farmer_rs_per_m3_solar"),
-        "revenue_D_vs_B": paired_gain(main_rows, "D", "B", "revenue_rs"),
+        "utilisation_D_vs_B": paired(main_rows, "D", "B", "utilisation_kwh_per_kwp"),
+        "utilisation_D_vs_C": paired(main_rows, "D", "C", "utilisation_kwh_per_kwp"),
+        "solar_m3_D_vs_B": paired(main_rows, "D", "B", "solar_m3"),
+        "price_D_vs_B": paired(main_rows, "D", "B", "farmer_rs_per_m3_solar"),
+        "full_service_D_vs_B": paired(main_rows, "D", "B", "full_service_share", relative=False),
+        "full_service_D_vs_C": paired(main_rows, "D", "C", "full_service_share", relative=False),
+        "owner_cash_D_vs_B": paired(main_rows, "D", "B", "owner_cash_rs", relative=False),
+        "owner_cash_D_vs_A": paired(main_rows, "D", "A", "owner_cash_rs", relative=False),
+        "diesel_l_D_vs_B": paired(main_rows, "D", "B", "diesel_l_avoided", relative=False),
+        "diesel_l_D_vs_A": paired(main_rows, "D", "A", "diesel_l_avoided", relative=False),
     }
-    if "D-persistence" in by_key:
-        gains["utilisation_D_vs_Dpersistence"] = paired_gain(main_rows, "D", "D-persistence", "utilisation_kwh_per_kwp")
-        gains["utilisation_Doracle_vs_D"] = paired_gain(main_rows, "D-oracle", "D", "utilisation_kwh_per_kwp")
-        gains["solar_m3_Dnobudget_vs_D"] = paired_gain(main_rows, "D-nobudget", "D", "solar_m3")
-
-    weekly_example = {r["key"]: r["weekly"] for r in main_rows if "weekly" in r and r["year"] == years[0]}
-    neg = negative_results([r for r in main_rows if r["seed"] == 0 and r["year"] == years[0]])
-    if "D-nobudget" in by_key:
-        neg["budget_tradeoff"] = {
-            "solar_m3_lost_to_budget_p50": round(
-                policies["D-nobudget"]["solar_m3"]["p50"] - policies["D"]["solar_m3"]["p50"], 0),
+    if "D-persistence" in keys:
+        gains |= {
+            "solar_m3_D_vs_Cloads": paired(main_rows, "D", "C+loads", "solar_m3"),
+            "full_service_D_vs_Dpersistence": paired(main_rows, "D", "D-persistence", "full_service_share", relative=False),
+            "mill_D_vs_Dpersistence": paired(main_rows, "D", "D-persistence", "mill_kg"),
+            "full_service_Doracle_vs_D": paired(main_rows, "D-oracle", "D", "full_service_share", relative=False),
+            "full_service_D_vs_Dnopromise": paired(main_rows, "D", "D-no-promise", "full_service_share", relative=False),
         }
-
+    bom = bill_of_materials()
+    n = villages * len(years)
     proof = {
         "generated_by": "make proof (services/sim/sinchai_sim/proof.py)",
         "generated_at": pd.Timestamp.now(tz="Asia/Kolkata").isoformat(timespec="seconds"),
-        "runtime_s": None,
+        "runtime_s": took,
         "labels": {
             "weather": "REAL: NASA POWER hourly, Samastipur, 2016-2025",
             "forecasts": "REAL: Open-Meteo historical forecasts (ECMWF IFS, GFS, ICON), 2022-2025",
-            "village_and_bookings": "SIMULATED: synthetic village calibrated to Bihar holdings",
+            "villages": "PUBLISHED: land and buyers of seven shared solar pumps in one Samastipur village, logged 2017-18. "
+                        "SIMULATED: which plot grows what, and who asks when",
             "pump_and_drive": "SIMULATED: physics model of a 5 HP pump on an Altivar Solar drive",
             "prices_and_factors": "PUBLISHED and ASSUMPTION values from constants.yaml",
         },
-        "setup": {"seeds": seeds, "years": list(years), "households": 50, "pv_kwp": 5,
-                  "runs_per_policy": seeds * len(years), "policies": keys},
+        "setup": {"villages": villages, "real_pumps": len(field.pumps()), "years": list(years), "pv_kwp": 5,
+                  "runs_per_policy": n, "policies": keys,
+                  "area_ha": policies["D"]["area_ha"]["p50"], "households": round(policies["D"]["buyer_households"]["p50"])},
+        "field_check": json.loads(field.CHECK.read_text()),
         "forecast": fc_metrics,
         "policies": policies,
         "gains": gains,
-        "sensitivity": sensitivity,
-        "negative_results": neg,
+        "money": money(main_rows, bom),
+        "bom": bom,
+        "sweeps": sweep_table(extra, extra_rows),
         "demo_day": demo_day(),
-        "weekly_example": weekly_example,
+        "weekly_example": {r["key"]: r["weekly"] for r in main_rows if "weekly" in r and r["year"] == years[0]},
     }
+    p50 = lambda k, m: policies[k][m]["p50"]  # noqa: E731
     proof["headline"] = {
-        "utilisation_D_kwh_per_kwp": policies["D"]["utilisation_kwh_per_kwp"]["p50"],
-        "utilisation_B_kwh_per_kwp": policies["B"]["utilisation_kwh_per_kwp"]["p50"],
-        "utilisation_gain_vs_B": gains["utilisation_D_vs_B"]["p50"],
-        "utilisation_gain_vs_C": gains["utilisation_D_vs_C"]["p50"],
-        "farmer_rs_per_m3_D": policies["D"]["farmer_rs_per_m3_solar"]["p50"],
-        "farmer_rs_per_m3_B": policies["B"]["farmer_rs_per_m3_solar"]["p50"],
+        "solar_used_D": p50("D", "solar_share_used"), "solar_used_B": p50("B", "solar_share_used"),
+        "solar_used_A": p50("A", "solar_share_used"),
+        "farmer_rs_per_m3_D": p50("D", "farmer_rs_per_m3_solar"), "farmer_rs_per_m3_B": p50("B", "farmer_rs_per_m3_solar"),
         "diesel_rs_per_m3": E.Config().diesel_rs_per_m3,
-        "diesel_l_avoided_D": policies["D"]["diesel_l_avoided"]["p50"],
-        "co2_kg_avoided_D": policies["D"]["co2_kg_avoided"]["p50"],
-        "tenant_share_D": policies["D"]["tenant_share_served_by_solar"]["p50"],
-        "tenant_share_B": policies["B"]["tenant_share_served_by_solar"]["p50"],
-        "gini_D": policies["D"]["gini_solar_share_by_household"]["p50"],
-        "gini_B": policies["B"]["gini_solar_share_by_household"]["p50"],
-        "budget_exceeded_D_runs_share": policies["D"]["runs_exceeding_budget_share"],
+        "finished_D": p50("D", "full_service_share"), "finished_B": p50("B", "full_service_share"),
+        "promises_kept": p50("D", "promises_kept"),
+        "owner_cash_D": p50("D", "owner_cash_rs"), "owner_cash_B": p50("B", "owner_cash_rs"),
+        "diesel_l_avoided_D": p50("D", "diesel_l_avoided"), "co2_kg_avoided_D": p50("D", "co2_kg_avoided"),
+        "farmers_save_rs_per_ha": p50("D", "farmers_save_rs_per_ha"),
+        "kit_rs": bom["total_rs"],
         "forecast_skill_vs_persistence": fc_metrics["skill_vs_persistence"],
-        "forecast_skill_vs_climatology": fc_metrics["skill_vs_climatology"],
     }
-    narrate(proof, main_rows)
-    proof["runtime_s"] = round(time.time() - t0, 1)
-    out = data.REPORTS / ("proof_quick.json" if a.quick else "proof.json")
+    proof["what_if"] = what_if(extra, extra_rows, policies, proof["money"])
+    proof["limits"] = narrate(proof)
+    out = data.REPORTS / f"{name}.json"
     out.write_text(json.dumps(proof, indent=2, default=str))
-    (data.REPORTS / "runs.json").write_text(json.dumps(
-        [{k: v for k, v in r.items() if k != "weekly"} for r in main_rows + sens_rows], default=str))
     if not a.quick:
         figures(proof, data.REPORTS / "figures")
     print(json.dumps(proof["headline"], indent=2))
-    print(f"wrote {out} in {proof['runtime_s']} s")
+    print("\n".join(proof["limits"]))
+    print(f"wrote {out} in {round(time.time() - t0, 1)} s")
 
 
 if __name__ == "__main__":

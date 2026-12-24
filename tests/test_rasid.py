@@ -4,6 +4,7 @@ import pytest
 from sinchai_rasid.audit import audit
 from sinchai_rasid.ledger import Ledger, make_water_receipt, merkle_proof, merkle_root, verify_proof
 from sinchai_rasid.reports import claim_pack, summarise, to_csv, write_pdf
+from sinchai_schemas import constants as C
 
 
 def _r(i, m3=30.0, kwh=3.7, meter=None, hour=10):
@@ -14,9 +15,23 @@ def _r(i, m3=30.0, kwh=3.7, meter=None, hour=10):
 
 def test_diesel_and_co2_from_constants():
     r = _r(0, m3=30.0)
-    assert r.diesel_l_avoided == pytest.approx(1.0)
-    assert r.co2_kg_avoided == pytest.approx(2.6444)
+    hours = 30.0 / C.get("diesel_pump_flow_m3h")  # a diesel pump would have run this long
+    litres = hours * C.get("diesel_l_per_hour_5hp")
+    assert 0.5 < litres < 3 and r.diesel_l_avoided == pytest.approx(litres, abs=1e-4)
+    assert r.co2_kg_avoided == pytest.approx(litres * C.get("co2_kg_per_l_diesel"), abs=1e-3)
     assert r.amount_rs == pytest.approx(90.0)
+
+
+def test_a_claim_states_the_diesel_pump_its_receipts_were_written_with():
+    old, new = _r(0), _r(1)
+    old.diesel_l_avoided *= 0.5  # as if written while the pump was taken to deliver twice as much
+    flow = C.get("diesel_pump_flow_m3h")
+
+    def basis(*rs):
+        return claim_pack(list(rs), "a funder", date(2024, 12, 1), date(2024, 12, 31))["method"]["diesel_counterfactual"]
+
+    assert basis(new).endswith(f" {flow:g} m3/h") and basis().endswith(f" {flow:g} m3/h")
+    assert basis(old).endswith(f" {2 * flow:g} m3/h") and basis(old, new).endswith(f" {flow:g} to {2 * flow:g} m3/h")
 
 
 def test_hash_chain_detects_tampering(tmp_path):

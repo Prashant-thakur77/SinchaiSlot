@@ -16,9 +16,6 @@ restart on that motor's ramp. The mill starts with its hopper shut. Sources: NVE
 NVE41316 (CNFS 8020, CNF1 8021, CNF2 8022, CHM 8025, DBS 13101, DAS 13102, RCA 13103, OCC 13104), PKR47019
 p.155-156. Code: `services/devices/sinchai_devices/changeover.py`; tests: `tests/test_changeover.py`.
 
-## Numbers that changed meaning
-- Price: ₹3.00/m³ against diesel at ₹4.00/m³ (₹120 an hour in Chakhaji at 30 m³/h). Hourly solar sales at
-  ₹100 an hour work out to ₹5.38/m³ over the year, because a weak-sun hour gives less water.
-- Solar energy used is given as a share of what the panels can give (94%), next to kWh/kWp.
-- Diesel avoided is also given per hectare of command area (8.09 ha).
-- No large water saving per acre is claimed: the simulation shows 1.7% less than hourly sales.
+## Numbers
+Every number quoted in the app, README and deck comes from `reports/numbers.json`. The prices and the yearly comparison
+first written here were replaced in 0011.

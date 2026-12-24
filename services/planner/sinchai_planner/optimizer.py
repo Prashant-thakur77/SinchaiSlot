@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
+from typing import Any
 
 import highspy
 import numpy as np
@@ -35,6 +36,7 @@ from sinchai_devices.physics import PumpModel, default_pump
 W_WATER = 1000.0  # per m3 * priority; dominates any secondary-load value per kWh
 W_FAIR = 500.0  # per m3 of fair-share shortfall
 START_PENALTY = 150.0  # keeps each farmer's water in one contiguous block
+FEASIBLE = 2  # HiGHS kSolutionStatusFeasible: the solver holds a plan that keeps every rule
 
 
 @dataclass
@@ -82,7 +84,7 @@ class PlanInput:
     fair_m3: dict[str, float] | None = None  # household -> fair volume today
     frozen: dict[int, str] | None = None  # slot -> "req:<id>" | "mill" | "chaff" | "idle"
     changeover_rs: float = 0.0  # cost of each time a machine starts: contactor wear and the operator's minutes
-    water_early: float = 0.0  # cost per m3 for each slot it waits: morning sun is surer than the afternoon's
+    water_early: float = 0.0  # cost per m3 and priority for each slot it waits: the most urgent field gets the surest sun
     time_limit_s: float = 10.0
     mip_rel_gap: float = 1e-3
 
@@ -122,6 +124,76 @@ class Plan:
         return float(sum(getattr(s, attr)[scenario] for s in self.slots))
 
 
+def _sun(s: Scenario) -> np.ndarray:
+    """A gap in the forecast counts as no sun, never as an unknown that would stop the solver."""
+    return np.clip(np.nan_to_num(np.asarray(s.pv_kw, dtype=float), nan=0.0, posinf=0.0, neginf=0.0), 0.0, None)
+
+
+def by_rule(inp: PlanInput, pump: PumpModel, why: str, solve_s: float) -> Plan:
+    """The plan without the solver: due and most stressed fields first, one after the other, then the machines.
+    Keeps every limit the solver keeps; it only gives up on finding the best order."""
+    L, dt = inp.loads, inp.slot_h
+    T = len(inp.slot_starts)
+    op = set(range(T)) if inp.operator_slots is None else set(inp.operator_slots)
+    frozen = inp.frozen or {}
+    pv = {s.name: _sun(s) for s in inp.scenarios}
+    q = {n: pump.flow_for_power(p) * dt for n, p in pv.items()}
+    mid = "P50" if "P50" in pv else inp.scenarios[len(inp.scenarios) // 2].name
+    need = {r.id: r for r in inp.requests if r.remaining_m3 > 1e-6}
+    left = {(rid, n): r.remaining_m3 for rid, r in need.items() for n in pv}
+    budget = {n: max(inp.budget_remaining_m3, 0.0) for n in pv}
+    queue = sorted(need.values(), key=lambda r: (not r.due_today, -r.priority, r.id))
+    backlog = {n: L.mill_backlog_kg * L.mill_kwh_per_kg for n in pv}
+    packs = {n: L.battery_kwh_demand for n in pv}
+    cutter = L.chaff_hours - sum(dt for a in frozen.values() if a == "chaff")
+    kept = {a[4:] for a in frozen.values() if a.startswith("req:")}
+    waiting = {r.household for r in queue if r.due_today} - {need[i].household for i in kept if i in need}
+    open_slots = [t for t in range(T) if t in op and t not in frozen and q[mid][t] > 1e-6]
+    slots: list[SlotPlan] = []
+    for t in range(T):
+        sun = float(pv[mid][t])
+        action = frozen.get(t)
+        if action is None and t in op:
+            can = [r for r in queue if left[r.id, mid] > 1e-6 and budget[mid] > 1e-6 and q[mid][t] > 1e-6
+                   and (r.allowed_slots is None or t in r.allowed_slots)]
+            # Everybody due today gets a turn before anybody's second one takes the last of the sun.
+            if sum(1 for u in open_slots if u >= t) <= len(waiting):
+                can = [r for r in can if r.household in waiting] or can
+            nxt = can[0] if can else None
+            if nxt:
+                waiting.discard(nxt.household)
+                action = f"req:{nxt.id}"
+            elif backlog[mid] > 1e-6 and sun >= L.mill_min_kw:
+                action = "mill"
+            elif cutter >= dt - 1e-9 and sun >= L.chaff_kw:
+                action = "chaff"
+                cutter -= dt
+        action = action or "idle"
+        rid = action[4:] if action.startswith("req:") else None
+        if rid is not None and rid not in need:
+            action, rid = "idle", None
+        water, mill, chaff, battery = {}, {}, {}, {}
+        for n, p in pv.items():
+            kw = float(p[t])
+            water[n] = min(float(q[n][t]), left[rid, n], budget[n]) if rid is not None else 0.0
+            if rid is not None:
+                left[rid, n] -= water[n]
+            budget[n] -= water[n]
+            mill[n] = min(min(kw, L.mill_max_kw) * dt, backlog[n]) if action == "mill" and kw >= L.mill_min_kw else 0.0
+            backlog[n] -= mill[n]
+            chaff[n] = L.chaff_kw * dt if action == "chaff" and kw >= L.chaff_kw else 0.0
+            spare = kw * dt - mill[n] - chaff[n] - (min(kw, pump.rated_kw) * dt if rid is not None else 0.0)
+            battery[n] = max(min(spare, L.battery_max_kw * dt, packs[n]), 0.0)
+            packs[n] -= battery[n]
+        slots.append(SlotPlan(slot=t, start=inp.slot_starts[t], action=action,
+                              household=need[rid].household if rid is not None else None, water_m3=water,
+                              mill_kwh=mill, chaff_kwh=chaff, battery_kwh=battery,
+                              pv_kw={n: float(p[t]) for n, p in pv.items()}))
+    served = {rid: {n: r.remaining_m3 - left[rid, n] for n in pv} for rid, r in need.items()}
+    return Plan(slots=slots, served_m3=served, status=f"Simple rule ({why.lower()})", objective=0.0, mip_gap=0.0,
+                solve_s=solve_s, n_binaries=0, n_constraints=0)
+
+
 def solve(inp: PlanInput, pump: PumpModel | None = None) -> Plan:
     pump = pump or default_pump()
     T = len(inp.slot_starts)
@@ -132,7 +204,7 @@ def solve(inp: PlanInput, pump: PumpModel | None = None) -> Plan:
     op = set(range(T)) if inp.operator_slots is None else set(inp.operator_slots)
     frozen = inp.frozen or {}
 
-    pv = {s.name: np.asarray(s.pv_kw, dtype=float) for s in S}
+    pv = {s.name: _sun(s) for s in S}
     qcap = {n: pump.flow_for_power(p) * dt for n, p in pv.items()}  # m3 per slot
     pump_kw = {n: np.minimum(p, pump.rated_kw) for n, p in pv.items()}
     best_q = np.max(np.vstack(list(qcap.values())), axis=0)
@@ -144,9 +216,9 @@ def solve(inp: PlanInput, pump: PumpModel | None = None) -> Plan:
     h.setOptionValue("random_seed", 1)
     h.setOptionValue("threads", 1)
 
-    obj = 0
+    obj: Any = 0
     n_bin = 0
-    x: dict[tuple[int, int], object] = {}
+    x: dict[tuple[int, int], Any] = {}
     for i, r in enumerate(R):
         allowed = set(r.allowed_slots) if r.allowed_slots is not None else set(range(T))
         for t in range(T):
@@ -159,7 +231,7 @@ def solve(inp: PlanInput, pump: PumpModel | None = None) -> Plan:
                 x[i, t] = h.addVariable(lb=lb, ub=ub, type=highspy.HighsVarType.kInteger)
                 n_bin += 1
 
-    def _mach(kind: str, ok) -> dict[int, object]:
+    def _mach(kind: str, ok) -> dict[int, Any]:
         nonlocal n_bin
         out = {}
         for t in range(T):
@@ -186,7 +258,9 @@ def solve(inp: PlanInput, pump: PumpModel | None = None) -> Plan:
         if len(terms) > 1:
             h.addConstr(sum(terms) <= 1)
     if c:
-        h.addConstr(sum(c.values()) * dt <= L.chaff_hours)
+        # Hours it has already run today count, but can never make the rest of the day impossible.
+        ran = sum(dt for a in frozen.values() if a == "chaff")
+        h.addConstr(sum(c.values()) * dt <= max(L.chaff_hours, ran))
 
     # Households with a booking due today get at least one slot.
     due_hh: dict[str, list[int]] = {}
@@ -217,11 +291,11 @@ def solve(inp: PlanInput, pump: PumpModel | None = None) -> Plan:
                 h.addConstr(st >= v - on.get(t - 1, 0))
                 obj = obj - inp.changeover_rs * st
 
-    w: dict[tuple[int, int, str], object] = {}
-    served: dict[tuple[int, str], object] = {}
-    em: dict[tuple[int, str], object] = {}
-    ec: dict[tuple[int, str], object] = {}
-    eb: dict[tuple[int, str], object] = {}
+    w: dict[tuple[int, int, str], Any] = {}
+    served: dict[tuple[int, str], Any] = {}
+    em: dict[tuple[int, str], Any] = {}
+    ec: dict[tuple[int, str], Any] = {}
+    eb: dict[tuple[int, str], Any] = {}
     for s in S:
         n = s.name
         for (i, t), xv in x.items():
@@ -229,7 +303,7 @@ def solve(inp: PlanInput, pump: PumpModel | None = None) -> Plan:
             h.addConstr(wv <= float(qcap[n][t]) * xv)
             w[i, t, n] = wv
             if inp.water_early:
-                obj = obj - s.prob * inp.water_early * t * wv
+                obj = obj - s.prob * inp.water_early * R[i].priority * t * wv
         for i, r in enumerate(R):
             terms = [w[i, t, n] for t in range(T) if (i, t, n) in w]
             if not terms:
@@ -295,6 +369,9 @@ def solve(inp: PlanInput, pump: PumpModel | None = None) -> Plan:
     solve_s = time.perf_counter() - t0
     status = h.modelStatusToString(h.getModelStatus())
     info = h.getInfo()
+    if h.getNumCol() and info.primal_solution_status != FEASIBLE:
+        # No plan found in time, or two promises that cannot both be kept. A village never gets an empty day.
+        return by_rule(inp, pump, status, solve_s)
     sol = h.getSolution()
     vals = np.asarray(sol.col_value)
 
@@ -303,10 +380,11 @@ def solve(inp: PlanInput, pump: PumpModel | None = None) -> Plan:
 
     slots: list[SlotPlan] = []
     for t in range(T):
-        action, hh = "idle", None
+        action = "idle"
+        household: str | None = None
         for i, r in enumerate(R):
             if (i, t) in x and val(x[i, t]) > 0.5:
-                action, hh = f"req:{r.id}", r.household
+                action, household = f"req:{r.id}", r.household
         if t in m and val(m[t]) > 0.5:
             action = "mill"
         if t in c and val(c[t]) > 0.5:
@@ -319,7 +397,7 @@ def solve(inp: PlanInput, pump: PumpModel | None = None) -> Plan:
                 slot=t,
                 start=inp.slot_starts[t],
                 action=action,
-                household=hh,
+                household=household,
                 water_m3=wd,
                 mill_kwh={s.name: val(em.get((t, s.name))) for s in S},
                 chaff_kwh={s.name: val(ec.get((t, s.name))) for s in S},

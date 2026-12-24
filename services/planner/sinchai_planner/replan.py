@@ -68,12 +68,11 @@ def _slots_of(plan: Plan, action: str) -> list[str]:
     return [s.start[11:16] for s in plan.slots if s.action == action]
 
 
-def ranges(labels: list[str]) -> str:
-    """['10:00','10:30','11:00','14:00'] -> '10:00-11:30, 14:00-14:30' (step inferred, default 60 min)."""
+def ranges(labels: list[str], step: int = 30) -> str:
+    """['10:00','10:30','11:00','14:00'] -> '10:00-11:30, 14:00-14:30'. `step` is the length of a slot in minutes."""
     if not labels:
         return "-"
     mins = [int(x[:2]) * 60 + int(x[3:5]) for x in labels]
-    step = min((b - a for a, b in zip(mins, mins[1:], strict=False) if b > a), default=60)
     out, start, prev = [], mins[0], mins[0]
     for m in mins[1:] + [None]:
         if m is not None and m == prev + step:
@@ -86,21 +85,57 @@ def ranges(labels: list[str]) -> str:
     return ", ".join(out)
 
 
-def explain_diff(old: Plan, new: Plan, old_scen: list[Scenario], new_scen: list[Scenario]) -> list[Change]:
-    """Compare two plans and attach a reason drawn from the forecast change."""
+MACHINES = {"mill": ("Flour mill", "आटा चक्की"), "chaff": ("Chaff cutter", "कुट्टी मशीन"),
+            "battery": ("Battery charging", "बैटरी चार्जिंग")}
+
+
+def cause_of(old: Plan, old_scen: list[Scenario], new_scen: list[Scenario], step: int = 30) -> tuple[str, str]:
+    """What the sky did between two plans, in English and Hindi; empty when the expected sun is the same."""
     o50 = next(s for s in old_scen if s.name == "P50").pv_kw
     n50 = next(s for s in new_scen if s.name == "P50").pv_kw
     drops = [old.slots[t].start[11:16] for t in range(len(o50)) if n50[t] < 0.85 * o50[t] and o50[t] > 0.3]
     rises = [old.slots[t].start[11:16] for t in range(len(o50)) if n50[t] > 1.15 * o50[t] + 0.2]
     if drops:
-        cause_en = f"less sun now expected {ranges(drops)}"
-        cause_hi = f"{ranges(drops)} बजे बादल / कम धूप का अनुमान"
-    elif rises:
-        cause_en = f"more sun now expected {ranges(rises)}"
-        cause_hi = f"{ranges(rises)} बजे ज़्यादा धूप का अनुमान"
-    else:
-        cause_en, cause_hi = "updated bookings and delivered water", "बुकिंग और दिए गए पानी में बदलाव"
+        return f"less sun now expected {ranges(drops, step)}", f"{ranges(drops, step)} बजे कम धूप का अनुमान"
+    if rises:
+        return f"more sun now expected {ranges(rises, step)}", f"{ranges(rises, step)} बजे ज़्यादा धूप का अनुमान"
+    return "", ""
 
+
+def say(kind: str, subject: str, who: str, old: list[str], new: list[str], *, cause: tuple[str, str] = ("", ""),
+        done: bool = False, m3: tuple[float, float] | None = None, step: int = 30) -> tuple[str, str]:
+    """One change of the plan as a sentence, in English and Hindi. `done`: this farmer already has all the water."""
+    was, now = ranges(old, step), ranges(new, step)
+    if subject in MACHINES:
+        name, naam = MACHINES[subject]
+        if not new:
+            en, hi = f"{name}: not at {was} today, water goes first", f"{naam}: आज {was} नहीं, पहले पानी"
+        elif not old:
+            en, hi = f"{name}: runs {now}", f"{naam}: {now} बजे चलेगी"
+        else:
+            en, hi = f"{name}: now {now}, was {was}", f"{naam}: अब {now}, पहले {was}"
+    elif kind == "less" and m3:
+        en = f"{who}: same time, about {m3[1]:.0f} m³ instead of {m3[0]:.0f}"
+        hi = f"{who}: समय वही, {m3[0]:.0f} की जगह लगभग {m3[1]:.0f} घन मीटर"
+    elif new and old:
+        en, hi = f"{who}: now {now}, was {was}", f"{who}: अब {now}, पहले {was}"
+    elif new:
+        en, hi = f"{who}: water at {now}", f"{who}: {now} बजे पानी"
+    elif done:
+        en, hi = f"{who} has all the water, so {was} is free", f"{who} का पानी पूरा, {was} का समय खाली"
+    elif cause[0]:
+        en, hi = f"{who}: no sun left today, goes first tomorrow", f"{who}: आज धूप नहीं बची, कल सबसे पहले"
+    else:
+        en, hi = f"{who}: {was} is free again", f"{who}: {was} का समय फिर खाली"
+    return (f"{cause[0]}. {en}", f"{cause[1]}। {hi}") if cause[0] else (en, hi)
+
+
+def explain_diff(old: Plan, new: Plan, old_scen: list[Scenario], new_scen: list[Scenario],
+                 names: dict[str, str] | None = None) -> list[Change]:
+    """Compare two plans and attach a reason drawn from the forecast change. `names`: booking to farmer."""
+    a0, a1 = (int(x.start[11:13]) * 60 + int(x.start[14:16]) for x in old.slots[:2])
+    step = a1 - a0
+    cause = cause_of(old, old_scen, new_scen, step)
     actions = {a for a in old.assignment().values()} | {a for a in new.assignment().values()}
     hh_of = {s.action: s.household for p in (old, new) for s in p.slots if s.household}
     changes: list[Change] = []
@@ -108,34 +143,16 @@ def explain_diff(old: Plan, new: Plan, old_scen: list[Scenario], new_scen: list[
         os_, ns_ = _slots_of(old, a), _slots_of(new, a)
         if os_ == ns_:
             continue
-        if a.startswith("req:"):
-            kind = "moved" if os_ and ns_ else ("added" if ns_ else "dropped")
-            subj = a[4:]
-            if kind == "moved":
-                en = f"{cause_en}: water moved from {ranges(os_)} to {ranges(ns_)}"
-                hi = f"{cause_hi}: पानी का समय {ranges(os_)} से {ranges(ns_)} किया गया"
-            elif kind == "added":
-                en = f"{cause_en}: water added {ranges(ns_)}"
-                hi = f"{cause_hi}: {ranges(ns_)} बजे पानी का समय जोड़ा गया"
-            else:
-                en = f"{cause_en}: {ranges(os_)} released, booking carried to the next sunny window"
-                hi = f"{cause_hi}: {ranges(os_)} का समय अगली धूप वाली खिड़की में जाएगा"
-            changes.append(Change(kind, subj, hh_of.get(a), os_, ns_, en, hi))
-        else:
-            name_hi = {"mill": "चक्की", "chaff": "कुट्टी मशीन"}.get(a, a)
-            if not ns_:
-                en = f"{cause_en}: {a} at {ranges(os_)} cancelled for today; the sun goes to water first"
-                hi = f"{cause_hi}: {name_hi} का {ranges(os_)} का समय आज रद्द; धूप पहले पानी को"
-            elif not os_:
-                en = f"{cause_en}: {a} added {ranges(ns_)}"
-                hi = f"{cause_hi}: {name_hi} {ranges(ns_)} जोड़ा गया"
-            else:
-                en = f"{cause_en}: {a} moved from {ranges(os_)} to {ranges(ns_)}"
-                hi = f"{cause_hi}: {name_hi} {ranges(os_)} से {ranges(ns_)} पर"
-            changes.append(Change("load_moved", a, None, os_, ns_, en, hi))
+        booking = a.startswith("req:")
+        subj = a[4:] if booking else a
+        kind = "load_moved" if not booking else "moved" if os_ and ns_ else "added" if ns_ else "dropped"
+        who = (names or {}).get(subj) or hh_of.get(a) or subj
+        changes.append(Change(kind, subj, hh_of.get(a) if booking else None, os_, ns_,
+                              *say(kind, subj, who, os_, ns_, cause=cause, step=step)))
     ob, nb = old.total("battery"), new.total("battery")
     if abs(nb - ob) > 0.2:
-        changes.append(Change("load_moved", "battery", None, [], [],
-                              f"{cause_en}: battery charging {ob:.1f} -> {nb:.1f} kWh",
-                              f"{cause_hi}: बैटरी चार्जिंग {ob:.1f} से {nb:.1f} kWh"))
+        en, hi = f"Battery charging: {nb:.1f} kWh, was {ob:.1f}", f"बैटरी चार्जिंग: {nb:.1f} kWh, पहले {ob:.1f}"
+        if cause[0]:
+            en, hi = f"{cause[0]}. {en}", f"{cause[1]}। {hi}"
+        changes.append(Change("load_moved", "battery", None, [], [], en, hi))
     return changes

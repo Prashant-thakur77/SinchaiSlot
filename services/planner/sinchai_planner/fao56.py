@@ -178,6 +178,16 @@ class IrrigationEvent:
     stage: str
 
 
+@dataclass(frozen=True)
+class BuyerHabit:
+    """How somebody who pays for every hour irrigates. FAO-56 gives what the crop could use; a buyer waits longer,
+    floods the plot with the same layer each time, and stops after a few irrigations."""
+
+    depth_mm: float  # water put on the field each time, losses included
+    patience: float  # buys when depletion passes this many times the FAO-56 trigger
+    most: dict[str, int]  # crop -> the most irrigations bought in a season
+
+
 def stage_name(crop: Crop, das: int) -> str:
     i, d, m, _ = crop.stages
     if das < i:
@@ -194,12 +204,19 @@ def simulate_plot(
     daily: pd.DataFrame,
     year: int,
     awd: bool = False,
+    habit: BuyerHabit | None = None,
+    efficiency: float = 1.0,
 ) -> list[IrrigationEvent]:
     """Run the FAO-56 root-zone water balance for one crop season and return irrigation events.
 
     `daily` must have columns et0 and rain_mm indexed by date. Effective rain is rain minus
     runoff above 50 mm/day (simple cap, adequate for flat alluvial fields).
+
+    With `habit`, the same balance decides when a paying buyer irrigates; `efficiency` turns the layer they apply
+    into the net depth of the event.
     """
+    if habit is not None:
+        return _buyer_events(crop, daily, year, habit, efficiency)
     sow = crop.sowing_date(year)
     events: list[IrrigationEvent] = []
     taw = TAW_MM_PER_M * crop.root_depth_m
@@ -236,6 +253,33 @@ def simulate_plot(
         if depletion > raw and das < crop.length - 10:
             events.append(IrrigationEvent(day, depletion, crop.key, stage_name(crop, das)))
             depletion = 0.0
+    return events
+
+
+def _buyer_events(crop: Crop, daily: pd.DataFrame, year: int, habit: BuyerHabit, efficiency: float) -> list[IrrigationEvent]:
+    sow = crop.sowing_date(year)
+    most = habit.most.get(crop.key, 0)
+    net = habit.depth_mm * efficiency
+    taw = TAW_MM_PER_M * crop.root_depth_m
+    trigger = min(habit.patience * crop.p_depletion, 0.95) * taw
+    depletion, level = 0.3 * taw, PADDY_POND_TARGET_MM
+    events: list[IrrigationEvent] = []
+    season = daily.loc[pd.Timestamp(sow):pd.Timestamp(sow + timedelta(days=crop.length - 1)), ["rain_mm", "et0"]]
+    for ts, rain, et0 in zip(season.index, season["rain_mm"].to_numpy(), season["et0"].to_numpy(), strict=True):
+        day = ts.date()
+        das = (day - sow).days
+        peff = min(float(rain), 50.0)
+        etc = crop.kc(das) * float(et0)
+        if crop.is_paddy:  # rain-fed, with a bought irrigation when the field has dried and cracked
+            level = min(level + peff - etc - PADDY_PERCOLATION_MM_DAY, 100.0)
+            dry = level < AWD_THRESHOLD_MM and das < crop.length - 15
+        else:
+            depletion = min(max(depletion - peff + etc, 0.0), taw)
+            dry = depletion > trigger and das < crop.length - 10
+        if dry and len(events) < most:
+            events.append(IrrigationEvent(day, net, crop.key, stage_name(crop, das)))
+            depletion = max(depletion - net, 0.0)
+            level = min(level + net, PADDY_POND_TARGET_MM)
     return events
 
 

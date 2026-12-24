@@ -101,7 +101,7 @@ def diagnose_step(code: str | None, step: int = 0, observation: str = "", sympto
                 "instruction_en": "Water is back: the well has recovered. Reset the fault and resume the slot.",
                 "instruction_hi": "पानी वापस आ गया, कुआँ भर गया। फ़ॉल्ट रीसेट करें और स्लॉट फिर चलाएँ।",
                 "next_tool": "reset_fault"}
-    i = min(step, len(steps) - 1)
+    i = min(max(step, 0), len(steps) - 1)
     s = steps[i]
     return {
         "fault": code, "name": f.name, "description": f.description, "causes": list(f.causes),

@@ -7,9 +7,11 @@
 | Crop coefficients, stage lengths, soil water | FAO-56 tables | PUBLISHED |
 | Prices, emission factor, capex, subsidy rules, context statistics | constants.yaml with source URLs | PUBLISHED |
 | Pump, PV derate, village loads, tariffs, budget depth | constants.yaml `kind: assumption` | ASSUMPTION |
-| Village (50 households, 51 plots, tenancy, crops), bookings | Prayogshala generator | SIMULATED |
+| Seven shared solar pumps in Samastipur, April 2017 to March 2018: land, buyers, hours sold | Field paper (constants.yaml, `field_pumps`) | PUBLISHED |
+| Villages of the yearly comparison: one for each of those pumps, plot sizes and crops drawn | `services/sim/sinchai_sim/field.py` | SIMULATED on published logs |
+| The demo village on the website (three pumps, about 50 households each, made-up names), bookings | `services/sim/sinchai_sim/village.py` | SIMULATED |
 | Drive and pump telemetry | Altivar model on the verified register map | SIMULATED |
-| Ledger history | policy D run on the synthetic village over real 2024 weather | SIMULATED |
+| Receipts before the demo day | the planner run on the demo village over the real weather of March 2023 to March 2024 | SIMULATED |
 | Agent eval utterances | written for the eval (dev/test split) | SAMPLE |
 
 Forecast training 2022-2023, held-out testing 2024-2025 (docs/decisions/0002). Field geometry in the
