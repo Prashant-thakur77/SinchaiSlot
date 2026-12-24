@@ -139,11 +139,21 @@ def test_pay_after_harvest_before_booking_leads_to_an_offer(village):
     assert out["reply"].startswith("Yes, you can pay half now") and out["pending"]["tool"] == "book_slot"
 
 
-def test_a_cheaper_pump_is_named_also_when_we_can_do_it(village):
-    with db.session() as s:
-        x = s.get(db.Seller, "S4")
-        x.rate_rs_per_h = 50
-        s.commit()
+@pytest.fixture
+def cheap_seller(village):
+    def set_rate(rs):
+        with db.session() as s:
+            x = s.get(db.Seller, "S4")
+            before, x.rate_rs_per_h = x.rate_rs_per_h, rs
+            s.commit()
+        return before
+
+    before = set_rate(50)
+    yield
+    set_rate(before)  # the villages of the other test files start from this list of pumps
+
+
+def test_a_cheaper_pump_is_named_also_when_we_can_do_it(cheap_seller):
     p, r = caller()
     assert r["cheaper"]["seller_id"] == "S4" and r["cheaper"]["price_rs"] < r["price_rs"]
     assert say(p.farmer_id, "water")["reply"].count(str(r["cheaper"]["price_rs"])) >= 1

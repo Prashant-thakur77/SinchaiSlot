@@ -56,8 +56,8 @@ def world(seeded, tmp_path, monkeypatch):
             """The edge computer starts (again): only its disk is as it was."""
             model = AltivarModel(pv_kw=pv_profile("demo"), clock=self.clock.seconds)
             self.edge = EdgeController("P2", InProcessAltivar(model), b"dev-only-secret", self.broker, state_dir=tmp_path)
-            if contactors:  # --contactors simulated
-                self.edge.output = Changeover(self.edge.drive, SimContactors(), current=None)
+            if contactors:  # --contactors simulated: run.py takes such a site as set up, with a stop that has been seen
+                self.edge.output, self.edge.stop_seen = Changeover(self.edge.drive, SimContactors(), current=None), True
             self.edge.load_cached_plan()
             self.day = DemoDay(self.edge, self.clock)
 

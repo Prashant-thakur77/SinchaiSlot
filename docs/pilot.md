@@ -123,7 +123,8 @@ After each change the first 3 days are not counted, here and in the table. In a 
 ## Money
 - The first pump: a water meter for ₹19,000, then our controller; both together about ₹53,000 with 18% GST ([part by part](schneider/first_kit.yaml)). Twelve pumps: about ₹6.4 lakh.
   The pipe to the fields has to be there already; to lay one costs about ₹1,20,000 at the price of 2016, where none is laid yet.
-- The bench test of step two: one Altivar Solar kit of about ₹2,16,000 with 18% GST ([part by part](schneider/design-pack.md)). It is the one we ask Schneider Electric for.
+- The bench test of step two: one Altivar Solar kit of about ₹2,42,000 with 18% GST ([part by part](schneider/design-pack.md)). It is the one we ask Schneider Electric for. It passes when the factory's wire bridge at the drive's
+  stop input is out, each of the three stop buttons and two lockable switches has stopped a running motor, and each contactor has been made to fail once.
 - The farmer pays ₹4.00 per m³ from the first day, because free water would tell us nothing about the price. On the phone and on the
   receipt it is one sum for the field, in kattha.
 - Water that did not come stays owed: it comes first the next morning, or the money goes back. The meter decides, not the plan.

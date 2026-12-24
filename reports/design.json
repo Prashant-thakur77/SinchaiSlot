@@ -51,15 +51,15 @@
   },
   {
    "name": "Contactor size for that current",
-   "value": "12 A (LC1D12BL)",
+   "value": "12 A (LC1D12BD)",
    "limit": "at least 9.5 A",
    "ok": true,
    "source": "Schneider TeSys D, AC-3 rating"
   },
   {
    "name": "Closed-when-off contacts on each contactor",
-   "value": "3 (1 built in, 2 on LADN02)",
-   "limit": "2 to block the others, 1 to report",
+   "value": "pump 3 (1 built in, 2 on LADN02), mill and cutter 5 (1 built in, 4 on LADN04)",
+   "limit": "2 to block the others and 1 to report; mill and cutter 1 more for the reset of the safety relay",
    "ok": true,
    "source": "Schneider price list, June 2026"
   },
@@ -72,14 +72,14 @@
   },
   {
    "name": "Load on the 24 V supply",
-   "value": "about 51 W",
+   "value": "about 57 W",
    "limit": "at most 60 W",
    "ok": true,
    "source": "our estimate for each part"
   },
   {
    "name": "Air inside the cabinet on the hottest day, under a shade roof",
-   "value": "50.6 °C, 9.4 A left",
+   "value": "50.7 °C, 9.4 A left",
    "limit": "at least the motor's 8.9 A",
    "ok": true,
    "source": "PKR47019.03 p.23"
@@ -99,6 +99,13 @@
    "source": "PKR47019.03 p.84"
   },
   {
+   "name": "Second way to stop the mill and the cutter",
+   "value": "1 safety relay with 1 reset button, 6 contacts in 3 buttons",
+   "limit": "one relay, one reset, two contacts in each button",
+   "ok": true,
+   "source": "NVE50467 p.72, EIO0000003465 p.24"
+  },
+  {
    "name": "Lockable switch at a machine",
    "value": "16 A (VCF01GE)",
    "limit": "at least the 14.3 A of a start",
@@ -115,9 +122,16 @@
   {
    "name": "Longest motor cable",
    "value": "40 m",
-   "limit": "output filter needed beyond 50 m",
+   "limit": "for the drive: output filter needed beyond 50 m",
    "ok": true,
    "source": "PKR47019.03 p.73"
+  },
+  {
+   "name": "Voltage peaks at the pump motor",
+   "value": "up to 908 V between two phases without a filter; a sine filter is in the kit",
+   "limit": "at most 850 V, so the filter is needed",
+   "ok": true,
+   "source": "NVE41295 p.140, Grundfos MS6000 booklet p.12"
   }
  ],
  "mnre": [
@@ -160,8 +174,8 @@
   {
    "asks": "Voltage slope of 10 V/µs at most, or a clean sine",
    "where": "clause 7, p.10",
-   "met": "no",
-   "how": "A drive without a sine filter will probably not meet this. First question for Schneider, below"
+   "met": "partly",
+   "how": "The pump gets a sine filter; which one is the first question for Schneider, below. The mill and the cutter are fed by the drive without one"
   },
   {
    "asks": "Conversion 94%, tracking 97 to 98%",
@@ -191,25 +205,36 @@
   },
   {
    "part": "Contactor 12 A 3-pole with 24 V DC coil",
-   "ref": "LC1D12BL",
+   "ref": "LC1D12BD",
    "make": "Schneider Electric",
    "qty": 3,
-   "rs": 6315,
+   "rs": 3101.69,
    "kind": "listed",
-   "seen": "price list",
-   "source": "https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf",
-   "why": "One per motor. The drive gives 9.5 A, so the 9 A size is too small. There is no mains at the pump, so the coil is for 24 V DC. Its built-in 1NC tells the controller whether it is really open; its 1NO holds it in, through the drive's relay R2, until the motor stands"
+   "seen": "shop price",
+   "source": "https://eshop.se.com/in/tesys-12a-3p-contactor-with-24v-dc-control.html",
+   "why": "One per motor. The drive gives 9.5 A, so the 9 A size is too small. There is no mains at the pump, so the coil is for 24 V DC. Its built-in 1NC opens and closes with the poles (mirror contact): on the pump's contactor it reports to the controller, on the other two to the safety relay. Its 1NO holds it in, through the drive's relay R2, until the motor stands. The price is the maker's own, 3,660 with tax; the page did not have it in stock. Not the low-consumption LC1D12BL: that coil carries only a block with two contacts"
   },
   {
    "part": "Auxiliary contacts 2NC",
    "ref": "LADN02",
    "make": "Schneider Electric",
-   "qty": 3,
+   "qty": 1,
    "rs": 1065,
    "kind": "listed",
    "seen": "price list",
    "source": "https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf",
-   "why": "One contact in the coil circuit of each of the other two contactors, so only one can close"
+   "why": "On the pump's contactor: one contact in the coil circuit of each of the other two, so only one can close"
+  },
+  {
+   "part": "Auxiliary contacts 4NC",
+   "ref": "LADN04",
+   "make": "Schneider Electric",
+   "qty": 2,
+   "rs": 2555,
+   "kind": "listed",
+   "seen": "price list",
+   "source": "https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf",
+   "why": "On the contactors of the mill and the cutter: two contacts to block the others, one to tell the controller whether it is really open, one spare"
   },
   {
    "part": "Relay 24 V DC with socket",
@@ -241,7 +266,7 @@
    "rs": 8000,
    "kind": "allowance",
    "source": "",
-   "why": "Coils, controller, meter, insulation monitor, horn and fan. There is no mains at the pump; this one starts at 147 V, before the drive does"
+   "why": "Coils, safety relay, controller, meter, insulation monitor, horn and fan. There is no mains at the pump; this one starts at 147 V, before the drive does"
   },
   {
    "part": "Relay driver with 8 outputs",
@@ -255,6 +280,17 @@
    "why": "The controller's pins give 3.3 V, the five relay coils need 24 V"
   },
   {
+   "part": "Four isolated inputs for 24 V signals",
+   "ref": "PC817 module",
+   "make": "other",
+   "qty": 1,
+   "rs": 176,
+   "kind": "listed",
+   "seen": "shop price",
+   "source": "https://www.dnatechindia.com/pc817-4-channel-optocoupler-isolation-module-buy-in-india.html",
+   "why": "Between the three contactors' own contacts and the ready button on one side and the controller on the other. A contactor's contact needs at least 17 V and 5 mA to be sure; the controller's pins have 3.3 V"
+  },
+  {
    "part": "Emergency stop",
    "ref": "XB5AS542N",
    "make": "Schneider Electric",
@@ -263,7 +299,39 @@
    "kind": "listed",
    "seen": "price list",
    "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
-   "why": "On the cabinet, at the mill and at the cutter, in series to the drive's STO input, not to software (PKR47019 p.84)"
+   "why": "On the cabinet, at the mill and at the cutter. The first contact of all three is in series to the drive's STO input, not to software (PKR47019 p.84)"
+  },
+  {
+   "part": "Contact block 1NC, two more for each emergency stop",
+   "ref": "ZBE102N",
+   "make": "Schneider Electric",
+   "qty": 6,
+   "rs": 166,
+   "kind": "listed",
+   "seen": "price list",
+   "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+   "why": "The two channels of the safety relay. Check that three contacts fit in the yellow housing"
+  },
+  {
+   "part": "Safety relay 24 V DC with manual reset",
+   "ref": "XPSUAF13AP",
+   "make": "Schneider Electric",
+   "qty": 1,
+   "rs": 16400,
+   "kind": "allowance",
+   "source": "",
+   "why": "Cuts the coils of mill and cutter at every stop and at every sunset, and gives them back only when somebody presses the reset. The sum is the price of its predecessor XPSAF5130 on a seller's page in India (16,399 without tax); a shop in Germany asks 123.55 euros with tax for this one"
+  },
+  {
+   "part": "Button blue for the reset",
+   "ref": "XB5AA61N",
+   "make": "Schneider Electric",
+   "qty": 1,
+   "rs": 252,
+   "kind": "listed",
+   "seen": "price list",
+   "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+   "why": "For the safety relay. Beside the ready button, with both machines in view and out of reach of the hopper and the mouth"
   },
   {
    "part": "Housing for an emergency stop yellow",
@@ -310,11 +378,11 @@
    "why": "Beside the mill and the cutter: neither starts before somebody there has pressed it"
   },
   {
-   "part": "Box for the ready button",
-   "ref": "XALD01",
+   "part": "Box for the ready and the reset button",
+   "ref": "XALD02",
    "make": "Schneider Electric",
    "qty": 1,
-   "rs": 985,
+   "rs": 1221,
    "kind": "listed",
    "seen": "price list",
    "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
@@ -438,24 +506,24 @@
    "why": "Asked for where a load with inertia is slowed down on solar power alone, as a stone mill is: 1200 V and 40 A at least (PKR47019 p.135-136)"
   },
   {
-   "part": "Output filter for long motor cable",
+   "part": "Sine filter about 10 A 415 V in its own box",
    "ref": "",
-   "make": "Schneider Electric",
+   "make": "other",
    "qty": 1,
-   "rs": 8000,
+   "rs": 15000,
    "kind": "allowance",
    "source": "",
-   "why": "Keeps the voltage slope at the motor inside the MNRE draft; question open with Schneider"
+   "why": "In the pump's cable, right behind its contactor. The pump motor allows 850 V between two phases (Grundfos MS6000 p.12), the drive can give twice the voltage of the panels. Schneider's catalogue lists no sine filter for the ATV320, so this is a filter of another maker until Schneider has answered. The sum is what a 22 kW one costs on a seller's page in India"
   },
   {
    "part": "Control cable to the two machines",
    "ref": "",
    "make": "other",
    "qty": 1,
-   "rs": 2500,
+   "rs": 6000,
    "kind": "allowance",
    "source": "",
-   "why": "About 50 m with six cores: the stop circuit, the ready button and the horn"
+   "why": "About 50 m with ten cores for the safety relay, the reset, the ready button and the horn, and beside it 50 m of a shielded pair for the STO input"
   },
   {
    "part": "Cable glands and earthing",
@@ -478,8 +546,8 @@
    "why": "Two people, two days"
   }
  ],
- "bom_total_rs": 216078,
- "bom_listed_rs": 104617,
- "bom_allowance_rs": 78500,
+ "bom_total_rs": 241920,
+ "bom_listed_rs": 99617,
+ "bom_allowance_rs": 105400,
  "gst": 0.18
 }

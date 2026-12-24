@@ -66,11 +66,11 @@ The first eleven run on the real ESP32 firmware in an emulator, against the simu
 | MQTT over TLS | The Python controller against a small TLS server in a test (`test_with_a_ca_certificate_it_talks_only_to_the_real_broker`) | Our own broker: it has no TLS port yet |
 
 ## Pumps with another maker's controller
-For pumps already installed with another vendor's controller, our controller uses a relay on the
-remote-stop or float input to run the pump, an energy meter or CT clamp to see it, and an optional pulse
-flow meter. Booking, unlock codes, the groundwater limit and receipts work the same; fault
-codes and the mill do not, and dry-run detection needs the flow meter.
-Code: `services/devices/sinchai_devices/edge_kit.py`; the capability table is on `/drive` and `/rollout`.
+This is step one ([parts and prices](schneider/first_kit.yaml)). The controller on the wall stays. Ours has a relay in its
+remote-stop or float input to run the pump, an energy meter in the cable from the panels to see it, and a water meter that
+decides what is billed and stops a dry pump. Booking, unlock codes, the groundwater limit and receipts work the same; fault
+codes, the lowest speed and the mill need the Altivar Solar drive of step two.
+Code: `services/devices/sinchai_devices/edge_kit.py` and `services/edge/firmware/include/old_controller.h`; the capability table is on `/drive` and `/rollout`.
 
 ## Runs anywhere
 `docker compose up` brings up TimescaleDB+PostGIS, Redis, Mosquitto, the API, a Modbus drive

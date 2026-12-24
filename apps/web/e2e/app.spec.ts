@@ -236,6 +236,18 @@ test("the search box finds a page, keeps the Tab key inside and closes", async (
   await expect(page).toHaveURL(/\/board/);
 });
 
+test("the operator reads why a machine waits when nothing is broken @mobile", async ({ page }) => {
+  await page.route("**/api/drive", async (route) => {
+    const r = await route.fetch();
+    await route.fulfill({ json: { ...(await r.json()), note: { what: "pump_low_sun", until: "16:20" } } });
+  });
+  await page.goto("/mitra");
+  await page.getByRole("button", { name: /अलर्ट/ }).click();
+  await expect(page.getByText("पंप 16:20 तक रुका है")).toBeVisible();
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(page.getByText("The pump rests until 16:20 and then tries again by itself.")).toBeVisible();
+});
+
 test("the operator app reads the sample soil card and applies it @mobile", async ({ page }) => {
   await page.goto("/mitra");
   await page.getByRole("button", { name: "मिट्टी" }).click();
@@ -327,7 +339,8 @@ test("the 90-second tour quotes the canonical numbers", async ({ page, request }
   const n = (await (await request.get("/api/numbers")).json()).numbers;
   await page.goto("/judge");
   await expect(page.getByRole("heading", { name: "Four stops, 90 seconds" })).toBeVisible();
-  await expect(page.getByText(n.kit.text)).toBeVisible();
+  await expect(page.getByText(n.first_kit.text)).toBeVisible();
+  await expect(page.getByText(n.payback.text)).toBeVisible();
   await expect(page.getByTestId("compare")).toHaveCount(0); // the table stands on the home page and in Proof
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /tour|village|phone|drive|Proof/ })).toHaveCount(5);
 });

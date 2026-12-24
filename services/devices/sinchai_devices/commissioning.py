@@ -21,8 +21,22 @@ class Reads(Protocol):
 
 
 @lru_cache(maxsize=1)
+def _sheet() -> dict:
+    return yaml.safe_load((M.DOCS / "commissioning.yaml").read_text())
+
+
 def settings() -> list[dict]:
-    return yaml.safe_load((M.DOCS / "commissioning.yaml").read_text())["settings"]
+    return _sheet()["settings"]
+
+
+def steps() -> list[dict]:
+    """What the electrician does and no controller can read."""
+    return _sheet()["steps"]
+
+
+def stop_test() -> list[dict]:
+    """The buttons and switches that are tried one by one with a motor running."""
+    return _sheet()["stop_test"]
 
 
 def motors_of(s: dict) -> tuple[str, ...]:

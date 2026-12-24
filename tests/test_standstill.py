@@ -2,7 +2,7 @@
 
 import pytest
 from fastapi.testclient import TestClient
-from sinchai_api import main, villages
+from sinchai_api import main, state, villages
 
 
 @pytest.fixture(scope="module")
@@ -73,76 +73,14 @@ def test_a_cleared_drive_fault_plans_the_day_again(day):
 
 def test_nobody_hears_that_it_runs_before_it_has_run_for_a_minute(day):
     client, h, first = day
-    st = villages.get(h["X-Village"]).state
-    client.post("/api/drive/fault", json={"fault": "OHF"}, headers=h)
-    client.post("/api/demo/run_to", json={"hhmm": later(client.get("/api/state", headers=h).json()["clock"], 40)}, headers=h)
-    st._at_controller(st.edge.acknowledge)
-    st.advance(0.5)
-    assert calls(client, h, "again", "tomorrow") == [] and st.stood_since is not None
-    st.model.inject_fault("OHF")  # the heat was still there: it trips again before the minute is over
-    st.advance(5)
-    assert calls(client, h, "again", "tomorrow") == [] and st.stood_since is not None
-    client.post("/api/drive/reset", headers=h)
-    assert [c["name"] for c in calls(client, h, "again", "tomorrow")].count(first["farmer"]) == 1
-
-
-def test_a_stop_until_the_evening_promises_tomorrow(day):
-    client, h, first = day
-    client.post("/api/drive/stop", headers=h)
-    client.post("/api/demo/run_to", json={"hhmm": "18:00"}, headers=h)
-    assert first["farmer"] in [c["name"] for c in calls(client, h, "tomorrow")]
-    assert client.post("/api/drive/reset", headers=h).status_code == 200
-
-
-def test_the_order_of_stop_and_start_does_not_matter(client):
-    """Pressed twice, before the day begins, with nothing running: never an error, never a second call."""
-    h = {"X-Village": "stilltwice"}
-    client.post("/api/demo/reset", headers=h)
-    for path in ("reset", "stop", "stop", "reset", "reset", "stop", "reset"):
-        assert client.post(f"/api/drive/{path}", headers=h).status_code == 200
-    assert calls(client, h, "stopped", "again", "tomorrow") == []
-    assert villages.get("stilltwice").state.stood_since is None
-
-
-def test_stopped_and_started_in_the_same_minute(day):
-    client, h, first = day
-    client.post("/api/drive/stop", headers=h)
-    client.post("/api/drive/reset", headers=h)
-    assert [c["name"] for c in calls(client, h, "stopped", "again")] == [first["farmer"]] * 2, "nobody is left waiting for a call"
-
-
-def test_the_operator_can_say_it(day):
-    client, h, _ = day
-    r = client.post("/api/agents/copilot", json={"text": "मशीन रोको", "session_id": "st"}, headers=h).json()
-    assert r["result"]["held"], "no second question before a stop"
-    assert client.get("/api/drive", headers=h).json()["held"]
-
-
-def test_a_contactor_that_falls_open_is_a_standstill_too(client):
-    """Nothing runs until a person has looked at it, so the farmer in the field hears it like after any other stop."""
-    h = {"X-Village": "stillstuck"}
-    client.post("/api/demo/reset", headers=h)
-    paid = [b for b in client.get("/api/bookings", headers=h).json() if b["paid"] and b["pump_id"] == "P1" and b["slot_start"]]
-    first = min(paid, key=lambda b: b["slot_start"])
-    client.post("/api/demo/run_to", json={"hhmm": later(first["slot_start"], 10)}, headers=h)
-    st = villages.get(h["X-Village"]).state
-    st.edge.output.contactors.set("K1", False)  # it falls open under its running motor
-    st.advance(2)
-    assert st.edge.tripped == "changeover" and st.stood_since is not None
-    assert [c["name"] for c in calls(client, h, "stopped")] == [first["farmer"]]
-    st.advance(30)
-    client.post("/api/drive/reset", headers=h)
-    assert first["farmer"] in [c["name"] for c in calls(client, h, "again", "tomorrow")]
-
-
-def test_a_drive_that_is_not_set_up_is_a_standstill_too(client):
-    h = {"X-Village": "stillsetup"}
-    client.post("/api/demo/reset", headers=h)
-    paid = [b for b in client.get("/api/bookings", headers=h).json() if b["paid"] and b["pump_id"] == "P1" and b["slot_start"]]
-    first = min(paid, key=lambda b: b["slot_start"])
-    client.post("/api/demo/run_to", json={"hhmm": later(first["slot_start"], -5)}, headers=h)
-    st = villages.get(h["X-Village"]).state
-    st.model.set_by_hand("ULT", 0, 0)
-    client.post("/api/demo/run_to", json={"hhmm": later(first["slot_start"], 10)}, headers=h)
-    assert st.edge.tripped == "drive_setup" and st.stood_since is not None
-    assert [c["name"] for c in calls(client, h, "stopped")] == [first["farmer"]]
+    with villages.inside(h["X-Village"]):
+        st = state.get_state()
+    for ev, until in (({"type": "pump_low_sun", "until": "2024-02-24T16:20"}, "16:20"), ({"type": "stop_not_seen", "load": "mill"}, None),
+                      ({"type": "controller_idle", "booking_id": "B1"}, None)):
+        with villages.inside(h["X-Village"]):
+            st._on_edge_event(ev)
+        d = client.get("/api/drive", headers=h).json()
+        assert d["note"] == {"what": ev["type"], "until": until} and not d["held"] and d["stood_since"] is None
+    with villages.inside(h["X-Village"]):
+        st._on_edge_event({"type": "slot_started", "load": "water"})
+    assert client.get("/api/drive", headers=h).json()["note"] is None

@@ -153,7 +153,8 @@ After each change the first {pilot['days_left_out_after_a_change']} days are not
 ## Money
 - The first pump: a water meter for {inr(round(p['bom']['first']['meter_rs'], -3))}, then our controller; both together {t('first_kit')} ([part by part](schneider/first_kit.yaml)). Twelve pumps: about ₹{12 * first / 1e5:.1f} lakh.
   The pipe to the fields has to be there already; to lay one costs {t('pipe')}.
-- The bench test of step two: one Altivar Solar kit of {t('kit')} ([part by part](schneider/design-pack.md)). It is the one we ask Schneider Electric for.
+- The bench test of step two: one Altivar Solar kit of {t('kit')} ([part by part](schneider/design-pack.md)). It is the one we ask Schneider Electric for. It passes when the factory's wire bridge at the drive's
+  stop input is out, each of the three stop buttons and two lockable switches has stopped a running motor, and each contactor has been made to fail once.
 - The farmer pays ₹{tariff:.2f} per m³ from the first day, because free water would tell us nothing about the price. On the phone and on the
   receipt it is one sum for the field, in kattha.
 - Water that did not come stays owed: it comes first the next morning, or the money goes back. The meter decides, not the plan.

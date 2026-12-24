@@ -7,8 +7,8 @@ One protocol for the Python edge simulator (`services/edge/sinchai_edge`) and th
 |---|---|---|---|
 | `sinchai/<pump>/plan` | cloud → edge | yes | `{pump_id, version, budget_remaining_m3, load_kwh: {mill, chaff, battery}, slots: [{start, end, kind, booking_id, m3, paid}], mac}`; `kind` is `water`, `mill`, `chaff`, `battery` or `idle` |
 | `sinchai/<pump>/cmd` | cloud → edge | no | `{type: "unlock", booking_id, code}` (without `booking_id`: any booking not paid yet) · `{type: "stop"}` · `{type: "reset_fault", stop_n, mac}` · `{type: "time", local_epoch, mac}` (firmware only) |
-| `sinchai/<pump>/telemetry` | edge → cloud | no | drive telemetry (state, freq_hz, power_kw, energy_kwh, fault, ...) + `active_booking`, `load`, `budget_left_m3`, `drive_ok`, `held`, `tripped`, `stop_n`, `waiting_ready`; the firmware adds `contactors: {K1, K2, K3}`, `charger_on`. `stored: true` marks a reading taken while there was no network. While the drive does not answer, `drive_ok` is false and the readings of the drive are null (Python) or missing (firmware) |
-| `sinchai/<pump>/event` | edge → cloud | no | `plan_accepted {version}`, `plan_refused {why, version}`, `command_refused {command, why}`, `unlocked`, `unlock_rejected` (`booking_id` is null for a code that came alone), `slot_started`, `slot_completed {start, ts, m3, kwh, method, drive_m3}`, `meter_silent {booking_id, since_s}`, `meter_mismatch {booking_id, meter_m3, drive_m3}`, `load_completed {load, day, start, ts, kwh}`, `changeover {from, to, seconds}`, `changeover_failed {why}`, `drive_not_set_up {load, setting, reads, needs}`, `mill_low_sun`, `chaff_low_sun`, `start_failed`, `restart`, `stopped {by}`, `reset_refused {why}`, `drive_silent {load}`, `drive_answers {after_s}`, `ready_pressed {load, by}`, `horn {load, seconds}`, `acknowledged {fault}`, `drive_fault {fault, lft}`, `dry_run_cutoff`, `budget_cutoff`; the firmware adds `boot {plan_version, clock}`, `clock_set` and `bad_message {why}` |
+| `sinchai/<pump>/telemetry` | edge → cloud | no | drive telemetry (state, freq_hz, power_kw, energy_kwh, fault, ...) + `active_booking`, `load`, `budget_left_m3`, `drive_ok`, `held`, `tripped`, `stop_n`, `stop_seen`, `waiting_ready`; the firmware adds `contactors: {K1, K2, K3}`, `charger_on`. `stored: true` marks a reading taken while there was no network. While the drive does not answer, `drive_ok` is false and the readings of the drive are null (Python) or missing (firmware) |
+| `sinchai/<pump>/event` | edge → cloud | no | `plan_accepted {version}`, `plan_refused {why, version}`, `command_refused {command, why}`, `unlocked`, `unlock_rejected` (`booking_id` is null for a code that came alone), `slot_started`, `slot_completed {start, ts, m3, kwh, method, drive_m3}`, `meter_silent {booking_id, since_s}`, `meter_mismatch {booking_id, meter_m3, drive_m3}`, `load_completed {load, day, start, ts, kwh}`, `changeover {from, to, seconds}`, `changeover_failed {why}`, `drive_not_set_up {load, setting, reads, needs}`, `mill_low_sun`, `chaff_low_sun`, `pump_low_sun {booking_id, freq_hz, until}`, `start_failed`, `restart`, `stopped {by}`, `stop_seen`, `stop_not_seen {load}`, `reset_refused {why}`, `drive_silent {load}`, `drive_answers {after_s}`, `controller_idle {booking_id}` (another maker's controller was told to run and takes no power for 10 minutes), `ready_pressed {load, by}`, `horn {load, seconds}`, `acknowledged {fault}`, `drive_fault {fault, lft}`, `dry_run_cutoff`, `budget_cutoff`; the firmware adds `boot {plan_version, clock}`, `clock_set` and `bad_message {why}` |
 
 Rules
 - `start`/`end` are local ISO times to the minute; a slot runs only if `kind = water`, `paid = true`
@@ -28,15 +28,26 @@ Rules
   - `person`: the command `stop`.
   - `wire`: a red button, on the cabinet or at one of the two machines, or a switch at a machine that was turned off. They are wired to the drive's STO input and work without the controller. The
     controller reads it from the drive (HMIS 3240 = 30, seen at any moment, also while nothing runs) and holds, so letting the
-    button go starts nothing. A reset while the button is still in is refused (`reset_refused`).
+    button go starts nothing. A reset while the button is still in is refused (`reset_refused`). All coils are switched off, so the next start looks at the
+    three contactors again. The buttons also open K2 and K3 through the safety relay; together with HMIS 30 that is this stop, without it
+    it is `changeover_failed`. The relay stays off, also after every sunset, until somebody presses its blue button beside the machines. No command and no
+    code can do that. The ready button is fed through it, so before that the controller waits with `waiting_ready`.
   - `machine`: a mill or cutter that stopped turning and the controller did not ask for it.
+- The drive comes with a bridge from P24 to its STO input (PKR47019 p.62), and while it is in, no red button does anything. So a mill or cutter is not started
+  until the drive has once reported an emergency stop since the controller was set up: `stop_not_seen` names the machine that was refused, `stop_seen` goes out at the
+  first press, and the telemetry carries it. The pump runs without it. This shows that one stop works, not each of them, and the manual allows no safety
+  use of what the drive reports (NVE50467 p.60). The electrician tries every button and switch and writes it down (`docs/schneider/design-pack.md`).
 - A mill or cutter is never started again by the controller. The pump is, every 30 seconds, when it stopped by itself and it
   was not the emergency stop: a submersible pump has no hand near it.
 - `tripped` in the telemetry says what else keeps everything off until `reset_fault`: a drive fault, `dry_run`, `changeover` or `drive_setup`. It
   is saved like a stop. The cause may be gone after a power cut, because the drive forgets most faults and a contactor that stuck
   once looks healthy, but nobody has looked yet.
 - Too little sun for the drive (USF) is not a trip. It comes every evening and clears by itself (PKR47019 p.160): the pump goes on when
-  the sun is back, a mill or cutter is held.
+  the sun is back (after a rest when its last start did not last), a mill or cutter is held.
+- The pump rests when the sun is too weak for its motor (`pump_low_sun`): it turned below 30 Hz for 3 minutes, or its start ended in USF before it
+  had turned at 30 Hz or more for 3 minutes. The bearing of a water-filled motor needs 30 Hz (Grundfos MS6000 p.11, p.12). After 10 minutes (`until`)
+  it is tried again in whatever paid slot is due, so at most five starts an hour; the motor's maker allows 30. The booking keeps its right to all of its water, and its
+  receipt shows what has come so far. A cloud of 2 minutes stops nothing.
 - Before every start the controller reads the settings of the drive that it can check (`docs/schneider/commissioning.yaml`). When one is wrong
   nothing starts and `drive_not_set_up` names it, with what the drive says and what it needs. After the correction and a reset the
   next one is looked at.
@@ -45,7 +56,7 @@ Rules
 - A controller that hears no valid answer from the drive for 10 seconds sends one last stop and is then silent on that cable,
   because every request, also one whose answer gets lost, resets the drive's own 5 second timer. The drive stops the motor by
   that timer. The receipt is closed with the volume of the last answer, `drive_silent` goes out, and 20 seconds later (5 s
-  timer, 10 s ramp, 5 s more) the contactors open. After that the controller asks once every 30 seconds. When the drive answers and stands still
+  timer, a ramp of at most 10 s, which is checked before the start, 5 s more) the contactors open. After that the controller asks once every 30 seconds. When the drive answers and stands still
   (a running one gets a stop first) it is commissioned again, `drive_answers` goes out and the plan goes on.
 - The edge keeps working with no uplink: plan, unlock counter, delivered volumes and budget use are persisted to flash/disk.
   The firmware saves them every minute, so a power cut loses at most a minute of metering.

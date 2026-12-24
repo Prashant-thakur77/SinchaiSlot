@@ -342,8 +342,10 @@ def test_phones_join_book_pay_and_get_water(client):
     rows = client.get("/api/ledger", params={"kind": "water", "limit": 20}, headers=h).json()["rows"]
     got = sum(r["m3"] for r in rows if r["booking_id"] == mine["id"])
     assert got > 0.6 * mine["m3"], f"{got} of {mine['m3']} m3"
-    everyone = [client.post("/api/village/join", json={"device": f"phone00{k}"}, headers=_in("visitori")) for k in range(20)]
-    assert [r.status_code for r in everyone].count(200) >= 5 and everyone[-1].status_code == 409
+    everyone = [client.post("/api/village/join", json={"device": f"phone{k:03d}"}, headers=_in("visitori")) for k in range(60)]
+    got = [r.status_code for r in everyone]
+    assert got.count(200) >= 20 and got[-1] == 409, "a room full of phones, until nobody is left who needs water"
+    assert len({r.json()["farmer_id"] for r in everyone if r.status_code == 200}) == got.count(200)
 
 
 def test_old_villages_are_dropped_not_kept_forever(client, monkeypatch):

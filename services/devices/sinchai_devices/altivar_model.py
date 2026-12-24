@@ -3,10 +3,13 @@ register map. Used by the Modbus simulator and by in-process tests.
 
 What is modelled
   * CiA402 state machine driven by CMD (8501); ETA (3201) and HMIS (3240) reflect it
-  * frequency reference LFR (8502, 0.1 Hz); output frequency RFR (3202) ramps at ACC/DEC (9001/9002)
+  * frequency reference LFR (8502, 0.1 Hz); output frequency RFR (3202) ramps at ACC/DEC (9001/9002) in the unit of INR (9020)
+  * low speed LSP (3105): a smaller reference is raised to it (NVE41295 p.153). When the sun gives less than it, the manual does not
+    say whether the drive goes below; here it does, which is the worse case for the motor
   * solar-limited MPPT: the drive runs at the speed the available PV power can sustain, never above
     the reference; below the pump cut-off it idles at 0 Hz (low-light behaviour, PKR47019 p.122)
-  * motor power OPR (3211, % of nominal), current LCR (3204), motor voltage UOP (3208), thermal THD,
+  * motor power OPR (3211, % of nominal), current LCR (3204, with the efficiency and power factor of the pump motor's plate, so
+    that nominal power takes the current on that plate), motor voltage UOP (3208), thermal THD,
     energy APH (3230) with unit bits in UNT (3234), run time RTH (3231)
   * dry run: an injected dry-well event drops the hydraulic load; after ULT seconds under the torque curve of LUL and LUN the
     drive trips ULF (process underload, PKR47019 p.118-120). The manual counts only a steady speed near the reference; whether
@@ -35,8 +38,9 @@ from . import altivar_map as M
 from . import commissioning
 from .physics import PumpModel, default_pump
 
-V_NOM = 380.0
-PF = 0.82
+V_NOM = 400.0  # the plate of the pump motor in design.py, 3.7 kW and 8.9 A; a test compares
+PF = 0.78
+MOTOR_EFF = 0.77
 NSP_RPM = 2880  # nominal motor speed of a 2-pole 50 Hz motor
 
 
@@ -85,10 +89,9 @@ class AltivarModel:
         A = M.addr
         defaults = {
             A("ADD"): 1, A("TBR"): 0, A("TTO"): 100, A("SLL"): M.SLL_FREEWHEEL_FAULT,
-            A("ACC"): 100, A("DEC"): 100,  # 10.0 s, Altivar Solar factory setting (PKR47019 p.96)
-            A("HSP"): 500, A("LSP"): 0, A("TFR"): 600,
+            A("HSP"): 500, A("LSP"): 0, A("TFR"): 600,  # the ramps come with the settings of each motor
             A("UNS"): int(V_NOM), A("FRS"): 500, A("NSP"): NSP_RPM,
-            A("NCR"): _u16(self._current(self.pump.rated_kw) * 10),
+            A("NCR"): _u16(self._current(self.pump.rated_kw, 1.0) * 10),
             A("LUL"): 0, A("LUN"): 50, A("RMUD"): 0 if self.factory else 380, A("UDL"): 1, A("FTU"): 0,
             A("FR2"): 164, A("CD1"): 1, A("CD2"): 10, A("CCS"): 132,
             A("LFR"): 0 if self.factory else 500, A("CMD"): 0,
@@ -102,14 +105,14 @@ class AltivarModel:
         self._publish()
 
     # ---------------- helpers ----------------
-    def _current(self, p_kw: float) -> float:
-        return p_kw * 1000 / (math.sqrt(3) * V_NOM * PF) if p_kw > 0 else 0.0
+    def _current(self, p_kw: float, n: float) -> float:
+        """`p_kw` is counted like OPR, as a share of the nominal power, which is the power at the shaft. The drive lowers the voltage
+        with the speed, so a machine that needs the same torque at every speed takes the same current."""
+        return p_kw * 1000 / (math.sqrt(3) * V_NOM * min(n, 1.0) * PF * MOTOR_EFF) if p_kw > 0 and n > 0 else 0.0
 
-    def _accel_hz_per_s(self) -> float:
-        return 50.0 / max(self.regs.get(M.addr("ACC"), 100) / 10.0, 0.1)
-
-    def _decel_hz_per_s(self) -> float:
-        return 50.0 / max(self.regs.get(M.addr("DEC"), 100) / 10.0, 0.1)
+    def _ramp_hz_per_s(self, mnemonic: str) -> float:
+        unit = {0: 0.01, 1: 0.1, 2: 1.0}[self.regs.get(M.addr("INR"), 1)]
+        return 50.0 / max(self.regs[M.addr(mnemonic)] * unit, 0.1)
 
     # ---------------- settings ----------------
     def set_by_hand(self, mnemonic: str, value: int, config: int | None = None) -> None:
@@ -254,13 +257,13 @@ class AltivarModel:
             if n_avail <= self.pump.n_cutoff + 0.01:
                 self.low_light = True
                 f_avail = 0.0
-            target = min(self.ref_hz, f_avail)
+            target = min(max(self.ref_hz, self.regs.get(M.addr("LSP"), 0) / 10), f_avail)
         elif self.state == "operation_enabled":
             target = min(self.ref_hz, 50.0 * min(pv / self.config_kw[self.config], 1.0))
         if self.freq_hz < target:
-            self.freq_hz = min(target, self.freq_hz + self._accel_hz_per_s() * dt)
+            self.freq_hz = min(target, self.freq_hz + self._ramp_hz_per_s("ACC") * dt)
         else:
-            self.freq_hz = max(target, self.freq_hz - self._decel_hz_per_s() * dt)
+            self.freq_hz = max(target, self.freq_hz - self._ramp_hz_per_s("DEC") * dt)
         n = self.freq_hz / self.pump.f_nom_hz
         if self.config == 0:
             p = float(self.pump.power_at_speed(n)) if n > 0 else 0.0
@@ -328,7 +331,7 @@ class AltivarModel:
             A("HMIS"): self._hmis(),
             A("RFR"): _u16(self.freq_hz * 10),
             A("RFRD"): _u16(self.freq_hz / 50 * NSP_RPM),
-            A("LCR"): _u16(self._current(self.power_kw) * 10),
+            A("LCR"): _u16(self._current(self.power_kw, self.freq_hz / 50) * 10),
             A("OPR"): _u16(self.power_kw / (self.config_kw[self.config] or self.pump.rated_kw) * 100),
             A("UOP"): _u16(V_NOM * min(self.freq_hz / 50, 1.0)),
             A("ULN"): _u16(4200),  # mains-equivalent of the DC bus; simulated constant

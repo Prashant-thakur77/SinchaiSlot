@@ -5,6 +5,7 @@
 #include <Arduino.h>
 
 #include "config.h"
+#include "old_controller.h"
 
 static float litresPerPulse = 100;  // of an 80 mm meter; 0 = no meter fitted
 
@@ -58,13 +59,19 @@ struct Water {
     if (silent) {  // what the meter may show when it is back has been billed by the estimate already
       estimated |= drive > 0;
       silent = meter == 0;
+      if (!silent) noPulseS = noPulseM3 = 0;  // the wait begins again: those minutes are billed
       return drive;
     }
     if (meter > 0) noPulseS = noPulseM3 = 0; else { noPulseS += dtS; noPulseM3 += drive; }
     runDrive += drive;
     runMeter += meter;
     if (noPulseS < METER_SILENT_S || noPulseM3 < 3 * litresPerPulse / 1000) return meter;
-    silent = estimated = fellSilent = true;
+    fellSilent = true;
+    if (old.fitted) {  // power and no water: a dry well or a broken wire, and without the speed nobody can tell which
+      noPulseS = noPulseM3 = 0;
+      return meter;
+    }
+    silent = estimated = true;
     runDrive -= noPulseM3;
     return noPulseM3;
   }

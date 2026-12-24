@@ -181,6 +181,7 @@ class VillageState:
     released: set[str] = field(default_factory=set)  # unpaid bookings that lost their held time
     helper_at_machine: bool = True  # somebody simulated stands at the mill and the cutter and presses the ready button
     stood_since: datetime | None = None  # the machine stands still: a fault, a dry well, or a person said stop
+    machine_note: dict | None = None  # why the machine waits although nothing is wrong with it, for the operator: {what, until}
     waiting: list[str] = field(default_factory=list)  # bookings whose farmers were told so
     told: dict[str, dict] = field(default_factory=dict)  # booking -> the change its farmer heard about last
     times: dict[str, list[dict]] = field(default_factory=dict)  # booking -> every time its farmer was told, the first one first
@@ -711,6 +712,10 @@ class VillageState:
                 self.stood_since = self.clock
                 self._tell_it_stopped()
             resume.save(self)
+        if typ in ("pump_low_sun", "stop_not_seen", "controller_idle"):
+            self.machine_note = {"what": typ, "until": ev["until"][11:16] if ev.get("until") else None}
+        elif typ in ("slot_started", "stop_seen", "acknowledged", "stopped"):
+            self.machine_note = None
         if typ == "acknowledged":
             self._was_reset()
             resume.save(self)
@@ -896,7 +901,7 @@ def build_state(start_hhmm: str = "06:00", from_initial: bool = False, going_on:
                             clock=lambda: (st.clock - datetime.fromisoformat(f"{day}T00:00")).total_seconds())
     _ = t0
     drive = InProcessAltivar(st.model)
-    st.edge = EdgeController(st.pump_id, drive, settings().edge_secret.encode(), st.uplink,
+    st.edge = EdgeController(st.pump_id, drive, settings().edge_secret.encode(), st.uplink, stop_seen=True,
                              output=Changeover(drive, SimContactors()), flow_meter=SimFlowMeter(lambda: st.model.water_m3),
                              charger=SimCharger(spare_kw=lambda: st.pv_now() - st.model.power_kw, clock=st.model.clock))
     # Water taken in the last twelve months, by season, from the ledger.

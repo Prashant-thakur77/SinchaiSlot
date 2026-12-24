@@ -23,14 +23,14 @@ class Rig:
     step_s = 10
     helper = True  # somebody at the mill and the cutter presses the ready button when it is their time
 
-    def __init__(self, slots, pv=lambda t: 4.4, load_kwh=None, state_dir=None, meter=None):
+    def __init__(self, slots, pv=lambda t: 4.4, load_kwh=None, state_dir=None, meter=None, stop_seen=True):
         self.t = datetime(2024, 12, 10, 10, 0)
         self.pv = pv
         self.model = AltivarModel(pv_kw=lambda t: self.pv(self.t), clock=lambda: (self.t - datetime(2024, 1, 1)).total_seconds())
         self.contactors = SimContactors()
         drive = InProcessAltivar(self.model)
         self.edge = EdgeController(
-            "P1", drive, SECRET, MemoryUplink(), state_dir=state_dir, output=Changeover(drive, self.contactors),
+            "P1", drive, SECRET, MemoryUplink(), state_dir=state_dir, output=Changeover(drive, self.contactors), stop_seen=stop_seen,
             charger=SimCharger(spare_kw=lambda: self.pv(self.t) - self.model.power_kw, clock=self.model.clock),
             flow_meter=meter and meter(self.model))
         self.slots = slots
@@ -203,8 +203,9 @@ def test_stop_during_a_changeover_leaves_the_next_motor_off():
 def test_a_motor_whose_slot_ended_during_the_changeover_is_not_started():
     r = Rig([slot("10:00", "10:20", "water", "B1", 100.0), slot("10:20", "10:21", "mill"), slot("10:21", "11:00", "idle")])
     r.edge.output.stop_timeout_s = 300
+    r.run(5)  # the settings are read at the start, and with this one the pump would not start
     r.model.regs[M.addr("DEC")] = 900  # a 90 s ramp: the mill's minute is over before its contactor is in
-    r.run(25)
+    r.run(20)
     assert not r.edge.switching and r.contactors.closed["K2"]
     assert r.model.state != "operation_enabled" and r.edge.kwh_by_booking.get(f"mill:{DAY}", 0.0) == 0.0
 

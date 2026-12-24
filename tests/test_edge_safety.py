@@ -1,10 +1,11 @@
 """Stops that stay stopped: the emergency stop, a machine that stops turning, and faults nobody has a name for."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sinchai_devices import altivar_map as M
 from sinchai_devices.changeover import Changeover
+from sinchai_devices.physics import PumpModel
 from sinchai_edge.controller import EdgeController, MemoryUplink
 from test_edge_loads import SECRET, Rig, slot
 
@@ -57,6 +58,62 @@ def test_the_emergency_stop_is_seen_while_nothing_runs_and_in_a_changeover():
     assert not r.edge.switching and not runs(r) and r.edge.active is None
 
 
+def test_mill_and_cutter_wait_until_the_drive_has_reported_an_emergency_stop(tmp_path):
+    """The drive leaves the factory with a bridge from P24 to STO (PKR47019 p.62). While it is in, every red button is dead."""
+    r = Rig([slot("10:00", "11:00", "mill"), slot("11:00", "12:00", "water", "B1", 200.0), slot("12:00", "14:00", "chaff")],
+            stop_seen=False, state_dir=tmp_path)
+    r.run(30)
+    said, = r.events("stop_not_seen")
+    assert said["load"] == "mill" and not runs(r) and r.edge.waiting_ready is None and not any(r.contactors.closed[k] for k in ("K2", "K3"))
+    r.run(40)
+    assert runs(r) and r.edge.active.kind == "water", "nobody can reach the shaft of a pump in its well"
+    r.run(55)
+    assert [e["load"] for e in r.events("stop_not_seen")] == ["mill", "chaff"] and not runs(r)
+    r.model.set_sto(True)
+    r.run(0.5)
+    r.model.set_sto(False)
+    assert len(r.events("stop_seen")) == 1 and r.edge.status()["stop_seen"]
+    r.edge.acknowledge(r.t)
+    r.run(3)
+    assert runs(r) and r.edge.active.kind == "chaff"
+    power_cut(r, tmp_path)
+    r.run(3)
+    r.edge.acknowledge(r.t)
+    r.run(3)
+    assert runs(r) and not r.events("stop_not_seen"), "kept through the night"
+
+
+@pytest.mark.parametrize("when", ["before the drive is read", "just after it"])
+def test_a_stop_that_also_opens_the_contactor_is_a_stop_and_not_a_broken_contactor(when, monkeypatch):
+    """The stop relay takes the coils of K2 and K3 away, whatever the drive does."""
+    r = at("10:00", "mill")
+    r.run(5)
+    assert runs(r) and r.contactors.closed["K2"]
+    read = r.edge.drive.read_telemetry
+
+    def press() -> None:
+        r.model.set_sto(True)
+        r.contactors.set("K2", False)
+
+    def pressed_after_this_look():
+        t = read()
+        monkeypatch.undo()
+        press()
+        return t
+
+    if when == "just after it":
+        monkeypatch.setattr(r.edge.drive, "read_telemetry", pressed_after_this_look)
+    else:
+        press()
+    r.run(1)
+    stopped, = r.events("stopped")
+    assert stopped["by"] == "wire" and r.edge.tripped is None and not r.events("changeover_failed") and not runs(r)
+    r.model.set_sto(False)
+    r.edge.acknowledge(r.t)
+    r.run(3)
+    assert runs(r) and r.contactors.closed["K2"] and r.edge.switches[-1]["from"] is None, "all three contactors are looked at again"
+
+
 @pytest.mark.parametrize("kind", ["mill", "chaff"])
 @pytest.mark.parametrize("how", ["the drive stops", "the sun is gone"])
 def test_a_machine_that_stops_by_itself_is_not_started_again(kind, how):
@@ -91,6 +148,54 @@ def test_a_cutter_in_weak_sun_ends_before_it_stands_still():
     assert r.events("chaff_low_sun") and not r.edge.held and r.edge.active is None
     r.run(100)
     assert r.edge.active.booking_id == "B1", "the next farmer does not wait for a reset"
+
+
+SHALLOW = PumpModel(rated_kw=3.7, q_rated_m3h=30, h_rated_m=20, static_head_ratio=0.2)  # water high in the well comes from 19 Hz up
+
+
+def test_a_pump_that_turns_too_slowly_for_its_motor_rests_and_is_tried_again():
+    """Below 30 Hz the motor's bearing has no film of water and little water passes to cool it (Grundfos MS6000 p.11, p.12)."""
+    r = Rig([slot("10:00", "11:00", "water", "B1", 200.0), slot("11:00", "12:00", "water", "B2", 10.0)])
+    r.model.pump = SHALLOW
+    r.pv = lambda t: 0.5 if (t.hour, t.minute) < (10, 45) else 4.4
+    slow, longest, starts = 0, 0, []
+    for _ in range(6 * 45):
+        r.run(1 / 6)
+        slow = slow + 10 if 0 < r.model.freq_hz < 30 else 0
+        longest = max(longest, slow)
+    lows = r.events("pump_low_sun")
+    starts = [datetime.fromisoformat(e["ts"]) for e in r.events("slot_started")]
+    assert 180 <= longest <= 210 and lows[0]["booking_id"] == "B1" and 0 < lows[0]["freq_hz"] < 30
+    assert len(lows) <= 4 and all(b - a >= timedelta(minutes=12) for a, b in zip(starts, starts[1:], strict=False)), "not all morning"
+    assert not r.edge.held and not r.edge.tripped and lows[0]["until"] <= starts[1].isoformat()
+    r.run(12)
+    assert runs(r) and r.edge.active.booking_id == "B1" and r.model.freq_hz > 49, "the sun is back"
+    before = r.edge.delivered_m3["B1"]
+    r.run(25)
+    done = r.events("slot_completed")
+    assert done[-1]["booking_id"] == "B2" and done[-1]["m3"] == pytest.approx(10, abs=0.3), "the next farmer has the whole of it"
+    assert max(e["m3"] for e in done if e["booking_id"] == "B1") > before > 0, "one total for all the runs of a booking"
+
+
+def test_a_short_cloud_does_not_stop_the_pump():
+    r = at("10:00", "water")
+    r.model.pump = SHALLOW
+    r.pv = lambda t: 0.5 if t.minute % 10 in (5, 6) else 4.4
+    r.run(58)
+    assert not r.events("pump_low_sun") and len(r.events("slot_started")) == 1 and runs(r)
+
+
+def test_a_start_that_the_sun_does_not_carry_is_not_repeated_every_minute():
+    """At sunrise the drive wakes up, starts the pump, and its supply falls away under the load."""
+    r = at("10:00", "water")
+    for _ in range(30):
+        r.run(0.5)
+        r.model.set_no_sun(True)
+        r.run(0.5)
+        r.model.set_no_sun(False)
+    assert 2 <= len(r.events("slot_started")) <= 4 and len(r.events("pump_low_sun")) == len(r.events("slot_started"))
+    r.run(15)
+    assert runs(r) and not r.edge.held
 
 
 @pytest.mark.parametrize("name, lft", [("TSF", 0), ("SCF2", 0), (None, 250)])
@@ -255,7 +360,8 @@ def test_a_drive_from_the_factory_does_not_listen_and_the_controller_says_so(tmp
 
 
 @pytest.mark.parametrize("motor, setting, value", [
-    ("pump", "ULT", 0), ("pump", "RFC", 132), ("mill", "CTT", 7), ("mill", "OPL", 1), ("chaff", "ETF", 0), ("chaff", "ATR", 1), ("mill", "CHCF", 2)])
+    ("pump", "ULT", 0), ("pump", "RFC", 132), ("mill", "CTT", 7), ("mill", "OPL", 1), ("chaff", "ETF", 0), ("chaff", "ATR", 1), ("mill", "CHCF", 2),
+    ("pump", "ACC", 100), ("pump", "DEC", 100), ("pump", "LSP", 0), ("mill", "DEC", 300), ("chaff", "INR", 2)])
 def test_one_wrong_setting_of_one_motor_stops_that_motor_only(motor, setting, value):
     from sinchai_devices.commissioning import MOTORS
 

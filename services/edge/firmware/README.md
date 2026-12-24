@@ -16,6 +16,7 @@ firmware by cable once (`pio run -t upload`).
 |---|---|
 | `include/config.h` | Pins, registers, limits and periods |
 | `include/drive.h` | The drive over Modbus: telemetry, run, stop |
+| `include/old_controller.h`, `include/pump_curve.h` | A pump that keeps the controller of another maker: one relay and an energy meter |
 | `include/commissioning.h` | The settings of the drive that are read before every start |
 | `include/contactors.h` | Coils and feedback of K1, K2, K3; simulated in the `emulated` build |
 | `include/changeover.h` | The changeover sequence, one step per call |
@@ -26,6 +27,22 @@ firmware by cable once (`pio run -t upload`).
 | `include/ready.h` | The ready button and the horn at the mill and the cutter |
 | `include/signing.h` | Signatures on plans and commands, the same as `../sinchai_edge/signing.py` |
 | `src/main.cpp` | Messages, plan, meter, receipts and the control loop |
+
+## Step one: beside another maker's controller
+Set `old` = true and the board looks for no Altivar. It runs the pump with one relay and sees it through an energy meter in the cable from
+the panels ([parts](../../../docs/schneider/first_kit.yaml)):
+
+- The relay on pin 25 (the one that would close K1) sits in the controller's remote-stop or float input. The stop button's own contact is in the
+  same wire, so it stops the pump without any software. A board without power lets go of the relay, and the pump stands.
+- The energy meter hangs on the RS-485 pins in place of the drive. Its settings are `oldMeter` (address, 1), `oldPower` (first register, 4100),
+  `oldUnit` (what one unit is in kW, 0.001) and `oldBaud` (9600, 8N1). They fit the RISH DC2111 MOD in the parts list, which gives watts as a
+  float, high word first. For a meter in kW, `oldUnit` is 1.
+- The meter gives the power and not the speed. The board works the speed out from the pump's curve, only to judge a sun that is too weak.
+- Water is billed by the water meter alone. When that is silent, a pump that takes power may be running dry: after 3 minutes it is stopped (`dry_run_cutoff`).
+- Such a controller reports no faults. Told to run and taking nothing for 10 minutes gives `controller_idle`: somebody should look at its display.
+- There is no second motor: `contactors` counts as false, and mill and chaff hours are ignored.
+
+None of this has run on a real pump. In the emulator it is `test_another_makers_controller_is_run_by_a_relay_and_paid_by_the_water_meter` and the two tests after it.
 
 ## Wiring
 
@@ -42,25 +59,29 @@ gives none. The SIM card must not ask for a PIN. Without an `apn` the board goes
 | 16, 17 | in, out | RS-485 receive, transmit | Serial2 |
 | 4 | out | RS-485 driver enable (DE and RE) | HIGH = send |
 | 25, 26, 27 | out | Coils K1 pump, K2 flour mill, K3 chaff cutter, each through an interposing relay | HIGH = on |
-| 18, 19, 21 | in, pull-up | Feedback of K1, K2, K3 | LOW = open, HIGH = closed |
+| 18, 19, 21 | in, pull-up | Feedback of K1, K2, K3, each through an optocoupler | LOW = open, HIGH = closed |
 | 33 | out | Enable input of the battery charger | HIGH = may charge |
-| 13 | in, pull-up | Ready button beside the mill and the chaff cutter, to ground | LOW = pressed |
+| 13 | in, pull-up | Ready button beside the mill and the chaff cutter, through an optocoupler | LOW = pressed |
 | 32 | out | Horn, through an interposing relay | HIGH = sounds |
 | 34 | in, outside 10 kΩ pull-up | Pulse contact of the water meter, to ground | LOW = closed |
 | 23, 22 | both | I2C data and clock: DS3231 clock chip (address 0x68) and PCF8574 port chip of the 4x4 keypad (0x20) | pull-ups on the modules |
 
 - These pins are free on the DevKit, are not strapping or flash pins, and the outputs do not move while the
   chip boots. Put a 10 kΩ pull-down on every output, so that a board without power or in reset means "off".
-- Feedback is the built-in normally-closed mirror contact of each contactor, wired to ground. A broken wire then reads "closed",
-  and the board refuses to switch anything on.
-- Each coil runs through a normally-closed auxiliary contact of each of the other two contactors (LADN02 on each), and pump and mill are also
+- Feedback is a normally-closed contact of each contactor: the built-in one of K1, and one of the block LADN04 on K2 and on K3, whose built-in
+  contacts belong to the safety relay. These contacts need at least 17 V and 5 mA, so they switch 24 V to the inputs of a PC817 optocoupler
+  board, whose outputs pull the pins to ground. A broken wire reads "closed", and the board refuses to switch anything on.
+- Each coil runs through a normally-closed auxiliary contact of each of the other two contactors (LADN02 on K1, LADN04 on K2 and K3), and pump and mill are also
   interlocked mechanically. The firmware adds its own rule: no coil goes on unless all three feedbacks read open.
 - The water meter's cable is long: twisted pair, and 100 nF from pin 34 to ground at the board. The keypad's rows go to P0 to P3 of the
   PCF8574, its columns to P4 to P7. The keypad is on the cabinet door and the port chip right behind it, so the I2C wires stay short.
   A board without a clock chip, a keypad or a water meter works without them.
 - The ready button and the horn serve both machines, so both must be in view from the button. The button has to be held until the
   horn sounds. A press counts for 2 minutes. It is an ordinary push button, not an emergency stop. Those need no board: one on the cabinet, one
-  at the mill, one at the cutter, and a contact of the lockable switch at each of the two machines, all in series from the drive's P24 to its STO input.
+  at the mill, one at the cutter, and a contact of the lockable switch at each of the two machines, all in series from the drive's P24 to its STO input,
+  after the factory's wire bridge between STO and P24 has been taken out (PKR47019 p.62).
+- A safety relay with a blue reset button cuts the 24 V of the coils of K2 and K3 at every emergency stop and at every sunset (`docs/schneider/design-pack.md`). The
+  ready button gets its 24 V through this relay, so before the reset a press does nothing and the board goes on waiting.
 - The outputs go to the relays through a ULN2803A, eight transistors that switch 24 V. Its inputs have resistors to ground, so a floating pin means "off" there too.
 - The board watches the feedback of the contactor whose motor is running. When it opens, everything stops until somebody resets it.
 - A board that loses power or restarts lets go of all its relays at once, while the drive only starts to stop after 5 seconds of
@@ -95,6 +116,12 @@ drive's keypad, once, with every motor stopped. "each" means for each of the thr
 | Motor thermal current (ITH) | 9622 | each | the current on the plate | the drive's own size | With it the drive protects the motor against overload. It forgets the motor's heat when it loses power | PKR47019 p.101, NVE41295 p.293 | no |
 | Current limitation (CLI) | 9201 | pump | the current on the plate | 1.5 times the drive's current | Holds the motor at its rated current when hot panels give too little voltage. Mill and cutter keep the factory setting to start | NVE41295 p.138 | no |
 | Autotuning (TUN) | 9608 | each | Yes, once, motor cold and its contactor closed | not done | Measures the motor with its cable. The motor may move: nobody near it | PKR47019 p.178, NVE41295 p.124-125, p.293 | no |
+| Ramp increment (INR) | 9020 | each | 0.1 s | 0.1 s | The unit of the ramps below. With another one they would be ten times too fast or too slow | NVE41295 p.104, p.212 | yes |
+| Acceleration (ACC) | 9001 | pump | 5.0 s | 10.0 s | The time from 0 to 50 Hz. The bearing of a water-filled motor runs on a film of water that is there only from 30 Hz up, and the motor's maker allows 3 s to get there. Another motor: look in its own booklet | PKR47019 p.102, Grundfos MS6000 p.12 | yes |
+| Deceleration (DEC) | 9002 | pump | 5.0 s | 10.0 s | The same bearing: from 30 Hz to a stop in 3 s at most | PKR47019 p.102, Grundfos MS6000 p.12 | yes |
+| Low speed (LSP) | 3105 | pump | 30 Hz, then up until water comes | 0 Hz | The lowest speed the motor's maker allows. Find the speed at which water comes in full sun and set that, never less than 30 Hz. Mill and cutter keep 0 Hz | PKR47019 p.21, p.102, Grundfos MS6000 p.11 | yes |
+| Acceleration (ACC) | 9001 | mill and cutter | 10.0 s | 10.0 s | A heavy stone or knife wheel comes up slowly, with less current. These motors have ordinary bearings that do not mind | PKR47019 p.102 | yes |
+| Deceleration (DEC) | 9002 | mill and cutter | 10.0 s | 10.0 s | Quicker, and the turning stone drives the voltage inside the drive up. Longer, and the motor still turns when a silent controller opens the contactors after 20 s | PKR47019 p.102, p.134 | yes |
 | Underload delay (ULT) | 14411 | pump | 20 s | 0 s = off | The drive's own stop for a dry well is off from the factory | PKR47019 p.118-119 | yes |
 | Underload curve, and the speed from which it counts (LUN, LUL, RMUD) | 14416, 14415, 14414 | pump | measured here: between the torque with water and without flow; from the lowest speed that lifts water | 50%, 0%, 0 Hz | Set the motor law first. Then close the valve for a moment, with water in the well, and note the torque at 50 Hz and at the lowest speed that lifts water. A level switch in the well, on input ETF, is surer | PKR47019 p.118-119 | no |
 | Modbus time-out, response to silence (TTO, SLL) | 6005, 7010 | each | 5 s, stop on the ramp | 10 s, freewheel and fault | The controller writes these two itself, at every start and for every motor | NVE41308 p.33, p.66 | no |

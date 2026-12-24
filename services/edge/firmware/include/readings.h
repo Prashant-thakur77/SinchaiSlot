@@ -19,7 +19,7 @@ struct __attribute__((packed)) Reading {
   uint16_t sent;  // 0xFFFF = not yet
 };
 static_assert(sizeof(Reading) == 32, "places in flash");
-enum { READ_DRIVE_OK = 1, READ_CHARGER = 2, READ_HELD = 4, READ_K1 = 16 };
+enum { READ_DRIVE_OK = 1, READ_CHARGER = 2, READ_HELD = 4, READ_STOP_SEEN = 8, READ_K1 = 16 };
 
 static const uint32_t SECTOR = 4096, PER_SECTOR = SECTOR / sizeof(Reading);
 static const esp_partition_t *kept = nullptr;

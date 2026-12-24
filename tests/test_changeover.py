@@ -8,6 +8,7 @@ from sinchai_devices.adapter import InProcessAltivar, config_bits
 from sinchai_devices.altivar_model import AltivarModel
 from sinchai_devices.changeover import LOADS, Changeover, SimContactors, changeovers
 from sinchai_devices.edge_kit import CAPABILITIES, EdgeKitAdapter, SimThirdPartyController
+from sinchai_devices.flow_meter import SimFlowMeter
 from sinchai_edge.controller import EdgeController, MemoryUplink, unlock_code
 from sinchai_edge.signing import sign_plan
 
@@ -65,10 +66,11 @@ def test_full_sequence_in_order_and_only_one_contactor_closed():
     assert k.closed == {"K1": False, "K2": True, "K3": False}
     assert m.config == 1 and d.read_telemetry().power_kw > 2.5
     t_open = next(r["t"] for r in log if r["step"] == "open")
-    assert t_open >= 9.0, "the contactor opens only after the ramp reaches 0 Hz (DEC 10 s)"
+    assert t_open >= 4.5, "the contactor opens only after the ramp reaches 0 Hz (the pump's DEC, 5 s)"
     assert m.flow_m3h == 0.0, "no water while the mill runs"
     back = Changeover(d, k, current="mill").run("pump", clock)
     assert back[-1]["step"] == "running" and k.closed["K1"] and not k.closed["K2"]
+    assert next(r["t"] for r in back if r["step"] == "open") >= 9.0, "and the mill's takes 10 s"
 
 
 def test_stuck_contactor_aborts_with_everything_off():
@@ -127,6 +129,36 @@ def test_edge_kit_runs_a_paid_booking_on_another_controller():
     assert not ctl.enabled, "the relay opens when the booked volume is metered"
     assert ec.delivered_m3["B1"] == pytest.approx(8.0, abs=0.5)
     assert ctl.m3 == pytest.approx(ec.delivered_m3["B1"], rel=0.05), "power + pump curve meters the water"
+
+
+def _old_pump(dry=False, pv=4.0, m3=8.0):
+    a, ctl, clk = kit(pv=pv)
+    secret = b"s"
+    ec = EdgeController("P9", a, secret, MemoryUplink(), flow_meter=SimFlowMeter(lambda: ctl.m3))
+    ec.receive_plan(sign_plan(secret, {"pump_id": "P9", "version": 1, "budget_remaining_m3": 100, "slots": [
+        {"start": "2024-12-10T10:00", "end": "2024-12-10T14:00", "kind": "water", "booking_id": "B1", "m3": m3, "paid": True}]}))
+
+    def run(minutes):
+        for _ in range(int(minutes * 6)):
+            clk["t"] += timedelta(seconds=10)
+            ec.step(clk["t"])
+        return [e for e in ec.events if e.get("type") in ("dry_run_cutoff", "meter_silent", "controller_idle", "slot_completed")]
+    return ec, ctl, run
+
+
+def test_power_without_water_stops_another_makers_pump_and_is_not_billed():
+    ec, ctl, run = _old_pump(m3=60.0)
+    run(20)
+    before = ctl.m3
+    ctl.dry = True
+    seen = run(10)
+    assert [e["type"] for e in seen] == ["dry_run_cutoff", "slot_completed"] and ec.tripped == "dry_run" and not ctl.enabled
+    assert seen[1]["method"] == "meter" and seen[1]["m3"] == pytest.approx(before, abs=0.5)
+
+
+def test_another_makers_controller_that_does_nothing_is_reported_once():
+    ec, ctl, run = _old_pump(pv=0.0)
+    assert [e["type"] for e in run(45)] == ["controller_idle"] and ctl.enabled and ec.tripped is None
 
 
 def test_edge_kit_cannot_set_speed_or_switch_motors_and_needs_a_flow_meter_for_dry_run():

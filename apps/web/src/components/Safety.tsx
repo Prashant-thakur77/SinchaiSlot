@@ -27,7 +27,7 @@ export function Safety() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const note = operator ? null : net === "saved" ? "The live village is not answering. You are looking at a saved copy; it switches back by itself."
+  const note = operator ? null : net === "saved" ? "The live village is not answering. You are looking at a saved copy of its day at 9:45 in the morning; it switches back by itself."
     : net === "down" ? "The live village is not answering. Trying again…" : null;
   if (!note && !toast) return null;
   return (

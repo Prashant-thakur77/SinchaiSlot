@@ -264,7 +264,7 @@ export function Changeover() {
           </p>
           <p className="mt-2 text-[15px] leading-relaxed text-fog">
             At a real pump the mill and the cutter do not start by themselves: somebody beside the machine presses a button, and a horn sounds for
-            five seconds. Each of the two has its own emergency stop and a switch that takes a padlock. After an emergency stop nothing starts until a person has reset it.
+            five seconds. Each of the two has its own emergency stop and a switch that takes a padlock. After an emergency stop, and every morning, a safety relay keeps both off until a person who sees them presses the blue button.
           </p>
           <p className="mt-2 text-[15px] leading-relaxed text-fog">You can switch it here as often as you like. The village pump at the top of the page keeps to its own plan.</p>
           {spec && (

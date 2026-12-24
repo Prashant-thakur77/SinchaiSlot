@@ -750,7 +750,7 @@ def drive() -> dict:
             "label": "Schneider Altivar Solar - simulated", "unverified_registers": M.unverified(),
             "meter": {"k": st.edge.meter.k, "k_rse": st.edge.meter.k_rse},
             "held": st.edge.held, "tripped": st.edge.tripped,
-            "stood_since": st.stood_since.strftime("%H:%M") if st.stood_since else None}
+            "stood_since": st.stood_since.strftime("%H:%M") if st.stood_since else None, "note": st.machine_note}
 
 
 @app.get("/api/drive/calibration")

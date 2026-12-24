@@ -59,6 +59,16 @@ def test_a_silent_meter_is_reported_and_the_drive_estimate_takes_over():
     assert r.edge.budget_used_m3 == pytest.approx(billed, abs=0.3)
 
 
+def test_a_meter_that_is_back_has_its_full_time_for_the_next_pulse():
+    r = rig([slot("10:00", "11:00", "water", "B1", 200.0)], meter=lambda m: SimFlowMeter(lambda: m.water_m3, litres_per_pulse=1000))
+    r.run(20)
+    r.edge.flow_meter.break_wire()
+    r.run(15)
+    r.edge.flow_meter.mend()  # one pulse in two minutes, so the next look sees none
+    r.run(20)
+    assert len(r.events("meter_silent")) == 1 and r.edge.delivered_m3["B1"] == pytest.approx(r.model.water_m3, abs=1.5)
+
+
 def test_a_pump_too_slow_to_lift_does_not_make_the_meter_silent():
     r = rig([slot("10:00", "11:00", "water", "B1", 200.0)], pv=lambda t: 0.4)
     r.run(55)

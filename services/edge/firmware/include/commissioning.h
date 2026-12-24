@@ -28,6 +28,12 @@ static const Setting SETTINGS[] = {
     {"ATR", 7122, 0, 0, EACH, false, "No"},
     {"CTT", 9607, 6, 7, PUMP, false, "Energy saving (NLD) or V/F Quad. (UFQ)"},
     {"CTT", 9607, 0, 0, MILL | CUTTER, false, "SVC V (VVC)"},
+    {"INR", 9020, 1, 1, EACH, false, "0.1 s"},
+    {"ACC", 9001, 20, 50, PUMP, false, "5.0 s"},
+    {"DEC", 9002, 20, 50, PUMP, false, "5.0 s"},
+    {"LSP", 3105, 300, 450, PUMP, false, "30 Hz, then up until water comes"},
+    {"ACC", 9001, 50, 200, MILL | CUTTER, false, "10.0 s"},
+    {"DEC", 9002, 50, 100, MILL | CUTTER, false, "10.0 s"},
     {"ULT", 14411, 1, 100, PUMP, false, "20 s"},
 };
 
@@ -41,6 +47,7 @@ struct Wrong {
 // the drive did not answer.
 static bool readSettings(int motor, bool contactors, uint8_t which, Wrong &wrong) {
   wrong = Wrong();
+  if (old.fitted) return true;  // these are the settings of an Altivar
   for (const Setting &s : SETTINGS) {
     if (!(s.motors & ONCE ? which & ONCE : which & EACH && s.motors & 1 << motor) || (s.contactors && !contactors)) continue;
     uint16_t v;

@@ -23,6 +23,7 @@ import argparse
 import asyncio
 import json
 import math
+import struct
 from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
@@ -34,6 +35,7 @@ from pymodbus.simulator import DataType, SimData, SimDevice
 from . import altivar_map as M
 from .altivar_model import AltivarModel
 from .demo_clock import DAY_S, DemoClock
+from .edge_kit import SimThirdPartyController
 from .flow_meter import FlowMeter, SimFlowMeter
 
 SIM_CTRL_FAULT = 60000
@@ -111,6 +113,26 @@ def build_device(model: AltivarModel, device_id: int = 1, flow_meter: FlowMeter 
         return None
 
     return SimDevice(id=device_id, simdata=blocks, action=action)
+
+
+DC_METER_POWER = 4100  # RISH DC2111 MOD, Modbus manual DMAN-00IM-1669 rev. D, p. 8: power in watts, a float in registers 4100 and 4101
+
+
+def dc_meter_device(ctl: SimThirdPartyController, flow_meter: FlowMeter, asked: Callable[[], None] = lambda: None) -> SimDevice:
+    """The energy meter on the cable, for the bench of the firmware; the pulses of the water meter come beside it, where the
+    simulated drive has them."""
+    async def action(fc, start_address, address, count, registers, set_values):
+        asked()
+        words = dict(zip((DC_METER_POWER, DC_METER_POWER + 1), struct.unpack(">HH", struct.pack(">f", ctl.read_kw() * 1000)), strict=True))
+        words[SIM_METER] = flow_meter.pulses() & 0xFFFF
+        for a, v in words.items():
+            if 0 <= a - start_address < len(registers):
+                registers[a - start_address] = v
+        return None
+
+    blocks = [SimData(address=DC_METER_POWER, values=[0, 0], datatype=DataType.REGISTERS),
+              SimData(address=SIM_METER, values=[0], datatype=DataType.REGISTERS), SimData(address=SIM_CHIP, values=[0, 0], datatype=DataType.REGISTERS)]
+    return SimDevice(id=1, simdata=blocks, action=action)
 
 
 async def serve(port: int, profile: str, speed: float, factory: bool = False) -> None:

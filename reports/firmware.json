@@ -1,8 +1,8 @@
 {
  "what": "ESP32 firmware binary run in the ESP32 emulator, Modbus RTU to the simulated Altivar drive",
  "not_shown": "No physical board, drive or contactor. The emulator has no radio, so messages use the serial port instead of Wi-Fi. The contactors are simulated in the emulated build, and at 60x speed a changeover looks longer than it is.",
- "firmware_sha256": "e8146262032a069152848801553fb17ef6d99f8a3d1bc4e71492794f21c3fd60",
- "firmware_bytes": 393520,
+ "firmware_sha256": "82985598d0d7b2c63d87e0b829d536f38a92b205097e7cfbca2106f9b7e0679b",
+ "firmware_bytes": 394992,
  "time_scale": 60,
  "emulator_panics_before_the_firmware_ran": 0,
  "results": [
@@ -14,16 +14,16 @@
    "rule": "An unpaid slot does not run; a code works once; the pump stops at the booked volume",
    "passed": true,
    "booked_m3": 10.0,
-   "firmware_m3": 10.1,
+   "firmware_m3": 10.03,
    "python_edge_m3": 10.0,
-   "firmware_kwh": 1.25,
+   "firmware_kwh": 1.24,
    "python_edge_kwh": 1.23
   },
   {
    "rule": "With the link down the paid slot still runs, and its receipt is sent on reconnect with the time the water ran",
    "passed": true,
    "booked_m3": 8.0,
-   "firmware_m3": 8.01,
+   "firmware_m3": 8.02,
    "ran": "10:02-10:18",
    "sent_after": "10:20"
   },
@@ -31,7 +31,7 @@
    "rule": "When the board loses power in mid-slot the drive stops itself; the plan and the metered volume are read from flash and the farmer gets the rest",
    "passed": true,
    "booked_m3": 12.0,
-   "pumped_before_cut_m3": 5.03,
+   "pumped_before_cut_m3": 5.04,
    "total_m3": 12.09
   },
   {
@@ -40,7 +40,7 @@
    "slots": 3,
    "receipts": 1,
    "booked_m3": 14.0,
-   "firmware_m3": 14.1
+   "firmware_m3": 14.08
   },
   {
    "rule": "Control: on the drive's factory setting the same power cut leaves an SLF1 fault",
@@ -72,37 +72,37 @@
     "mill to chaff"
    ],
    "firmware_kwh": {
-    "water": 1.7154,
-    "mill": 1.6264,
-    "chaff": 0.6611
+    "water": 1.6961,
+    "mill": 1.6121,
+    "chaff": 0.6581
    },
    "drive_kwh": [
-    1.722,
-    1.638,
-    0.666
+    1.708,
+    1.623,
+    0.662
    ],
-   "difference_pct": -0.58
+   "difference_pct": -0.68
   },
   {
    "rule": "A water slot nobody has paid for gives its sun to the mill; when the farmer enters the code the pump takes over",
    "passed": true,
-   "mill_kwh": 0.3728,
-   "water_m3": 6.002
+   "mill_kwh": 0.3751,
+   "water_m3": 6.055
   },
   {
    "rule": "The mill stops at its energy for the day, also with the link down, and for the rest of its slot when the sun is too weak to grind",
    "passed": true,
    "cap_kwh": 1.0,
-   "firmware_kwh": 0.998,
+   "firmware_kwh": 0.9925,
    "weak_sun_kw": 1.184,
-   "day_total_kwh": 1.3381
+   "day_total_kwh": 1.329
   },
   {
    "rule": "After a power cut the limits and the day's energy are read from flash, all contactors are open, and the mill gets only the rest",
    "passed": true,
    "cap_kwh": 2.0,
    "before_cut_kwh": 0.8,
-   "firmware_kwh": 2.0091,
+   "firmware_kwh": 1.9936,
    "drive_kwh": 2.03
   },
   {
@@ -124,7 +124,7 @@
   {
    "rule": "On a drive that is not set up nothing starts, and the board names the setting that is wrong: from the factory settings one after the other, for each motor, until all are right",
    "passed": true,
-   "named": 15
+   "named": 18
   },
   {
    "rule": "When the panels give too little for the drive itself (USF, every evening) the pump goes on by itself when the sun is back; a mill waits for a person",
@@ -132,10 +132,18 @@
    "drive_fault_events": 0
   },
   {
+   "rule": "A pump that turns below 30 Hz for 3 minutes, which its motor's bearing does not stand, rests for 10 minutes and is tried again; the booking keeps its right to all of its water",
+   "passed": true,
+   "weak_sun_hz": 26.7,
+   "minutes_between_starts": 14,
+   "booked_m3": 12.0,
+   "firmware_m3": 12.05
+  },
+  {
    "rule": "A run that a power cut ends gets its own receipt, up to the minute it was last seen running, so the next run of the booking carries only its own water",
    "passed": true,
-   "first_run_m3": 3.007,
-   "total_m3": 17.514
+   "first_run_m3": 3.052,
+   "total_m3": 17.396
   },
   {
    "rule": "A pump that does not start, or stops by itself, is started again every 30 seconds",
@@ -147,7 +155,7 @@
    "rule": "A board that no longer hears the drive sends one stop and is silent, so that the drive stops itself; it goes on only from a stopped drive",
    "passed": true,
    "stopped_after_s": 10.0,
-   "contactor_open_after_s": 32.4
+   "contactor_open_after_s": 32.3
   },
   {
    "rule": "A stop command stops the machine and keeps it off until reset_fault: for the next farmer, in the middle of a changeover and after a power cut",
@@ -167,6 +175,11 @@
     "machine"
    ],
    "restarts": 0
+  },
+  {
+   "rule": "Mill and cutter do not start until the drive has once reported an emergency stop, because a factory bridge that is still in makes every red button dead; the pump does",
+   "passed": true,
+   "refused": 2
   },
   {
    "rule": "A fault whose number is not in our list stops the pump and is cleared by a reset like any other",
@@ -203,8 +216,8 @@
    "rule": "The water meter decides what is billed; when it is silent for 3 minutes the drive's estimate takes over, and a difference of more than 20% is reported",
    "passed": true,
    "metered_m3": 6.2,
-   "estimated_m3": 8.995,
-   "mismatch_percent": 41
+   "estimated_m3": 8.971,
+   "mismatch_percent": 40
   },
   {
    "rule": "A pump wired straight to the drive is run without a changeover, and mill hours are ignored",

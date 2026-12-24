@@ -19,7 +19,7 @@
 | A driver chip before the relays, and a blocking diode before the drive | A pin cannot switch 24 V. The manual asks for the diode where a load with inertia is slowed down on solar power (p.135) |
 
 ## Not built
-- A second controller or a safety relay. The STO input takes one wire, and a chain of contacts in it needs neither.
+- A second controller or a safety relay. The STO input takes one wire, and a chain of contacts in it needs neither. (The relay came later: note 0018.)
 - A brake for the stones. How long they turn after a stop has to be measured first.
 - Checking the numbers from the plate. The controller does not know the plate; the electrician does.
 

@@ -4,6 +4,7 @@
 #include <ModbusMaster.h>
 
 #include "config.h"
+#include "old_controller.h"
 #include "pump_curve.h"
 
 struct Drive {
@@ -30,13 +31,14 @@ static void postTx() { digitalWrite(RS485_DE_PIN, LOW); }
 static void driveBegin() {
   pinMode(RS485_DE_PIN, OUTPUT);
   postTx();
-  Serial2.begin(MODBUS_BAUD, MODBUS_CONFIG, PIN_RS485_RX, PIN_RS485_TX);
-  modbus.begin(DRIVE_ADDR, Serial2);
+  if (old.fitted) Serial2.begin(old.baud, SERIAL_8N1, PIN_RS485_RX, PIN_RS485_TX);
+  else Serial2.begin(MODBUS_BAUD, MODBUS_CONFIG, PIN_RS485_RX, PIN_RS485_TX);
+  modbus.begin(old.fitted ? old.meter : DRIVE_ADDR, Serial2);
   modbus.preTransmission(preTx);
   modbus.postTransmission(postTx);
 }
 static bool writeReg(uint16_t reg, uint16_t v) { return modbus.writeSingleRegister(reg, v) == modbus.ku8MBSuccess; }
-static bool writeCmd(uint16_t v) { return writeReg(REG_CMD, v | configBits); }
+static bool writeCmd(uint16_t v) { return old.fitted || writeReg(REG_CMD, v | configBits); }
 static bool readReg(uint16_t reg, uint16_t &v) {
   if (modbus.readHoldingRegisters(reg, 1) != modbus.ku8MBSuccess) return false;
   v = modbus.getResponseBuffer(0);
@@ -58,6 +60,14 @@ static const char *stateName(uint16_t eta) {
 
 static Drive readDrive() {
   Drive d;
+  if (old.fitted) {
+    d.ok = oldReadKw(modbus, d.kw);
+    if (!d.ok) return d;
+    d.running = oldRuns();
+    d.eta = d.running ? 0x27 : 0x23;  // in the words of a drive, so that the messages read the same
+    d.hz = d.running ? oldSpeedHz(d.kw) : 0;
+    return d;
+  }
   uint16_t rfr = 0, opr = 0, hmis = 0;
   d.ok = readReg(REG_ETA, d.eta) && readReg(REG_RFR, rfr) && readReg(REG_OPR, opr) && readReg(REG_LFT, d.lft) && readReg(REG_HMIS, hmis);
   if (!d.ok) return d;
@@ -73,6 +83,7 @@ static Drive readDrive() {
 
 // Both settings are writable only with the motor stopped. Returns false until the drive has taken them.
 static bool commissionDrive() {
+  if (old.fitted) return true;  // nothing to set
   uint16_t eta, sll;
   if (!readReg(REG_ETA, eta)) return false;
   if (stateOf(eta) == 0x27) writeCmd(CMD_SWITCH_ON);
@@ -81,6 +92,7 @@ static bool commissionDrive() {
 
 static void driveStop() {
   startPhase = Start::none;
+  if (old.fitted) return oldRun(false);
   writeCmd(CMD_SWITCH_ON);
 }
 
@@ -88,12 +100,17 @@ static void driveStop() {
 static void driveStart() {
   startPhase = Start::ready;
   startMs = millis();
+  if (old.fitted) return oldRun(true);
   writeCmd(CMD_SHUTDOWN);
 }
 // One look at the drive per call. 1 = the motor runs, 0 = not yet, -1 = no answer in time. A command the drive
 // missed is sent again.
 static int driveStartPoll() {
   uint16_t eta;
+  if (old.fitted) {
+    startPhase = Start::none;
+    return 1;
+  }
   if (readReg(REG_ETA, eta)) {
     if (startPhase == Start::ready) {
       if (stateOf(eta) == 0x21) startPhase = Start::enable; else writeCmd(CMD_SHUTDOWN);

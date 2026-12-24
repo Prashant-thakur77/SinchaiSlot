@@ -36,6 +36,7 @@
 #include "drive.h"
 #include "flow_meter.h"
 #include "keypad.h"
+#include "old_controller.h"
 #include "pump_curve.h"
 #include "readings.h"
 #include "ready.h"
@@ -60,11 +61,15 @@ static float budgetUsed = 0;
 static Changeover output;
 static Job active;           // what the drive is running now
 static bool held = false;    // stopped by a person, by the wire or by the machine: nothing runs until reset_fault, not even after a power cut
+static bool stopSeen = false; // the drive has reported an emergency stop since this board was set up, so its STO input is not bridged
+static int askedStop = -1;    // the machine that was refused because of that, so that it is said once
 static uint32_t stopN = 0;    // counts the stops and faults: a signed reset names the one it ends, so an old one ends nothing
 static String startedJob;    // the job the last run command was for, until it runs
-static float underloadS = 0, lowS = 0;
+static float underloadS = 0, lowS = 0, idleS = 0;
+static int underloadLooks = 0;
+static float goodS = 0;      // how long the pump has turned at PUMP_LOW_HZ or more in this run
 static bool turned = false;  // the machine that is on now has been seen turning
-static String weakSunUntil[3];  // by motor: the end of the slot in which the sun was too weak for it
+static String weakSunUntil[3];  // by motor: the end of the slot in which the sun was too weak for it; for the pump, of its rest
 static String tripped = "";  // "", "dry_run", "drive_fault", "drive_setup" or "changeover": nothing runs until reset_fault, not even after a power cut
 static bool ready = false;   // somebody at the machine pressed the button at readyMs, and no run has used it yet
 static uint32_t readyMs = 0;
@@ -586,8 +591,12 @@ static void onCommand(JsonDocument &doc) {
     nvs.putString("secret", secret);
     contactorsFitted = doc["contactors"] | true;
     nvs.putBool("contactors", contactorsFitted);
+    stopSeen = doc["stop_seen"] | stopSeen;  // the bench only: a real board has to see it
+    nvs.putBool("stopSeen", stopSeen);
     simHelper = doc["helper"] | false;
     nvs.putBool("helper", simHelper);
+    old.fitted = doc["old_controller"] | false;  // takes effect at the next start of the board
+    nvs.putBool("old", old.fitted);
     litresPerPulse = doc["litres"] | 100.0f;
     nvs.putFloat("litres", litresPerPulse);
     event("provisioned");
@@ -627,7 +636,7 @@ static Job wantedNow(const char *now) {
     want.booking = booking;
     if (budgetUsed >= plan["budget_remaining_m3"].as<float>()) {
       if (active.motor == 0 && active.id == want.id) event("budget_cutoff", booking);
-    } else if ((totals[want.id]["m3"] | 0.0f) < (slot["m3"] | 0.0f)) {
+    } else if ((totals[want.id]["m3"] | 0.0f) < (slot["m3"] | 0.0f) && strcmp(now, weakSunUntil[0].c_str()) >= 0) {
       want.motor = 0;
     }
     return want;
@@ -647,8 +656,18 @@ static Job onceReady(Job want) {
   waitingFor = -1;
   if (want.motor != cleared) cleared = -1;
   if (want.motor <= 0) { sound(false); return want; }
-  if (cleared == want.motor) return want;
   const int motor = want.motor;
+  if (!stopSeen) {  // maybe the drive's factory bridge is still in, and then every red button is dead (PKR47019 p.62)
+    sound(false);
+    want.motor = -1;
+    if (askedStop == motor) return want;
+    askedStop = motor;
+    JsonDocument ev;
+    ev["type"] = "stop_not_seen"; ev["load"] = KIND[motor];
+    enqueue(ev);
+    return want;
+  }
+  if (cleared == motor) return want;
   want.motor = -1;
   if (!ready || secondsSince(readyMs) > READY_S) {
     sound(false);
@@ -674,7 +693,7 @@ static double rounded(float x, int digits) { const double f = pow(10, digits); r
 static void openJob(const Job &want, const char *now) {
   active = want;
   startedJob = "";
-  underloadS = lowS = 0;
+  underloadS = lowS = goodS = idleS = 0;
   turned = false;
   water.newRun();
   if (totals[active.id]["start"].isNull()) totals[active.id]["start"] = now;  // kept through a power cut until the receipt
@@ -749,12 +768,32 @@ static void measureWater(const Drive &d, float dtH) {
   totals[active.id]["estimated"] = estimated;
   budgetUsed += m3;
   if (!fellSilent) return;
+  if (old.fitted) {
+    trip("dry_run");
+    return event("dry_run_cutoff", active.id);
+  }
   JsonDocument ev;
   ev["type"] = "meter_silent"; ev["booking_id"] = active.id; ev["since_s"] = (int)water.noPulseS;
   enqueue(ev);
 }
 
-// Add what just happened to the running job's totals, and watch for a dry well or a starved mill.
+// Too little sun for the pump's motor. It stands for a while and is then tried again, in this slot or in the next one of whoever
+// has paid: only a start shows whether there is enough sun.
+static void restPump(const Drive &d) {
+  const time_t end = localNow() + PUMP_REST_S;
+  struct tm tmv;
+  char until[17];
+  gmtime_r(&end, &tmv);
+  strftime(until, sizeof(until), "%Y-%m-%dT%H:%M", &tmv);
+  lowS = 0;
+  weakSunUntil[0] = until;
+  JsonDocument ev;
+  ev["type"] = "pump_low_sun"; ev["freq_hz"] = rounded(d.hz, 1); ev["until"] = until;
+  setBooking(ev, active.booking);
+  enqueue(ev);
+}
+
+// Add what just happened to the running job's totals, and watch for a dry well or a starved machine.
 static void measure(const Drive &d, float dtH) {
   measureWater(d, dtH);
   if (active.motor < 0 || !d.running) return;
@@ -769,9 +808,19 @@ static void measure(const Drive &d, float dtH) {
       enqueue(ev);
     }
   } else {
+    if (old.fitted) {  // it reports no faults: all we see is that it does not run
+      const float before = idleS;
+      idleS = d.kw <= OLD_IDLE_KW ? idleS + dtH * 3600 : 0;
+      if (before < OLD_IDLE_S && idleS >= OLD_IDLE_S) event("controller_idle", active.booking);
+    }
+    lowS = d.hz > 0 && d.hz < PUMP_LOW_HZ ? lowS + dtH * 3600 : 0;
+    if (d.hz >= PUMP_LOW_HZ) goodS += dtH * 3600;
+    if (lowS >= LOW_S) restPump(d);
     const float expected = powerAtSpeed(d.hz / 50.0f);
-    underloadS = expected > 0.3f && d.kw < 0.6f * expected ? underloadS + dtH * 3600 : 0;
-    if (underloadS >= DRY_RUN_PERSIST_S && !tripped.length()) {
+    const bool dry = expected > 0.3f && d.kw < 0.6f * expected;
+    underloadS = dry ? underloadS + dtH * 3600 : 0;
+    underloadLooks = dry ? underloadLooks + 1 : 0;  // one reading may have been cut in two by a fault: speed from before, power from after
+    if (underloadS >= DRY_RUN_PERSIST_S && underloadLooks > 1 && !tripped.length()) {
       trip("dry_run");
       event("dry_run_cutoff", active.id);
     }
@@ -865,9 +914,25 @@ static void control(const Drive &reading, bool startFailed, float dtH, const cha
   Drive d = reading;
   measure(d, dtH);
   if (d.fault && !d.noSun && !tripped.length()) tripOnFault(d);
-  if (d.sto) hold("wire");  // seen at any moment, also while nothing runs: letting the button go must not start anything
-  else if (standsStill(d)) hold("machine");
-  if (contactorsFitted && active.motor >= 0 && !output.switching() && contactLost(active.motor)) {
+  const bool lost = contactorsFitted && active.motor >= 0 && !output.switching() && contactLost(active.motor);
+  if (lost && !d.sto) {  // K2 and K3 also drop through the stop relay: was it a red button, pressed just after that reading?
+    const Drive again = readDrive();
+    d.sto = again.ok && again.sto;
+  }
+  if (d.sto) {  // seen at any moment, also while nothing runs: letting the button go must not start anything
+    if (!stopSeen) {
+      stopSeen = true;
+      nvs.putBool("stopSeen", true);
+      event("stop_seen");
+    }
+    hold("wire");
+    if (contactorsFitted) {  // the motor has no current any more. The next start looks at all three contactors again
+      output.giveUp();
+      openAll();
+    }
+  } else if (standsStill(d)) hold("machine");
+  else if (d.noSun && active.motor == 0 && goodS < LOW_S) restPump(d);  // the supply fell away under the load of the start, as at sunrise
+  if (lost && !d.sto) {
     output.lost();
     changeoverFailed();
   }
@@ -964,6 +1029,7 @@ static void readingJson(const Reading &r, JsonDocument &tel) {
   tel["pump_id"] = SINCHAI_PUMP_ID;
   tel["ts"] = ts; tel["drive_ok"] = ok; tel["eta"] = r.eta; tel["freq_hz"] = r.hz10 / 10.0; tel["power_kw"] = r.watts / 1000.0;
   tel["lft"] = r.lft; tel["charger_on"] = (r.flags & READ_CHARGER) != 0; tel["held"] = (r.flags & READ_HELD) != 0; tel["stop_n"] = r.stopN;
+  tel["stop_seen"] = (r.flags & READ_STOP_SEEN) != 0;
   tel["waiting_ready"] = r.waiting > 0 ? KIND[r.waiting] : NOTHING;
   tel["state"] = ok ? stateName(r.eta) : NOTHING;
   tel["load"] = r.load >= 0 ? KIND[r.load] : NOTHING;
@@ -979,7 +1045,7 @@ static void report(const Drive &d) {
   r.hz10 = lroundf(d.hz * 10); r.watts = lroundf(d.kw * 1000); r.eta = d.eta; r.lft = d.lft;
   r.budget100 = lroundf(((plan["budget_remaining_m3"] | 0.0f) - budgetUsed) * 100);
   r.stopN = stopN;
-  r.flags = (d.ok ? READ_DRIVE_OK : 0) | (chargerOn ? READ_CHARGER : 0) | (held ? READ_HELD : 0);
+  r.flags = (d.ok ? READ_DRIVE_OK : 0) | (chargerOn ? READ_CHARGER : 0) | (held ? READ_HELD : 0) | (stopSeen ? READ_STOP_SEEN : 0);
   for (int k = 0; contactorsFitted && k < 3; k++) r.flags |= contactClosed(k) ? READ_K1 << k : 0;
   r.load = active.motor; r.waiting = waitingFor;
   if (uplinkReady()) {
@@ -1004,7 +1070,6 @@ void setup() {
   Serial.setRxBufferSize(8192);
   Serial.begin(115200);
   Serial.println("SinchaiSlot Edge starts");  // the bench tells by this line whether a restart was ours
-  driveBegin();
 #ifndef SINCHAI_SERIAL_UPLINK
   Wire.begin(PIN_SDA, PIN_SCL);
 #endif
@@ -1013,10 +1078,17 @@ void setup() {
     nvs.begin("sinchai", false, "edge");
   }
   secret = nvs.getString("secret", "");
-  contactorsFitted = nvs.getBool("contactors", true);
+  old.fitted = nvs.getBool("old", false);
+  old.meter = nvs.getUChar("oldMeter", old.meter);
+  old.power = nvs.getUShort("oldPower", old.power);
+  old.unit = nvs.getFloat("oldUnit", old.unit);
+  old.baud = nvs.getUInt("oldBaud", old.baud);
+  contactorsFitted = !old.fitted && nvs.getBool("contactors", true);
+  driveBegin();
   held = nvs.getBool("held", false);
   tripped = nvs.getString("tripped", "");
   stopN = nvs.getUInt("stopN", 0);
+  stopSeen = nvs.getBool("stopSeen", false);
   litresPerPulse = nvs.getFloat("litres", 100);
   flowMeterBegin();
   readingsBegin();

@@ -27,6 +27,8 @@
 #define MILL_LOW_KW 2.0f           // in weaker sun a stone mill grinds badly and a cutter jams, so they are stopped
 #define CHAFF_LOW_KW 0.6f
 #define LOW_S 180
+#define PUMP_LOW_HZ 30.0f          // below this the pump motor's bearing has no film of water and the motor little cooling (Grundfos MS6000 p.11, p.12)
+#define PUMP_REST_S 600            // after LOW_S below it, or a start that the sun did not carry for as long: then it is tried again
 #define READY_S 120                // a press of the ready button counts for this long, and for one run: whoever pressed is still there
 #define HORN_S 5                   // everybody near the machine hears this before anything moves
 #define PRESS_MS 50                // a shorter pulse on the button's wire is a disturbance, not a hand. Real milliseconds
@@ -36,6 +38,8 @@
 #define PULSE_MS 50                // the water meter's contact has to rest this long before it counts again. Real milliseconds
 #define MILL_RATED_KW 3.7f         // same as sinchai_devices.adapter.MOTOR_KW; the pump's is in pump_curve.h
 #define CHAFF_RATED_KW 1.5f
+#define OLD_IDLE_KW 0.05f          // another maker's controller that takes less than this does not run its pump
+#define OLD_IDLE_S 600             // told to run, and taking nothing for this long: somebody should look at its display
 #define LOAD_LEFT_KWH 0.01f        // a machine with less than this left for the day is not started
 
 // Same values as sinchai_devices.charger, in seconds
@@ -57,7 +61,7 @@
 // The drive stops the motor by itself after 5 s without a request, but every request resets that timer, also one whose
 // answer never arrives. So a board that hears nothing has to be silent itself. Same values as sinchai_edge.controller.
 #define DEAF_MS 10000              // without a valid answer for this long: one last stop, then silence
-#define RAMP_DOWN_MS 20000         // the drive's 5 s, its 10 s ramp (factory DEC) and 5 s more; then the contactors open
+#define RAMP_DOWN_MS 20000         // the drive's 5 s, its ramp (DEC, checked before the start: at most 10 s) and 5 s more; then the contactors open
 #define LISTEN_EVERY_MS 30000      // one question now and then, to see whether the drive is back
 
 // Pins (README.md has the wiring). None of them is a strapping or flash pin, and none of the outputs
@@ -86,11 +90,11 @@
 #define PIN_COIL_K1 25             // pump            HIGH = coil on
 #define PIN_COIL_K2 26             // flour mill
 #define PIN_COIL_K3 27             // chaff cutter
-#define PIN_AUX_K1 18              // normally-closed mirror contact to GND, pull-up on:
+#define PIN_AUX_K1 18              // normally-closed contact, 24 V through an optocoupler that pulls to GND, pull-up on:
 #define PIN_AUX_K2 19              //   LOW = contactor open; HIGH = contactor closed, or a broken wire
 #define PIN_AUX_K3 21
 #define PIN_CHARGER_EN 33          // HIGH = the battery charger may run
-#define PIN_READY 13               // ready button at the mill and the cutter, to GND, pull-up on: LOW = pressed
+#define PIN_READY 13               // ready button at the mill and the cutter, the same way: LOW = pressed
 #define PIN_HORN 32                // HIGH = horn
 #define PIN_FLOW 34                // water meter's pulse contact, to GND; this pin needs an outside 10 k pull-up
 #define PIN_SDA 23                 // clock chip and keypad

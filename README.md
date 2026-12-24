@@ -176,7 +176,7 @@ On 206 days of 2026, none of them used for the fit, the sun gave at least our di
 - The water meter decides what is billed; when it is silent for 3 minutes the drive's estimate takes over, and a difference of more than 20% is reported.
 - Plans, resets and the time are taken only with the right signature, for this pump and not an old one again; a stop needs none.
 
-<details><summary>The other 24 of the 32 rules it passed</summary>
+<details><summary>The other 26 of the 34 rules it passed</summary>
 
 - With no clock the pump stays off.
 - An unpaid slot does not run; a code works once; the pump stops at the booked volume.
@@ -192,9 +192,11 @@ On 206 days of 2026, none of them used for the fit, the sun gave at least our di
 - After a power cut nothing starts until somebody resets what had stopped it, also when the cause cannot be seen any more.
 - On a drive that is not set up nothing starts, and the board names the setting that is wrong: from the factory settings one after the other, for each motor, until all are right.
 - When the panels give too little for the drive itself (USF, every evening) the pump goes on by itself when the sun is back; a mill waits for a person.
+- A pump that turns below 30 Hz for 3 minutes, which its motor's bearing does not stand, rests for 10 minutes and is tried again; the booking keeps its right to all of its water.
 - A run that a power cut ends gets its own receipt, up to the minute it was last seen running, so the next run of the booking carries only its own water.
 - A pump that does not start, or stops by itself, is started again every 30 seconds.
 - A stop command stops the machine and keeps it off until reset_fault: for the next farmer, in the middle of a changeover and after a power cut.
+- Mill and cutter do not start until the drive has once reported an emergency stop, because a factory bridge that is still in makes every red button dead; the pump does.
 - A fault whose number is not in our list stops the pump and is cleared by a reset like any other.
 - The battery charger goes on after 5 minutes of spare sun and stays on or off for 10 minutes, unless the drive falls below 45 Hz for a minute.
 - With a clock chip the board knows the time after a power cut and runs the plan without a network.
@@ -209,7 +211,7 @@ On 206 days of 2026, none of them used for the fit, the sun gave at least our di
 - It has not run in a village. The farmers, the drive and the phone line in the demo are simulated.
 - Cheap farm power is the biggest risk. The state counts 7.76 lakh farm connections at ₹0.55 a unit, and 1,408 of 1,555 planned farm lines are built (its own page, without a date). If half of the buyers get their own connection the owner keeps about ₹45,000 a year. We would start only where no farm line is in reach.
 - A small group needs no planner. With 3 ha and 17 families a plain queue finishes 100% of fields and we 96%, and water alone does not cover the upkeep. Our rules finish more fields from about 13 ha on.
-- The mill does not pay for the big kit by itself. Step two brings about ₹24,000 a year more for ₹2,63,000: 11 years, or 7 where 85 kg of grain come a day and not 40. And few owners run a second machine from a solar pump: 1 of 51 in a survey of 2023.
+- The mill does not pay for the big kit by itself. Step two brings about ₹24,000 a year more for ₹2,88,000: 12 years, or 8 where 85 kg of grain come a day and not 40. And few owners run a second machine from a solar pump: 1 of 51 in a survey of 2023.
 - The biggest fields lose. Of the biggest quarter 17% get no solar water, against 7% in a queue, because a big field seldom fits between the others in three days. Of the smallest quarter 99% are finished, against 91%.
 - Saying no costs something. 6% of requests get no solar water, in the busiest weeks; without the yes or no it would be 4%. In return 1% are left half watered and not 4%, and whoever hears a no can hire a pump the same day.
 
@@ -232,7 +234,7 @@ Nobody has to begin with the big kit.
 |---|---|---|---|
 | Before any kit | A water meter, a phone, a notebook and [the board](docs/img/pump-board.png) | about ₹19,000 | The three rules, kept by hand |
 | **Step one** | Our controller beside the one on the wall: it says when that one may run, counts the water and stops a dry pump. No new drive | about ₹53,000 with 18% GST, [part by part](docs/schneider/first_kit.yaml) | Bookings by phone, a receipt for every run, a plan that follows the sky |
-| **Step two** | The Altivar Solar drive in place of the old controller, with a flour mill and a chaff cutter | about ₹2,63,000 more, [part by part](docs/schneider/design-pack.md) | The spare sun earns; one drive looks after three motors |
+| **Step two** | The Altivar Solar drive in place of the old controller, with a flour mill and a chaff cutter | about ₹2,88,000 more, [part by part](docs/schneider/design-pack.md) | The spare sun earns; one drive looks after three motors |
 
 | What is bought | Price | Cash a year | Paid back in | Left a year while a loan for it is paid back |
 |---|---|---|---|---|
@@ -241,12 +243,12 @@ Nobody has to begin with the big kit.
 | The same, for a group that pays an operator a quarter of the sales | ₹53,000 | ₹18,000 | 3.0 years | ₹7,000 |
 | Step one and 300 m of buried pipe | ₹1,73,000 | ₹37,000 | 4.6 years | ₹2,000 |
 | Step one for a small group, 3 ha and 17 farmers, pipe laid | ₹53,000 | −₹9,000 | never | −₹20,000 |
-| Both steps at once: full kit, mill and cutter, pipe laid | ₹2,99,000 | ₹62,000 | 4.9 years | ₹0 |
-| The same, and 300 m of buried pipe | ₹4,19,000 | ₹62,000 | 6.8 years | −₹24,000 |
-| The same with the pipe, for a group that pays an operator | ₹4,19,000 | ₹42,000 | 10.1 years | −₹44,000 |
-| The same group, counting also what its farmers save on water | ₹4,19,000 | ₹81,000 | 5.2 years | −₹5,000 |
-| Step two alone: what it costs and brings on top of step one | ₹2,63,000 | ₹24,000 | 10.9 years | −₹30,000 |
-| Both steps for a small group, 3 ha and 17 farmers, pipe laid | ₹2,99,000 | ₹25,000 | 12.1 years | −₹37,000 |
+| Both steps at once: full kit, mill and cutter, pipe laid | ₹3,25,000 | ₹62,000 | 5.3 years | −₹5,000 |
+| The same, and 300 m of buried pipe | ₹4,45,000 | ₹62,000 | 7.2 years | −₹30,000 |
+| The same with the pipe, for a group that pays an operator | ₹4,45,000 | ₹42,000 | 10.7 years | −₹50,000 |
+| The same group, counting also what its farmers save on water | ₹4,45,000 | ₹81,000 | 5.5 years | −₹10,000 |
+| Step two alone: what it costs and brings on top of step one | ₹2,88,000 | ₹24,000 | 11.9 years | −₹35,000 |
+| Both steps for a small group, 3 ha and 17 farmers, pipe laid | ₹3,25,000 | ₹25,000 | 13.1 years | −₹42,000 |
 
 Every buyer comes from the first day in this table. The loan is our assumption: 10% over 7 years, no subsidy. Buried pipe is about ₹1,20,000 at the price of 2016, where none is laid yet.
 **Step one earns no more than the notebook**; it does the work of the person who would keep the notebook. **Step two does not pay for itself through the mill alone.** It is for a pump whose

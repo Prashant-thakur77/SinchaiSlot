@@ -66,6 +66,55 @@ def test_solar_limited_speed_and_low_light():
     assert d.read_telemetry().freq_hz == 0.0 and m.low_light
 
 
+def seconds_until(m, clk, there, dt=0.1):
+    t0 = clk.t
+    while not there() and clk.t < t0 + 60:
+        clk.t += dt
+        m.tick()
+    return clk.t - t0
+
+
+def test_each_motor_has_the_ramps_it_needs():
+    """The pump's thrust bearing carries only on a film of water: 0 to 30 Hz and back in at most 3 s (Grundfos MS6000, p.12)."""
+    d, m, clk = drive()
+    d.start(50)
+    assert seconds_until(m, clk, lambda: m.freq_hz >= 30) == pytest.approx(3, abs=0.2)
+    seconds_until(m, clk, lambda: m.freq_hz >= 49)
+    d.stop()
+    seconds_until(m, clk, lambda: m.freq_hz <= 30)
+    assert seconds_until(m, clk, lambda: m.freq_hz == 0) == pytest.approx(3, abs=0.2)
+    d.select_configuration(1)
+    seconds_until(m, clk, lambda: m.config == 1)
+    d.start(50)
+    assert seconds_until(m, clk, lambda: m.freq_hz >= 50) == pytest.approx(10, abs=0.3), "a stone mill starts slowly"
+    m.regs[M.addr("INR")] = 2  # the ramps are then read in whole seconds
+    d.stop()
+    seconds_until(m, clk, lambda: m.freq_hz < 50)
+    assert m.freq_hz > 49.9, "ten times slower: why the controller looks at this setting too"
+
+
+def test_the_lowest_speed_is_the_pumps_own():
+    from sinchai_devices.commissioning import raw_values
+
+    lowest = {motor: raw_values(motor).get("LSP") for motor in ("pump", "mill", "chaff")}
+    assert lowest == {"pump": 300, "mill": None, "chaff": None} and raw_values("pump", factory=True)["LSP"] == 0
+    d, m, clk = drive()
+    d.start(10)  # less than the motor may turn at
+    seconds_until(m, clk, lambda: False)
+    assert m.freq_hz == 0 or m.freq_hz >= 30
+
+
+def test_the_current_at_full_load_is_the_one_on_the_plate():
+    from sinchai_devices.design import Site
+
+    d, m, clk = drive(pv=5.0)
+    d.start(50)
+    seconds_until(m, clk, lambda: m.freq_hz >= 50)
+    t, plate = d.read_telemetry(), Site()
+    assert t.power_kw == pytest.approx(plate.motor_kw, abs=0.05)
+    assert t.current_a == pytest.approx(plate.plate_a, abs=0.15) and m.regs[M.addr("NCR")] == pytest.approx(plate.plate_a * 10, abs=1)
+
+
 def test_dry_run_trips_ulf_and_reset_needs_water():
     d, m, clk = drive()
     d.start(50)
@@ -153,6 +202,23 @@ def test_modbus_tcp_end_to_end():
         assert a.read_telemetry().state == "operation_enabled"
         a.client.write_register(SIM_CTRL_FAULT, M.faults()["OLF"].lft_value, device_id=1)
         assert a.read_telemetry().fault == "OLF"
+
+
+def test_the_firmware_has_the_limits_of_the_python_controller():
+    import re
+    from pathlib import Path
+
+    from sinchai_devices import commissioning as C
+    from sinchai_devices.adapter import COMM_TIMEOUT_DS
+    from sinchai_edge import controller as E
+
+    h = (Path(__file__).resolve().parents[1] / "services/edge/firmware/include/config.h").read_text()
+    has = {k: float(v) for k, v in re.findall(r"#define (\w+) +([\d.]+)f?\s", h)}
+    for name in ("LOW_S", "PUMP_LOW_HZ", "PUMP_REST_S", "READY_S", "HORN_S", "RETRY_START_S", "METER_SILENT_S", "METER_DIFFERS"):
+        assert has[name] == getattr(E, name), name
+    assert has["RAMP_DOWN_MS"] / 1000 == E.RAMP_DOWN_S and has["DEAF_MS"] / 1000 == E.DEAF_S
+    longest_ramp = max(C.limits(s)[1] / 10 for s in C.settings() if s["set"] == "DEC")
+    assert COMM_TIMEOUT_DS / 10 + longest_ramp + 5 <= E.RAMP_DOWN_S, "no motor turns any more when the contactors open"
 
 
 def test_the_firmware_checks_the_settings_of_the_commissioning_table():

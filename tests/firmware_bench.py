@@ -38,8 +38,9 @@ from pymodbus import FramerType
 from pymodbus.server import ModbusTcpServer
 from sinchai_devices import altivar_map as M
 from sinchai_devices.altivar_model import AltivarModel
+from sinchai_devices.edge_kit import SimThirdPartyController
 from sinchai_devices.flow_meter import SimFlowMeter
-from sinchai_devices.sim_server import build_device
+from sinchai_devices.sim_server import build_device, dc_meter_device
 from sinchai_edge.signing import sign_command
 
 FW = Path(__file__).resolve().parents[1] / "services" / "edge" / "firmware"
@@ -108,13 +109,15 @@ class Bench:
 
     false_starts = 0  # of all benches: starts that ended in the framework's start-up, before the firmware ran
 
-    def __init__(self, pv_kw: float = 4.0, image: bytes | None = None, factory: bool = False):
+    def __init__(self, pv_kw: float = 4.0, image: bytes | None = None, factory: bool = False, old: bool = False):
         self.pv_kw = pv_kw
         t0 = time.monotonic()
+        # `old`: another maker's controller in place of the drive. The relay runs it, and the energy meter is alone on the cable.
+        self.old = SimThirdPartyController(pv_kw=lambda t: self.pv_kw, clock=lambda: (time.monotonic() - t0) * SCALE) if old else None
         self.model = AltivarModel(pv_kw=lambda t: self.pv_kw, clock=lambda: t0 + (time.monotonic() - t0) * SCALE,
                                   factory=factory)
         self.model.regs[M.addr("ADD")] = 1
-        self.flow_meter = SimFlowMeter(lambda: self.model.water_m3)
+        self.flow_meter = SimFlowMeter(lambda: self.old.read_m3() if self.old else self.model.water_m3)
         self.chip = Chip()
         self.commands: list[tuple[int, float]] = []  # every control word the drive received, with its speed then
         self.mute = False  # True = the drive hears the board, but its answers do not arrive: a broken receive wire
@@ -171,7 +174,9 @@ class Bench:
         asyncio.set_event_loop(self._loop)
 
         async def main() -> None:
-            server = ModbusTcpServer(build_device(self.model, flow_meter=self.flow_meter, clock_chip=self.chip),
+            device = dc_meter_device(self.old, self.flow_meter, lambda: self.asked.append(time.monotonic())) if self.old else \
+                build_device(self.model, flow_meter=self.flow_meter, clock_chip=self.chip)
+            server = ModbusTcpServer(device,
                                      address=("127.0.0.1", self.modbus_port), framer=FramerType.RTU,
                                      trace_packet=lambda sending, data: b"" if sending and self.mute else data)
             await server.serve_forever(background=True)
@@ -231,6 +236,8 @@ class Bench:
                 os.killpg(self.proc.pid, signal.SIGKILL)  # start_new_session: the group is the emulator and nothing else
             self.proc.wait()
             self.proc = None
+            if self.old:
+                self.old.set(False)  # the relay drops with the board
             for k in sorted(self.closed()):  # without power every contactor drops, and there is no board left to say so
                 self.log += [f"coil {k} off", f"contact {k} open"]
         if self._sock:
@@ -250,6 +257,8 @@ class Bench:
         with contextlib.suppress(OSError, ValueError), sock.makefile("r", errors="replace") as f:
             for line in f:
                 line = line.rstrip()
+                if self.old and line in ("coil K1 on", "coil K1 off"):
+                    self.old.set(line.endswith("on"))
                 if line.startswith("@sinchai/"):
                     topic, _, body = line[1:].partition(" ")
                     with contextlib.suppress(json.JSONDecodeError):

@@ -276,7 +276,7 @@ export default function Home() {
             <div className="absolute left-[7px] top-2 bottom-2 w-[2px] bg-gradient-to-b from-se via-sun to-water md:left-0 md:right-0 md:top-[7px] md:bottom-auto md:h-[2px] md:w-auto md:bg-gradient-to-r" aria-hidden />
             {[
               ["Connected product", "Altivar Solar ATV320", "Runs the motor and says what is wrong when it stops. Its speed checks the water meter. The pump, the mill and the cutter each have their own settings in the drive, and only one can be switched on.", "bg-se"],
-              ["Edge control", "The controller", "A small box beside the drive. It keeps the paid plan when the network fails, checks the farmer's code, counts the water and stops a dry pump. Beside another maker's controller, a water meter and a relay do the drive's part.", "bg-sun"],
+              ["Edge control", "The controller", "A small box beside the drive. It keeps the paid plan when the network fails, checks the farmer's code, counts the water and stops a dry pump. It also works beside another maker's controller, and that is step one: " + (nums?.first_kit?.text ?? "a relay and two meters") + ".", "bg-sun"],
               ["Apps and analytics", "Planner, phone and receipts", "The plan from the sun forecast, the voice on the farmer's phone, the groundwater limit, and a receipt for every run.", "bg-water"],
             ].map(([layer, name, text, dot]) => (
               <li key={layer} className="relative pl-8 md:pl-0 md:pr-10 md:pt-8">

@@ -6,7 +6,7 @@ treats such a controller as a closed box and gives the Edge controller the same 
   * run / stop    a relay on the controller's remote-stop or tank-float input (a dry contact most
                   controllers already have); where there is none, a contactor in the controller's supply
   * power         an energy meter (Modbus RTU, DIN rail) or a CT clamp on the controller's input
-  * water         an optional pulse flow meter; without it, flow is read off the pump curve from power
+  * water         a pulse flow meter. Without one, flow is read off the pump curve from power, which a dry pump takes too
   * speed         not settable: the controller keeps its own MPPT
 
 Frequency is not measured. It is inferred from power through the pump's affinity curve so the
@@ -51,6 +51,7 @@ class EdgeKitAdapter:
     pump: PumpModel = field(default_factory=default_pump)
     min_kw: float = 0.05
     label: str = "Our controller beside another maker's"
+    knows_speed = False  # so its power cannot stand in for a silent water meter: a dry pump takes power too
     _last_m3: float | None = None
     _last_t: datetime | None = None
 
@@ -177,12 +178,12 @@ CAPABILITIES = [
     ("Slow the pump when a cloud comes", "Yes: the drive follows the panels by itself (its own MPPT); the platform only starts and stops it",
      "Yes, when the controller follows the panels by itself, as solar pump controllers do; the platform only starts and stops it"),
     ("Water metering for receipts", "Water meter with a pulse output; the drive's estimate stands in when it is silent",
-     "Energy meter and pump curve; a pulse flow meter is recommended"),
-    ("Dry-run cut-off", "Drive underload trip (ULF) plus our controller", "Only with the flow meter (or the controller's own sensor)"),
-    ("Fault codes explained to the operator", "Yes: LFT and the last 8 faults", "No codes: only 'told to run, drawing nothing'"),
+     "The same water meter; when it is silent the pump stops, because power alone does not prove that water comes"),
+    ("Dry-run cut-off", "Drive underload trip (ULF) plus our controller", "Three minutes of power without water, by the water meter"),
+    ("Fault codes explained to the operator", "Yes: LFT and the last 8 faults", "No codes: only 'told to run, taking no power'"),
     ("Fault finder", "Panels, friction and water table", "Panels only (friction and water table need the true speed)"),
     ("Flour mill and chaff cutter on the same drive", "Yes: one stored motor setup each, interlocked contactors",
      "No: needs a drive that stores several motor setups"),
     ("Battery packs from spare sun", "DC-side charger on the PV bus", "DC-side charger on the PV bus"),
-    ("Hardware beside the pump", "Our controller (ESP32 + RS-485)", "Our controller + energy meter + relay (+ flow meter)"),
+    ("Hardware beside the pump", "Our controller (ESP32 + RS-485)", "Our controller, an energy meter, a relay and the water meter"),
 ]

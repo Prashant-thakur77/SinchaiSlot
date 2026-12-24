@@ -27,6 +27,28 @@ settings:
   - {set: ITH, name: Motor thermal current, motors: each, value: "the current on the plate", factory: "the drive's own size", why: "With it the drive protects the motor against overload. It forgets the motor's heat when it loses power", page: "PKR47019 p.101, NVE41295 p.293"}
   - {set: CLI, name: Current limitation, motors: pump, value: "the current on the plate", factory: "1.5 times the drive's current", why: "Holds the motor at its rated current when hot panels give too little voltage. Mill and cutter keep the factory setting to start", page: "NVE41295 p.138"}
   - {set: TUN, name: Autotuning, motors: each, value: "Yes, once, motor cold and its contactor closed", factory: "not done", why: "Measures the motor with its cable. The motor may move: nobody near it", page: "PKR47019 p.178, NVE41295 p.124-125, p.293"}
+  - {set: INR, name: Ramp increment, motors: each, value: "0.1 s", factory: "0.1 s", raw: 1, factory_raw: 1, why: "The unit of the ramps below. With another one they would be ten times too fast or too slow", page: "NVE41295 p.104, p.212"}
+  - {set: ACC, name: Acceleration, motors: pump, value: "5.0 s", factory: "10.0 s", raw: [20, 50], set_raw: 50, factory_raw: 100, why: "The time from 0 to 50 Hz. The bearing of a water-filled motor runs on a film of water that is there only from 30 Hz up, and the motor's maker allows 3 s to get there. Another motor: look in its own booklet", page: "PKR47019 p.102, Grundfos MS6000 p.12"}
+  - {set: DEC, name: Deceleration, motors: pump, value: "5.0 s", factory: "10.0 s", raw: [20, 50], set_raw: 50, factory_raw: 100, why: "The same bearing: from 30 Hz to a stop in 3 s at most", page: "PKR47019 p.102, Grundfos MS6000 p.12"}
+  - {set: LSP, name: Low speed, motors: pump, value: "30 Hz, then up until water comes", factory: "0 Hz", raw: [300, 450], set_raw: 300, factory_raw: 0, why: "The lowest speed the motor's maker allows. Find the speed at which water comes in full sun and set that, never less than 30 Hz. Mill and cutter keep 0 Hz", page: "PKR47019 p.21, p.102, Grundfos MS6000 p.11"}
+  - {set: ACC, name: Acceleration, motors: mill and cutter, value: "10.0 s", factory: "10.0 s", raw: [50, 200], set_raw: 100, factory_raw: 100, why: "A heavy stone or knife wheel comes up slowly, with less current. These motors have ordinary bearings that do not mind", page: "PKR47019 p.102"}
+  - {set: DEC, name: Deceleration, motors: mill and cutter, value: "10.0 s", factory: "10.0 s", raw: [50, 100], set_raw: 100, factory_raw: 100, why: "Quicker, and the turning stone drives the voltage inside the drive up. Longer, and the motor still turns when a silent controller opens the contactors after 20 s", page: "PKR47019 p.102, p.134"}
   - {set: ULT, name: Underload delay, motors: pump, value: "20 s", factory: "0 s = off", raw: [1, 100], set_raw: 20, factory_raw: 0, why: "The drive's own stop for a dry well is off from the factory", page: "PKR47019 p.118-119"}
   - {set: "LUN, LUL, RMUD", name: "Underload curve, and the speed from which it counts", motors: pump, value: "measured here: between the torque with water and without flow; from the lowest speed that lifts water", factory: "50%, 0%, 0 Hz", why: "Set the motor law first. Then close the valve for a moment, with water in the well, and note the torque at 50 Hz and at the lowest speed that lifts water. A level switch in the well, on input ETF, is surer", page: "PKR47019 p.118-119"}
   - {set: "TTO, SLL", name: "Modbus time-out, response to silence", motors: each, value: "5 s, stop on the ramp", factory: "10 s, freewheel and fault", why: "The controller writes these two itself, at every start and for every motor", page: "NVE41308 p.33, p.66"}
+# What the controllers cannot read, because our register map has no address for it or because it is done with a screwdriver. The
+# electrician does it, in this order, and signs. Shown in design-pack.md.
+steps:
+  - {do: "Take out the wire bridge between STO and P24", why: "The drive comes with it. While it is in, no button and no switch can take the power from the motor through the drive", page: "PKR47019 p.62"}
+  - {do: "Connect the stop circuit in its place, with shielded cable that runs apart from the motor cables", why: "A noise or a rubbed-through wire must not hold the STO input on. The screen goes to earth", page: "NVE50467 p.79, p.80"}
+  - {do: "Set the safety relay to emergency stop with two channels and to monitored start: application selector 1, start selector 3", why: "It then answers to somebody who presses the reset and lets go, and not to a button that is stuck", page: "XPSUAF guide EIO0000003465 p.44, p.51, p.53"}
+  - {do: "Motor surge limitation (SVL) for the mill and the cutter: Yes, attenuation time (SOP) 6 µs", why: "From the factory it is off, which is right only up to 4 m of cable, or 10 m with a screen. With 6 µs up to 45 m will do for this drive. The pump has the sine filter instead", page: "NVE41295 p.139-141"}
+  - {do: "Leave the switching frequency (SFR) at 4 kHz", why: "The drive may not go higher with the surge limitation on, and the sine filter is chosen for it", page: "NVE41295 p.138"}
+  - {do: "Try every stop, with the sheet below", why: "A stop that nobody has tried is not a stop", page: "NVE50467 p.74, p.102"}
+# One line for each thing that stops the motor. `relay`: the safety relay lets go as well.
+stop_test:
+  - {what: "Stop button on the cabinet", relay: true}
+  - {what: "Stop button at the mill", relay: true}
+  - {what: "Stop button at the cutter", relay: true}
+  - {what: "Lockable switch at the mill", relay: false}
+  - {what: "Lockable switch at the cutter", relay: false}

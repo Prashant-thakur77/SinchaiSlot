@@ -1,6 +1,6 @@
 {
   "generated_by": "make proof (services/sim/sinchai_sim/proof.py)",
-  "generated_at": "2026-12-25T03:43:40+05:30",
+  "generated_at": "2026-12-25T03:50:29+05:30",
   "runtime_s": 691.7,
   "labels": {
     "weather": "REAL: NASA POWER hourly, Samastipur, 2016-2025",
@@ -5508,7 +5508,7 @@
     }
   },
   "money": {
-    "kit_rs": 216078,
+    "kit_rs": 241920,
     "payback": [
       {
         "key": "notebook",
@@ -5553,50 +5553,50 @@
       {
         "key": "laid",
         "what": "Both steps at once: full kit, mill and cutter, pipe laid",
-        "rs": 298678,
+        "rs": 324520,
         "cash_rs": 61508,
-        "years": 4.9,
-        "after_loan_rs": 158
+        "years": 5.3,
+        "after_loan_rs": -5150
       },
       {
         "key": "piped",
         "what": "The same, and 300 m of buried pipe",
-        "rs": 418678,
+        "rs": 444520,
         "cash_rs": 61508,
-        "years": 6.8,
-        "after_loan_rs": -24491
+        "years": 7.2,
+        "after_loan_rs": -29799
       },
       {
         "key": "hired",
         "what": "The same with the pipe, for a group that pays an operator",
-        "rs": 418678,
+        "rs": 444520,
         "cash_rs": 41656,
-        "years": 10.1,
-        "after_loan_rs": -44343
+        "years": 10.7,
+        "after_loan_rs": -49651
       },
       {
         "key": "together",
         "what": "The same group, counting also what its farmers save on water",
-        "rs": 418678,
+        "rs": 444520,
         "cash_rs": 81231,
-        "years": 5.2,
-        "after_loan_rs": -4768
+        "years": 5.5,
+        "after_loan_rs": -10076
       },
       {
         "key": "step_two",
         "what": "Step two alone: what it costs and brings on top of step one",
-        "rs": 262549,
+        "rs": 288391,
         "cash_rs": 24188,
-        "years": 10.9,
-        "after_loan_rs": -29741
+        "years": 11.9,
+        "after_loan_rs": -35049
       },
       {
         "key": "small",
         "what": "Both steps for a small group, 3 ha and 17 farmers, pipe laid",
-        "rs": 298678,
+        "rs": 324520,
         "cash_rs": 24683,
-        "years": 12.1,
-        "after_loan_rs": -36667
+        "years": 13.1,
+        "after_loan_rs": -41975
       }
     ],
     "extra_over_hourly_rs": 2411,
@@ -5609,7 +5609,7 @@
         "cheaper_than_hourly_solar": 0.379,
         "owner_cash_rs": 41656,
         "vs_hourly_seller_rs": -17441,
-        "everything_paid_back_years": 10.1
+        "everything_paid_back_years": 10.7
       },
       {
         "tariff": 3.5,
@@ -5617,7 +5617,7 @@
         "cheaper_than_hourly_solar": 0.275,
         "owner_cash_rs": 51581,
         "vs_hourly_seller_rs": -7516,
-        "everything_paid_back_years": 8.1
+        "everything_paid_back_years": 8.6
       },
       {
         "tariff": 4.0,
@@ -5625,7 +5625,7 @@
         "cheaper_than_hourly_solar": 0.171,
         "owner_cash_rs": 61508,
         "vs_hourly_seller_rs": 2411,
-        "everything_paid_back_years": 6.8
+        "everything_paid_back_years": 7.2
       }
     ],
     "tariff_that_equals_hourly_selling": 3.9,
@@ -5724,25 +5724,36 @@
       },
       {
         "part": "Contactor 12 A 3-pole with 24 V DC coil",
-        "ref": "LC1D12BL",
+        "ref": "LC1D12BD",
         "make": "Schneider Electric",
         "qty": 3,
-        "rs": 6315,
+        "rs": 3101.69,
         "kind": "listed",
-        "seen": "price list",
-        "source": "https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf",
-        "why": "One per motor. The drive gives 9.5 A, so the 9 A size is too small. There is no mains at the pump, so the coil is for 24 V DC. Its built-in 1NC tells the controller whether it is really open; its 1NO holds it in, through the drive's relay R2, until the motor stands"
+        "seen": "shop price",
+        "source": "https://eshop.se.com/in/tesys-12a-3p-contactor-with-24v-dc-control.html",
+        "why": "One per motor. The drive gives 9.5 A, so the 9 A size is too small. There is no mains at the pump, so the coil is for 24 V DC. Its built-in 1NC opens and closes with the poles (mirror contact): on the pump's contactor it reports to the controller, on the other two to the safety relay. Its 1NO holds it in, through the drive's relay R2, until the motor stands. The price is the maker's own, 3,660 with tax; the page did not have it in stock. Not the low-consumption LC1D12BL: that coil carries only a block with two contacts"
       },
       {
         "part": "Auxiliary contacts 2NC",
         "ref": "LADN02",
         "make": "Schneider Electric",
-        "qty": 3,
+        "qty": 1,
         "rs": 1065,
         "kind": "listed",
         "seen": "price list",
         "source": "https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf",
-        "why": "One contact in the coil circuit of each of the other two contactors, so only one can close"
+        "why": "On the pump's contactor: one contact in the coil circuit of each of the other two, so only one can close"
+      },
+      {
+        "part": "Auxiliary contacts 4NC",
+        "ref": "LADN04",
+        "make": "Schneider Electric",
+        "qty": 2,
+        "rs": 2555,
+        "kind": "listed",
+        "seen": "price list",
+        "source": "https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf",
+        "why": "On the contactors of the mill and the cutter: two contacts to block the others, one to tell the controller whether it is really open, one spare"
       },
       {
         "part": "Relay 24 V DC with socket",
@@ -5774,7 +5785,7 @@
         "rs": 8000,
         "kind": "allowance",
         "source": "",
-        "why": "Coils, controller, meter, insulation monitor, horn and fan. There is no mains at the pump; this one starts at 147 V, before the drive does"
+        "why": "Coils, safety relay, controller, meter, insulation monitor, horn and fan. There is no mains at the pump; this one starts at 147 V, before the drive does"
       },
       {
         "part": "Relay driver with 8 outputs",
@@ -5788,6 +5799,17 @@
         "why": "The controller's pins give 3.3 V, the five relay coils need 24 V"
       },
       {
+        "part": "Four isolated inputs for 24 V signals",
+        "ref": "PC817 module",
+        "make": "other",
+        "qty": 1,
+        "rs": 176,
+        "kind": "listed",
+        "seen": "shop price",
+        "source": "https://www.dnatechindia.com/pc817-4-channel-optocoupler-isolation-module-buy-in-india.html",
+        "why": "Between the three contactors' own contacts and the ready button on one side and the controller on the other. A contactor's contact needs at least 17 V and 5 mA to be sure; the controller's pins have 3.3 V"
+      },
+      {
         "part": "Emergency stop",
         "ref": "XB5AS542N",
         "make": "Schneider Electric",
@@ -5796,7 +5818,39 @@
         "kind": "listed",
         "seen": "price list",
         "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
-        "why": "On the cabinet, at the mill and at the cutter, in series to the drive's STO input, not to software (PKR47019 p.84)"
+        "why": "On the cabinet, at the mill and at the cutter. The first contact of all three is in series to the drive's STO input, not to software (PKR47019 p.84)"
+      },
+      {
+        "part": "Contact block 1NC, two more for each emergency stop",
+        "ref": "ZBE102N",
+        "make": "Schneider Electric",
+        "qty": 6,
+        "rs": 166,
+        "kind": "listed",
+        "seen": "price list",
+        "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+        "why": "The two channels of the safety relay. Check that three contacts fit in the yellow housing"
+      },
+      {
+        "part": "Safety relay 24 V DC with manual reset",
+        "ref": "XPSUAF13AP",
+        "make": "Schneider Electric",
+        "qty": 1,
+        "rs": 16400,
+        "kind": "allowance",
+        "source": "",
+        "why": "Cuts the coils of mill and cutter at every stop and at every sunset, and gives them back only when somebody presses the reset. The sum is the price of its predecessor XPSAF5130 on a seller's page in India (16,399 without tax); a shop in Germany asks 123.55 euros with tax for this one"
+      },
+      {
+        "part": "Button blue for the reset",
+        "ref": "XB5AA61N",
+        "make": "Schneider Electric",
+        "qty": 1,
+        "rs": 252,
+        "kind": "listed",
+        "seen": "price list",
+        "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+        "why": "For the safety relay. Beside the ready button, with both machines in view and out of reach of the hopper and the mouth"
       },
       {
         "part": "Housing for an emergency stop yellow",
@@ -5843,11 +5897,11 @@
         "why": "Beside the mill and the cutter: neither starts before somebody there has pressed it"
       },
       {
-        "part": "Box for the ready button",
-        "ref": "XALD01",
+        "part": "Box for the ready and the reset button",
+        "ref": "XALD02",
         "make": "Schneider Electric",
         "qty": 1,
-        "rs": 985,
+        "rs": 1221,
         "kind": "listed",
         "seen": "price list",
         "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
@@ -5971,24 +6025,24 @@
         "why": "Asked for where a load with inertia is slowed down on solar power alone, as a stone mill is: 1200 V and 40 A at least (PKR47019 p.135-136)"
       },
       {
-        "part": "Output filter for long motor cable",
+        "part": "Sine filter about 10 A 415 V in its own box",
         "ref": "",
-        "make": "Schneider Electric",
+        "make": "other",
         "qty": 1,
-        "rs": 8000,
+        "rs": 15000,
         "kind": "allowance",
         "source": "",
-        "why": "Keeps the voltage slope at the motor inside the MNRE draft; question open with Schneider"
+        "why": "In the pump's cable, right behind its contactor. The pump motor allows 850 V between two phases (Grundfos MS6000 p.12), the drive can give twice the voltage of the panels. Schneider's catalogue lists no sine filter for the ATV320, so this is a filter of another maker until Schneider has answered. The sum is what a 22 kW one costs on a seller's page in India"
       },
       {
         "part": "Control cable to the two machines",
         "ref": "",
         "make": "other",
         "qty": 1,
-        "rs": 2500,
+        "rs": 6000,
         "kind": "allowance",
         "source": "",
-        "why": "About 50 m with six cores: the stop circuit, the ready button and the horn"
+        "why": "About 50 m with ten cores for the safety relay, the reset, the ready button and the horn, and beside it 50 m of a shielded pair for the STO input"
       },
       {
         "part": "Cable glands and earthing",
@@ -6012,9 +6066,9 @@
       }
     ],
     "gst": 0.18,
-    "listed_rs": 104617,
-    "allowance_rs": 78500,
-    "total_rs": 216078,
+    "listed_rs": 99617,
+    "allowance_rs": 105400,
+    "total_rs": 241920,
     "beside_the_kit": [
       {
         "item": "mill",
@@ -6046,7 +6100,7 @@
     ],
     "machines_rs": 82600,
     "pipe_rs": 120000,
-    "everything_rs": 418678,
+    "everything_rs": 444520,
     "first": {
       "parts": [
         {
@@ -6231,7 +6285,7 @@
       "allowance_rs": 19988,
       "meter_rs": 19470
     },
-    "step_two_rs": 262549
+    "step_two_rs": 288391
   },
   "by_year": {
     "2024": {
@@ -10824,7 +10878,7 @@
     "diesel_l_avoided_D": 989.4,
     "co2_kg_avoided_D": 2616.3,
     "farmers_save_rs_per_ha": 2418.0,
-    "kit_rs": 216078,
+    "kit_rs": 241920,
     "forecast_skill_vs_persistence": 0.353
   },
   "what_if": [
@@ -10984,7 +11038,7 @@
     "It has not run in a village. The farmers, the drive and the phone line in the demo are simulated.",
     "Cheap farm power is the biggest risk. The state counts 7.76 lakh farm connections at \u20b90.55 a unit, and 1,408 of 1,555 planned farm lines are built (its own page, without a date). If half of the buyers get their own connection the owner keeps about \u20b945,000 a year. We would start only where no farm line is in reach.",
     "A small group needs no planner. With 3 ha and 17 families a plain queue finishes 100% of fields and we 96%, and water alone does not cover the upkeep. Our rules finish more fields from about 13 ha on.",
-    "The mill does not pay for the big kit by itself. Step two brings about \u20b924,000 a year more for \u20b92,63,000: 11 years, or 7 where 85 kg of grain come a day and not 40. And few owners run a second machine from a solar pump: 1 of 51 in a survey of 2023.",
+    "The mill does not pay for the big kit by itself. Step two brings about \u20b924,000 a year more for \u20b92,88,000: 12 years, or 8 where 85 kg of grain come a day and not 40. And few owners run a second machine from a solar pump: 1 of 51 in a survey of 2023.",
     "The biggest fields lose. Of the biggest quarter 17% get no solar water, against 7% in a queue, because a big field seldom fits between the others in three days. Of the smallest quarter 99% are finished, against 91%.",
     "Saying no costs something. 6% of requests get no solar water, in the busiest weeks; without the yes or no it would be 4%. In return 1% are left half watered and not 4%, and whoever hears a no can hire a pump the same day.",
     "Pumps compete. In the village of the field paper seven solar pumps sell water and most buyers changed the seller from one year to the next. Our simulation gives every pump its own buyers and sends whoever we refuse to a diesel pump.",

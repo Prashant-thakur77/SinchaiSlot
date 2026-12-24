@@ -22,6 +22,10 @@ ROOT = Path(__file__).resolve().parents[3]
 MANUAL = "PKR47019.03"
 COPPER_OHM_KM = {2.5: 7.41, 4: 4.61, 6: 3.08, 10: 1.83}  # class 5 copper at 20 degC, IEC 60228 class 2 values
 INSULATION_PAPER = "https://www.osti.gov/servlets/purl/1313071"
+STO_MANUAL = "NVE50467"  # Schneider's safety functions manual for the ATV320, 04/2019
+RELAY_GUIDE = "EIO0000003465"  # user guide of the safety relay XPSUAF, 11/2020
+DRIVE_GUIDE = "NVE41295"  # programming manual of the ATV320
+MOTOR_BOOK = "https://api.grundfos.com/literature/Grundfosliterature-5269326.pdf"
 PANEL_SHEET = "https://communityarchive.victronenergy.com/storage/attachments/sp-series-315-350-p72-data-sheet-v3-0-2018.pdf"
 PANEL_550_SHEET = "https://www.tatapowersolar.com/wp-content/themes/tpsolar/assets/pdf/TP540HG10B-(Glass-Glass).pdf"
 MACHINE_SWITCH_A = 16  # VCF01GE, thermal current in its box
@@ -77,7 +81,8 @@ class Site:
     machine_cable_m: float = 25
     cable_mm2: float = 4
     fan_m3h: float = 160
-    other_heat_w: float = 30  # beside the drive: supply, coils, relays and controller 20, blocking diode 10
+    other_heat_w: float = 36  # beside the drive: supply, one coil, safety relay, relays and controller 26, blocking diode 10
+    motor_peak_v: float = 850  # between two phases at the pump motor's terminals, the same booklet p.12
     sun_on_cabinet_w: float = 250  # 1000 W/m2 on about 0.5 m2 of a 600 x 800 x 300 mm cabinet, half of it taken in by light grey paint
     roof_lets_through: float = 0.1  # what still reaches it under a shade roof
 
@@ -176,8 +181,15 @@ def hot_noon(panel: Panel, drive: Drive, site: Site, panels: int) -> HotNoon:
 
 SUPPLY_SHEET = "Mean Well DDRH-60 data sheet, 31 March 2026"
 SUPPLY_STARTS_V, SUPPLY_W = 147, 60
-LOAD_24V = {"one contactor coil": 2.4, "relays": 2.5, "controller with 4G": 10.0, "water meter": 10.0, "fan": 10.0,
+LOAD_24V = {"one contactor coil": 5.4, "safety relay": 2.0, "isolated inputs": 1.0, "relays": 2.5, "controller with 4G": 10.0, "water meter": 10.0, "fan": 10.0,
             "insulation monitor": 3.0, "clock chip and keypad": 0.5, "horn, 5 seconds at a start": 13.0}
+
+
+def peak_v(panels: int, panel: Panel, site: Site) -> tuple[float, float]:
+    """How high the voltage between two phases can jump at a motor without a filter: twice the voltage of the string (NVE41295
+    p.140), at the hottest noon and on the coldest morning, while the panels work."""
+    at = lambda cell_c: panels * panel.vmp * (1 + panel.pmax_pct_c / 100 * (cell_c - 25))  # noqa: E731
+    return 2 * at(site.hottest_c + site.cell_rise_c), 2 * at(site.coldest_c)
 
 
 def checks(panel: Panel | None = None, drive: Drive | None = None, site: Site | None = None, panels: int = 15) -> list[Check]:
@@ -185,7 +197,11 @@ def checks(panel: Panel | None = None, drive: Drive | None = None, site: Site | 
     cold, hot = string_voltages(panels, panel, site)
     noon = hot_noon(panel, drive, site, panels)
     motor_a, most_a = noon.motor_a, largest_plate_a(drive, site)
-    qty = {x["ref"]: x["qty"] for x in bom()["parts"]}
+    parts = bom()["parts"]
+    qty = {x["ref"]: x["qty"] for x in parts}
+    buttons, blocks = qty.get("XB5AS542N", 0), qty.get("ZBE102N", 0)
+    filtered = any(x["part"].startswith("Sine filter") for x in parts)
+    peak = peak_v(panels, panel, site)[0]
     inside, left = cabinet(drive, site)
     drop = cable_drop_pct(motor_a, site.pump_cable_m, site.cable_mm2, site.motor_v)
     longest = max(site.pump_cable_m, site.machine_cable_m)
@@ -199,18 +215,25 @@ def checks(panel: Panel | None = None, drive: Drive | None = None, site: Site | 
         Check("Mill motor current, on the plate of our example", f"{site.mill_plate_a:.1f} A", f"at most {most_a} A", site.mill_plate_a <= most_a, f"{MANUAL} p.23, p.32"),
         Check("Power at the hottest noon, motor held at its rated current", f"{noon.kw_by_current:.1f} kW at {noon.volts:.0f} V",
               f"at least 90% of the {noon.kw_by_sun:.1f} kW the sun gives then", noon.kw_by_current >= 0.9 * noon.kw_by_sun, "sum below the table"),
-        Check("Contactor size for that current", "12 A (LC1D12BL)", f"at least {drive.out_a} A", drive.out_a <= 12, "Schneider TeSys D, AC-3 rating"),
-        Check("Closed-when-off contacts on each contactor", "3 (1 built in, 2 on LADN02)", "2 to block the others, 1 to report", True, "Schneider price list, June 2026"),
+        Check("Contactor size for that current", "12 A (LC1D12BD)", f"at least {drive.out_a} A", drive.out_a <= 12, "Schneider TeSys D, AC-3 rating"),
+        Check("Closed-when-off contacts on each contactor", "pump 3 (1 built in, 2 on LADN02), mill and cutter 5 (1 built in, 4 on LADN04)",
+              "2 to block the others and 1 to report; mill and cutter 1 more for the reset of the safety relay",
+              qty.get("LADN02", 0) >= 1 and qty.get("LADN04", 0) >= 2, "Schneider price list, June 2026"),
         Check("24 V supply when the sun comes up", f"on from {SUPPLY_STARTS_V} V", f"before the drive, {drive.dc_min_v:.0f} V", drive.dc_min_v > SUPPLY_STARTS_V, SUPPLY_SHEET),
         Check("Load on the 24 V supply", f"about {sum(LOAD_24V.values()):.0f} W", f"at most {SUPPLY_W} W", sum(LOAD_24V.values()) <= SUPPLY_W, "our estimate for each part"),
         Check("Air inside the cabinet on the hottest day, under a shade roof", f"{inside:.1f} °C, {left:.1f} A left",
               f"at least the motor's {motor_a:.1f} A", left >= motor_a, p(23)),
         Check("Voltage lost in the pump cable", f"{drop:.1f}%", "at most 3%", drop <= 3, "design rule"),
         Check("Stops at the machines that are fed by hand", f"{qty.get('XALK01', 0)} emergency stops, {qty.get('VCF01GE', 0)} lockable switches",
-              "one of each at the mill and at the cutter", min(qty.get("XALK01", 0), qty.get("VCF01GE", 0), qty.get("VZ7", 0), qty.get("XB5AS542N", 0) - 1) >= 2, p(84)),
+              "one of each at the mill and at the cutter", min(qty.get("XALK01", 0), qty.get("VCF01GE", 0), qty.get("VZ7", 0), buttons - 1) >= 2, p(84)),
+        Check("Second way to stop the mill and the cutter", f"{qty.get('XPSUAF13AP', 0)} safety relay with {qty.get('XB5AA61N', 0)} reset button, {blocks} contacts in {buttons} buttons",
+              "one relay, one reset, two contacts in each button", qty.get("XPSUAF13AP", 0) >= 1 and qty.get("XB5AA61N", 0) >= 1 and blocks >= 2 * buttons > 0,
+              f"{STO_MANUAL} p.72, {RELAY_GUIDE} p.24"),
         Check("Lockable switch at a machine", f"{MACHINE_SWITCH_A} A (VCF01GE)", f"at least the {drive.start_a} A of a start", drive.start_a <= MACHINE_SWITCH_A, "Schneider price list, June 2026"),
         Check("A press of the ready button counts for", f"{READY_MIN} minutes", "at most 2 minutes: whoever pressed is still there", READY_MIN <= 2, "design rule"),
-        Check("Longest motor cable", f"{longest:.0f} m", f"output filter needed beyond {drive.filter_beyond_m:.0f} m", longest <= drive.filter_beyond_m, p(73)),
+        Check("Longest motor cable", f"{longest:.0f} m", f"for the drive: output filter needed beyond {drive.filter_beyond_m:.0f} m", longest <= drive.filter_beyond_m, p(73)),
+        Check("Voltage peaks at the pump motor", f"up to {peak:.0f} V between two phases without a filter; " + ("a sine filter is in the kit" if filtered else "no sine filter in the kit"),
+              f"at most {site.motor_peak_v:.0f} V, so the filter is needed", peak <= site.motor_peak_v or filtered, f"{DRIVE_GUIDE} p.140, Grundfos MS6000 booklet p.12"),
     ]
 
 
@@ -226,8 +249,8 @@ MNRE = [
      "Readings, energy and litres are sent, and one reading a minute is kept for more than five days without a network. The board's 4G modem is driven by the framework's own PPP support, which is compiled and has never run on a board; Wi-Fi to a 4G router is the other way"),
     ("150% torque for 30 seconds for mills and cutters", "clause 6, p.10", "partly",
      "The drive gives 14.3 A for up to 60 seconds, 150% of its rated current (PKR47019.03 p.32); still to be shown with a loaded mill"),
-    ("Voltage slope of 10 V/µs at most, or a clean sine", "clause 7, p.10", "no",
-     "A drive without a sine filter will probably not meet this. First question for Schneider, below"),
+    ("Voltage slope of 10 V/µs at most, or a clean sine", "clause 7, p.10", "partly",
+     "The pump gets a sine filter; which one is the first question for Schneider, below. The mill and the cutter are fed by the drive without one"),
     ("Conversion 94%, tracking 97 to 98%", "clauses 5.1 to 5.3, pp.8-9", "partly", "To be read from Schneider's test report"),
     ("Two single-phase outputs as well", "Annexure I, p.17", "no", "Our design has three-phase machines only. Clause 6 and Annexure I of the draft do not agree on this"),
 ]
@@ -261,6 +284,8 @@ def markdown(d: dict) -> str:
     in_shade, shade_a = cabinet(drive, site)
     most, most_next = largest_plate_a(drive, site), largest_plate_a(BIGGER, site)
     heat, sun = drive.loss_w + site.other_heat_w, site.sun_on_cabinet_w
+    peak_hot, peak_cold = peak_v(15, panel, site)
+    filter_pct = 8 * site.plate_a / 15  # Schneider's 15 A sine filter VW3A5402: below 8% at its rated current, data sheet
     out = ["# Design pack: one Altivar Solar drive for a pump, a mill and a chaff cutter", "",
            "For the electrician and the engineer who check the design. Nothing here has been built or tested on hardware yet. "
            "Limits are from Schneider's Altivar Solar ATV320 manual, PKR47019.03 (11/2024); temperatures are the coldest and hottest "
@@ -268,29 +293,52 @@ def markdown(d: dict) -> str:
            "## Wiring, from sun to motor", "",
            "```", "15 panels in one string (5.03 kWp)",
            "  -> DC isolator (A9N61690) -> 25 A gR/gS fuses -> surge protection -> blocking diode (1200 V, 40 A or more) -> drive ATV320U40N4C412",
-           "       |-> 4 A fuse -> 24 V supply DDRH-60-24: contactor coils, controller, water meter, insulation monitor, horn, fan (no mains needed)",
+           "       |-> 4 A fuse -> 24 V supply DDRH-60-24: contactor coils, safety relay, controller, water meter, insulation monitor, horn, fan (no mains needed)",
            "       |-> insulation monitor between both poles and earth -> its alarm contact -> drive input set as external error",
            "       |-> battery charger, on the DC side, only when the drive is not tracking the sun",
            "drive output -> K1 pump | K2 mill | K3 chaff cutter   (one closed at a time)",
            "drive <- Modbus RTU, isolated RS-485 -> controller (ESP32-S3) -> 4G",
+           "K1 -> sine filter -> pump motor",
            "K2 -> lockable switch at the mill (VCF01GE) -> mill motor;  K3 -> lockable switch at the cutter (VCF01GE) -> cutter motor",
            "each coil <- relay <- driver chip ULN2803A <- controller, through a closed-when-off contact of each of the other two contactors",
            "each coil <- also: its own closed-when-on contact in series with the drive's relay R2 (\"drive running\")",
-           "drive terminal P24 -> stop button on the cabinet -> stop button at the mill -> stop button at the cutter",
+           "take out: the factory's wire bridge between STO and P24 (PKR47019.03 p.62)",
+           "stop 1: drive terminal P24 -> stop button on the cabinet -> at the mill -> at the cutter",
            "           -> contact of the mill's switch -> contact of the cutter's switch -> drive STO input, no software in between",
-           "water meter pulses, ready button at the mill and the cutter (a press counts for 2 minutes), keypad on the door, clock chip -> controller",
+           "           shielded pair, screen earthed, apart from the motor cables",
+           "stop 2: safety relay XPSUAF13AP -> S11-S12 through a second contact of all three buttons, S21-S22 through a third one",
+           "           its outputs 13-14 and 23-24 -> the 24 V of the coils of K2 and K3, also of the wire that holds them in",
+           "           its start input Y1-Y2 <- blue reset button <- the built-in closed-when-off contacts of K2 and K3",
+           "24 V -> safety relay 33-34 -> ready button at the mill and the cutter (a press counts for 2 minutes) -> isolated input -> controller",
+           "24 V -> closed-when-off contact of each contactor (K1 built in, K2 and K3 on LADN04) -> isolated input (PC817) -> controller",
+           "water meter pulses, keypad on the door, clock chip -> controller",
            "horn <- relay <- controller, 5 seconds before the mill or the cutter moves",
            "cabinet, drive, motors and panel frames -> one earth bar; neither pole of the panels is earthed", "```", "",
            "The STO input takes the motor's power away but not the voltage inside the drive: before anybody opens the cabinet, the DC "
            "isolator is opened and the drive is left to discharge.", "",
            f"**A stop within reach of the hands.** The manual asks for an emergency stop within reach of everybody at the machine ({MANUAL} p.84), and the "
            "cabinet can be 25 m away. So the mill and the cutter each have their own red button in a yellow box, within an arm's length of the hopper or the mouth, and a "
-           "switch in the motor's cable that takes a padlock. All three buttons and one contact of each switch are in series in the wire to the STO input. "
+           "switch in the motor's cable that takes a padlock. All three buttons and one contact of each switch are in series in the wire to the STO input. **The drive comes with a "
+           f"wire bridge between STO and P24 ({MANUAL} p.62). It has to be taken out: with it in, no button and no switch can stop the drive.** "
            "The contact (VZ7, late make) opens before the switch's own poles do, so the drive has let go by then; check that on the part. Before somebody dresses the stones "
-           "or clears the knife, they switch off and put their own lock on. While one of the two switches is locked, nothing runs, the pump neither. "
-           "After any stop nothing starts until somebody resets it.", "",
+           "or clears the knife, they switch off and put their own lock on. While one of the two switches is locked, nothing runs, the pump neither.", "",
+           "**Two ways to stop the mill and the cutter.** STO alone is a stop of category 0 with SIL 2 and PL d "
+           f"({STO_MANUAL} p.25). The same page says that the machine must not start again by itself when the stop is released, also after the power was away. For that it wants a safety module at a "
+           "machine (p.74), and where the supply goes and comes back (p.72). A solar supply does that every evening. So a safety relay (XPSUAF13AP, up to PL e, "
+           f"{RELAY_GUIDE} p.24) watches a second and a third contact in each button and cuts the 24 V of the coils of mill and cutter. It gives them back only when somebody presses the blue "
+           "reset button, and only if both contactors have really opened. The two ways share only the heads of the buttons: contacts, cables and 24 V are separate. STO takes the current away in less than 10 ms, before the contactor "
+           "opens, so the contacts part without load. The [risk assessment](risk.md) says which level each machine needs and what is left to do.", "",
+           "- *Every morning* the relay waits for the reset, so the first mill or cutter hour of the day needs somebody who looks at both machines and presses blue, then the ready button. "
+           "The ready button gets its 24 V through the relay, so without the reset a press does nothing.",
+           "- *After an emergency stop:* pull the button out, look, press blue, then reset the controller at the keypad (0 and #) or by phone, then press ready. The phone alone cannot start a machine.",
+           "- *The pump* starts by plan, also in the morning when nobody is there. It hangs in the borewell where no hand gets to it, so it has STO and not the relay. This holds for a submersible "
+           "pump only: one with an open shaft or a belt goes behind the relay like the mill. That is our reading of p.74, and question 8 below asks Schneider. If they or the person who signs want the "
+           "relay in the STO wire as well, its third contact goes there, and the pump too then needs a press every morning.",
+           "- *After fitting* the controllers start neither mill nor cutter before the drive has reported STO once (`stop_not_seen`). That finds a bridge that is still in, but only once. It does not replace the sheet below.", "",
            "A stop is not a brake. STO lets the motor run out by itself, and a pair of stones goes on turning. How long is to be measured at each machine and written beside "
            "the button. The hopper and the mouth need their guards all the same, so that a hand cannot reach the stones or the knife.", "",
+           "**Signals to the controller.** The contacts of a contactor need at least 17 V and 5 mA to be sure (data sheet LC1D12BD), and the controller's pins have 3.3 V. So these contacts and the ready "
+           "button work at 24 V, and four optocouplers pass them on. Each input should take 10 mA; if the board takes less, put 2.2 kΩ beside it. A broken wire reads as a closed contactor, and then nothing starts.", "",
            "**What drives the relays.** A pin of the controller gives 3.3 V, a relay coil needs 24 V and about half a watt. Between them sits a "
            "ULN2803A: eight transistors that pull a coil to 0 V, with the diodes that take the coil's kick. Five are used: K1, K2, K3, the horn and the charger. While the "
            "controller starts, its pins float and the chip's own resistors keep every relay off.", "",
@@ -323,11 +371,20 @@ def markdown(d: dict) -> str:
             f"{100 * (1 - noon.m3h_by_current / noon.m3h_by_sun):.0f}% of the water in that hour and less in every cooler one. The mill and the cutter have their own "
             "settings in the drive: ITH as on their plates, but CLI as it comes, because they need the higher current for a few seconds to start. "
             f"A longer string is not possible: {longest} panels is the limit on a cold morning. A motor wound for a lower voltage gives its full power at this noon too, "
-            f"but takes more current for it, so it needs the next size of drive (see below).", "",
+            f"but takes more current for it, so it needs the next size of drive (see below). The sine filter takes a few volts too: Schneider's 15 A filter for larger drives up to 8% at its "
+            f"full current (data sheet VW3A5402), which would be about {filter_pct:.0f}% at {site.plate_a} A and as much less power in this hour. That is not in these sums.", "",
             f"**Heat in the cabinet.** The drive gives off {drive.loss_w:.0f} W (p.55) and the rest about {site.other_heat_w:.0f} W. The fan moves {site.fan_m3h:.0f} m³/h, and "
             f"3.1 m³/h carry one watt for each degree. Sun on the cabinet adds about {sun:.0f} W (0.5 m² at 1,000 W/m², half of it taken in by light grey paint): "
             f"{site.hottest_c} + 3.1 × {heat + sun:.0f} / {site.fan_m3h:.0f} = {open_air:.1f} °C, and the drive may then give only {open_a:.1f} A. Under a "
-            f"shade roof a tenth of that sun is left: {in_shade:.1f} °C and {shade_a:.1f} A, against the motor's {noon.motor_a:.1f} A. So the roof is on the parts list.", "",
+            f"shade roof a tenth of that sun is left: {in_shade:.1f} °C and {shade_a:.1f} A, against the motor's {noon.motor_a:.1f} A. So the roof is on the parts list. "
+            "The sine filter is warm too and has its own ventilated box under the same roof.", "",
+            f"**Voltage peaks at the motors.** The drive makes its output from pulses as high as the voltage of the panels, and at the end of a long cable a pulse can jump to twice that "
+            f"(NVE41295 p.140): {peak_hot:.0f} V at the hottest noon and about {round(peak_cold, -1):,.0f} V on the coldest morning. The windings of a water-filled motor are the most sensitive. The maker of our example "
+            f"allows {site.motor_peak_v:.0f} V between two phases, always advises a sine filter, and without one allows no more than 400 V DC even in front of its own converters "
+            f"([Grundfos MS6000 booklet]({MOTOR_BOOK}), p.12). So the 40 m of cable are short enough for the drive and not good enough for the motor, and the **sine filter is a fixed part of the kit**. It sits behind "
+            "the pump's contactor, so the mill and the cutter do not run through it. Schneider's ATV320 catalogue lists motor chokes only (VW3A4552, DIA2ED2160311EN p.41), which make the pulses less steep and "
+            "do not promise 850 V. Its sine filter VW3A5402 is listed for other drives.", "",
+            "For the mill and the cutter order motors with insulation made for a drive, and ask the maker how many volts between two phases they take. The drive's own surge limitation (SVL) is switched on for them.", "",
             "## Which motor this drive can carry", "",
             f"Read the full-load current on the motor's plate, at the voltage it is wired for, before anything is ordered. An {drive.ref} carries **up to {most:.1f} A**: "
             f"its {drive.out_a} A ({MANUAL} p.32), less 2% for each degree over {drive.full_current_to_c:.0f} °C in the cabinet (p.23), on the hottest day under the shade roof. "
@@ -370,13 +427,26 @@ def markdown(d: dict) -> str:
             "Before every start the controller reads the settings marked \"yes\". If one is wrong it starts nothing and reports which one, what it reads and what it needs (`drive_not_set_up`). "
             "The electrician corrects it, resets, and the controller names the next, or starts. The numbers from the plate it cannot check: it does not know the plate.", "",
             "**Autotuning** needs the motor connected: ask for the machine, let the controller close its contactor, press the stop, tune at the keypad, reset. For the pump, the mill and the cutter in turn.", "",
+            "**What the controllers cannot read.** The electrician does this in the order given:", "",
+            "| Step | Why | Manual |", "|---|---|---|",
+            *(f"| {x['do']} | {x['why']} | {x['page']} |" for x in commissioning.steps()), "",
+            "**Test sheet for the stops.** Fill it in before the first use, after every work in the cabinet or on the control cable, and once a year. Nobody stands at the hopper or the mouth, and the mill runs "
+            "empty. Each line is tried twice. First with the pump running: only the STO input can stop it, so this finds a bridge that is still in. Then with the mill, and for the cutter's button and switch with the "
+            "cutter: both ways have to work, and the drive has to say so itself, because the relay alone would also stop the machine.", "",
+            "| Press or open | Pump running: motor lets go, drive shows STO | Machine running: motor lets go, drive shows STO | Its contactor drops and stays open until the blue reset | Seconds until the machine stands | Date and signature |",
+            "|---|---|---|---|---|---|",
+            *(f"| {x['what']} | | | {'' if x['relay'] else 'does not apply'} | | |" for x in commissioning.stop_test()), "",
+            "Then three more: switch the panels off and on again, and mill and cutter must not start before the blue reset; hold the blue button down, press a stop button and pull it out again, and the relay must stay off; "
+            "take one wire off S12 and then one off S22, and the relay must let go each time.", "",
             "**Who checks the contactors.** Our controller does, through each contactor's own closed-when-off contact: that the old one is open, that the new one has closed within 0.15 s, and that it "
             f"stays closed while the motor runs. This drive cannot do it: it has no output contactor command (OCC) and no feedback for one ({MANUAL} p.96).", "",
             "## Parts and cost", "", "| Part | Reference | Number | Each | Price |", "|---|---|---|---|---|"]
     out += [f"| {p['part']} | {p['ref'] or '-'} | {p['qty']} | {rs(p['rs'])} | "
             + (f"[{p['seen']}]({p['source']})" if p["kind"] == "listed" else "our allowance, no quote yet") + " |" for p in d["bom"]]
+    out += ["", "What the larger allowances rest on:", ""]
+    out += [f"- {p['part']}: {p['why']}." for p in d["bom"] if p["kind"] == "allowance" and p["rs"] >= 15000]
     out += ["", f"Parts with a price we saw {rs(d['bom_listed_rs'])}, allowances {rs(d['bom_allowance_rs'])}, with {d['gst'] * 100:.0f}% GST "
-            f"**{rs(d['bom_total_rs'])}**. Prices seen on 24 December 2026; nobody has quoted. The price of the drive is one shop's, 60% below the price printed "
+            f"**{rs(d['bom_total_rs'])}**. Prices seen on 24 and 25 December 2026; nobody has quoted. The price of the drive is one shop's, 60% below the price printed "
             "beside it, so ask for a quote before counting on it. The pump, its borewell, the panels, the mill and the cutter are "
             "taken as already there. The battery charger and its packs are an option and not in this sum; the relay that allows it is.", "",
             "## India's draft rule for multi-machine controllers", "",
@@ -384,7 +454,8 @@ def markdown(d: dict) -> str:
             "| It asks for | Where | Met | How |", "|---|---|---|---|"]
     out += [f"| {m['asks']} | {m['where']} | {m['met']} | {m['how']} |" for m in d["mnre"]]
     out += ["", "## Open questions for Schneider", "",
-            "1. Which sine or dV/dt filter fits ATV320U40N4C412 at 9.5 A, and what does it cost in India?",
+            "1. Which sine filter fits ATV320U40N4C412 at 9.5 A and 4 kHz, and what does it cost in India? The ATV320 catalogue lists none, the drive's menu has no setting for one, and VW3A5402 (15 A) is "
+            "listed for ATV600 and ATV900 only. May this drive use it, and may the pump be tuned through it?",
             "2. Is there a test report for conversion and tracking efficiency of the solar version?",
             "3. May three motor configurations be switched many times a day? We plan up to six changes.",
             "4. Is a quote possible for the cabinet: drive, isolator, fuses, surge protection, three contactors, interlock, supply?",
@@ -392,6 +463,9 @@ def markdown(d: dict) -> str:
             "And does the drive keep these settings for each motor in multimotor mode?",
             "6. The panel string is not earthed. Do the screws of the drive's EMC filter have to come out, as for an IT mains, and which insulation monitor "
             "do you recommend at 778 V DC beside this drive?",
+            "7. While the drive follows a weak sun, does it hold the motor at its low speed (LSP) or let it turn slower? Our controller stops the pump after three minutes below 30 Hz in both cases.",
+            "8. The mill and the cutter have a safety relay on their contactors, and STO comes straight from the buttons so that the submersible pump can start in the morning by itself. Is that enough for "
+            f"{STO_MANUAL} p.72 and p.74, or do you want the relay in the STO wire?",
             "", "## Open on our side", "",
             "- Nothing in this cabinet has been switched on yet. The first bench test is one contactor made to fail on purpose.",
             "- The network has not run on hardware either. The rules of the controller ran in an emulator that has no radio, with the messages on a serial line. "
@@ -400,6 +474,8 @@ def markdown(d: dict) -> str:
             "- The 24 V supply, the cabinet, the insulation monitor and the protection are allowances until there is a quote.",
             "- The circuit that holds a contactor until the motor stands is drawn and not tried.",
             "- How long the mill and the cutter turn after a stop has to be measured, and the guards at the hopper and the mouth are not designed.",
+            "- The level of the two stop ways together is a target and not worked out yet: a competent person does that with the makers' numbers, and signs the [risk assessment](risk.md).",
+            "- Whether three contacts fit in the yellow housing with the stop button (XALK01) has to be seen on the part.",
             "- With several motors on one drive the manual asks for a temperature sensor on each motor (NVE41295 p.293-294). We have none: the drive's own sum of each motor's heat is lost at every power cut.",
             "- The settings are checked by our controllers on the simulated drive only.",
             "- The keypad does not tell the farmer whether a code was taken: the pump starts when it is their time.", ""]

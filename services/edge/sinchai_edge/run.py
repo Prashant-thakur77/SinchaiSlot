@@ -143,7 +143,7 @@ def main() -> None:
     output = Changeover(drive, SimContactors(), current=None) if a.contactors == "simulated" else None
     meter = RegisterFlowMeter(lambda: drive.read_register(SIM_METER)) if a.water_meter == "simulated" else None
     ec = EdgeController(a.pump, drive, secret, up, state_dir=Path(a.state_dir), output=output, flow_meter=meter,
-                        bus_clock=time.monotonic)
+                        bus_clock=time.monotonic, stop_seen=a.contactors == "simulated")  # nobody can press a simulated red button
     with contextlib.suppress(ValueError, KeyError, TypeError):  # a damaged file: the platform sends the plan again
         ec.load_cached_plan()
     day = DemoDay(ec, DemoClock(a.demo_clock)) if a.demo_clock > 0 else RealDay(ec)

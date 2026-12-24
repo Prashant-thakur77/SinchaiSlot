@@ -25,6 +25,7 @@ from sinchai_devices.adapter import InProcessAltivar
 from sinchai_devices.altivar_model import AltivarModel
 from sinchai_devices.changeover import Changeover, SimContactors
 from sinchai_devices.commissioning import raw_values
+from sinchai_devices.physics import PumpModel
 from sinchai_edge.controller import EdgeController, MemoryUplink, unlock_code
 from sinchai_edge.signing import sign_command, sign_plan
 
@@ -57,7 +58,8 @@ class PythonEdge:
         model = AltivarModel(pv_kw=lambda t: self.pv, clock=lambda: (self.t - T0).total_seconds())
         drive = InProcessAltivar(model)
         self.k = SimContactors()
-        self.ec = EdgeController("P1", drive, SECRET.encode(), MemoryUplink(), output=Changeover(drive, self.k) if contactors else None)
+        self.ec = EdgeController("P1", drive, SECRET.encode(), MemoryUplink(), stop_seen=True,
+                                 output=Changeover(drive, self.k) if contactors else None)
         self.ec.receive_plan(json.loads(json.dumps(sign_plan(SECRET.encode(), p))))
 
     def run(self, minutes: float) -> PythonEdge:
@@ -78,7 +80,7 @@ def bench():
     with Bench() as b:
         b.power_on()
         # somebody at the mill presses the ready button at once, and there is no water meter
-        b.ask("provisioned", type="provision", secret=SECRET, helper=True, litres=0)
+        b.ask("provisioned", type="provision", secret=SECRET, helper=True, litres=0, stop_seen=True)
         b.set_clock(T0)
         yield b
         assert not b.crashes(), "the board started again by itself"
@@ -529,7 +531,7 @@ def test_a_drive_that_is_not_set_up_starts_nothing():
     them are right, for the pump and then for the mill."""
     with Bench(factory=True) as b:
         b.power_on()
-        b.ask("provisioned", type="provision", secret=SECRET, helper=True, litres=0)
+        b.ask("provisioned", type="provision", secret=SECRET, helper=True, litres=0, stop_seen=True)
         b.set_clock(T0)
         b.model.write(8501, 6), b.model.write(8501, 15)
         assert not running(b), "it does not listen"
@@ -551,7 +553,7 @@ def test_a_drive_that_is_not_set_up_starts_nothing():
                 named.append((said["load"], said["setting"]))
                 b.model.set_by_hand(said["setting"], right[said["setting"]], None if said["setting"] in ("CHM", "CNF1", "CNF2") else config)
                 reset(b)
-        assert named == [("water", s) for s in ("CHM", "CNF1", "CNF2", "CHCF", "FR1", "RFC", "OPL", "ETF", "ULT")] + [
+        assert named == [("water", s) for s in ("CHM", "CNF1", "CNF2", "CHCF", "FR1", "RFC", "OPL", "ETF", "ACC", "DEC", "LSP", "ULT")] + [
             ("mill", s) for s in ("CHCF", "FR1", "RFC", "OPL", "ETF", "CTT")]
         assert not b.crashes()
         py = PythonEdge(plan(slots=[slot(paid=True)]), contactors=True)
@@ -583,6 +585,30 @@ def test_too_little_sun_for_the_drive_is_not_a_fault(bench):
     assert not running(bench) and bench.events("stopped")[0]["by"] == "machine", "somebody may have a hand in the mill"
     record("When the panels give too little for the drive itself (USF, every evening) the pump goes on by itself when the sun is back; a mill waits for a person",
            drive_fault_events=0)
+
+
+def test_a_pump_that_turns_too_slowly_for_its_motor_rests(bench):
+    bench.model.pump = PumpModel(rated_kw=3.7, q_rated_m3h=30, h_rated_m=20, static_head_ratio=0.2)  # water comes from 19 Hz up
+    bench.pv_kw = 0.5
+    p = plan(slots=[slot(m3=12.0, paid=True, minutes=600)])
+    begin_day(bench, p)
+    bench.wait(lambda: bench.count("pump_low_sun") == 2, 60, "two starts in weak sun")
+    first, second = bench.events("pump_low_sun")
+    assert 0 < first["freq_hz"] < 30 and first["booking_id"] == "B1"
+    apart = datetime.fromisoformat(second["ts"]) - datetime.fromisoformat(first["ts"])
+    assert timedelta(minutes=12) <= apart <= timedelta(minutes=14 + 4 * bench.slow()), "not started every minute"
+    bench.pv_kw = 4.4
+    bench.wait(lambda: running(bench) and bench.model.freq_hz > 49, 60, "the sun is back")
+    bench.wait(lambda: any(e["m3"] > 11 for e in bench.events("slot_completed")), 60, "the whole booking")
+    assert bench.count("pump_low_sun") == 2 and bench.count("stopped") == 0 and bench.telemetry()[-1]["tripped"] is None
+    totals = [e["m3"] for e in bench.events("slot_completed")]
+    assert totals == sorted(totals) and totals[-1] == pytest.approx(12.0, abs=0.3 + one_step(bench, 30))
+
+    py = PythonEdge(p, pv=0.5)
+    py.ec.drive.model.pump = bench.model.pump
+    assert set(first) == set(py.run(20).events("pump_low_sun")[0])
+    record("A pump that turns below 30 Hz for 3 minutes, which its motor's bearing does not stand, rests for 10 minutes and is tried again; the booking keeps "
+           "its right to all of its water", weak_sun_hz=first["freq_hz"], minutes_between_starts=round(apart.total_seconds() / 60), booked_m3=12.0, firmware_m3=round(totals[-1], 2))
 
 
 def test_each_run_of_a_booking_keeps_its_own_times_through_a_power_cut(bench):
@@ -765,6 +791,49 @@ def test_the_emergency_stop_holds_after_it_is_released(bench):
         assert set(bench.events(kind)[0]) == set(py.events(kind)[0])
     record("After the emergency stop is released nothing starts until somebody resets it, and a machine that stops by itself is held too",
            held_by=["wire", "machine"], restarts=0)
+
+
+def test_mill_and_cutter_wait_until_the_drive_has_reported_an_emergency_stop(bench):
+    """While the drive's factory bridge from P24 to STO is in, every red button is dead. The pump runs all the same."""
+    bench.ask("provisioned", type="provision", secret=SECRET, helper=True, litres=0, stop_seen=False)
+    p = plan(slots=[slot(m3=500.0, paid=True, minutes=10), machine("mill", 10)], budget=900.0, mill=20.0)
+    begin_day(bench, p)
+    bench.wait(lambda: running(bench), 20, "the pump")
+    bench.wait(lambda: bench.count("stop_not_seen") == 1, 30, "the mill refused")
+    time.sleep(simulated(4))
+    assert not running(bench) and "K2" not in bench.closed() and bench.count("stop_not_seen") == 1 and bench.telemetry()[-1]["stop_seen"] is False
+    bench.power_cut()
+    bench.power_on()
+    bench.set_clock(T0 + timedelta(minutes=20))
+    bench.wait(lambda: bench.count("stop_not_seen") == 2, 20, "still refused after a power cut")
+
+    bench.model.set_sto(True)
+    bench.wait(lambda: bench.count("stop_seen") == 1, 10, "stop_seen")
+    bench.model.set_sto(False)
+    reset(bench)
+    bench.wait(lambda: running(bench) and bench.telemetry()[-1]["load"] == "mill", 30, "the mill")
+    bench.power_cut()
+    bench.power_on()
+    bench.set_clock(T0 + timedelta(minutes=60))
+    bench.wait(lambda: bench.telemetry()[-1]["stop_seen"] is True and running(bench), 40, "the mill after a power cut")
+    assert bench.count("stop_not_seen") == 2
+
+    # the stop relay takes the coils of K2 and K3 away as well: that is a stop and not a contactor that broke
+    n = bench.count("stopped")
+    bench.model.set_sto(True)
+    bench.wait(lambda: bench.count("stopped") > n, 10, "stopped")
+    assert bench.events("stopped")[-1]["by"] == "wire" and bench.count("changeover_failed") == 0
+    bench.wait(lambda: not bench.closed(), 5, "every coil off")
+
+    py = PythonEdge(p, contactors=True)
+    py.ec.stop_seen = False
+    py.run(15)
+    py.ec.drive.model.set_sto(True)
+    py.run(1)
+    for kind in ("stop_not_seen", "stop_seen"):
+        assert set(bench.events(kind)[0]) == set(py.events(kind)[0])
+    record("Mill and cutter do not start until the drive has once reported an emergency stop, because a factory bridge that is still in makes every red button dead; the "
+           "pump does", refused=bench.count("stop_not_seen"))
 
 
 def test_a_fault_with_an_unknown_number_holds_until_the_reset(bench):
@@ -958,6 +1027,90 @@ def test_a_pump_without_contactors_only_pumps(bench):
     time.sleep(simulated(4))
     assert not running(bench) and not bench.contactor_moves() and bench.count("changeover") == 0
     record("A pump wired straight to the drive is run without a changeover, and mill hours are ignored")
+
+
+# ---------------------------------------------------------------- another maker's controller
+@pytest.fixture
+def old():
+    """The first kit: the pump keeps its controller. The relay runs it, and an energy meter is alone on the cable."""
+    with Bench(old=True) as b:
+        b.power_on()
+        b.ask("provisioned", type="provision", secret=SECRET, litres=100, old_controller=True)
+        b.power_cut()
+        b.power_on()
+        b.set_clock(T0)
+        yield b
+        assert not b.crashes(), "the board started again by itself"
+        assert not b.commands and all(k == "K1" for _, k, _ in b.contactor_moves()), "there is no drive and no second motor"
+
+
+def test_another_makers_controller_is_run_by_a_relay_and_paid_by_the_water_meter(old):
+    begin_day(old, plan(slots=[slot("B1", 12.0)], mill=8.0))
+    time.sleep(simulated(3))
+    assert not old.old.on and old.old.m3 == 0, "nobody has paid"
+    old.cmd(type="unlock", booking_id="B1", code=unlock_code(SECRET.encode(), "P1", "B1", 12.0, 0))
+    old.wait(lambda: old.old.m3 > 4, 60, "the first water")
+    tel = old.telemetry()[-1]
+    assert tel["state"] == "operation_enabled" and tel["power_kw"] == pytest.approx(3.7, abs=0.05) and tel["load"] == "water"
+    assert "contactors" not in tel
+
+    old.power_cut()  # the relay drops with the board
+    left = old.old.m3
+    assert not old.old.on and left < 12
+    old.power_on()
+    old.set_clock(T0 + timedelta(minutes=30))
+    old.wait(lambda: old.count("slot_completed") == 1, 60, "the rest of the water")
+    done, = old.events("slot_completed")
+    assert done["method"] == "meter" and done["booking_id"] == "B1"
+    assert done["m3"] == pytest.approx(12.0, abs=0.6 + one_step(old, 30)) and old.old.m3 == pytest.approx(12.0, abs=1.5 + 2 * one_step(old, 30))
+    assert not old.old.on
+
+    accept(old, plan(version=2, slots=[machine("mill")], mill=8.0))
+    time.sleep(simulated(4))
+    assert not old.old.on and old.count("changeover") == 0 and old.count("drive_not_set_up") == 0
+    record("On a pump that keeps another maker's controller a relay runs it and an energy meter watches it: the paid volume comes by the water meter, "
+           "also after a power cut, and mill hours are ignored", metered_m3=done["m3"], pumped_m3=round(old.old.m3, 2))
+
+
+def test_power_without_water_stops_another_makers_controller(old):
+    begin_day(old, plan(slots=[slot("B1", 30.0, True)]))
+    old.wait(lambda: old.old.m3 > 3, 60, "water")
+    before = old.old.m3
+    old.old.dry = True
+    old.wait(lambda: old.count("dry_run_cutoff") == 1, 60, "dry_run_cutoff")
+    old.wait(lambda: not old.old.on and old.count("slot_completed") == 1, 20, "the relay to drop")
+    done, = old.events("slot_completed")
+    assert done["method"] == "meter" and done["m3"] <= before + 1.5 + one_step(old, 30), "nothing is billed that the meter did not count"
+    assert old.telemetry()[-1]["tripped"] == "dry_run" and old.count("meter_silent") == 0
+    old.old.dry = False
+    time.sleep(simulated(3))
+    assert not old.old.on, "somebody has to look first"
+    reset(old)
+    old.wait(lambda: old.old.on, 20, "the pump again")
+    record("Without the speed of the pump power does not prove that water comes: after 3 minutes of power and no pulse from the water meter the pump stops, "
+           "and nothing is billed for them", billed_m3=done["m3"])
+
+
+def test_a_board_that_no_longer_hears_the_energy_meter_drops_the_relay(old):
+    begin_day(old, plan(slots=[slot("B1", 60.0, True)]))
+    old.wait(lambda: old.old.on and old.old.m3 > 1, 60, "water")
+    old.mute = True
+    old.wait(lambda: not old.old.on, 30, "the relay to drop")
+    old.wait(lambda: old.count("drive_silent") == 1, 10, "drive_silent")
+    old.mute = False
+    old.wait(lambda: old.old.on, 60, "the pump again")
+    record("When the energy meter beside another maker's controller goes silent the relay drops, and the pump goes on when it answers again")
+
+
+def test_another_makers_controller_that_does_nothing_is_reported_once(old):
+    old.pv_kw = 0.0
+    begin_day(old, plan(slots=[slot("B1", 8.0, True)]))
+    old.wait(lambda: old.count("controller_idle") == 1, 60, "controller_idle")
+    assert old.events("controller_idle")[0]["booking_id"] == "B1" and old.old.on and old.telemetry()[-1]["tripped"] is None
+    old.pv_kw = 4.0
+    old.wait(lambda: old.count("slot_completed") == 1, 60, "the water")
+    assert old.count("controller_idle") == 1
+    record("A controller that was told to run and takes no power for 10 minutes is reported once; the pump goes on by itself when the sun is there")
 
 
 # ---------------------------------------------------------------- messages from outside

@@ -14,12 +14,12 @@ type Pilot = {
 
 const tens = (v: number) => fmt.n(Math.round(v / 10) * 10);
 const ROWS: [string, string, (v: number) => string, string][] = [
-  ["pump_h", "Hours the pump runs", tens, "controller's log and the drive's hour counter"],
+  ["pump_h", "Hours the pump runs", tens, "the controller's log, from the energy meter"],
   ["m3", "Water pumped, m³", tens, "water meter on the pipe"],
   ["requests", "Waterings asked for", tens, "missed calls, also those refused"],
   ["finished", "Of these, finished in time", (v) => fmt.pct(v), "receipts, and calls to ten farmers a week"],
   ["promises_kept", "Promises kept", (v) => fmt.pct(v), "each promise against its receipt"],
-  ["mill_kg", "Flour ground, kg", tens, "the mill's weighing book"],
+  ["paid_rs", "Farmers pay for water, ₹", (v) => fmt.n(Math.round(v / 1000) * 1000), "the cash book and the payment app"],
 ];
 const SIZES = ["6", "8", "10", "12"];
 
@@ -54,9 +54,9 @@ export function FirstPump() {
         <ul className="mt-5 flex flex-col gap-4" role="list">
           {SIZES.map((n) => (
             <li key={n} className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-3">
-              <span className={`text-[15px] ${n === "10" ? "font-semibold" : "text-fog"}`}>{n} pumps</span>
+              <span className={`text-[15px] ${n === "12" ? "font-semibold" : "text-fog"}`}>{n} pumps</span>
               <span className="flex flex-col gap-1">
-                <Bar v={itself[n]} color="var(--water)" what="each pump compared with itself" strong={n === "10"} />
+                <Bar v={itself[n]} color="var(--water)" what="each pump compared with itself" strong={n === "12"} />
                 <Bar v={halves[n]} color="var(--soil)" what="half against half" />
               </span>
             </li>
@@ -66,7 +66,7 @@ export function FirstPump() {
           <span><span className="mr-2 inline-block h-3 w-3 rounded-sm align-[-1px]" style={{ background: "var(--water)" }} aria-hidden />each pump changes sides every fortnight and is compared with itself</span>
           <span><span className="mr-2 inline-block h-3 w-3 rounded-sm align-[-1px]" style={{ background: "var(--soil)" }} aria-hidden />half of the pumps planned, half by the hour</span>
         </div>
-        <p className="mt-4 text-[15px] leading-relaxed">So the plan is ten pumps that change sides, not five against five.</p>
+        <p className="mt-4 text-[15px] leading-relaxed">The first pump gets step one, without a mill. Then twelve pumps change sides every fortnight, because six against six would show the difference in about {Math.round(halves["12"] * 10)} trials of ten.</p>
       </figure>
     </div>
   );
