@@ -24,7 +24,7 @@ from sinchai_sim import data as simdata
 from sinchai_sim import engine as E
 from sinchai_sim import field as F
 from sinchai_sim import policies as P
-from sinchai_sim.village import demand_trace, make_village
+from sinchai_sim.village import IrrRequest, demand_trace, make_village
 
 from . import db, ledger_service
 from .promise_live import NO_PLACE, choose, day_name, days_left, in_kattha, m3_per_kattha, water_m3
@@ -59,7 +59,8 @@ RAMESH_ID = "H01"
 RAMESH_KATTHA = 6  # a little over a quarter of an acre
 # Who rang each pump before the demo morning, of the fields that need water. Around the seven logged pumps about a third
 # of the irrigations are bought from the shared pump (reports/field_check.json); the rest have their own source.
-RANG = {"P1": ("H21", "H31", "H42"), "P2": ("H08", "H12", "H28", "H48"), "P3": ("H01", "H15", "H41", "H49")}
+# Like Ramesh they are made up: all water wheat at grain filling, and the number is the days it can still wait.
+RANG = {"P1": {"H21": 0, "H31": 0, "H42": 0}, "P2": {"H08": 2, "H12": 2, "H28": 2, "H48": 2}, "P3": {"H01": 2, "H15": 2, "H41": 0, "H49": 2}}
 LANG_NAMES = {"mai": "Maithili", "hi": "Hindi", "bho": "Bhojpuri", "en": "English"}
 
 
@@ -254,6 +255,17 @@ def _minute(t: datetime) -> str:
     return (t + timedelta(seconds=30)).isoformat(timespec="minutes")
 
 
+def _ask(vil, pid: str, weather, day: date) -> list[IrrRequest]:
+    """The waterings that the crops around one pump ask for in the days around the demo day, and those of the farmers who rang."""
+    rang = {f"{'' if pid == 'P1' else pid}{h}": wait for h, wait in RANG[pid].items()}
+    reqs = [r for r in demand_trace(vil, weather, day - timedelta(days=4), day + timedelta(days=3)) if r.household not in rang]
+    for p in vil.plots:
+        if (wait := rang.get(p.household)) is not None:
+            m3 = C.get("buyer_depth_mm") * 10 * p.area_ha
+            reqs.append(IrrRequest(f"R-{p.id}", p.id, p.household, False, False, "wheat", "mid", day, day + timedelta(days=wait), m3 / 10 / p.area_ha, m3))
+    return reqs
+
+
 def _morning(s, pid: str, vil, reqs: list, demo: dict, used_m3: float) -> list[str]:
     """The bookings of the demo day: the farmers who rang and were told yes. Returns the plots that were told no."""
     day = demo["date"]
@@ -311,7 +323,7 @@ def seed(ledger_from: date = date(2023, 3, 1), verbose: bool = True) -> dict:
             dlon, dlat = offsets.get(pid, (0.0, 0.0))
             vil = make_village(vseed)
             _relabel(vil, pid, dlon, dlat)
-            reqs = demand_trace(vil, dw, day - timedelta(days=4), day + timedelta(days=3), most_mm=C.get("buyer_depth_mm"))
+            reqs = _ask(vil, pid, dw, day)
             s.add(db.Pump(id=pid, name=pname, kwp=C.get("pv_kwp"), lon=C.get("map_lon") + dlon,
                           lat=C.get("map_lat") + dlat, operator=operator))
             for i, h in enumerate(vil.households):

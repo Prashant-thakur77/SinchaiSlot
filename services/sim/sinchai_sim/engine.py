@@ -51,6 +51,8 @@ class Config:
     pack_rs: float = field(default_factory=lambda: C.get("battery_pack_rs_per_charge"))
     battery_max_kw: float = 2.0
     availability: float = 1.0  # share of days the unit works at all
+    moving_min: float = 0.0  # minutes without water whenever the pump goes from one field to another
+    pump_share: float = 1.0  # size of pump and panels against the 5 HP pump
     op_start: int = field(default_factory=lambda: int(C.get("operator_start_hour")))
     op_end: int = field(default_factory=lambda: int(C.get("operator_end_hour")))
 
@@ -106,6 +108,8 @@ class State:
     promised: set[str] = field(default_factory=set)  # every field that was ever told yes
     told: list[tuple[date, str, float]] = field(default_factory=list)  # each morning: day, field, hour its water should start
     budget_bound_days: int = 0
+    at_field: str | None = None  # the field that had the water last today
+    moving_h: float = 0.0  # what is left of the time to carry the pipe to the next one
 
     # ---- daily accumulators ----
     def new_day(self) -> dict:
@@ -149,7 +153,7 @@ def _serve_water(st: State, pol: Policy, di: DayInputs, t: int, order: list[str]
     budget_left = st.budget.remaining(di.day) if st.budget is not None else math.inf
     if budget_left <= 1e-6:
         return 0.0
-    time_left = 1.0
+    time_left, moved = 1.0, 0.0
     tariff = getattr(st.cfg, pol.tariff_attr)
     for rid in order:
         if time_left <= 1e-6:
@@ -157,6 +161,15 @@ def _serve_water(st: State, pol: Policy, di: DayInputs, t: int, order: list[str]
         pdg = st.pending.get(rid)
         if pdg is None or pdg.remaining <= 1e-6:
             continue
+        if st.at_field not in (None, rid):
+            st.moving_h = st.cfg.moving_min / 60
+        st.at_field = rid
+        walk = min(st.moving_h, time_left)
+        st.moving_h -= walk
+        time_left -= walk
+        moved += walk
+        if time_left <= 1e-6:
+            break
         cap = q * time_left
         pumped = useful = min(cap, pdg.remaining, budget_left)
         used_time = pumped / q
@@ -186,7 +199,7 @@ def _serve_water(st: State, pol: Policy, di: DayInputs, t: int, order: list[str]
         if pdg.remaining <= 1e-6:
             pdg.finished = di.day
             st.done.append(st.pending.pop(rid))
-    acc["pump_h"] += 1.0 - time_left
+    acc["pump_h"] += 1.0 - time_left - moved
     return 1.0 - time_left
 
 
@@ -230,6 +243,7 @@ def _charge(st: State, kwh_avail: float, acc: dict) -> float:
 
 def run_day(st: State, pol: Policy, di: DayInputs, new_reqs: list[IrrRequest], down: bool = False) -> dict:
     cfg = st.cfg
+    st.at_field, st.moving_h = None, 0.0
     panels = di.pv
     if down:  # broken, stolen or nobody there: the sun shines and nothing runs
         di = replace(di, pv=di.pv * 0)
@@ -344,7 +358,12 @@ def run_year(pol: Policy, village: Village, reqs: list[IrrRequest], yd: YearData
     cfg = cfg or Config()
     if budget is None and with_budget:
         budget = WaterBudget.for_cluster(command_area_ha=village.area_ha)
-    st = State(cfg=cfg, pump=default_pump(), village=village, budget=budget)
+    pump = default_pump()
+    if cfg.pump_share != 1:
+        pump = replace(pump, rated_kw=pump.rated_kw * cfg.pump_share, q_rated_m3h=pump.q_rated_m3h * cfg.pump_share)
+        yd = YearData([replace(d, **{k: getattr(d, k) * cfg.pump_share for k in ("pv", "q10", "q50", "q90", "persist")}) for d in yd.days])
+        cfg = replace(cfg, pv_kwp=cfg.pv_kwp * cfg.pump_share)
+    st = State(cfg=cfg, pump=pump, village=village, budget=budget)
     by_day: dict[date, list[IrrRequest]] = defaultdict(list)
     for r in reqs:
         by_day[r.day].append(r)

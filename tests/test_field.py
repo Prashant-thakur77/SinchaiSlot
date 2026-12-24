@@ -214,3 +214,49 @@ def test_the_price_is_never_above_diesel_and_below_it_except_for_the_strongest_d
     tariff, hour = C.get("sinchaislot_tariff_rs_per_m3"), C.get("diesel_water_rs_per_hour")
     assert all(tariff < hour / flow for flow in (15, 20, 25))
     assert tariff <= hour / 30
+
+
+# ---- what is the same for every seller ----
+
+SELLERS = (P.Chakhaji, P.MeteredQueuePlusLoads, P.Notebook, P.SinchaiSlot)
+
+
+@pytest.mark.parametrize("pol", SELLERS)
+def test_carrying_the_pipe_to_the_next_field_costs_every_seller_the_same_minutes(pol):
+    asks = [ask(i, 25.0) for i in range(1, 5)]
+    plain, slow = _run(pol(), asks), _run(pol(), asks, moving_min=15)
+    end = lambda st: max(x["slot"] + x["at"] + x["h"] for x in st.slot_log)  # noqa: E731
+    assert sum(x["m3"] for x in slow.slot_log) == pytest.approx(sum(x["m3"] for x in plain.slot_log))
+    assert end(slow) - end(plain) == pytest.approx(3 * 15 / 60, abs=0.02)  # four fields, three moves
+    assert sum(d["pump_h"] for d in slow.daily) == pytest.approx(sum(d["pump_h"] for d in plain.daily))
+
+
+def test_a_move_can_run_over_the_hour_and_no_minute_is_counted_twice():
+    st = _run(P.Chakhaji(), [ask(i, 25.0) for i in range(1, 5)], moving_min=90)
+    starts = [(x["slot"] + x["at"], x["slot"] + x["at"] + x["h"], x["req"]) for x in st.slot_log]
+    for (_, end, a), (start, _, b) in zip(starts, starts[1:], strict=False):
+        assert start >= end - 1e-9 + (1.5 if a != b else 0)
+
+
+def test_a_smaller_pump_gives_less_water_from_less_sun():
+    big, small = _run(P.Chakhaji(), [ask(1, 9000.0)]), _run(P.Chakhaji(), [ask(1, 9000.0)], pump_share=0.6)
+    assert small.cfg.pv_kwp == pytest.approx(0.6 * big.cfg.pv_kwp)
+    assert sum(d["water_m3"] for d in small.daily) == pytest.approx(0.6 * sum(d["water_m3"] for d in big.daily), rel=0.01)
+
+
+def test_the_water_limit_does_not_climb_with_last_years_water(monkeypatch):
+    """Both compared years are held to what the fields drew before the pump joined, not to the year just gone."""
+    from sinchai_sim import proof
+    asked = []
+    monkeypatch.setattr(field, "drawn_by_season", lambda v, d, year, share=None: asked.append(year) or dict.fromkeys(("rabi", "zaid", "kharif"), 0.0))
+    monkeypatch.setattr(E, "run_year", lambda *a, **k: (_ for _ in ()).throw(StopIteration))
+    for year in proof.YEARS:
+        with pytest.raises(StopIteration):
+            proof.run_one({"seed": 0, "year": year, "policy": "D"})
+    assert asked == [proof.YEARS[0] - 1] * 2
+
+
+def test_the_model_waters_a_kattha_about_as_long_as_the_farmers_said():
+    """1.3 hours of solar water for a kattha over a crop's life (field paper, section 5). Nothing is fitted to it."""
+    hours = field.hours_per_kattha()
+    assert 0.8 * C.get("solar_hours_per_kattha") < hours < 1.3 * C.get("solar_hours_per_kattha")

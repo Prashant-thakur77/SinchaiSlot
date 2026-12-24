@@ -4,81 +4,81 @@
  "village_years": 28,
  "expected": {
   "pump_h": {
-   "low": 261.127,
-   "middle": 544.339,
-   "high": 728.967
+   "low": 264.11,
+   "middle": 603.462,
+   "high": 802.421
   },
   "m3": {
-   "low": 5444.467,
-   "middle": 11031.112,
-   "high": 14290.508
+   "low": 5574.614,
+   "middle": 11838.895,
+   "high": 15455.018
   },
   "requests": {
-   "low": 45.111,
-   "middle": 140.0,
-   "high": 190.476
+   "low": 46.057,
+   "middle": 145.5,
+   "high": 183.448
   },
   "finished": {
-   "low": 0.634,
-   "middle": 0.836,
+   "low": 0.694,
+   "middle": 0.918,
    "high": 1.0
   },
   "promises_kept": {
-   "low": 0.985,
+   "low": 0.987,
    "middle": 1.0,
    "high": 1.0
   },
   "mill_kg": {
-   "low": 1213.132,
-   "middle": 1837.122,
-   "high": 3541.65
+   "low": 963.744,
+   "middle": 1827.256,
+   "high": 3741.649
   },
   "chaff_h": {
-   "low": 36.294,
-   "middle": 62.5,
-   "high": 128.814
+   "low": 29.894,
+   "middle": 52.0,
+   "high": 128.482
   },
   "paid_rs": {
-   "low": 15610.479,
-   "middle": 35414.058,
-   "high": 45320.774
+   "low": 15168.788,
+   "middle": 39014.891,
+   "high": 50606.774
   },
   "pump_h_3": {
-   "low": 99.415,
-   "middle": 201.589,
-   "high": 271.721
+   "low": 55.732,
+   "middle": 171.556,
+   "high": 249.443
   },
   "pump_h_4": {
-   "low": 116.992,
-   "middle": 260.529,
-   "high": 332.904
+   "low": 97.623,
+   "middle": 240.339,
+   "high": 314.822
   },
   "pump_h_5": {
-   "low": 14.283,
-   "middle": 87.323,
-   "high": 164.519
+   "low": 61.535,
+   "middle": 190.602,
+   "high": 277.196
   }
  },
  "sold_by_the_hour": {
   "pump_h": {
-   "low": 453.127,
-   "middle": 492.292,
-   "high": 568.523
+   "low": 477.944,
+   "middle": 543.542,
+   "high": 625.828
   },
   "m3": {
-   "low": 9932.869,
-   "middle": 10683.58,
-   "high": 12102.236
+   "low": 10245.334,
+   "middle": 11689.817,
+   "high": 13295.231
   },
   "requests": {
-   "low": 93.4,
-   "middle": 140.0,
-   "high": 166.5
+   "low": 100.5,
+   "middle": 145.5,
+   "high": 162.2
   },
   "finished": {
-   "low": 0.495,
-   "middle": 0.697,
-   "high": 0.829
+   "low": 0.582,
+   "middle": 0.823,
+   "high": 0.939
   },
   "mill_kg": {
    "low": 0.0,
@@ -91,51 +91,51 @@
    "high": 0.0
   },
   "paid_rs": {
-   "low": 34406.634,
-   "middle": 39440.281,
-   "high": 44827.325
+   "low": 37699.934,
+   "middle": 44125.539,
+   "high": 50145.365
   },
   "pump_h_3": {
-   "low": 154.539,
-   "middle": 186.098,
-   "high": 211.75
+   "low": 111.97,
+   "middle": 161.455,
+   "high": 199.526
   },
   "pump_h_4": {
-   "low": 200.037,
-   "middle": 232.391,
-   "high": 258.0
+   "low": 180.588,
+   "middle": 216.824,
+   "high": 246.525
   },
   "pump_h_5": {
-   "low": 34.786,
-   "middle": 83.167,
-   "high": 135.484
+   "low": 126.414,
+   "middle": 167.703,
+   "high": 207.5
   }
  },
  "band_made_wider_by": {
   "households_that_do_not_come_yet": 0.5,
-  "error_at_the_seven_real_pumps": 0.144
+  "error_at_the_seven_real_pumps": 0.131
  },
  "chance_to_see_the_difference": {
-  "6": 0.28,
-  "8": 0.35,
-  "10": 0.42,
-  "12": 0.49,
-  "16": 0.58,
-  "20": 0.7
+  "6": 0.31,
+  "8": 0.32,
+  "10": 0.37,
+  "12": 0.36,
+  "16": 0.46,
+  "20": 0.51
  },
  "chance_when_each_pump_changes_sides": {
-  "5": 0.55,
-  "6": 0.7,
-  "8": 0.81,
-  "10": 0.91,
-  "12": 0.94
+  "5": 0.23,
+  "6": 0.52,
+  "8": 0.74,
+  "10": 0.82,
+  "12": 0.9
  },
  "chance_for_the_planning_alone": {
-  "6": 0.46,
-  "8": 0.51,
-  "10": 0.64,
-  "12": 0.73,
-  "16": 0.85
+  "6": 0.24,
+  "8": 0.39,
+  "10": 0.47,
+  "12": 0.56,
+  "16": 0.69
  },
  "days_left_out_after_a_change": 3,
  "test": "one-sided exact permutation test at 5%, on the share of waterings finished in time"

@@ -562,6 +562,13 @@ constants:
     kind: published
     source: field_paper
     note: Table 4. Sellers' logs. Each simulated village in the yearly comparison is one of these seven pumps.
+  solar_hours_per_kattha:
+    value: 1.3
+    unit: h of solar water for one kattha over a crop's life
+    kind: published
+    source: field_paper
+    note: Section 5, the mean of all seasons, soils and crops in 2018; 2.3 hours with the diesel pumps of 2016. Nothing in the
+      model is fitted to it.
   field_crop_mix_winter:
     value: {wheat: 0.45, potato: 0.55}
     unit: share of winter area
@@ -602,7 +609,12 @@ constants:
     unit: bought irrigations per season at most
     kind: assumption
     note: Wheat from the CSISA survey (most Bihar farmers irrigate once or twice). The rest is our reading of the field
-      paper; the fitted share below corrects the total.
+      paper; the fitted share below corrects the total. When a crop asks more often, the buyer takes one of every few.
+  buyer_first_irrigation_day:
+    value: {wheat: 21}
+    unit: days after sowing
+    kind: assumption
+    note: The usual advice for wheat, when the crown roots form. Other crops are first irrigated when their soil is dry.
 
   solar_didi_farmers_per_pump:
     value: 17

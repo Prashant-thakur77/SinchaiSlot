@@ -61,3 +61,69 @@ def test_awd_saves_water_on_paddy():
 
 def test_gross_m3():
     assert fao56.gross_m3(50, 0.2, 0.5) == pytest.approx(200.0)
+
+
+# ---- a buyer's waterings ----
+
+@pytest.fixture(scope="module")
+def weather():
+    from sinchai_sim import data
+    return data.daily_weather()
+
+
+def _buyer(crop: str, daily, year: int, every: bool = False):
+    from sinchai_sim.village import habit
+    return fao56.simulate_plot(fao56.CROPS[crop], daily, year, habit=habit(every), efficiency=0.65)
+
+
+@pytest.mark.parametrize("crop", list(fao56.CROPS))
+@pytest.mark.parametrize("year", [2018, 2022, 2023, 2024])
+def test_no_watering_is_deeper_than_the_soil_lacks(crop, year, weather):
+    c, events = fao56.CROPS[crop], _buyer(crop, weather, year, every=True)
+    for e in events:
+        das = (e.day - c.sowing_date(year)).days
+        room = fao56.PADDY_POND_TARGET_MM + 300 if c.is_paddy else fao56.TAW_MM_PER_M * fao56.root_depth(c, das)
+        assert 0 < e.net_mm <= min(room, 65 * 0.65) + 1e-6
+    # and all of them together no more than the crop and the ground took, less the rain, plus what the soil held at sowing
+    if not c.is_paddy:
+        season = weather.loc[pd.Timestamp(c.sowing_date(year)):].iloc[: c.length]
+        used = sum(c.kc(i) * x for i, x in enumerate(season["et0"].to_numpy()))
+        assert sum(e.net_mm for e in events) <= used + 0.3 * fao56.TAW_MM_PER_M * c.root_depth_m
+
+
+def test_wheat_gets_its_first_watering_when_the_crown_roots_form(weather):
+    for year in (2018, 2022, 2023, 2024):
+        first = _buyer("wheat", weather, year)[0]
+        assert (first.day - fao56.CROPS["wheat"].sowing_date(year)).days == 21
+
+
+@pytest.mark.parametrize("crop,most", [("potato", 4), ("maize", 4), ("veg_summer", 6)])
+def test_the_waterings_somebody_buys_are_spread_over_the_season(crop, most, weather):
+    every, bought = _buyer(crop, weather, 2023, every=True), _buyer(crop, weather, 2023)
+    assert len(bought) <= most
+    if len(every) > most:  # not the first few and then nothing
+        span = (every[-1].day - every[0].day).days
+        assert (bought[-1].day - bought[0].day).days >= 0.5 * span
+
+
+def test_a_seedling_has_short_roots_and_a_grown_crop_all_of_them():
+    w = fao56.CROPS["wheat"]
+    assert fao56.root_depth(w, -1) == fao56.SEED_ROOT_M
+    assert fao56.root_depth(w, w.stages[0] + w.stages[1]) == fao56.root_depth(w, 200) == w.root_depth_m
+
+
+def test_the_live_village_and_the_comparison_water_by_the_same_rule(weather, monkeypatch):
+    """Both must go through the one soil-water code with a buyer's habit; an old copy of the rule once told another story."""
+    from datetime import date
+
+    from sinchai_sim import field, village
+    asked = []
+    real = fao56.simulate_plot
+    monkeypatch.setattr(fao56, "simulate_plot", lambda *a, **k: asked.append(k["habit"]) or real(*a, **k))
+    field._SEASONS.clear()
+    span = (date(2024, 2, 1), date(2024, 3, 15))
+    village.demand_trace(village.make_village(1), weather, *span)
+    live = len(asked)
+    field.field_demand(field.field_village(0, (2023, 2024)), weather, *span, share=0.3)
+    assert 0 < live < len(asked)
+    assert {(h.depth_mm, h.patience, tuple(h.first_day.items())) for h in asked} == {(65, asked[0].patience, (("wheat", 21),))}

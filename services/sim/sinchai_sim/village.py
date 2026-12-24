@@ -6,7 +6,6 @@ irrigation requests: the "same demand trace". Labelled SIMULATED.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -106,13 +105,19 @@ def make_village(seed: int, n_households: int | None = None, years: tuple[int, .
     return Village(households, plots, seed)
 
 
-def demand_trace(village: Village, daily: pd.DataFrame, start: date, end: date,
-                 awd: bool = False, sow_jitter_sd_days: float = 5.0,
-                 most_mm: float = math.inf) -> list[IrrRequest]:
-    """FAO-56 irrigation requests for every plot whose need falls in [start, end]. `most_mm` is the deepest layer put on a
-    field at one time, losses included."""
+def habit(every: bool = False) -> fao56.BuyerHabit:
+    """How buyers irrigate. The yearly comparison counts the waterings they buy; with `every`, it is every watering that
+    their crops ask for, which is what the live village shows as fields that need water."""
+    most = C.get("buyer_most_irrigations")
+    return fao56.BuyerHabit(C.get("buyer_depth_mm"), C.get("buyer_patience"), dict.fromkeys(most, 999) if every else most,
+                            C.get("buyer_first_irrigation_day"))
+
+
+def demand_trace(village: Village, daily: pd.DataFrame, start: date, end: date, sow_jitter_sd_days: float = 5.0) -> list[IrrRequest]:
+    """Every watering that the crops of the live village ask for in [start, end], by the soil-water balance of the yearly
+    comparison."""
     rng = np.random.default_rng(village.seed + 7919)
-    eff = C.get("application_efficiency")
+    eff, every = C.get("application_efficiency"), habit(every=True)
     window = int(C.get("request_window_days"))
     hh = {h.id: h for h in village.households}
     out: list[IrrRequest] = []
@@ -126,17 +131,16 @@ def demand_trace(village: Village, daily: pd.DataFrame, start: date, end: date,
                 jitter = int(round(rng.normal(0, sow_jitter_sd_days)))
                 sow = base.sowing_date(y) + timedelta(days=jitter)
                 crop = fao56.Crop(**{**base.__dict__, "sow_month": sow.month, "sow_day": sow.day})
-                for ev in fao56.simulate_plot(crop, daily, sow.year, awd=awd and crop.is_paddy):
+                for ev in fao56.simulate_plot(crop, daily, sow.year, habit=every, efficiency=eff):
                     if not (start <= ev.day <= end):
                         continue
                     k += 1
                     h = hh[p.household]
                     dl = window - 1 if crop.is_paddy else window
-                    net_mm = min(ev.net_mm, most_mm * eff)
                     out.append(IrrRequest(
                         id=f"Q{village.seed}-{k:05d}", plot=p.id, household=h.id, tenant=h.tenant, owner=h.owner,
                         crop=crop_key, stage=ev.stage, day=ev.day, deadline=ev.day + timedelta(days=dl),
-                        net_mm=net_mm, gross_m3=fao56.gross_m3(net_mm, p.area_ha, eff),
+                        net_mm=ev.net_mm, gross_m3=fao56.gross_m3(ev.net_mm, p.area_ha, eff),
                     ))
     out.sort(key=lambda r: (r.day, r.id))
     return out

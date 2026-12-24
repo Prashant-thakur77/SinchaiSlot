@@ -25,7 +25,7 @@ from sinchai_schemas import constants as C
 
 from . import data
 from . import engine as E
-from .village import Household, IrrRequest, Plot, Village
+from .village import Household, IrrRequest, Plot, Village, habit
 
 LOG_YEAR = (date(2017, 4, 1), date(2018, 3, 31))
 CHECK = data.REPORTS / "field_check.json"
@@ -33,10 +33,6 @@ CHECK = data.REPORTS / "field_check.json"
 
 def pumps() -> list[dict]:
     return C.get("field_pumps")
-
-
-def habit() -> fao56.BuyerHabit:
-    return fao56.BuyerHabit(C.get("buyer_depth_mm"), C.get("buyer_patience"), C.get("buyer_most_irrigations"))
 
 
 def field_village(seed: int, years: tuple[int, ...], spec: dict | None = None) -> Village:
@@ -124,6 +120,21 @@ def drawn_by_season(village: Village, daily: pd.DataFrame, year: int, share: flo
     return out
 
 
+def hours_per_kattha(year: int = 2018) -> float:
+    """Hours at full flow that a kattha gets over a crop's life if all its waterings are bought. Winter and summer crops of the
+    seven pumps; paddy is left out, as in the field paper."""
+    m3 = ha = 0.0
+    for seed in range(len(pumps())):
+        vil = field_village(seed, (year - 1, year))
+        for p in vil.plots:
+            for y, season in ((year - 1, "rabi"), (year, "zaid")):
+                if (key := p.crops[y][season]) != "fallow":
+                    ha += p.area_ha
+                    m3 += sum(fao56.gross_m3(e.net_mm, p.area_ha, C.get("application_efficiency"))
+                              for e in _events(fao56.CROPS[key], data.daily_weather(), y))
+    return m3 / C.get("pump_rated_flow_m3h") / (ha * C.get("katha_per_ha"))
+
+
 _SEASONS: dict[tuple, list[fao56.IrrigationEvent]] = {}
 
 
@@ -206,6 +217,7 @@ def check(draws: int = 4) -> dict:
             "revenue_rs_mean": round(mean("revenue_rs")),
             "revenue_rs_field_mean": round(float(np.mean(logged)) * C.get("solar_water_rs_per_hour")),
             "own_field_hours_mean": round(mean("hours") - mean("hours_sold")),
+            "hours_per_kattha": round(hours_per_kattha(), 2), "hours_per_kattha_field": C.get("solar_hours_per_kattha"),
             "buyers_mean": round(mean("buyers")), "buyers_field_mean_winter": round(float(np.mean([p["winter_buyers"] for p in pumps()]))),
         },
         "unmet_share_of_requests_m3": round(mean("unmet"), 3),
