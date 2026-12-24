@@ -226,7 +226,6 @@ On {sky['days']} days of 2026, none of them used for the fit, the sun gave at le
 
 ## What it does not do
 {limits}
-- It has not run in a village. The farmers, the drive and the phone line in the demo are simulated.
 
 ## What it costs, and who earns
 | | |
@@ -267,7 +266,7 @@ CO₂ counts only the diesel that was not burned: {t('co2_avoided')}. It would b
 | Finds the best working point of the panels by itself | The pump gives water from early morning, without a battery |
 | Reports speed and power over Modbus | A second water meter: both give the flow through the pump curve, which checks the meter on the pipe and stands in for it |
 | Holds settings for several motors | One drive for the pump, the mill and the cutter, changed over at standstill through interlocked contactors |
-| Reports fault codes | The Copilot tells the operator what to check, from the drive's manual |
+| Reports fault codes | The operator app says what to check, from the drive's manual |
 | Stops by itself when the controller goes silent | No pump runs away when the network or the board fails |
 
 The voltages, currents, fuses, wiring and parts are worked out in the [design pack](docs/schneider/design-pack.md); each limit has its page in

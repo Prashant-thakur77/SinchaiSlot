@@ -4,11 +4,11 @@ import { Fold } from "@/components/Fold";
 export type Source = "real" | "simulated" | "published" | "assumption" | "model";
 
 const SRC: Record<Source, { label: string; cls: string; title: string }> = {
-  real: { label: "REAL", cls: "text-leaf-ink border-leaf/40", title: "Measured data (NASA POWER, Open-Meteo)" },
-  simulated: { label: "SIMULATED", cls: "text-water-ink border-water/40", title: "Produced by the proof-lab simulation or a device simulator" },
-  published: { label: "PUBLISHED", cls: "text-sun-ink border-sun/40", title: "Taken from a cited publication" },
-  assumption: { label: "ASSUMPTION", cls: "text-mist border-mist/40", title: "Modelling assumption; see constants.yaml" },
-  model: { label: "MODEL", cls: "text-fog border-fog/40", title: "Model output on real inputs" },
+  real: { label: "real", cls: "text-leaf-ink border-leaf/40", title: "Measured, not made up" },
+  simulated: { label: "simulated", cls: "text-water-ink border-water/40", title: "Comes from a simulation" },
+  published: { label: "published", cls: "text-sun-ink border-sun/40", title: "Taken from a publication, linked under Sources on the Proof page" },
+  assumption: { label: "our assumption", cls: "text-mist border-mist/40", title: "Nobody has measured this yet; it is our assumption" },
+  model: { label: "worked out", cls: "text-fog border-fog/40", title: "Worked out from real measurements" },
 };
 
 export function SourceTag({ kind, className = "" }: { kind: Source; className?: string }) {
@@ -16,7 +16,7 @@ export function SourceTag({ kind, className = "" }: { kind: Source; className?: 
   return (
     <span
       title={s.title}
-      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-px align-middle text-[12px] font-medium tracking-wider num ${s.cls} ${className}`}
+      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-px align-middle text-[14px] ${s.cls} ${className}`}
     >
       {s.label}
     </span>
@@ -43,7 +43,7 @@ export function Stat({
   const tones = { default: "text-ink", sun: "text-sun-ink", water: "text-water-ink", leaf: "text-leaf-ink", se: "text-se-ink", fault: "text-fault" };
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-2 text-[12px] text-mist">
+      <div className="flex items-center gap-2 text-[14px] text-mist">
         <span>{label}</span>
         {source && <SourceTag kind={source} />}
       </div>
@@ -51,7 +51,7 @@ export function Stat({
         {value}
         {unit && <span className="ml-1 whitespace-nowrap text-base text-mist">{unit}</span>}
       </div>
-      {sub && <div className="text-[12px] text-mist">{sub}</div>}
+      {sub && <div className="text-[14px] text-mist">{sub}</div>}
     </div>
   );
 }
@@ -144,12 +144,12 @@ export function Roll({ value, className = "" }: { value: string; className?: str
 export function Readout({ label, value, unit, tone = "text-ink", sub, source }: { label: ReactNode; value: string; unit?: string; tone?: string; sub?: ReactNode; source?: Source }) {
   return (
     <div className="min-w-0 px-4 py-3 first:pl-0 max-sm:px-0">
-      <div className="flex items-center gap-2 text-[13px] text-mist">{label}{source && <SourceTag kind={source} />}</div>
+      <div className="flex items-center gap-2 text-[14px] text-mist">{label}{source && <SourceTag kind={source} />}</div>
       <div className={`mt-1.5 flex items-baseline gap-1 font-medium text-[28px] leading-none md:text-[34px] ${tone}`}>
         <Roll value={value} />
         {unit && <span className="whitespace-nowrap text-sm text-mist">{unit}</span>}
       </div>
-      {sub && <div className="mt-1.5 text-[13px] text-mist">{sub}</div>}
+      {sub && <div className="mt-1.5 text-[14px] text-mist">{sub}</div>}
     </div>
   );
 }

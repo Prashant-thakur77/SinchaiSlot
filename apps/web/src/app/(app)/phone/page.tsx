@@ -1,17 +1,21 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Shell } from "@/components/Shell";
-import { Btn, Panel, SourceTag } from "@/components/ui";
-import { postJSON, type ServerEvent, useApi, useEvents, useNumbers } from "@/lib/api";
+import { Btn, ErrorNote, Panel } from "@/components/ui";
+import { ApiError, postJSON, type ServerEvent, useApi, useEvents, useNet, useNumbers } from "@/lib/api";
 import { ToolList } from "@/components/ToolList";
 import { TypeOut } from "@/components/TypeOut";
+import { plain } from "@/lib/day";
+import { type Timed, toldLine } from "@/lib/told";
+import { bringIntoView, useMedia } from "@/lib/screen";
 import { useVoice } from "@/lib/voice";
 import type { AgentReply } from "@/lib/types";
 
 type Turn = { who: "farmer" | "saathi" | "system"; text: string; en?: string | null; dtmf?: string | null };
 type Ring = { at: string; name: string; text: string; text_en?: string | null; language: string };
-type Booked = { id: string; farmer_id: string; slot_start: string | null; slot_end: string | null; m3: number; price_rs: number; paid: boolean; status: string; finish_by: string | null };
+type Booked = Timed & { id: string; farmer_id: string; m3: number; price_rs: number; paid: boolean; finish_by: string | null };
 type Farmer = { id: string; name: string; tenant: boolean; language: string };
 const LANG: Record<string, string> = { mai: "Maithili", hi: "Hindi", bho: "Bhojpuri", en: "English" };
 
@@ -22,6 +26,8 @@ const QUICK: Record<string, [string, string][]> = {
   bho: [["हाँ, कर दीं", "yes, do it"], ["ना", "no"], ["केतना लागी?", "how much?"], ["समय काहे बदलल?", "why did the time change?"]],
   en: [["yes", ""], ["no", ""], ["how much?", ""], ["my booking", ""]],
 };
+
+const NEEDS_SERVER = "The farmer phone needs the server, and it is not answering now. Please try again in a moment.";
 
 export default function PhonePage() {
   const { data: village } = useApi<{ farmers: Farmer[] }>("/api/village");
@@ -39,7 +45,13 @@ export default function PhonePage() {
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [callbacks, setCallbacks] = useState<Ring[]>([]);
   const [ringing, setRinging] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const beside = useMedia("(min-width: 1024px)"); // room for the English next to the phone
+  const away = useNet() !== "ok";
   const scroller = useRef<HTMLDivElement>(null);
+  const newest = useRef<HTMLParagraphElement>(null);
+  const screen = useRef<HTMLDivElement>(null);
+  const follow = useRef(false); // the page may scroll to the answer for a few seconds after a press
   const { data: pastCalls } = useApi<Ring[]>("/api/channels/callbacks", 5000);
   const allCalls = [...callbacks, ...(pastCalls ?? []).filter((p) => !callbacks.some((c) => c.at === p.at && c.name === p.name))].slice(0, 12);
 
@@ -51,61 +63,60 @@ export default function PhonePage() {
     setTimeout(() => setRinging(false), 2000);
   }, []);
   useEvents(onEvent, ["callback"]);
-  useEffect(() => {
-    scroller.current?.scrollTo({ top: 1e6, behavior: "smooth" });
-  }, [call]);
 
   const heard = call?.turns.findLast((t) => t.who === "saathi");
 
-  const missedCall = async () => {
+  // After every press: the newest line starts at the top of the little screen, and the page brings it, its English
+  // and the next button between the bars.
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: newest.current?.offsetTop ?? 0, behavior: "auto" });
+    if (!call || !follow.current) return;
+    const t = setTimeout(() => {
+      const next = document.querySelector("[data-next]");
+      if (screen.current && next) bringIntoView(screen.current, next);
+    }, 60);
+    return () => clearTimeout(t);
+  }, [call, mine?.id, mine?.paid]);
+
+  /** One press: busy while it runs, and a sentence if it did not work. */
+  const press = async (what: () => Promise<void>) => {
     setBusy(true);
+    setFailed(null);
+    follow.current = true;
     try {
-      const r = await postJSON<AgentReply & { session_id: string; transcript: Turn[] }>("/api/channels/ivr/missed_call", { farmer_id: fid });
-      setCall({ session: r.session_id, turns: r.transcript, closed: false });
-      setLast(r);
+      await what();
+    } catch (e) {
+      setFailed(e instanceof ApiError && e.status > 0 && e.status < 500 ? e.message : NEEDS_SERVER);
     } finally {
       setBusy(false);
+      setTimeout(() => { follow.current = false; }, 5000);
     }
   };
-  const answer = async (text: string | null, dtmf: string | null = null) => {
+  const missedCall = () => press(async () => {
+    const r = await postJSON<AgentReply & { session_id: string; transcript: Turn[] }>("/api/channels/ivr/missed_call", { farmer_id: fid });
+    setCall({ session: r.session_id, turns: r.transcript, closed: false });
+    setLast(r);
+  });
+  const answer = (text: string | null, dtmf: string | null = null) => press(async () => {
     if (!call) return;
-    setBusy(true);
-    try {
-      const r = await postJSON<AgentReply & { transcript: Turn[] }>("/api/channels/ivr/say", {
-        session_id: call.session,
-        text,
-        dtmf,
-      });
-      setCall({ session: call.session, turns: r.transcript, closed: !!r.closed });
-      setLast(r);
-      setSay("");
-      reloadBookings();
-    } finally {
-      setBusy(false);
-    }
-  };
-  const pay = async (b: Booked) => {
-    setBusy(true);
-    try {
-      const r = await postJSON<{ unlock_code: string }>("/api/tools/record_payment", { args: { booking_id: b.id, method: "upi", farmer_id: b.farmer_id }, confirm: true });
-      setCodes((c) => ({ ...c, [b.id]: r.unlock_code }));
-      reloadBookings();
-    } finally {
-      setBusy(false);
-    }
-  };
-  const sendWa = async (text: string) => {
+    const r = await postJSON<AgentReply & { transcript: Turn[] }>("/api/channels/ivr/say", { session_id: call.session, text, dtmf });
+    setCall({ session: call.session, turns: r.transcript, closed: !!r.closed });
+    setLast(r);
+    setSay("");
+    reloadBookings();
+  });
+  const pay = (b: Booked) => press(async () => {
+    const r = await postJSON<{ unlock_code: string }>("/api/tools/record_payment", { args: { booking_id: b.id, method: "upi", farmer_id: b.farmer_id }, confirm: true });
+    setCodes((c) => ({ ...c, [b.id]: r.unlock_code }));
+    reloadBookings();
+  });
+  const sendWa = (text: string) => press(async () => {
     if (!text.trim()) return;
-    setBusy(true);
-    try {
-      const r = await postJSON<AgentReply & { transcript: Turn[] }>("/api/channels/whatsapp", { farmer_id: fid, text });
-      setWa(r.transcript.map((t) => ({ who: t.who as Turn["who"], text: t.text })));
-      setLast(r);
-      setWaText("");
-    } finally {
-      setBusy(false);
-    }
-  };
+    const r = await postJSON<AgentReply & { transcript: Turn[] }>("/api/channels/whatsapp", { farmer_id: fid, text });
+    setWa(r.transcript.map((t) => ({ who: t.who, text: t.text, en: t.en })));
+    setLast(r);
+    setWaText("");
+  });
 
   const lang = farmer?.language ?? "hi";
   const { canSpeak, canListen, speak, hush, listen } = useVoice(lang);
@@ -121,173 +132,205 @@ export default function PhonePage() {
     setHearing("Listening…");
     listen((t) => answer(t), (err) => setHearing(err === "not-allowed" ? "The browser blocked the microphone." : err ? "Did not catch that. Try again or type." : null));
   };
+  const first = farmer?.name.split(" ")[0] ?? "The farmer";
+  const on = !!call && !call.closed;
+  const asking = on && !!last?.pending; // Saathi waits for 1 or 2
+
+  // What was said, in English, and the next thing to press. On a wide screen it stands beside the phone, on a small one inside it.
+  const talkBox = (
+    <div className="flex flex-col gap-3 text-ink" data-testid="talk">
+      {!call && beside && (
+        <p className="max-w-[46ch] text-[17px] leading-relaxed text-fog">
+          Press <b className="font-semibold text-ink">Missed call</b>. It costs {first} nothing: Saathi calls back in {LANG[lang] ?? "their language"}, and the English stands here.
+        </p>
+      )}
+      {heard?.en && (
+        <p className={`leading-relaxed ${beside ? "text-[17px]" : "text-[15px] leading-snug"}`} aria-live="polite">
+          <span className="block text-[14px] opacity-70">In English</span>
+          {plain(heard.en)}
+        </p>
+      )}
+      {mine && (
+        <div className="rounded-[14px] border border-ink/20 bg-[#fffdf7] p-3" aria-live="polite">
+          <p className="text-[15px] font-semibold" data-testid="times">{first}: {toldLine(mine)}.</p>
+          {mine.finish_by && <p className="text-[14px] opacity-80">The whole field by {new Date(mine.finish_by).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}.</p>}
+          {mine.paid ? (
+            <p data-next={asking ? undefined : true} className="num mt-1 text-[15px]">
+              Paid ₹{mine.price_rs.toFixed(0)}. {codes[mine.id] ? <>Unlock code <b>{codes[mine.id]}</b>.</> : mine.status === "completed" ? "The receipt is on the Receipts page." : "The pump runs at this time."}
+            </p>
+          ) : (
+            <>
+              <p className="mt-0.5 text-[14px] opacity-80">The pump runs only for a paid booking. No real money moves here.</p>
+              <button data-next={asking ? undefined : true} onClick={() => pay(mine)} disabled={busy} className="mt-2 min-h-11 w-full rounded-full bg-[#eba63a] text-[16px] font-semibold text-ink disabled:opacity-60">Pay ₹{mine.price_rs.toFixed(0)} by UPI (test)</button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+  const keypad = (
+    <div className="mt-2 grid grid-cols-3 gap-1.5" role="group" aria-label="Keypad">
+      {["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"].map((k) => (
+        <button key={k} data-next={k === "1" && asking ? true : undefined} disabled={!on || busy} onClick={() => answer(null, k)} className={`num rounded-md py-2 text-[16px] disabled:opacity-50 ${asking && (k === "1" || k === "2") ? "bg-[#f1ecca] font-semibold text-ink" : "bg-[#305542] text-white"}`}>
+          {k}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <Shell title="Farmer phone">
-      <div className="mb-4 flex flex-wrap items-center gap-3 text-[13px]">
-        <label className="flex items-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-[15px]">
+        <label className="flex min-w-0 max-w-full items-center gap-2">
           Farmer
-          <select value={fid} onChange={(e) => { setFid(e.target.value); setCall(null); setWa([]); setLast(null); }} className="rounded border border-soil bg-night-2 px-2 py-1.5">
+          <select value={fid} onChange={(e) => { setFid(e.target.value); setCall(null); setWa([]); setLast(null); setFailed(null); }} className="min-h-10 min-w-0 flex-1 rounded border border-soil bg-night-2 px-2">
             {(village?.farmers ?? []).map((f) => (
               <option key={f.id} value={f.id}>
-                {f.name} {f.tenant ? "(tenant)" : ""} · {LANG[f.language] ?? f.language}
+                {f.name}{f.tenant ? " (tenant)" : ""} · {LANG[f.language] ?? f.language}
               </option>
             ))}
           </select>
         </label>
-        <span className="text-mist">The phone line is simulated. <SourceTag kind="simulated" /> Voice uses your own browser.</span>
+        <span className="text-[14px] text-mist">The phone line is simulated.</span>
       </div>
-      <div className="grid gap-5 xl:grid-cols-[320px_320px_minmax(0,1fr)]">
+      {failed ? <div className="mb-4 max-w-[700px]"><ErrorNote error={failed} /></div> : away && <p role="status" className="mb-4 max-w-[700px] rounded-md bg-sun/25 px-3 py-2 text-[15px]">{NEEDS_SERVER}</p>}
+
+      <div className="grid gap-x-8 gap-y-5 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_minmax(0,1fr)]">
         {/* Feature phone */}
-        <div className="mx-auto w-[300px]">
-          <div className={`device rounded-[36px] border-[10px] border-ink bg-[#3f6a52] p-3 shadow-[0_18px_40px_-18px_rgba(110,80,30,.5)] ${ringing ? "ringing" : ""}`}>
-            <div className="rounded-[10px] bg-[#f1ecca] p-2 text-ink">
-              <div className="flex justify-between text-[13px] opacity-70">
+        <div className="mx-auto w-full max-w-[320px] lg:max-w-none">
+          <div className={`device flex flex-col rounded-[36px] border-[10px] border-ink bg-[#3f6a52] p-3 shadow-[0_18px_40px_-18px_rgba(110,80,30,.5)] ${ringing ? "ringing" : ""}`}>
+            <div ref={screen} className="rounded-[10px] bg-[#f1ecca] p-2 text-ink">
+              <div className="flex justify-between text-[14px] opacity-70">
                 <span>Jio 4G</span>
-                <span>{call && !call.closed ? "On call" : "Idle"}</span>
+                <span>{on ? "On call" : "Idle"}</span>
               </div>
-              <div ref={scroller} className="deva mt-1 h-[260px] space-y-2 overflow-y-auto text-[13px] leading-snug" aria-live="polite" lang={lang}>
+              <div ref={scroller} className={`deva relative mt-1 space-y-2 overflow-y-auto text-[15px] leading-snug ${call ? "h-[clamp(132px,24svh,220px)] lg:h-[230px]" : "h-[150px] lg:h-[230px]"}`} aria-live="polite" lang={lang}>
                 {!call && (
-                  <p className="pt-16 text-center text-[13px]">
+                  <p className="pt-6 text-center lg:pt-14" lang="en">
                     {farmer?.name ?? "…"}
                     <br />
-                    <span className="text-[13px] opacity-70">Give a missed call to the pump number. It is free; Saathi calls back.</span>
+                    <span className="text-[14px] opacity-70">Give a missed call to the pump number. It is free; Saathi calls back.</span>
                   </p>
                 )}
                 {call?.turns.map((t, i) => (
-                  <p key={i} className={t.who === "farmer" ? "text-right font-medium" : t.who === "system" ? "text-center text-[13px] opacity-60" : ""}>
-                    {t.who === "farmer" && t.dtmf ? `[${t.dtmf}] ` : ""}
-                    {t.who === "saathi" && i === call.turns.length - 1 ? <TypeOut key={t.text} text={t.text} /> : t.text}
+                  <p key={i} ref={t === heard ? newest : undefined} lang={t.who === "system" ? "en" : undefined} className={t.who === "farmer" ? "text-right font-medium" : t.who === "system" ? "text-center text-[14px] opacity-60" : ""}>
+                    {t.who === "farmer" && t.dtmf ? <span lang="en">Pressed {t.dtmf}</span> : t.who === "saathi" && i === call.turns.length - 1 ? <TypeOut key={t.text} text={t.text} /> : t.text}
                   </p>
                 ))}
               </div>
+              {!beside && (heard || mine) && <div className="mt-2 border-t border-ink/20 pt-2">{talkBox}</div>}
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <button onClick={missedCall} disabled={busy} className="rounded-full bg-water py-2 text-[13px] font-medium text-ink disabled:opacity-50">
+            <div className={`mt-3 grid grid-cols-2 gap-2 ${on ? "max-lg:order-2" : ""}`}>
+              <button onClick={missedCall} disabled={busy} className="min-h-11 rounded-full bg-water text-[15px] font-medium text-ink disabled:opacity-50">
                 Missed call
               </button>
-              <button onClick={() => { hush(); setCall(null); }} className="rounded-full bg-[#284636] py-2 text-[13px] font-medium text-white">
+              <button onClick={() => { hush(); setCall(null); setLast(null); }} className="min-h-11 rounded-full bg-[#284636] text-[15px] font-medium text-white">
                 Hang up
               </button>
             </div>
-            <div className="mt-2 grid grid-cols-3 gap-1.5" role="group" aria-label="Keypad">
-              {["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"].map((k) => (
-                <button key={k} disabled={!call || call.closed || busy} onClick={() => answer(null, k)} className="num rounded-md bg-[#305542] py-2 text-[15px] text-white disabled:opacity-50">
-                  {k}
+            {keypad}
+          </div>
+        </div>
+
+        {/* The English, the next press and the other ways to answer */}
+        <div className="mx-auto flex w-full min-w-0 max-w-[320px] flex-col gap-4 lg:max-w-none">
+          {beside && talkBox}
+          <section aria-labelledby="own-words" className={beside ? "border-t border-soil pt-4" : ""}>
+            <h2 id="own-words" className="text-[17px] font-semibold">Answer in {first}&apos;s own words</h2>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {(QUICK[lang] ?? QUICK.hi).map(([q, means]) => (
+                <button key={q} disabled={!on || busy} onClick={() => answer(q)} className="deva min-h-10 rounded-full border border-soil px-3 py-1 text-[15px] text-fog hover:bg-night-2 disabled:text-mist disabled:opacity-80">
+                  <span lang={lang}>{q}</span>{means && <span className="ml-1.5 text-[14px] text-mist">{means}</span>}
                 </button>
               ))}
             </div>
-          </div>
-          {heard && (
-            <div className="mt-3 rounded-[16px] border border-soil bg-paper p-3" aria-live="polite">
-              {heard.en && <p className="text-[14px] leading-relaxed text-fog"><b className="font-semibold text-ink">In English: </b>{heard.en}</p>}
-              {last?.pending && !call?.closed && <p className="mt-1.5 text-[14px] font-medium text-ink">Press 1 on the phone for yes, 2 for no.</p>}
+            <form
+              className="mt-3 flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (say.trim()) answer(say);
+              }}
+            >
+              <input value={say} onChange={(e) => setSay(e.target.value)} disabled={!on} placeholder="Or type what the farmer says" aria-label="Farmer speaks" className="deva min-h-11 min-w-0 flex-1 rounded-md border border-soil bg-night-2 px-3 text-[15px]" />
+              <Btn type="submit" disabled={!on || busy}>Say</Btn>
+            </form>
+            <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
+              {canSpeak && <button type="button" aria-pressed={aloud} onClick={() => { if (aloud) hush(); setAloud(!aloud); }} className={`min-h-10 rounded-full border px-4 text-[15px] ${aloud ? "border-ink bg-ink text-paper" : "border-soil text-fog hover:bg-night-2"}`}>{aloud ? "Voice is on" : "Hear Saathi"}</button>}
+              {canListen && <button type="button" onClick={talk} disabled={!on || busy || hearing === "Listening…"} className="min-h-10 rounded-full border border-soil px-4 text-[15px] text-fog hover:bg-night-2 disabled:text-mist">Speak</button>}
             </div>
-          )}
-          {mine && (
-            <div className="mt-3 rounded-[16px] border border-soil bg-paper p-3" aria-live="polite">
-              <div className="flex items-baseline justify-between gap-2 text-[14px]">
-                <span className="font-semibold">Booking {mine.id}</span>
-                <span className="num text-water-ink">{mine.slot_start ? `${mine.slot_start}–${mine.slot_end}` : "no time today"}</span>
-              </div>
-              {mine.finish_by && <p className="mt-0.5 text-[14px] text-fog">The whole field by {new Date(mine.finish_by).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}.</p>}
-              {mine.paid ? (
-                <p className="num mt-1 text-[14px] text-leaf-ink">
-                  Paid ₹{mine.price_rs.toFixed(0)}. {codes[mine.id] ? <>Unlock code <b className="text-ink">{codes[mine.id]}</b></> : "The pump runs at this time."}
-                </p>
-              ) : (
-                <>
-                  <button onClick={() => pay(mine)} disabled={busy} className="mt-2 min-h-11 w-full rounded-full bg-sun text-[15px] font-semibold text-ink disabled:opacity-60">Pay ₹{mine.price_rs.toFixed(0)} by UPI (test)</button>
-                  <p className="mt-1 text-[13px] text-mist">The pump does not run an unpaid slot. No money moves here.</p>
-                </>
-              )}
-            </div>
-          )}
-          <form
-            className="mt-3 flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (say.trim()) answer(say);
-            }}
-          >
-            <input value={say} onChange={(e) => setSay(e.target.value)} disabled={!call || call.closed} placeholder="Speak (type what the farmer says)" aria-label="Farmer speaks" className="deva min-w-0 flex-1 rounded-md border border-soil bg-night-2 px-2 py-1.5 text-[13px]" />
-            <Btn type="submit" disabled={!call || call.closed || busy}>Say</Btn>
-          </form>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {canSpeak && <button type="button" aria-pressed={aloud} onClick={() => { if (aloud) hush(); setAloud(!aloud); }} className={`min-h-9 rounded-full border px-3 text-[13px] ${aloud ? "border-ink bg-ink text-paper" : "border-soil text-fog hover:bg-night-2"}`}>{aloud ? "Voice is on" : "Hear Saathi"}</button>}
-            {canListen && <button type="button" onClick={talk} disabled={!call || call.closed || busy || hearing === "Listening…"} className="min-h-9 rounded-full border border-soil px-3 text-[13px] text-fog hover:bg-night-2 disabled:text-mist">Speak</button>}
-          </div>
-          {hearing && <p role="status" className="mt-1 text-[13px] text-mist">{hearing}</p>}
-          {(canListen || canSpeak) && <p className="mt-1.5 text-[13px] text-mist">{lang === "mai" || lang === "bho" ? "Browsers have no Maithili or Bhojpuri voice, so a Hindi one reads it. " : ""}{canListen ? "“Speak” may send your voice to your browser's maker to turn it into text." : ""}</p>}
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {(QUICK[lang] ?? QUICK.hi).map(([q, means]) => (
-              <button key={q} disabled={!call || call.closed || busy} onClick={() => answer(q)} className="deva min-h-9 rounded-full border border-soil px-3 py-1 text-[14px] text-fog hover:bg-night-2 disabled:text-mist disabled:opacity-80">
-                {q}{means && <span lang="en" className="ml-1.5 text-[13px] text-mist">{means}</span>}
-              </button>
-            ))}
-          </div>
+            {hearing && <p role="status" className="mt-1 text-[14px] text-mist">{hearing}</p>}
+            {(canListen || canSpeak) && <p className="mt-1.5 max-w-[56ch] text-[14px] text-mist">The voice is your own browser&apos;s. {lang === "mai" || lang === "bho" ? "Browsers have no Maithili or Bhojpuri voice, so a Hindi one reads it. " : ""}{canListen ? "“Speak” may send your voice to your browser's maker to turn it into text." : ""}</p>}
+          </section>
         </div>
 
-        {/* WhatsApp */}
-        <div className="mx-auto flex h-[560px] w-[300px] flex-col overflow-hidden rounded-[28px] border-[8px] border-ink bg-night-3">
-          <div className="flex items-center gap-2 border-b border-soil bg-paper px-3 py-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sun font-display text-ink">स</div>
-            <div className="text-[13px]">
-              <div className="font-medium">SinchaiSlot Saathi</div>
-              <div className="text-[13px] text-mist">WhatsApp (simulated)</div>
-            </div>
-          </div>
-          <div className="deva flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3 text-[13px]" lang={lang} aria-live="polite">
-            {wa.length === 0 && <p className="mt-20 text-center text-[13px] text-mist">Text or voice note to Saathi. Try “kitna lagega?”</p>}
-            {wa.map((t, i) => (
-              <div key={i} className={`max-w-[85%] rounded-lg px-2.5 py-1.5 ${t.who === "farmer" ? "self-end bg-[#d8e8bd]" : "self-start bg-paper"}`}>
-                {t.text}
-                {t.en && <span lang="en" className="mt-1 block border-t border-soil pt-1 text-[13px] text-mist">{t.en}</span>}
-              </div>
-            ))}
-          </div>
-          <form className="flex gap-2 border-t border-soil bg-paper p-2" onSubmit={(e) => { e.preventDefault(); sendWa(waText); }}>
-            <input value={waText} onChange={(e) => setWaText(e.target.value)} placeholder="Message" aria-label="WhatsApp message" className="deva min-w-0 flex-1 rounded-full border border-soil bg-night px-3 py-1.5 text-[13px] outline-none" />
-            <button type="submit" disabled={busy} className="rounded-full bg-sun px-3 text-[13px] text-ink">Send</button>
-          </form>
-        </div>
-
-        {/* Agent view */}
-        <div className="flex min-w-0 flex-col gap-4">
-          <Panel title="What Saathi did on the last turn" right={last && <span className="num text-[13px] text-mist">{last.provider} · {last.latency_ms} ms</span>}>
-            {!last && <p className="text-sm text-mist">Every tool call is typed and logged. Anything that spends money or water waits for the farmer&apos;s yes.</p>}
+        {/* What Saathi did */}
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-2 xl:col-span-1">
+          <Panel title="What Saathi did">
+            {!last && <p className="text-[15px] text-fog">Every step is written down here. Anything that spends money or water waits for the farmer&apos;s yes.</p>}
             {last && (
               <div className="flex flex-col gap-3">
                 {last.pending && (
-                  <div className="rounded-md border border-sun/60 bg-sun/10 px-3 py-2 text-[13px] text-sun-ink">
-                    Waiting for confirmation: {last.pending.tool === "book_slot" ? "a booking" : last.pending.tool === "cancel_slot" ? "a cancellation" : <code className="num">{last.pending.tool}</code>}. Nothing is done until the farmer says yes.
-                  </div>
+                  <p className="rounded-md border border-sun/60 bg-sun/10 px-3 py-2 text-[15px] text-sun-ink">
+                    Waiting for confirmation{last.pending.tool === "book_slot" ? " of the booking" : last.pending.tool === "cancel_slot" ? " of the cancellation" : ""}. Nothing is done until the farmer says yes.
+                  </p>
                 )}
                 <ToolList calls={last.tool_calls} />
+                <Link href="/trace" className="self-start text-[14px] text-water-ink underline underline-offset-4">Every step with its details</Link>
               </div>
             )}
           </Panel>
-          <Panel title="Rules first, on purpose">
-            <p className="text-[14px] leading-relaxed text-fog">
-              Saathi understands bookings with word rules in Maithili, Bhojpuri, Hindi and English, not a cloud model. It answers in{" "}
-              {nums?.nlu_latency ? nums.nlu_latency.text : "a few milliseconds"}. It needs no network, so it keeps working on a weak 2G line
-              and costs nothing per call. A language model can be switched on in settings for open questions; it calls the same typed tools and
-              waits for the same yes.
-            </p>
-          </Panel>
-          <Panel title="Plan-change calls" right={<span className="text-[13px] text-mist">sent when the planner moves a slot</span>}>
-            {allCalls.length === 0 && <p className="text-sm text-mist">None yet. Press “Go to the cloud” at the top: times move, and Saathi calls every farmer who has paid.</p>}
-            <ul className="deva flex flex-col gap-2 text-[13px]">
+          <Panel title="Calls about a changed time">
+            {allCalls.length === 0 && <p className="text-[15px] text-fog">None yet. Press “Go to the cloud”{beside ? " at the top" : " in the menu"}: times move, and Saathi calls every farmer who has paid.</p>}
+            <ul className="flex flex-col divide-y divide-soil">
               {allCalls.map((c, i) => (
-                <li key={i} className="rounded-md border border-soil p-2.5">
-                  <div className="num text-[13px] text-mist">{c.at} · {c.name} · {LANG[c.language] ?? c.language}</div>
-                  <div lang={c.language}>{c.text}</div>
-                  {c.text_en && <div className="mt-1 text-mist">{c.text_en}</div>}
+                <li key={i} className="py-2.5 text-[15px] first:pt-0 last:pb-0">
+                  <div className="num text-[14px] text-mist">{c.at} · {c.name}</div>
+                  <div>{plain(c.text_en ?? c.text)}</div>
+                  {c.text_en && c.language !== "en" && <div className="deva mt-1 text-[14px] text-mist" lang={c.language}>{c.text}</div>}
                 </li>
               ))}
             </ul>
           </Panel>
+          <p className="text-[14px] leading-relaxed text-mist">
+            Saathi knows the words farmers use, in Maithili, Bhojpuri, Hindi and English. It needs no internet for that, so it works on a weak line.
+            {nums?.nlu_latency && ` Reply time: ${nums.nlu_latency.text}.`}
+          </p>
         </div>
       </div>
+
+      {/* WhatsApp */}
+      <section aria-labelledby="wa" className="mt-10 grid items-center gap-x-10 gap-y-5 border-t border-soil pt-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="max-w-[56ch]">
+          <h2 id="wa" className="text-[24px] font-semibold leading-tight">The same Saathi on WhatsApp</h2>
+          <p className="mt-2 text-[16px] leading-relaxed text-fog">For a farmer with a smartphone: the same questions, the same price, the same yes before anything is booked. This chat is simulated too.</p>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {(QUICK[lang] ?? QUICK.hi).slice(2).map(([q, means]) => (
+              <button key={q} disabled={busy} onClick={() => sendWa(q)} className="deva min-h-10 rounded-full border border-soil px-3 py-1 text-[15px] text-fog hover:bg-night-2 disabled:opacity-60">
+                <span lang={lang}>{q}</span>{means && <span className="ml-1.5 text-[14px] text-mist">{means}</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="mx-auto flex h-[420px] w-full max-w-[340px] flex-col overflow-hidden rounded-[28px] border-[8px] border-ink bg-night-3">
+          <div className="flex items-center gap-2 border-b border-soil bg-paper px-3 py-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sun font-display text-ink">स</div>
+            <div className="text-[15px] font-medium">SinchaiSlot Saathi</div>
+          </div>
+          <div className="deva flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3 text-[15px]" lang={lang} aria-live="polite">
+            {wa.length === 0 && <p className="m-auto max-w-[22ch] text-center text-[14px] text-mist" lang="en">Send one of the questions, or write your own.</p>}
+            {wa.map((t, i) => (
+              <div key={i} className={`max-w-[85%] rounded-lg px-2.5 py-1.5 ${t.who === "farmer" ? "self-end bg-[#d8e8bd]" : "self-start bg-paper"}`}>
+                {t.text}
+                {t.en && <span lang="en" className="mt-1 block border-t border-soil pt-1 text-[14px] text-mist">{plain(t.en)}</span>}
+              </div>
+            ))}
+          </div>
+          <form className="flex gap-2 border-t border-soil bg-paper p-2" onSubmit={(e) => { e.preventDefault(); void sendWa(waText); }}>
+            <input value={waText} onChange={(e) => setWaText(e.target.value)} placeholder="Message" aria-label="WhatsApp message" className="deva min-h-10 min-w-0 flex-1 rounded-full border border-soil bg-night px-3 text-[15px] outline-none" />
+            <button type="submit" disabled={busy} className="rounded-full bg-sun px-4 text-[15px] text-ink">Send</button>
+          </form>
+        </div>
+      </section>
     </Shell>
   );
 }

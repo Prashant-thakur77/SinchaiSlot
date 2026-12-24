@@ -115,7 +115,7 @@ test, the measure (waterings finished in time) and the number of pumps are fixed
 After each change the first 3 days are not counted, here and in the table. In a village habits may last longer than that; the simulation cannot tell us.
 
 ## Money
-- One kit: about ₹1,84,000 with 18% GST; [part by part](schneider/design-pack.md). A mill and a cutter: about ₹83,000 with tax. Ten pumps with both: about ₹27 lakh at
+- One kit: about ₹2,16,000 with 18% GST; [part by part](schneider/design-pack.md). A mill and a cutter: about ₹83,000 with tax. Ten pumps with both: about ₹30 lakh at
   list prices. The pipe to the fields comes on top: about ₹1,20,000, where none is laid yet.
 - The farmer pays ₹4.00 per m³ from the first day, because free water would tell us nothing about the price. On the phone and on the
   receipt it is one sum for the field, in kattha.

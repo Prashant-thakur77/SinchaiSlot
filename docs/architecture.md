@@ -6,7 +6,7 @@
 | Layer | SinchaiSlot | Code |
 |---|---|---|
 | Connected products | Altivar Solar ATV320 drive on each pump: actuator (start/stop, motor selection for pump, mill and cutter) and meter (frequency, power, energy, faults) | `services/devices` |
-| Edge control | SinchaiSlot Edge on ESP32 or Linux: holds the plan offline, unlock codes, water meter with the drive as its stand-in, budget and dry-run cut-off | `services/edge` (+ `firmware/`) |
+| Edge control | our controller, on an ESP32 or Linux: holds the plan offline, unlock codes, water meter with the drive as its stand-in, groundwater limit and dry-run cut-off | `services/edge` (+ `firmware/`) |
 | Apps, analytics, services | Surya Planner, Jal Prahari, Rasid, agents, channels, dashboards | `services/*`, `apps/web` |
 
 ## Control path (deterministic)
@@ -65,10 +65,10 @@ The first eleven run on the real ESP32 firmware in an emulator, against the simu
 | Messages | Python controller and platform over a real MQTT broker; the firmware over a serial line in the emulator | The firmware's Wi-Fi, its 4G modem and its TLS: compiled, never run |
 | MQTT over TLS | The Python controller against a small TLS server in a test (`test_with_a_ca_certificate_it_talks_only_to_the_real_broker`) | Our own broker: it has no TLS port yet |
 
-## Pumps with other controllers (Edge kit)
-For pumps already installed with another vendor's controller, the Edge kit uses a relay on the
+## Pumps with another maker's controller
+For pumps already installed with another vendor's controller, our controller uses a relay on the
 remote-stop or float input to run the pump, an energy meter or CT clamp to see it, and an optional pulse
-flow meter. Booking, unlock codes, the groundwater cap and receipts work the same; fault
+flow meter. Booking, unlock codes, the groundwater limit and receipts work the same; fault
 codes and the mill do not, and dry-run detection needs the flow meter.
 Code: `services/devices/sinchai_devices/edge_kit.py`; the capability table is on `/drive` and `/rollout`.
 

@@ -28,7 +28,7 @@ def _p(title: str, body: str = "") -> None:
         print(body)
 
 
-def run_once(verbose: bool = True) -> dict:
+def run_once(verbose: bool = True, fault: bool = True) -> dict:
     from .seed import restore_snapshot
 
     runtime.SESSIONS.clear()
@@ -73,19 +73,21 @@ def run_once(verbose: bool = True) -> dict:
         for cb in after["callbacks"]:
             print(f" phone rings: {cb['name']} ({cb['language']}): {cb['text']}")
 
-    st.advance((14 * 60 + 10) - (st.clock.hour * 60 + st.clock.minute))
-    st.model.inject_fault("OHF")
-    steps = []
-    for k in range(10):
-        d = operator.copilot("demo-cp", "OHF fault", step=k)
-        steps.append(d["diagnosis"]["instruction_en"])
-        if d["diagnosis"]["done"]:
-            break
-    operator.copilot("demo-cp", "haan")
-    fault_after = st.edge.drive.read_telemetry().fault
-    if verbose:
-        _p("Copilot: OHF drive overheating, guided fix", "\n".join(f" {i + 1}. {s}" for i, s in enumerate(steps)))
-        print(f" fault after reset: {fault_after}")
+    fault_after = None
+    if fault:
+        st.advance((14 * 60 + 10) - (st.clock.hour * 60 + st.clock.minute))
+        st.model.inject_fault("OHF")
+        steps = []
+        for k in range(10):
+            d = operator.copilot("demo-cp", "OHF fault", step=k)
+            steps.append(d["diagnosis"]["instruction_en"])
+            if d["diagnosis"]["done"]:
+                break
+        operator.copilot("demo-cp", "haan")
+        fault_after = st.edge.drive.read_telemetry().fault
+        if verbose:
+            _p("Copilot: OHF drive overheating, guided fix", "\n".join(f" {i + 1}. {s}" for i, s in enumerate(steps)))
+            print(f" fault after reset: {fault_after}")
 
     st.advance((18 * 60) - (st.clock.hour * 60 + st.clock.minute))
     aud = operator.auditor("end of day audit")
@@ -127,7 +129,8 @@ def run_once(verbose: bool = True) -> dict:
 
 
 def _write_replay(replay: dict) -> None:
-    """The new plan after the cloud and its callbacks, kept for the story page (served when the live day has not run)."""
+    """The new plan after the cloud and its callbacks, kept for the story page (served when the live day has not run). Without
+    the fault that the script puts in, so that it is the day a visitor sees."""
     from .settings import ROOT
 
     (ROOT / "reports" / "story_replay.json").write_text(json.dumps(replay, ensure_ascii=False, indent=1, default=str))
@@ -147,7 +150,7 @@ def main() -> None:
     if not a.soak:
         out = run_once(verbose=True)
         _p("Checks", json.dumps(out["checks"], indent=1))
-        _write_replay(out["replay"])
+        _write_replay(run_once(verbose=False, fault=False)["replay"])
         return
     sigs, fails = [], 0
     t0 = time.time()
@@ -156,11 +159,10 @@ def main() -> None:
         ok = all(out["checks"].values())
         fails += not ok
         sigs.append(out["signature"])
-        if i == 0:
-            _write_replay(out["replay"])
         print(f"run {i + 1:2d}: {'PASS' if ok else 'FAIL'} sig={out['signature']} changes={out['changes']} "
               f"callbacks={out['callbacks']} receipts={out['receipts_today']} ramesh_m3={out['ramesh_m3']}"
               + ("" if ok else f" {out['checks']}"), flush=True)
+    _write_replay(run_once(verbose=False, fault=False)["replay"])
     same = len(set(sigs)) == 1
     print(f"\nsoak: {a.soak - fails}/{a.soak} passed, deterministic={same}, {time.time() - t0:.0f} s")
     if fails or not same:

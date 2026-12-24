@@ -12,7 +12,7 @@ const FIELDS = [
 ] as const;
 type FieldKey = (typeof FIELDS)[number]["key"];
 
-/** Change a receipt behind the ledger's back, in the visitor's own village, and let the check find it. */
+/** Change a receipt behind the back of the books, in the visitor's own village, and let the check find it. */
 export function Cheat({ rows, onChanged }: { rows: LedgerRow[]; onChanged: () => void }) {
   const [id, setId] = useState("");
   const [field, setField] = useState<FieldKey>("m3");
@@ -48,7 +48,7 @@ export function Cheat({ rows, onChanged }: { rows: LedgerRow[]; onChanged: () =>
   return (
     <div className="rounded-[20px] border border-soil bg-night-2 p-5" data-testid="cheat">
       <h3 className="text-[18px] font-semibold">Try to cheat</h3>
-      <p className="mt-1 text-[15px] leading-relaxed text-fog">Edit a receipt straight in the database, the way a dishonest operator would. Only your own copy of the village changes.</p>
+      <p className="mt-1 text-[15px] leading-relaxed text-fog">Change a receipt in the books themselves, the way a dishonest operator would. Only your own copy of the village changes.</p>
       <form className="mt-3 flex flex-wrap items-end gap-3 text-[14px]" onSubmit={(e) => { e.preventDefault(); void change(); }}>
         <label className="flex flex-col gap-1 text-fog">Receipt
           <select className={box} value={row.receipt_id} onChange={(e) => setId(e.target.value)}>{rows.map((r) => <option key={r.receipt_id}>{r.receipt_id}</option>)}</select>

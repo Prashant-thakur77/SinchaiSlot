@@ -36,54 +36,52 @@ def pct(x: float) -> str:
 
 
 def narrate(proof: dict) -> list[str]:
-    """The limits, written from the numbers so that no sentence can go stale."""
+    """The limits, written from the numbers so that no sentence can go stale. First what can stop us, then what we found out
+    about our own rules."""
     pol, g = proof["policies"], proof["gains"]
     p50 = lambda k, m: pol[k][m]["p50"]  # noqa: E731
-    out = []
+    out: dict[str, str] = {"village": "It has not run in a village. The farmers, the drive and the phone line in the demo are simulated."}
     if "N" in pol and "C+loads" in pol:
-        d = g["solar_m3_D_vs_Cloads"]["p50"]
-        out.append(f"The rules do the work, not the optimiser: finish the field that has started, then the one that dries out first, and say no at once when the sun "
-                   f"is short. Kept in a notebook, with last week's water in place of a forecast, they finish {pct(p50('N', 'full_service_share'))} of fields; ours "
-                   f"finishes {pct(p50('D', 'full_service_share'))}, a plain queue {pct(p50('C+loads', 'full_service_share'))}. The software keeps the rules for a hundred "
-                   f"families by phone, counts the water, and gives the mill the sun that is left. It does not pump more: the queue pumps {abs(d) * 100:.1f}% {'more' if d < 0 else 'less'}.")
-        free = p50("D-no-promise", "full_service_share")
-        out.append(f"The yes or no finishes no extra field. The same planner without it finishes {pct(free)}, but leaves {pct(p50('D-no-promise', 'half_watered_share'))} "
-                   f"half watered instead of {pct(p50('D', 'half_watered_share'))}. It is there for the answer: whoever hears a no can hire a pump the same day.")
+        out["rules"] = (f"The rules do the work, not the optimiser. Kept in a notebook, with last week's water in place of a forecast, they finish "
+                        f"{pct(p50('N', 'full_service_share'))} of fields too. The software keeps them for a hundred families by phone, counts the water and gives "
+                        f"the mill the sun that is left. Saying yes or no finishes no extra field either: it leaves {pct(p50('D', 'half_watered_share'))} half watered "
+                        f"instead of {pct(p50('D-no-promise', 'half_watered_share'))}, and whoever hears a no can hire a pump the same day.")
         more = p50("C+loads", "owner_cash_rs") - p50("D", "owner_cash_rs")
-        out.append(f"An owner with the same mill, a price per m³ and a plain queue keeps about {near(more, 500)} a year {'more' if more > 0 else 'less'} than with us; "
+        out["queue"] = (f"An owner with the same mill, a price per m³ and a plain queue keeps about {near(more, 500)} a year {'more' if more > 0 else 'less'} than with us; "
                    f"{inr(12 * C.get('platform_fee_rs_per_month'))} of that is our fee.")
-        out.append(f"The biggest fields lose. Of the biggest quarter {pct(p50('D', 'biggest_quarter_no_solar_share'))} get no solar water, against "
+        out["big"] = (f"The biggest fields lose. Of the biggest quarter {pct(p50('D', 'biggest_quarter_no_solar_share'))} get no solar water, against "
                    f"{pct(p50('C+loads', 'biggest_quarter_no_solar_share'))} in a queue, because a big field seldom fits between the others in three days. Of the "
                    f"smallest quarter {pct(p50('D', 'smallest_quarter_full_share'))} are finished, against {pct(p50('C+loads', 'smallest_quarter_full_share'))}.")
     rich, ours = p50("B+loads", "owner_cash_rs"), p50("D", "owner_cash_rs")
-    out.append(f"An owner who only wants money should sell by the hour and add the mill: that brings about {near(rich)} a year, ours {near(ours)}. "
+    out["money"] = (f"An owner who only wants money should sell by the hour and add the mill: that brings about {near(rich)} a year, ours {near(ours)}. "
                f"The difference stays with the farmers, who pay less, and {pct(p50('D', 'full_service_share'))} of fields are finished instead of "
                f"{pct(p50('B+loads', 'full_service_share'))}.")
     any_flow = next((r for r in proof["sweeps"].get("any_flow", [])), None)
     if any_flow:
         base = next(r for r in proof["sweeps"]["base"] if r["policy"] == "B")
-        out.append(f"We let an hourly seller stop when the sun gives less than {pct(C.get('hourly_min_flow_share'))} of the full flow. One who sells at any flow "
+        out["any_flow"] = (f"We let an hourly seller stop when the sun gives less than {pct(C.get('hourly_min_flow_share'))} of the full flow. One who sells at any flow "
                    f"finishes {(any_flow['full_service_share'] - base['full_service_share']) * 100:.0f} points more fields, and our lead over them is smaller by that much.")
     lost = next((r for r in proof["what_if"] if r["point"] == "25% of buyers gone"), None)
     if lost:
-        out.append(f"We ask for the money before the water, or after the harvest for a small fee. Most sellers in the field paper take about "
+        out["payment"] = (f"We ask for the money before the water, or after the harvest for a small fee. Most sellers in the field paper take about "
                    f"{pct(C.get('paid_at_watering_share'))} at the watering and the rest later. If our rule sends every fourth buyer away, the owner keeps "
                    f"about {near(lost['owner_cash_rs'])}.")
-    out.append(f"Few owners run a second machine from a solar pump: {C.get('uspc_owners_running_other_machines')} of "
+    out["machine"] = (f"Few owners run a second machine from a solar pump: {C.get('uspc_owners_running_other_machines')} of "
                f"{C.get('uspc_owners_surveyed')} in a survey of 2023. Ours is a side income only if grain and fodder really come to the pump.")
-    out.append(f"Peak weeks stay short: {p50('D', 'no_solar_share') * 100:.0f}% of requests get no solar water and go to a diesel pump "
+    out["peak"] = (f"Peak weeks stay short: {p50('D', 'no_solar_share') * 100:.0f}% of requests get no solar water and go to a diesel pump "
                f"({p50('B', 'no_solar_share') * 100:.0f}% when water is sold by the hour).")
     if "D-persistence" in pol:
         f, more = g["full_service_D_vs_Dpersistence"]["p50"], g["full_service_Doracle_vs_D"]["p50"]
         fields = "it finishes no more fields" if abs(f) < 0.005 else f"it changes finished fields by {f * 100:+.1f} points"
         perfect = "finish no more either" if more < 0.005 else f"add only {more * 100:.1f} points of finished fields"
-        out.append(f"The solar forecast is worth little over planning on yesterday's sun: {fields} and the mill grinds "
+        out["forecast"] = (f"The solar forecast is worth little over planning on yesterday's sun: {fields} and the mill grinds "
                    f"{g['mill_D_vs_Dpersistence']['p50'] * 100:.0f}% more flour. Even a perfect forecast would {perfect}.")
     half = next((r for r in proof["what_if"] if r["point"] == "50% of buyers gone"), None)
     if half:
-        out.append(f"Cheap farm power is the biggest risk. If half of the buyers get their own connection the owner keeps about "
+        out["power"] = (f"Cheap farm power is the biggest risk. If half of the buyers get their own connection the owner keeps about "
                    f"{inr(round(half['owner_cash_rs'], -3))} a year. We would start where there is no farm line yet.")
-    return out
+    order = ("village", "power", "big", "peak", "machine", "payment", "money", "queue", "any_flow", "forecast", "rules")
+    return [out[k] for k in order if k in out]
 
 
 def compare(p: dict) -> list[dict]:

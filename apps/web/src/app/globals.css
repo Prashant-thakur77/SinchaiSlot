@@ -104,11 +104,9 @@ body {
   color: var(--ink);
 }
 
-/* Ledger paper for receipts */
+/* Paper for receipts: a double margin line down the left edge, and none through the words */
 .paper {
-  background:
-    repeating-linear-gradient(to bottom, transparent 0 23px, rgba(19, 32, 26, 0.07) 23px 24px),
-    var(--paper);
+  background: linear-gradient(to right, transparent 8px, rgba(181, 74, 42, 0.28) 8px 9px, transparent 9px 11px, rgba(181, 74, 42, 0.28) 11px 12px, transparent 12px), var(--paper);
   color: var(--ink);
 }
 
@@ -227,3 +225,15 @@ body {
 .h-lead { font-size: clamp(1.45rem, 2.2vw, 2rem); line-height: 1.2; }
 @media (max-width: 767px) { .h-hero { font-size: clamp(2.3rem, 11vw, 3.1rem); } }
 @media (prefers-reduced-motion: no-preference) { .art-turn { animation: art-spin 9s linear infinite; } }
+
+/* The cloud over the village: eyes that close, a phone that rings. */
+.art-eyes { transform-box: fill-box; transform-origin: center; transition: transform 420ms var(--ease-fill), opacity 120ms linear 320ms; }
+.art-lids { transition: opacity 160ms linear 300ms; }
+@keyframes ring-wave { 0% { opacity: 0; } 30%, 60% { opacity: 1; } 100% { opacity: 0; } }
+.phone-ring { animation: ring 700ms ease-in-out 3; }
+.ring-waves path { animation: ring-wave 700ms linear 3; }
+.ring-waves path + path { animation-delay: 120ms; }
+
+/* A notice stands above the tour bar, not on it. */
+body:has([data-tour]) .safety { bottom: 124px; }
+@media (min-width: 768px) { body:has([data-tour]) .safety { bottom: 88px; } }

@@ -76,13 +76,13 @@ export function BandChart({
         ticks.map((t) => (
           <g key={t}>
             <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="var(--soil)" strokeWidth="1" />
-            <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" className="num" fontSize="13" fill="var(--mist)">
+            <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" className="num" fontSize="14" fill="var(--mist)">
               {t}
             </text>
           </g>
         ))}
       {showAxis && (
-        <text x={pad.l - 8} y={12} textAnchor="end" fontSize="13" fill="var(--mist)">
+        <text x={pad.l - 8} y={12} textAnchor="end" fontSize="14" fill="var(--mist)">
           {unit}
         </text>
       )}
@@ -101,7 +101,7 @@ export function BandChart({
       {annotate.map((a) => (
         <g key={a.index + a.text}>
           <line x1={x(a.index)} x2={x(a.index)} y1={pad.t + 14} y2={H - pad.b} stroke="var(--fog)" strokeDasharray="2 3" />
-          <text x={x(a.index) + 6} y={pad.t + 12} fontSize="13" fill="var(--fog)">
+          <text x={x(a.index) + 6} y={pad.t + 12} fontSize="14" fill="var(--fog)">
             {a.text}
           </text>
         </g>
@@ -109,7 +109,7 @@ export function BandChart({
       {showAxis &&
         labels.map((l, i) =>
           i % tickEvery === 0 ? (
-            <text key={l + i} x={x(i)} y={H - 6} textAnchor="middle" className="num" fontSize="13" fill="var(--mist)">
+            <text key={l + i} x={x(i)} y={H - 6} textAnchor="middle" className="num" fontSize="14" fill="var(--mist)">
               {l}
             </text>
           ) : null,

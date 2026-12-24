@@ -23,3 +23,17 @@ def test_every_link_into_the_repository_opens():
 def test_every_path_named_in_the_readme_exists():
     for path in re.findall(r"`((?:services|docs|apps|packages|reports|tests)/[\w./-]+)`", (ROOT / "README.md").read_text()):
         assert (ROOT / path).exists(), path
+
+
+def test_every_name_in_the_village_can_be_said_in_hindi():
+    from sinchai_api.agents.i18n import PEOPLE
+    from sinchai_api.seed import NAMES
+
+    assert not {w for name in NAMES for w in name.split()} - set(PEOPLE)
+
+
+def test_the_published_day_ends_with_one_receipt_for_what_was_told():
+    import json
+
+    day = json.loads((ROOT / "reports" / "story_replay.json").read_text())
+    assert day["receipt"]["m3"] == day["ramesh_m3"] and round(day["receipt"]["amount_rs"]) == 284

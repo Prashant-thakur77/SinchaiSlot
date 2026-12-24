@@ -14,16 +14,16 @@
    "rule": "An unpaid slot does not run; a code works once; the pump stops at the booked volume",
    "passed": true,
    "booked_m3": 10.0,
-   "firmware_m3": 10.07,
+   "firmware_m3": 10.1,
    "python_edge_m3": 10.0,
-   "firmware_kwh": 1.24,
+   "firmware_kwh": 1.25,
    "python_edge_kwh": 1.23
   },
   {
    "rule": "With the link down the paid slot still runs, and its receipt is sent on reconnect with the time the water ran",
    "passed": true,
    "booked_m3": 8.0,
-   "firmware_m3": 8.04,
+   "firmware_m3": 8.01,
    "ran": "10:02-10:18",
    "sent_after": "10:20"
   },
@@ -32,7 +32,7 @@
    "passed": true,
    "booked_m3": 12.0,
    "pumped_before_cut_m3": 5.03,
-   "total_m3": 12.07
+   "total_m3": 12.09
   },
   {
    "rule": "Slots of the same farmer that follow each other are one run and one receipt",
@@ -40,7 +40,7 @@
    "slots": 3,
    "receipts": 1,
    "booked_m3": 14.0,
-   "firmware_m3": 14.08
+   "firmware_m3": 14.1
   },
   {
    "rule": "Control: on the drive's factory setting the same power cut leaves an SLF1 fault",
@@ -48,10 +48,10 @@
    "fault": "SLF1"
   },
   {
-   "rule": "The groundwater budget stops the pump even inside a paid slot",
+   "rule": "The groundwater limit stops the pump even inside a paid slot",
    "passed": true,
    "budget_m3": 5.0,
-   "pumped_m3": 5.06
+   "pumped_m3": 5.07
   },
   {
    "rule": "A dry well stops the pump",
@@ -72,38 +72,38 @@
     "mill to chaff"
    ],
    "firmware_kwh": {
-    "water": 1.6963,
-    "mill": 1.6215,
-    "chaff": 0.6478
+    "water": 1.7154,
+    "mill": 1.6264,
+    "chaff": 0.6611
    },
    "drive_kwh": [
-    1.706,
-    1.642,
-    0.653
+    1.722,
+    1.638,
+    0.666
    ],
-   "difference_pct": -0.9
+   "difference_pct": -0.58
   },
   {
    "rule": "A water slot nobody has paid for gives its sun to the mill; when the farmer enters the code the pump takes over",
    "passed": true,
-   "mill_kwh": 0.3839,
-   "water_m3": 6.042
+   "mill_kwh": 0.3728,
+   "water_m3": 6.002
   },
   {
    "rule": "The mill stops at its energy for the day, also with the link down, and for the rest of its slot when the sun is too weak to grind",
    "passed": true,
    "cap_kwh": 1.0,
-   "firmware_kwh": 1.0008,
+   "firmware_kwh": 0.998,
    "weak_sun_kw": 1.184,
-   "day_total_kwh": 1.343
+   "day_total_kwh": 1.3381
   },
   {
-   "rule": "After a power cut the caps and the day's energy are read from flash, all contactors are open, and the mill gets only the rest",
+   "rule": "After a power cut the limits and the day's energy are read from flash, all contactors are open, and the mill gets only the rest",
    "passed": true,
    "cap_kwh": 2.0,
    "before_cut_kwh": 0.8,
-   "firmware_kwh": 2.0011,
-   "drive_kwh": 2.05
+   "firmware_kwh": 2.0091,
+   "drive_kwh": 2.03
   },
   {
    "rule": "A contactor that sticks or does not close stops everything with all coils off; nothing starts until someone resets it",
@@ -134,8 +134,8 @@
   {
    "rule": "A run that a power cut ends gets its own receipt, up to the minute it was last seen running, so the next run of the booking carries only its own water",
    "passed": true,
-   "first_run_m3": 3.101,
-   "total_m3": 17.457
+   "first_run_m3": 3.007,
+   "total_m3": 17.514
   },
   {
    "rule": "A pump that does not start, or stops by itself, is started again every 30 seconds",
@@ -202,9 +202,9 @@
   {
    "rule": "The water meter decides what is billed; when it is silent for 3 minutes the drive's estimate takes over, and a difference of more than 20% is reported",
    "passed": true,
-   "metered_m3": 6.1,
-   "estimated_m3": 9.191,
-   "mismatch_percent": 40
+   "metered_m3": 6.2,
+   "estimated_m3": 8.995,
+   "mismatch_percent": 41
   },
   {
    "rule": "A pump wired straight to the drive is run without a changeover, and mill hours are ignored",

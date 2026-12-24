@@ -4,110 +4,95 @@ import { useState } from "react";
 import { Shell } from "@/components/Shell";
 import { ErrorNote, Panel } from "@/components/ui";
 import { useApi } from "@/lib/api";
+import { plain } from "@/lib/day";
+import { step } from "@/lib/did";
+import { useNames } from "@/lib/names";
 
-type Run = {
-  id: string;
-  agent: string;
-  channel: string;
-  user_ref: string | null;
-  provider: string;
-  input: string;
-  output: string;
-  status: string;
-  language: string;
-  latency_ms: number;
-  at: string;
-  tool_calls: { name: string; args: Record<string, unknown>; result: Record<string, unknown>; confirm: boolean; confirmed: boolean | null; error: string | null; ms: number }[];
-};
+type Call = { name: string; args: Record<string, unknown>; result: Record<string, unknown>; confirm: boolean; confirmed: boolean | null; error: string | null; ms: number };
+type Run = { id: string; agent: string; channel: string; user_ref: string | null; input: string; output: string; status: string; language: string; latency_ms: number; at: string; tool_calls: Call[] };
 
-const AGENTS = ["all", "saathi", "copilot", "surya_planner", "rasid_auditor", "hisaab", "api"];
+const WHO: Record<string, string> = { saathi: "Saathi, on the phone", copilot: "Fault finder", surya_planner: "Planner", rasid_auditor: "Receipt checker", hisaab: "Accounts", api: "Buttons on these pages" };
+const PLACE: Record<string, string> = { ivr: "phone call", whatsapp: "WhatsApp", sms: "SMS", pwa: "operator app", web: "website", callback: "call back" };
+const LANG: Record<string, string> = { hi: "Hindi", mai: "Maithili", bho: "Bhojpuri", en: "English" };
+/** How a step ended, in a word, and its colours: the dot, then the chip. A step that costs something is first held (`confirm`), then released (`confirmed`). */
+const end = (c: Call): [string, string, string] =>
+  c.error ? ["Did not work", "bg-fault", "bg-fault/15 text-fault"]
+    : c.confirmed ? ["Done after a yes", "bg-leaf", "bg-leaf/20 text-leaf-ink"]
+      : c.confirm ? ["Waits for a yes", "bg-sun", "bg-sun/20 text-sun-ink"]
+        : ["Done", "bg-water", "bg-night-3 text-fog"];
+const heard = (r: Run) => (!r.input || r.input === "<callback>" ? "Saathi calls back" : /^\d$/.test(r.input) ? `Pressed ${r.input}` : r.input);
+const inWords = (c: Call) => step(c.name, c.confirm && !c.confirmed);
+const isData = (s: string) => /^\s*[{[]/.test(s);
 
 export default function TracePage() {
   const [agent, setAgent] = useState("all");
   const { data, error } = useApi<Run[]>(`/api/traces?limit=80${agent === "all" ? "" : `&agent=${agent}`}`, 3000);
+  const { names } = useNames();
   const [sel, setSel] = useState<string | null>(null);
-  const run = data?.find((r) => r.id === sel) ?? data?.[0];
+  const runs = Array.isArray(data) ? data.filter((r) => agent === "all" || r.agent === agent) : null; // the saved copy holds all of them
+  const run = runs?.find((r) => r.id === sel) ?? runs?.[0];
+  const person = (r: Run) => (r.user_ref ? names.get(r.user_ref) ?? (r.user_ref === "saur_mitra" ? "Saur Mitra" : null) : null);
   return (
-    <Shell title="Agent trace">
+    <Shell title="Step by step">
       <ErrorNote error={error} />
-      <p className="mb-3 max-w-3xl text-[13px] text-mist">
-        Agents plan and talk; plain code executes. Anything that spends money, water or energy shows the yes that released it.
+      <p className="mb-4 max-w-[70ch] text-[16px] leading-relaxed text-fog">
+        The assistants listen, talk and plan. Fixed programs do the work. Whatever costs money, water or energy waits for a yes, and here you can see who gave it.
       </p>
-      <div className="mb-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Filter by agent">
-        {AGENTS.map((a) => (
-          <button key={a} role="tab" aria-selected={agent === a} onClick={() => setAgent(a)} className={`rounded-full px-3 py-1 text-[13px] ${agent === a ? "bg-sun text-ink" : "bg-night-2 text-fog hover:bg-night-3"}`}>
-            {a.replace("_", " ")}
-          </button>
+      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Whose steps to show">
+        {["all", ...Object.keys(WHO)].map((a) => (
+          <button key={a} type="button" aria-pressed={agent === a} onClick={() => setAgent(a)} className={`min-h-10 rounded-full border px-4 text-[14px] ${agent === a ? "border-ink bg-ink text-paper" : "border-soil text-fog hover:bg-night-3"}`}>{WHO[a] ?? "Everybody"}</button>
         ))}
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
-        <Panel title={`Runs (${data?.length ?? 0})`}>
-          <ol className="flex max-h-[70vh] flex-col overflow-y-auto">
-            {(data ?? []).map((r) => (
+        <Panel title="What was asked" right={runs && <span className="text-[14px] text-mist">newest first</span>}>
+          {runs?.length === 0 && <p className="text-[15px] text-mist">Nothing yet today.</p>}
+          <ol className="-mx-2 flex max-h-[38vh] flex-col overflow-y-auto lg:max-h-[70vh]">
+            {(runs ?? []).map((r) => (
               <li key={r.id}>
-                <button onClick={() => setSel(r.id)} className={`w-full rounded-md px-2.5 py-2 text-left ${run?.id === r.id ? "bg-night-3" : "hover:bg-night"}`}>
-                  <div className="flex items-center gap-2 text-[13px] text-mist">
-                    <span className="num">{r.at.slice(11, 19)}</span>
-                    <span className="text-sun-ink">{r.agent === "api" ? "direct tool call" : r.agent}</span>
-                    {r.channel !== "api" && <span>{r.channel}</span>}
-                    {r.status !== "ok" && <span className="text-fault">{r.status}</span>}
-                    <span className="num ml-auto">{r.latency_ms} ms</span>
-                  </div>
-                  <div className="deva truncate text-[13px]">{r.input || "(callback opening)"}</div>
-                  <div className="num truncate text-[13px] text-mist">{r.tool_calls.map((c) => c.name).join(" → ") || "no tools"}</div>
+                <button aria-current={run?.id === r.id ? "true" : undefined} onClick={() => setSel(r.id)} className={`w-full rounded-lg px-2.5 py-2 text-left ${run?.id === r.id ? "bg-night-3" : "hover:bg-night"}`}>
+                  <span className="flex flex-wrap items-baseline gap-x-2 text-[14px] text-mist">
+                    <span className="text-sun-ink">{WHO[r.agent] ?? r.agent}</span>{person(r) && <span>{person(r)}</span>}
+                    {r.status !== "ok" && <span className="text-fault">did not finish</span>}
+                  </span>
+                  <span className="deva block truncate text-[15px]" lang={r.language}>{heard(r)}</span>
+                  <span className="block truncate text-[14px] text-mist">{r.tool_calls.map(inWords).join(", ") || "Only an answer"}</span>
                 </button>
               </li>
             ))}
           </ol>
         </Panel>
         {run && (
-          <Panel title={<span className="num">{run.id}</span>} right={<span className="text-[13px] text-mist">{run.provider} · {run.language} · {run.user_ref ?? "–"}</span>}>
-            <div className="flex flex-col gap-4">
+          <Panel title={WHO[run.agent] ?? run.agent} right={<span className="text-[14px] text-mist">{[person(run), PLACE[run.channel], LANG[run.language]].filter(Boolean).join(" · ")}</span>}>
+            <div className="flex flex-col gap-5">
               <div>
-                <div className="text-[13px] text-mist">Input</div>
-                <p className="deva mt-1 text-[14px]">{run.input}</p>
+                <h3 className="text-[14px] text-mist">Asked</h3>
+                <p className="deva mt-0.5 break-words text-[17px]" lang={run.language}>{heard(run)}</p>
               </div>
-              {/* Departure-board summary of the run */}
-              <div className="grid grid-cols-3 gap-px overflow-hidden rounded-md border border-soil bg-soil text-[13px]">
-                {[
-                  ["AGENT", run.agent === "api" ? "direct" : run.agent.replace("_", " ")],
-                  ["TOOLS", String(run.tool_calls.length)],
-                  ["TOTAL", `${run.latency_ms} ms`],
-                ].map(([k, v]) => (
-                  <div key={k} className="bg-night px-3 py-2">
-                    <div className="num tracking-wider text-mist">{k}</div>
-                    <div className="num mt-0.5 text-[15px] text-sun-ink">{v}</div>
-                  </div>
-                ))}
-              </div>
-              <ol className="relative ml-2 flex flex-col gap-3 border-l border-soil pl-4">
-                {run.tool_calls.map((c, i) => (
-                  <li key={i} className="relative">
-                    <span className={`absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full ${c.error ? "bg-fault" : c.confirm ? (c.confirmed ? "bg-leaf" : "bg-sun") : "bg-water"}`} />
-                    <div className="flex flex-wrap items-center gap-2 text-[13px]">
-                      <code className="num text-sun-ink">{c.name}</code>
-                      {c.error && <span className="text-fault">{c.error}</span>}
-                      <span className={`num ml-auto rounded px-1.5 text-[13px] tracking-wider ${c.error ? "bg-fault/15 text-fault" : c.confirm ? (c.confirmed ? "bg-water/15 text-water-ink" : "bg-sun/15 text-sun-ink") : "bg-night-3 text-fog"}`}>
-                        {c.error ? "FAILED" : c.confirm ? (c.confirmed ? "RELEASED BY YES" : "HELD") : "DONE"}
-                      </span>
-                      <span className="num w-16 text-right text-mist">{c.ms} ms</span>
-                    </div>
-                    <div className="mt-1 h-1 rounded-full bg-night-3" aria-hidden>
-                      <div className={`h-1 rounded-full ${c.error ? "bg-fault" : "bg-sun/70"}`} style={{ width: `${Math.max(2, (c.ms / Math.max(1, ...run.tool_calls.map((x) => x.ms))) * 100)}%` }} />
-                    </div>
-                    <pre tabIndex={0} className="num mt-1 max-h-56 overflow-auto rounded bg-night p-2 text-[13px] text-fog">{JSON.stringify({ args: c.args, result: c.result }, null, 1)}</pre>
-                  </li>
-                ))}
+              <ol className="relative ml-2 flex flex-col gap-4 border-l border-soil pl-5" aria-label="Steps">
+                {run.tool_calls.map((c, i) => {
+                  const [word, dot, chip] = end(c);
+                  return (
+                    <li key={i} className="relative">
+                      <span className={`absolute -left-[26px] top-1.5 h-2.5 w-2.5 rounded-full ${dot}`} aria-hidden />
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <span className="text-[16px]">{inWords(c)}</span>
+                        <span className={`rounded-full px-2.5 py-0.5 text-[14px] ${chip}`}>{word}</span>
+                      </div>
+                      {c.error && <p className="text-[14px] text-fault">{c.error}</p>}
+                      <details className="mt-0.5">
+                        <summary className="cursor-pointer py-1 text-[14px] text-mist">What went in and what came out</summary>
+                        <pre tabIndex={0} className="num mt-1 max-h-56 overflow-auto rounded-lg bg-night p-3 text-[14px] text-fog">{JSON.stringify({ step: c.name, in: c.args, out: c.result }, null, 1)}</pre>
+                      </details>
+                    </li>
+                  );
+                })}
+                {run.tool_calls.length === 0 && <li className="text-[15px] text-mist">No step was needed, only an answer.</li>}
               </ol>
               <div>
-                <div className="text-[13px] text-mist">Reply</div>
-                {(() => {
-                  try {
-                    const j = run.output.trim().startsWith("{") ? JSON.parse(run.output) : null;
-                    if (j) return <pre tabIndex={0} className="deva mt-1 max-h-56 overflow-auto rounded bg-night p-2 text-[13px] text-fog">{JSON.stringify(j, null, 2)}</pre>;
-                  } catch {}
-                  return <p className="deva mt-1 text-[14px]">{run.output}</p>;
-                })()}
+                <h3 className="text-[14px] text-mist">Answered in {Math.max(1, Math.round(run.latency_ms))} ms</h3>
+                {isData(run.output)
+                  ? <p className="mt-0.5 text-[15px] text-fog">The result went back to the page that asked.</p>
+                  : <p className="deva mt-0.5 break-words text-[17px]" lang={run.language}>{run.language === "en" ? plain(run.output) : run.output || "No words were needed."}</p>}
               </div>
             </div>
           </Panel>

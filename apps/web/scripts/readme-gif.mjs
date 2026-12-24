@@ -44,7 +44,7 @@ await phone.getByRole("button", { name: "Missed call" }).click();
 await phone.getByText("Waiting for confirmation").waitFor();
 await phone.waitForTimeout(800);
 const call = await shot(phone.locator(".device"));
-const english = (await phone.getByText("In English:").locator("..").innerText()).replace("In English: ", "");
+const english = (await phone.getByText("In English", { exact: true }).locator("..").innerText()).replace("In English", "").trim();
 await phone.getByRole("group", { name: "Keypad" }).getByRole("button", { name: "1", exact: true }).click();
 await phone.getByText("confirmed by farmer").waitFor();
 await phone.getByRole("button", { name: /^Pay/ }).first().click();
@@ -57,9 +57,9 @@ const running = await shot(drive.locator(".device").first(), 222);
 await drive.close();
 
 await runTo(phone, "11:40");
-const plan = await open("/planner", 900, 1000);
-const cloud = await shot(plan.getByTestId("cloud"));
-await plan.close();
+const village = await open("/twin", 1000, 1000); // the painted scene, at its last picture
+const cloud = await shot(village.getByTestId("cloud"));
+await village.close();
 await runTo(phone, "17:45");
 const ledger = await open("/ledger");
 const receipt = await shot(ledger.locator("[aria-label^='Receipt ']").first());

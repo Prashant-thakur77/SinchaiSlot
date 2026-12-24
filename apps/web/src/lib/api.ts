@@ -47,18 +47,27 @@ const gone = (e: unknown) => !(e instanceof ApiError) || e.status === 0 || e.sta
 /** Answers saved when the site was built (see `make saved`), shown with a notice while the server cannot be reached. */
 const SAVED: Record<string, string> = {
   "/api/numbers": "numbers", "/api/proof": "proof", "/api/constants": "constants", "/api/state": "state", "/api/story": "story", "/api/village": "village",
+  "/api/village?pump=all": "village-all", "/api/scale": "scale", "/api/budget": "budget", "/api/bookings": "bookings", "/api/channels/callbacks": "callbacks",
+  "/api/issues": "issues", "/api/issues?owner=1": "issues-owner", "/api/events/recent?limit=400": "events",
+  "/api/drive": "drive", "/api/drive/calibration": "calibration", "/api/drive/changeover": "changeover", "/api/drive/faults": "faults", "/api/doctor": "doctor",
+  "/api/firmware": "firmware", "/api/design": "design", "/api/retrofit": "retrofit", "/api/pilot": "pilot", "/api/evals": "evals", "/api/cluster": "cluster",
+  "/api/cluster/recharge": "recharge", "/api/pumps/P1/passport": "passport-P1", "/api/pumps/P2/passport": "passport-P2", "/api/pumps/P3/passport": "passport-P3",
 };
+const savedName = (path: string) =>
+  path.startsWith("/api/ledger?") ? `ledger-${new URLSearchParams(path.split("?")[1]).get("kind") ?? "all"}` : path.startsWith("/api/traces?") ? "traces" : SAVED[path];
 
 export async function getJSON<T>(path: string): Promise<T> {
   try {
-    const d = (await (await call(path, { cache: "no-store" }, 20_000)).json()) as T;
-    setNet("ok");
+    const r = await call(path, { cache: "no-store" }, 20_000);
+    const d = (await r.json()) as T;
+    setNet(r.headers.get("X-Saved") ? "saved" : "ok"); // the operator app keeps its last answers on the phone
     return d;
   } catch (e) {
     if (!gone(e)) throw e;
-    if (path in SAVED) {
+    const name = savedName(path);
+    if (name) {
       try {
-        const r = await fetch(`/saved/${SAVED[path]}.json`);
+        const r = await fetch(`/saved/${name}.json`);
         if (r.ok) {
           const d = (await r.json()) as T;
           setNet("saved");

@@ -8,14 +8,14 @@
   },
   "agent": {
     "cases": 204,
-    "case_success": 0.9902,
-    "tool_call_accuracy": 0.9939,
+    "case_success": 0.9951,
+    "tool_call_accuracy": 1.0,
     "booking_success": 1.0,
     "wrong_booking_rate": 0.0,
     "wrong_bookings": 0,
-    "reply_language_match": 0.8783,
-    "latency_ms_p50": 8.1,
-    "latency_ms_p95": 38.4,
+    "reply_language_match": 0.8813,
+    "latency_ms_p50": 24.0,
+    "latency_ms_p95": 42.7,
     "by_kind": {
       "balance": {
         "n": 8,
@@ -63,7 +63,7 @@
       },
       "price": {
         "n": 9,
-        "success": 0.889
+        "success": 1.0
       },
       "schemes": {
         "n": 5,
@@ -84,14 +84,6 @@
     },
     "failures": [
       {
-        "id": "test-price-4",
-        "kind": "price",
-        "ok": false,
-        "failures": [
-          "t0: expected quote_price, called ['list_sellers'] (intent diesel)"
-        ]
-      },
-      {
         "id": "test-unknown-2",
         "kind": "unknown",
         "ok": false,
@@ -108,7 +100,7 @@
       {
         "simulated_word_noise": 0.1,
         "wer": 0.1432,
-        "case_success": 0.837,
+        "case_success": 0.8444,
         "wrong_booking_rate": 0.0
       },
       {
@@ -183,32 +175,32 @@
     "setting": "24 half-hour slots, 3 solar scenarios, mill + chaff + battery; production: gap 0.1%, 8 s limit; reference: gap 0, 120 s",
     "by_size": {
       "5": {
-        "solve_s_median": 1.721,
-        "solve_s_max": 8.005,
+        "solve_s_median": 1.686,
+        "solve_s_max": 8.007,
         "gap_max": 0.001028,
         "binaries_median": 129
       },
       "10": {
-        "solve_s_median": 8.001,
-        "solve_s_max": 8.002,
+        "solve_s_median": 8.002,
+        "solve_s_max": 8.005,
         "gap_max": 0.001047,
         "binaries_median": 234
       },
       "20": {
-        "solve_s_median": 1.272,
-        "solve_s_max": 6.597,
+        "solve_s_median": 0.947,
+        "solve_s_max": 5.776,
         "gap_max": 0.000693,
         "binaries_median": 431
       },
       "40": {
-        "solve_s_median": 0.591,
-        "solve_s_max": 1.719,
+        "solve_s_median": 0.592,
+        "solve_s_max": 1.584,
         "gap_max": 7.7e-05,
         "binaries_median": 833
       },
       "60": {
-        "solve_s_median": 0.945,
-        "solve_s_max": 1.039,
+        "solve_s_median": 0.947,
+        "solve_s_max": 1.037,
         "gap_max": 0.0,
         "binaries_median": 1233
       }
@@ -228,8 +220,8 @@
       {
         "requests": 5,
         "rep": 1,
-        "solve_s": 0.168,
-        "ref_solve_s": 5.014,
+        "solve_s": 0.167,
+        "ref_solve_s": 4.868,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 1.6e-05,
@@ -239,8 +231,8 @@
       {
         "requests": 5,
         "rep": 2,
-        "solve_s": 3.274,
-        "ref_solve_s": 19.156,
+        "solve_s": 3.206,
+        "ref_solve_s": 19.166,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.0,
@@ -250,7 +242,7 @@
       {
         "requests": 5,
         "rep": 3,
-        "solve_s": 8.005,
+        "solve_s": 8.007,
         "ref_solve_s": 120.003,
         "status": "Time limit reached",
         "ref_status": "Time limit reached",
@@ -261,8 +253,8 @@
       {
         "requests": 10,
         "rep": 0,
-        "solve_s": 8.001,
-        "ref_solve_s": 70.591,
+        "solve_s": 8.002,
+        "ref_solve_s": 68.257,
         "status": "Time limit reached",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.000424,
@@ -272,8 +264,8 @@
       {
         "requests": 10,
         "rep": 1,
-        "solve_s": 2.116,
-        "ref_solve_s": 10.198,
+        "solve_s": 2.073,
+        "ref_solve_s": 9.944,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 7.1e-05,
@@ -283,8 +275,8 @@
       {
         "requests": 10,
         "rep": 2,
-        "solve_s": 8.002,
-        "ref_solve_s": 45.292,
+        "solve_s": 8.005,
+        "ref_solve_s": 44.405,
         "status": "Time limit reached",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.001047,
@@ -295,7 +287,7 @@
         "requests": 10,
         "rep": 3,
         "solve_s": 8.001,
-        "ref_solve_s": 120.008,
+        "ref_solve_s": 120.004,
         "status": "Time limit reached",
         "ref_status": "Time limit reached",
         "gap_vs_reference": 0.000234,
@@ -305,8 +297,8 @@
       {
         "requests": 20,
         "rep": 0,
-        "solve_s": 6.597,
-        "ref_solve_s": 17.885,
+        "solve_s": 5.776,
+        "ref_solve_s": 15.55,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.000693,
@@ -316,8 +308,8 @@
       {
         "requests": 20,
         "rep": 1,
-        "solve_s": 1.79,
-        "ref_solve_s": 6.975,
+        "solve_s": 1.271,
+        "ref_solve_s": 5.757,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 3.5e-05,
@@ -327,8 +319,8 @@
       {
         "requests": 20,
         "rep": 2,
-        "solve_s": 0.753,
-        "ref_solve_s": 14.395,
+        "solve_s": 0.623,
+        "ref_solve_s": 10.642,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.000101,
@@ -338,8 +330,8 @@
       {
         "requests": 20,
         "rep": 3,
-        "solve_s": 0.204,
-        "ref_solve_s": 6.261,
+        "solve_s": 0.141,
+        "ref_solve_s": 5.34,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 3.9e-05,
@@ -349,8 +341,8 @@
       {
         "requests": 40,
         "rep": 0,
-        "solve_s": 1.719,
-        "ref_solve_s": 5.576,
+        "solve_s": 1.584,
+        "ref_solve_s": 5.559,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 7.7e-05,
@@ -360,8 +352,8 @@
       {
         "requests": 40,
         "rep": 1,
-        "solve_s": 0.389,
-        "ref_solve_s": 1.778,
+        "solve_s": 0.384,
+        "ref_solve_s": 1.772,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 7.3e-05,
@@ -371,8 +363,8 @@
       {
         "requests": 40,
         "rep": 2,
-        "solve_s": 0.766,
-        "ref_solve_s": 1.708,
+        "solve_s": 0.769,
+        "ref_solve_s": 1.711,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.0,
@@ -382,8 +374,8 @@
       {
         "requests": 40,
         "rep": 3,
-        "solve_s": 0.416,
-        "ref_solve_s": 1.101,
+        "solve_s": 0.415,
+        "ref_solve_s": 1.064,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.0,
@@ -393,8 +385,8 @@
       {
         "requests": 60,
         "rep": 0,
-        "solve_s": 1.039,
-        "ref_solve_s": 2.084,
+        "solve_s": 1.037,
+        "ref_solve_s": 2.085,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.0,
@@ -404,7 +396,7 @@
       {
         "requests": 60,
         "rep": 1,
-        "solve_s": 0.893,
+        "solve_s": 0.897,
         "ref_solve_s": 1.318,
         "status": "Optimal",
         "ref_status": "Optimal",
@@ -415,8 +407,8 @@
       {
         "requests": 60,
         "rep": 2,
-        "solve_s": 0.694,
-        "ref_solve_s": 1.215,
+        "solve_s": 0.692,
+        "ref_solve_s": 1.216,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.0,
@@ -427,7 +419,7 @@
         "requests": 60,
         "rep": 3,
         "solve_s": 0.997,
-        "ref_solve_s": 1.615,
+        "ref_solve_s": 1.601,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.0,
@@ -582,5 +574,118 @@
       }
     }
   },
-  "runtime_s": 1170.8
+  "questions": {
+    "label": "Questions written without sight of the rules; not yet checked by a native Maithili or Bhojpuri speaker. A question that is not understood is asked again.",
+    "first_run": {
+      "questions_blind.json": {
+        "sha256": "a0b5dda5c09bafc9",
+        "questions": 64,
+        "answered": 26,
+        "another_answer": 3,
+        "other_sentences": 16,
+        "answered_without_a_question": 5,
+        "booked": 0,
+        "offer_lost": 13,
+        "by_language": {
+          "bho": "4 of 16",
+          "en": "3 of 8",
+          "hi": "13 of 21",
+          "mai": "6 of 19"
+        },
+        "by_topic": {
+          "overcharge": "2 of 8",
+          "pay_first": "2 of 8",
+          "per_hour": "6 of 8",
+          "why_not_me": "1 of 8",
+          "electric": "6 of 8",
+          "dearer": "3 of 8",
+          "evening": "2 of 8",
+          "other_crop": "4 of 8"
+        }
+      },
+      "questions_blind_2.json": {
+        "sha256": "2541533bb444c07d",
+        "questions": 64,
+        "answered": 37,
+        "another_answer": 2,
+        "other_sentences": 16,
+        "answered_without_a_question": 0,
+        "booked": 0,
+        "offer_lost": 1,
+        "by_language": {
+          "bho": "8 of 18",
+          "en": "3 of 8",
+          "hi": "12 of 19",
+          "mai": "14 of 19"
+        },
+        "by_topic": {
+          "overcharge": "3 of 8",
+          "why_not_me": "3 of 8",
+          "electric": "6 of 8",
+          "pay_first": "3 of 8",
+          "per_hour": "6 of 8",
+          "dearer": "6 of 8",
+          "evening": "2 of 8",
+          "other_crop": "8 of 8"
+        }
+      }
+    },
+    "now": {
+      "questions_blind.json": {
+        "sha256": "a0b5dda5c09bafc9",
+        "questions": 64,
+        "answered": 64,
+        "another_answer": 0,
+        "other_sentences": 16,
+        "answered_without_a_question": 0,
+        "booked": 0,
+        "offer_lost": 0,
+        "by_language": {
+          "bho": "16 of 16",
+          "en": "8 of 8",
+          "hi": "21 of 21",
+          "mai": "19 of 19"
+        },
+        "by_topic": {
+          "overcharge": "8 of 8",
+          "why_not_me": "8 of 8",
+          "electric": "8 of 8",
+          "pay_first": "8 of 8",
+          "per_hour": "8 of 8",
+          "dearer": "8 of 8",
+          "evening": "8 of 8",
+          "other_crop": "8 of 8"
+        },
+        "missed": []
+      },
+      "questions_blind_2.json": {
+        "sha256": "2541533bb444c07d",
+        "questions": 64,
+        "answered": 64,
+        "another_answer": 0,
+        "other_sentences": 16,
+        "answered_without_a_question": 0,
+        "booked": 0,
+        "offer_lost": 0,
+        "by_language": {
+          "bho": "18 of 18",
+          "en": "8 of 8",
+          "hi": "19 of 19",
+          "mai": "19 of 19"
+        },
+        "by_topic": {
+          "overcharge": "8 of 8",
+          "why_not_me": "8 of 8",
+          "electric": "8 of 8",
+          "pay_first": "8 of 8",
+          "per_hour": "8 of 8",
+          "dearer": "8 of 8",
+          "evening": "8 of 8",
+          "other_crop": "8 of 8"
+        },
+        "missed": []
+      }
+    }
+  },
+  "runtime_s": 1167.2
 }

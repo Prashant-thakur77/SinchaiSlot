@@ -28,9 +28,9 @@ type Tr = { duration: number } | { type: "tween"; duration: number; ease: readon
 function Track({ label, sub, children, n, nowIndex, h }: { label: string; sub?: string; children: ReactNode; n: number; nowIndex?: number; h: string }) {
   return (
     <div className="flex items-center gap-2 sm:gap-3">
-      <div className="w-[92px] shrink-0 text-[13px] leading-tight sm:w-[132px] sm:text-[14px] text-fog">
+      <div className="w-[92px] shrink-0 text-[14px] leading-tight sm:w-[132px] sm:text-[14px] text-fog">
         {label}
-        {sub && <span className="block text-[13px] text-mist sm:ml-1.5 sm:inline">{sub}</span>}
+        {sub && <span className="block text-[14px] text-mist sm:ml-1.5 sm:inline">{sub}</span>}
       </div>
       <div className={`relative ${h} flex-1 rounded-[3px] bg-night-3/70`}>
         {Array.from({ length: n / 2 }, (_, i) => (
@@ -86,7 +86,7 @@ export function Gantt({
           <div className="relative h-4 flex-1">
             {slots.map((s, k) =>
               k % 4 === 0 ? (
-                <span key={s.start} className="num absolute -translate-x-1/2 text-[13px] text-mist" style={{ left: `${(k / n) * 100}%` }}>
+                <span key={s.start} className="num absolute -translate-x-1/2 text-[14px] text-mist" style={{ left: `${(k / n) * 100}%` }}>
                   {s.start.slice(0, 2)}<span className="hidden sm:inline">{s.start.slice(2)}</span>
                 </span>
               ) : null,
@@ -112,7 +112,7 @@ export function Gantt({
           })}
           {keys.length === 0 && (
             <Track n={n} nowIndex={nowIndex} h={h} label="Water">
-              <span className="absolute inset-0 flex items-center pl-2 text-[13px] text-mist">No bookings today</span>
+              <span className="absolute inset-0 flex items-center pl-2 text-[14px] text-mist">No bookings today</span>
             </Track>
           )}
           <Track n={n} nowIndex={nowIndex} h={h} label="Flour mill">

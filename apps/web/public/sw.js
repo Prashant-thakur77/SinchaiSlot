@@ -1,24 +1,40 @@
 // Saur Mitra offline support: app shell cache-first, API network-first with the last good response.
-const SHELL = "sinchai-shell-v2";
-const DATA = "sinchai-data-v2";
+// It serves the operator app only. An old answer is marked X-Saved, so the page says it is old.
+const SHELL = "sinchai-shell-v3";
+const DATA = "sinchai-data-v3";
+const WHOLE_SITE = new URL(self.registration.scope).pathname === "/"; // how older versions were registered
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(["/mitra", "/icon.svg", "/manifest.webmanifest"])).then(() => self.skipWaiting()));
 });
+/** One saved answer for each village: the village is named in a header, which a cache does not look at. */
+const keyOf = (r) => {
+  const u = new URL(r.url);
+  u.searchParams.set("village", r.headers.get("X-Village") ?? "");
+  return u.href;
+};
+const asSaved = async (r) => new Response(await r.blob(), { headers: { "Content-Type": "application/json", "X-Saved": "1" } });
 self.addEventListener("activate", (e) => e.waitUntil(
-  caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== SHELL && k !== DATA).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+  caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== SHELL && k !== DATA).map((k) => caches.delete(k)))).then(() => (WHOLE_SITE ? self.registration.unregister() : self.clients.claim())),
 ));
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.pathname === "/api/events") return;
+  if (WHOLE_SITE || e.request.method !== "GET" || url.pathname === "/api/events") return;
   if (url.pathname.startsWith("/api/")) {
     e.respondWith(
       fetch(e.request)
-        .then((r) => {
-          const copy = r.clone();
-          caches.open(DATA).then((c) => c.put(e.request, copy));
-          return r;
+        .then(async (r) => {
+          if (r.ok) {
+            const copy = r.clone();
+            caches.open(DATA).then((c) => c.put(keyOf(e.request), copy));
+            return r;
+          }
+          const hit = r.status >= 500 && (await caches.match(keyOf(e.request)));
+          return hit ? asSaved(hit) : r;
         })
-        .catch(() => caches.match(e.request).then((r) => r || new Response("[]", { status: 503, headers: { "Content-Type": "application/json" } }))),
+        .catch(async () => {
+          const hit = await caches.match(keyOf(e.request));
+          return hit ? asSaved(hit) : Response.error();
+        }),
     );
     return;
   }

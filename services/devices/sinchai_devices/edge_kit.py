@@ -50,7 +50,7 @@ class EdgeKitAdapter:
     flow: FlowMeter | None = None
     pump: PumpModel = field(default_factory=default_pump)
     min_kw: float = 0.05
-    label: str = "Edge kit on a third-party controller"
+    label: str = "Our controller beside another maker's"
     _last_m3: float | None = None
     _last_t: datetime | None = None
 
@@ -172,17 +172,17 @@ class SimThirdPartyController:
 
 CAPABILITIES = [
     # (what, Altivar Solar native, Edge kit on another controller)
-    ("Start and stop on the plan, unlock codes, budget cut-off", "Yes, over Modbus (CMD)",
+    ("Start and stop on the plan, unlock codes, groundwater limit", "Yes, over Modbus (CMD)",
      "Yes, relay on the controller's remote-stop or float input"),
     ("Slow the pump when a cloud comes", "Yes: the drive follows the panels by itself (its own MPPT); the platform only starts and stops it",
      "Yes, when the controller follows the panels by itself, as solar pump controllers do; the platform only starts and stops it"),
     ("Water metering for receipts", "Water meter with a pulse output; the drive's estimate stands in when it is silent",
      "Energy meter and pump curve; a pulse flow meter is recommended"),
-    ("Dry-run cut-off", "Drive underload trip (ULF) plus the Edge", "Only with the flow meter (or the controller's own sensor)"),
+    ("Dry-run cut-off", "Drive underload trip (ULF) plus our controller", "Only with the flow meter (or the controller's own sensor)"),
     ("Fault codes explained to the operator", "Yes: LFT and the last 8 faults", "No codes: only 'told to run, drawing nothing'"),
-    ("Pump Doctor", "Panels, friction and water table", "Panels only (friction and water table need the true speed)"),
-    ("Flour mill and chaff cutter on the same drive", "Yes: one motor configuration each, interlocked contactors",
-     "No: needs a drive with motor configurations"),
+    ("Fault finder", "Panels, friction and water table", "Panels only (friction and water table need the true speed)"),
+    ("Flour mill and chaff cutter on the same drive", "Yes: one stored motor setup each, interlocked contactors",
+     "No: needs a drive that stores several motor setups"),
     ("Battery packs from spare sun", "DC-side charger on the PV bus", "DC-side charger on the PV bus"),
-    ("Hardware beside the pump", "Edge (ESP32 + RS-485)", "Edge + energy meter + relay (+ flow meter)"),
+    ("Hardware beside the pump", "Our controller (ESP32 + RS-485)", "Our controller + energy meter + relay (+ flow meter)"),
 ]

@@ -200,7 +200,7 @@ def _day(story: dict, mill_days: float) -> str:
     row = lambda f, text, now=None: f'<div class="g">{_track(f["slots"], now)}<p>{text}</p></div>'  # noqa: E731
     ticks = "".join(f'<span style="left:{(h - FROM) / (TO - FROM) * 100:.2f}%">{clock(f"{h}:00")[:-6]} {"am" if h < 12 else "pm"}</span>' for h in (8, 10, 12, 14, 16))
     start, end = span(booked)
-    called = f" Kiran's field was full early, so we had called Ramesh forward to {clock(span(before)[0])}." if before is not booked else ""
+    called = f" Kiran's field was full early, so we had called Ramesh at {clock(story['callbacks'][0]['at'])}: come now." if before is not booked else ""
     last = "The mill waits today, because water needed the sun" if not any(r["kind"] == "mill" for r in machines) else "Then the mill runs"
     return f"""<div class="gan">
 {row(booked, f"<b>Ramesh is told {clock(start, False)} to {clock(end)}</b> and one price for the field, ₹{sum(r['amount_rs'] for r in mine):.0f}. The mill gives up its place.")}

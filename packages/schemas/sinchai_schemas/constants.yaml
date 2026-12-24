@@ -547,11 +547,6 @@ constants:
     kind: published
     source: giz_uspc
     note: 5 HP set with universal controller Rs 247,666 vs Rs 229,706 with a normal controller.
-  retrofit_kit_rs:
-    value: 60000
-    unit: Rs
-    kind: assumption
-    note: Drive, edge controller and cabling on an existing pump. No vendor quote yet; adjustable in the rollout screen.
 
   # ---- The field: seven shared solar pumps in one Samastipur village, logged in 2017-18 ----
   field_pumps:

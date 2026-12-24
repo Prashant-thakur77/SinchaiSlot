@@ -101,8 +101,8 @@
    "name": "Ramesh Sahni",
    "language": "mai",
    "channel": "ivr_callback",
-   "text": "प्रणाम रमेश जी। मेघक कारण अहाँक पानिक समय भोर साढ़े 11 सँ दुपहर डेढ़ सँ बदलि कऽ एखन सँ दुपहर अढ़ाइ बजे कएल गेल अछि। पानि ओतबे भेटत।",
-   "text_en": "Hello Ramesh. Because of cloud, your water time moved from 11:30-13:30 to 11:30-14:30. You still get the same water.",
+   "text": "प्रणाम रमेश जी। मेघक कारण अहाँक पानि आब दुपहर अढ़ाइ बजे धरि चलत, दुपहर डेढ़ बजे धरि नै। पानि ओतबे भेटत।",
+   "text_en": "Hello Ramesh. Because of cloud, your water now runs until 14:30, not 13:30. You still get the same water.",
    "change": {
     "kind": "moved",
     "subject": "B0224002",
@@ -1159,32 +1159,32 @@
   ]
  },
  "receipt": {
-  "seq": 2152,
-  "receipt_id": "R002152",
+  "seq": 1013,
+  "receipt_id": "R001013",
   "kind": "water",
   "booking_id": "B0224002",
   "pump_id": "P1",
   "plot_id": "H01P0",
   "farmer_ref": "H01",
   "tenant": true,
-  "start": "2024-02-24T14:10",
-  "end": "2024-02-24T14:44",
-  "kwh": 0.5978,
-  "m3": 6.4,
-  "amount_rs": 25.6,
-  "diesel_l_avoided": 0.32,
-  "co2_kg_avoided": 0.8462,
+  "start": "2024-02-24T10:09",
+  "end": "2024-02-24T14:43",
+  "kwh": 6.873,
+  "m3": 70.9,
+  "amount_rs": 283.6,
+  "diesel_l_avoided": 3.545,
+  "co2_kg_avoided": 9.3744,
   "quantity": null,
   "method": "flow-meter",
-  "m3_drive": 6.506,
-  "hash": "0a9120ed186e7fbd0b846805c166a710dabb8df91c6f54b8084b01bcffaacec2",
-  "prev_hash": "6476c7c89fc57330401986972f1945910dd918b25c8ef76bf6580043fc49785c",
-  "sig": "079f736479c84c84e097cf800f86bda7daa0ebe144bf3cf8a7ebc2c8684bd664"
+  "m3_drive": 70.614,
+  "hash": "6dbfd155e8159b499b3f26e8bba9df3e8afb66c46c6b0cc84980ae8cf8fa0a05",
+  "prev_hash": "9cbd4e716d586dab0b594a7865dcb06a38d644a3ba4935c2d8ebcb3499bd9c47",
+  "sig": "10ead4051a428e362801398ee51d6a61bede4a05b9d7bd922ed0e2707e2c4436"
  },
  "ramesh_m3": 70.9,
  "receipts": [
   {
-   "receipt_id": "R002150",
+   "receipt_id": "R001012",
    "kind": "water",
    "start": "2024-02-24T07:00",
    "end": "2024-02-24T10:09",
@@ -1194,24 +1194,14 @@
    "diesel_l_avoided": 2.385
   },
   {
-   "receipt_id": "R002151",
+   "receipt_id": "R001013",
    "kind": "water",
    "start": "2024-02-24T10:09",
-   "end": "2024-02-24T14:10",
-   "m3": 64.5,
-   "kwh": 6.2824,
-   "amount_rs": 258.0,
-   "diesel_l_avoided": 3.225
-  },
-  {
-   "receipt_id": "R002152",
-   "kind": "water",
-   "start": "2024-02-24T14:10",
-   "end": "2024-02-24T14:44",
-   "m3": 6.4,
-   "kwh": 0.5978,
-   "amount_rs": 25.6,
-   "diesel_l_avoided": 0.32
+   "end": "2024-02-24T14:43",
+   "m3": 70.9,
+   "kwh": 6.873,
+   "amount_rs": 283.6,
+   "diesel_l_avoided": 3.545
   }
  ]
 }

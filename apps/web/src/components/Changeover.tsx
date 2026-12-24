@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Btn, Panel, SourceTag } from "@/components/ui";
 import { postJSON, useApi } from "@/lib/api";
+import { bringIntoView } from "@/lib/screen";
+import { oneName } from "@/lib/words";
 
 type Load = "pump" | "mill" | "chaff";
 type LogRow = { t: number; step: string; detail: string };
@@ -75,13 +77,13 @@ export function SingleLine({ closed, active, running, batteryOn = false, fault =
       {/* DC charger and battery bay */}
       <g transform="translate(300,255)">
         <rect width="130" height="60" rx="8" fill="var(--night-3)" stroke="var(--mist)" />
-        <text x="65" y="25" textAnchor="middle" fontSize="13" fill="var(--ink)">DC MPPT charger</text>
+        <text x="65" y="25" textAnchor="middle" fontSize="14" fill="var(--ink)">DC MPPT charger</text>
         <text x="65" y="44" textAnchor="middle" fontSize="14" fill="var(--mist)">spare sun only</text>
       </g>
       {wire("M430 285 L 480 285", batteryOn, "var(--sun)")}
       <g transform="translate(480,255)">
         <rect width="130" height="60" rx="8" fill="var(--night-3)" stroke="var(--mist)" />
-        <text x="65" y="25" textAnchor="middle" fontSize="13" fill="var(--ink)">Battery packs</text>
+        <text x="65" y="25" textAnchor="middle" fontSize="14" fill="var(--ink)">Battery packs</text>
         <text x="65" y="44" textAnchor="middle" fontSize="14" fill="var(--mist)">1 kWh each</text>
       </g>
       {/* AC side: drive output bus and three contactor branches */}
@@ -128,7 +130,7 @@ function SingleLineTall({ closed, active, running }: { closed: Record<string, bo
     <g transform={`translate(${x},${y})`}>
       <rect x={-w / 2} width={w} height="58" rx="10" fill="var(--night-3)" stroke={stroke} strokeWidth="1.5" />
       <text y="25" textAnchor="middle" fontSize="16" fill="var(--ink)">{a}</text>
-      <text y="45" textAnchor="middle" fontSize="13" fill="var(--mist)">{b}</text>
+      <text y="45" textAnchor="middle" fontSize="14" fill="var(--mist)">{b}</text>
     </g>
   );
   return (
@@ -139,7 +141,7 @@ function SingleLineTall({ closed, active, running }: { closed: Record<string, bo
       {wire("M180 104 L282 104 L282 140", true, "var(--sun)")}
       <circle cx="180" cy="104" r="5" fill="var(--ink)" />
       {box(180, 6, 150, "Panels 5 kWp", "DC isolator", "var(--sun)")}
-      {box(112, 140, 184, "Altivar Solar", "3 motor configurations", "var(--se)")}
+      {box(112, 140, 184, "Altivar Solar", "3 motor setups", "var(--se)")}
       {box(282, 140, 128, "DC charger", "battery packs", "var(--mist)")}
       {wire("M112 198 L112 236", running && Object.values(closed).some(Boolean), "var(--water)")}
       <line x1="62" x2="298" y1="236" y2="236" stroke="var(--soil)" strokeWidth="5" strokeLinecap="round" />
@@ -156,7 +158,7 @@ function SingleLineTall({ closed, active, running }: { closed: Record<string, bo
             <circle cx={x} cy="392" r="26" fill="var(--night-3)" stroke={on ? color : "var(--soil)"} strokeWidth="2.5" />
             <text x={x} y="398" textAnchor="middle" fontSize="17" fill="var(--ink)">M</text>
             <text x={x} y="442" textAnchor="middle" fontSize="16" fill="var(--ink)">{names[l][0]}</text>
-            <text x={x} y="462" textAnchor="middle" fontSize="13" fill="var(--mist)">{names[l][1]}</text>
+            <text x={x} y="462" textAnchor="middle" fontSize="14" fill="var(--mist)">{names[l][1]}</text>
           </g>
         );
       })}
@@ -174,6 +176,8 @@ export function Changeover() {
   const [shown, setShown] = useState(0);
   const [busy, setBusy] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const told = useRef<HTMLDivElement>(null);
+  const drawn = useRef<HTMLDivElement>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
   const go = async (target: Load) => {
@@ -181,6 +185,7 @@ export function Changeover() {
     setBusy(true);
     setTo(target);
     setShown(0);
+    if (told.current && drawn.current?.offsetParent) bringIntoView(told.current, drawn.current); // a small screen shows the switches and what is said about them
     try {
       const r = await postJSON<Run>("/api/drive/changeover", { start: at, to: target, fault: fault || null });
       setRun(r);
@@ -215,34 +220,36 @@ export function Changeover() {
 
   return (
     <Panel id="changeover" title="One drive, three machines: how the switch is made"
-      right={<span className="flex items-center gap-2 text-[13px] text-mist"><span className="hidden md:inline">a rehearsal on a second simulated drive</span> <SourceTag kind="simulated" /></span>}>
+      right={<span className="flex items-center gap-2 text-[14px] text-mist"><span className="hidden md:inline">a rehearsal on a second simulated drive</span> <SourceTag kind="simulated" /></span>}>
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
         <span className="text-[15px] text-fog">On the drive now: <b className="font-semibold text-ink">{spec?.loads[at]?.label ?? at}</b></span>
         {ORDER.filter((l) => l !== at).map((l) => (
           <Btn key={l} tone="sun" disabled={busy} onClick={() => go(l)}>Switch to {spec?.loads[l]?.label.toLowerCase() ?? l}</Btn>
         ))}
-        <label className="text-[13px] text-mist">
+        <label className="text-[14px] text-mist">
           Test a fault{" "}
           <select value={fault} onChange={(e) => setFault(e.target.value as typeof fault)} disabled={busy}
-            className="ml-1 rounded border border-soil bg-night px-2 py-1 text-fog">
+            className="ml-1 min-h-10 rounded-lg border border-soil bg-paper px-2.5 text-[15px] text-ink">
             <option value="">none</option>
             <option value="stuck_closed">contactor stuck closed</option>
             <option value="fails_to_close">contactor will not close</option>
           </select>
         </label>
       </div>
+      <div ref={told}>
       {failed ? (
         <p className="mb-4 rounded-lg border border-fault/50 bg-fault/5 px-3 py-2 text-[15px] text-fault" role="alert">
-          Stopped at t = {failed.t.toFixed(1)} s: {failed.detail}. Nothing restarts until the operator checks the contactor.
+          Stopped after {failed.t.toFixed(1)} seconds: {oneName(failed.detail)}. Nothing restarts until the operator checks the contactor.
         </p>
       ) : (
         <p className="mb-4 min-h-6 text-[15px] text-fog">
-          {busy && last ? <><b className="font-semibold text-ink">{spec?.steps.find((x) => x.key === last)?.label ?? last}.</b> {done.get(last)?.detail}</>
+          {busy && last ? <><b className="font-semibold text-ink">{oneName(spec?.steps.find((x) => x.key === last)?.label ?? last)}.</b> {oneName(done.get(last)?.detail ?? "")}</>
             : run?.ok ? <>Switched in {Math.round(run.seconds)} seconds, in eight steps. Each one is checked before the next.</>
             : "Eight steps, each one checked before the next. Try it, or let a contactor fail."}
         </p>
       )}
-      <div className="xl:hidden"><SingleLineTall closed={closed} active={active} running={runningNow} /></div>
+      </div>
+      <div ref={drawn} className="xl:hidden"><SingleLineTall closed={closed} active={active} running={runningNow} /></div>
       <div className="hidden xl:block">
         <div className="mx-auto max-w-[1040px]"><SingleLine closed={closed} active={active} running={runningNow} batteryOn fault={!!failed} /></div>
       </div>
@@ -250,8 +257,9 @@ export function Changeover() {
         <div className="min-w-0">
           <p className="text-[15px] leading-relaxed text-fog">
             The pump, flour mill and chaff cutter share one drive output, but never at the same time. Each motor has its own stored
-            configuration in the drive (motor data, auto-tune, ramps), and its own contactor; the three contactors are interlocked, so two
-            motors can never be on the output together. Our controller, not the drive, checks each contactor through its own feedback contact. The battery packs are not on the drive at all: a DC charger on the PV bus takes
+            setup in the drive and its own contactor; the three contactors are interlocked, so two
+            motors can never be on the output together. Our controller, not the drive, checks each contactor through its own feedback
+            contact. The battery packs are not on the drive at all: a DC charger on the PV bus takes
             only sun the drive leaves unused.
           </p>
           <p className="mt-2 text-[15px] leading-relaxed text-fog">
@@ -265,15 +273,15 @@ export function Changeover() {
               {run?.ok ? <>; each switch stops the motors for about <span className="num text-ink">{Math.round(run.seconds)}</span> s</> : null}.
             </p>
           )}
-          <details className="mt-4 text-[13px]">
+          <details className="mt-4 text-[14px]">
             <summary className="cursor-pointer text-fog underline underline-offset-4">Drive settings used</summary>
-            <table className="num mt-2 w-full text-left text-[13px]">
+            <table className="num mt-2 w-full text-left text-[14px]">
               <tbody>
                 {(spec?.registers ?? []).map((r) => (
                   <tr key={r.mnemonic} className="border-t border-soil/60 align-top">
                     <td className="py-1 pr-2 text-ink">{r.mnemonic}</td>
                     <td className="py-1 pr-2 text-mist">{r.address}</td>
-                    <td className="py-1 text-mist">{r.description}</td>
+                    <td className="py-1 text-mist">{oneName(r.description)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -290,12 +298,12 @@ export function Changeover() {
                 <li key={s.key} className={`relative py-1.5 pl-5 ${r ? "text-ink" : "text-mist"}`}>
                   <span className={`absolute -left-[5px] top-[12px] h-[9px] w-[9px] rounded-full ${now ? "bg-sun" : r ? "bg-leaf" : "bg-soil"}`} aria-hidden />
                   <div className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="num text-[13px] text-mist">{i + 1}</span>
-                    <span className="font-medium">{s.label}</span>
-                    {r && <span className="num text-[13px] text-mist">t = {r.t.toFixed(1)} s</span>}
+                    <span className="num text-[14px] text-mist">{i + 1}</span>
+                    <span className="font-medium">{oneName(s.label)}</span>
+                    {r && <span className="num text-[14px] text-mist">after {r.t.toFixed(1)} s</span>}
                   </div>
-                  <div className="text-[13px] text-mist">{r ? r.detail : s.check}</div>
-                  {s.ref && <div className="text-[13px] text-mist">{s.ref}</div>}
+                  <div className="text-[14px] text-mist">{oneName(r ? r.detail : s.check)}</div>
+                  {s.ref && <div className="text-[14px] text-mist">{s.ref}</div>}
                 </li>
               );
             })}

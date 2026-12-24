@@ -87,6 +87,7 @@ export type Snapshot = {
   clock: string;
   plan_version: number;
   cloud_applied: boolean;
+  cloud_at?: string | null;
   slots: Slot[];
   forecast: { labels: string[]; q10: number[]; q50: number[]; q90: number[]; actual: number[]; nowcast: number[] };
   summary: { water_m3_p50: number; water_m3_p10: number; mill_kwh_p50: number; chaff_kwh_p50: number; battery_kwh_p50: number; pv_kwh_p50: number };

@@ -2,6 +2,7 @@
 
 import { Panel } from "@/components/ui";
 import { fmt, useApi } from "@/lib/api";
+import { oneName } from "@/lib/words";
 
 type Design = {
   panels: { count: number; wp: number; kwp: number };
@@ -31,7 +32,7 @@ export function DesignPack() {
             <li key={c.name} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 border-t border-soil py-2.5 text-[15px]">
               <span>{c.name}</span>
               <b className={`num text-right font-semibold ${c.ok ? "text-leaf-ink" : "text-fault"}`}>{c.value}</b>
-              <span className="col-span-2 text-[13px] text-mist">{c.limit} ({c.source})</span>
+              <span className="col-span-2 text-[14px] text-mist">{c.limit} ({c.source})</span>
             </li>
           ))}
         </ul>
@@ -44,7 +45,7 @@ export function DesignPack() {
             <li key={m.asks} className="border-t border-soil py-2.5">
               <details>
                 <summary className="flex cursor-pointer items-baseline justify-between gap-4 text-[15px]"><span>{m.asks}</span><b className={`shrink-0 font-semibold ${MET[m.met][1]}`}>{MET[m.met][0]}</b></summary>
-                <p className="mt-1 text-[14px] leading-relaxed text-fog">{m.how} <span className="text-mist">({m.where})</span></p>
+                <p className="mt-1 text-[14px] leading-relaxed text-fog">{oneName(m.how)} <span className="text-mist">({m.where})</span></p>
               </details>
             </li>
           ))}
@@ -58,7 +59,7 @@ export function DesignPack() {
             <li key={b.part} className="grid break-inside-avoid grid-cols-[minmax(0,1fr)_auto] gap-x-4 border-t border-soil py-2.5 text-[15px]">
               <span>{b.part}</span>
               <span className="num text-right">{fmt.rs(b.rs * b.qty)}</span>
-              <span className="num col-span-2 text-[13px] text-mist">
+              <span className="num col-span-2 text-[14px] text-mist">
                 {[b.ref, b.qty > 1 && `${b.qty} at ${fmt.rs(b.rs)}`].filter(Boolean).map((t) => `${t}, `)}
                 {b.kind === "allowance" ? "our allowance" : /^https?:/.test(b.source) ? <a href={b.source} className="underline underline-offset-4">{b.seen ?? "price list"}</a> : b.source}
               </span>
@@ -80,11 +81,11 @@ export function FirmwarePanel() {
           <ul className="mt-3 gap-x-10 xl:columns-2" role="list">
             {fw.results.map((r) => (
               <li key={r.rule} className="flex break-inside-avoid gap-3 border-t border-soil py-2.5 text-[15px] leading-snug">
-                <span className={r.passed ? "text-leaf-ink" : "text-fault"} aria-label={r.passed ? "holds" : "fails"}>{r.passed ? "✓" : "✗"}</span><span>{r.rule}</span>
+                <span className={r.passed ? "text-leaf-ink" : "text-fault"} aria-label={r.passed ? "holds" : "fails"}>{r.passed ? "✓" : "✗"}</span><span>{oneName(r.rule)}</span>
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-[14px] text-mist">{fw.not_shown}</p>
+          <p className="mt-2 text-[14px] text-mist">{oneName(fw.not_shown)}</p>
         </Panel>
   );
 }

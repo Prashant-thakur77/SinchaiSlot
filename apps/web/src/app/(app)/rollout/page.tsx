@@ -69,7 +69,7 @@ export default function RolloutPage() {
                 <select value={name} onChange={(e) => setName(e.target.value)} className="min-h-11 rounded-lg border border-soil bg-paper px-3 text-[16px]">
                   {sc.districts.map((x) => <option key={x.name} value={x.name}>{x.name}, {x.state}</option>)}
                 </select>
-                <span className="text-[13px] text-mist">{fmt.n(d.pv_kwh_per_kwp)} kWh from each kWp a year, {fmt.n(d.rain_mm)} mm rain, {sc.years.join(" and ")} <SourceTag kind="real" /></span>
+                <span className="text-[14px] text-mist">{fmt.n(d.pv_kwh_per_kwp)} kWh from each kWp a year, {fmt.n(d.rain_mm)} mm rain, {sc.years.join(" and ")} <SourceTag kind="real" /></span>
               </label>
 
               <fieldset>
@@ -97,7 +97,7 @@ export default function RolloutPage() {
 
               <fieldset>
                 <legend className="text-[14px]">Can spare sun be used here?</legend>
-                <p className="mt-0.5 text-[13px] text-mist">
+                <p className="mt-0.5 text-[14px] text-mist">
                   In a GIZ survey only {v("uspc_owners_running_other_machines")} of {v("uspc_owners_surveyed")} owners of a multi-machine controller ran anything but the pump.{" "}
                   <a className="underline underline-offset-2" href={c.uspc_owners_surveyed?.source} target="_blank" rel="noreferrer">Source</a>
                 </p>
@@ -137,14 +137,14 @@ export default function RolloutPage() {
                     : <>An owner who sells by the hour keeps about {rs(r.today)} a year. With SinchaiSlot it is {rs(r.keeps)}. {r.gain < 5000 ? "For this owner the gain is small; the farmers gain most." : ""}</>}
                 </p>
                 <p className="mt-2 max-w-[62ch] text-[16px] leading-relaxed text-fog">Farmers around the pump {r.farmersSave >= 0 ? <>save <b className="num font-semibold text-leaf-ink">{rs(r.farmersSave)}</b> a year against hired diesel water.</> : <>would pay {rs(-r.farmersSave)} more than for diesel. Lower the price.</>}</p>
-                {power && <Warn>Water from an electric pump sold for ₹80 to {v("electric_water_rs_per_hour_2021")} an hour in Samastipur in 2021. SinchaiSlot is not cheaper than that. Choose a village without a farm line, or use the pump for the machines and for the hours when power is off.</Warn>}
+                {power && <Warn>Water from an electric pump sold for about ₹{v("electric_water_rs_per_hour_2021")} an hour in Samastipur in 2021. SinchaiSlot is not cheaper than that. Choose a village without a farm line, or use the pump for the machines and for the hours when power is off.</Warn>}
                 {!machines && <Warn>Without a machine that can be connected, plan on water only.</Warn>}
-                {hired && <Warn>A hired Saur Mitra earns {rs(r.operator)} of this a year, a quarter of all sales.</Warn>}
+                {hired && <Warn>A hired Saur Mitra earns {rs(r.operator)} of this a year, {fmt.pct(v("saur_mitra_revenue_share"))} of all sales.</Warn>}
               </div>
             </Panel>
 
             <Panel title="Where the money comes from and goes" right={<SourceTag kind="model" />}>
-              <Flow total={r.sales} parts={[["Water", r.water, "var(--water)"], ["Flour mill", r.mill, "var(--sun)"], ["Chaff cutter", r.chaff, "var(--leaf)"]]} head={`${rs(r.sales)} comes in`} />
+              <Flow total={r.sales} parts={[["Water", r.water, "var(--water)"], ["Flour mill", r.mill, "var(--sun)"], ["Chaff cutter", r.chaff, "var(--chaff)"]]} head={`${rs(r.sales)} comes in`} />
               <dl className="mt-5 grid gap-x-6 gap-y-2 text-[15px] sm:grid-cols-2">
                 <Row k="Upkeep of the pump and pipes" v={fmt.rs(r.upkeep)} />
                 {hired ? <Row k="Hired Saur Mitra" v={fmt.rs(r.operator)} /> : <Row k="Helper, stones and blades" v={fmt.rs(r.helper)} />}
@@ -215,7 +215,7 @@ function Slider({ label, value, set, min, max, step, show, note, disabled }: { l
         <span className="flex items-baseline justify-between gap-3"><span>{label}</span><span className="num font-medium">{show}</span></span>
         <input type="range" aria-label={label} aria-valuetext={show} min={min} max={max} step={step} value={value} disabled={disabled} onChange={(e) => set(Number(e.target.value))} className="mt-1.5 h-6 w-full accent-[var(--leaf-deep)]" />
       </label>
-      {note && <p className="text-[13px] text-mist">{note}</p>}
+      {note && <p className="text-[14px] text-mist">{note}</p>}
     </div>
   );
 }

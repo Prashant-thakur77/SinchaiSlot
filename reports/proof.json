@@ -1,6 +1,6 @@
 {
   "generated_by": "make proof (services/sim/sinchai_sim/proof.py)",
-  "generated_at": "2026-12-25T00:32:38+05:30",
+  "generated_at": "2026-12-25T00:53:00+05:30",
   "runtime_s": 1467.5,
   "labels": {
     "weather": "REAL: NASA POWER hourly, Samastipur, 2016-2025",
@@ -5506,56 +5506,56 @@
     }
   },
   "money": {
-    "kit_rs": 184391,
+    "kit_rs": 216078,
     "payback": [
       {
         "key": "laid",
         "what": "The kit, a mill and a cutter, where the pipe is already laid",
-        "rs": 266991,
+        "rs": 298678,
         "cash_rs": 56203,
-        "years": 4.8
+        "years": 5.3
       },
       {
         "key": "piped",
         "what": "The same, and 300 m of buried pipe",
-        "rs": 386991,
+        "rs": 418678,
         "cash_rs": 56203,
-        "years": 6.9
+        "years": 7.4
       },
       {
         "key": "hired_laid",
         "what": "The first line, for a group that pays an operator a quarter of the sales",
-        "rs": 266991,
+        "rs": 298678,
         "cash_rs": 37803,
-        "years": 7.1
+        "years": 7.9
       },
       {
         "key": "hired",
         "what": "The same group, with the pipe",
-        "rs": 386991,
+        "rs": 418678,
         "cash_rs": 37803,
-        "years": 10.2
+        "years": 11.1
       },
       {
         "key": "together",
         "what": "The same group with the pipe, counting also what its farmers save on water",
-        "rs": 386991,
+        "rs": 418678,
         "cash_rs": 74139,
-        "years": 5.2
+        "years": 5.6
       },
       {
         "key": "water_only",
         "what": "The kit and the pipe, water only",
-        "rs": 304391,
+        "rs": 336078,
         "cash_rs": 31634,
-        "years": 9.6
+        "years": 10.6
       },
       {
         "key": "small",
         "what": "The kit, a mill and a cutter for a small group, 3 ha and 17 farmers, pipe laid",
-        "rs": 266991,
+        "rs": 298678,
         "cash_rs": 24330,
-        "years": 11.0
+        "years": 12.3
       }
     ],
     "extra_over_hourly_rs": 6008,
@@ -5568,7 +5568,7 @@
         "cheaper_than_hourly_solar": 0.379,
         "owner_cash_rs": 37803,
         "vs_hourly_seller_rs": -12393,
-        "everything_paid_back_years": 10.2
+        "everything_paid_back_years": 11.1
       },
       {
         "tariff": 3.5,
@@ -5576,7 +5576,7 @@
         "cheaper_than_hourly_solar": 0.276,
         "owner_cash_rs": 47154,
         "vs_hourly_seller_rs": -3042,
-        "everything_paid_back_years": 8.2
+        "everything_paid_back_years": 8.9
       },
       {
         "tariff": 4.0,
@@ -5584,7 +5584,7 @@
         "cheaper_than_hourly_solar": 0.172,
         "owner_cash_rs": 56203,
         "vs_hourly_seller_rs": 6007,
-        "everything_paid_back_years": 6.9
+        "everything_paid_back_years": 7.4
       }
     ],
     "tariff_that_equals_hourly_selling": 3.7,
@@ -5671,6 +5671,7 @@
         "make": "Schneider Electric",
         "qty": 1,
         "rs": 29963.6,
+        "printed_rs": 74909,
         "kind": "listed",
         "seen": "shop price",
         "source": "https://electrihub.in/schneider-vfd-atv320u40n4c412",
@@ -5731,15 +5732,59 @@
         "why": "Coils, controller, meter, insulation monitor, horn and fan. There is no mains at the pump; this one starts at 147 V, before the drive does"
       },
       {
+        "part": "Relay driver with 8 outputs",
+        "ref": "ULN2803APG",
+        "make": "other",
+        "qty": 1,
+        "rs": 43.7,
+        "kind": "listed",
+        "seen": "shop price",
+        "source": "https://www.dnatechindia.com/uln2803apg-8-darlington-transistor-arrays-ic-dip-18-package-buy-in-india.html",
+        "why": "The controller's pins give 3.3 V, the five relay coils need 24 V"
+      },
+      {
         "part": "Emergency stop",
         "ref": "XB5AS542N",
         "make": "Schneider Electric",
-        "qty": 1,
+        "qty": 3,
         "rs": 476,
         "kind": "listed",
         "seen": "price list",
         "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
-        "why": "Wired to the drive's STO input, not to software"
+        "why": "On the cabinet, at the mill and at the cutter, in series to the drive's STO input, not to software (PKR47019 p.84)"
+      },
+      {
+        "part": "Housing for an emergency stop yellow",
+        "ref": "XALK01",
+        "make": "Schneider Electric",
+        "qty": 2,
+        "rs": 1164,
+        "kind": "listed",
+        "seen": "price list",
+        "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+        "why": "One at the mill, one at the cutter, within reach of the hands that feed it"
+      },
+      {
+        "part": "Isolator with padlock 16 A 3-pole in its own box",
+        "ref": "VCF01GE",
+        "make": "Schneider Electric",
+        "qty": 2,
+        "rs": 7565,
+        "kind": "listed",
+        "seen": "price list",
+        "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+        "why": "In the motor's cable at the mill and at the cutter: takes a padlock before somebody dresses the stones or clears the knife. 16 A carries the 14.3 A of a start"
+      },
+      {
+        "part": "Contact block 1NO+1NC for that isolator",
+        "ref": "VZ7",
+        "make": "Schneider Electric",
+        "qty": 2,
+        "rs": 2550,
+        "kind": "listed",
+        "seen": "price list",
+        "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+        "why": "In the wire to the STO input: the drive lets go before the switch opens the motor's cable"
       },
       {
         "part": "Ready button",
@@ -5867,7 +5912,18 @@
         "rs": 7500,
         "kind": "allowance",
         "source": "",
-        "why": "Fuse size PKR47019 p.47, isolator p.48"
+        "why": "Fuse size PKR47019 p.46, isolator p.48"
+      },
+      {
+        "part": "Blocking diode 1600 V 47 A on an insulated base",
+        "ref": "SKKD 46/16",
+        "make": "other",
+        "qty": 1,
+        "rs": 800,
+        "kind": "listed",
+        "seen": "seller's page",
+        "source": "https://m.indiamart.com/impcat/diode-module.html",
+        "why": "Asked for where a load with inertia is slowed down on solar power alone, as a stone mill is: 1200 V and 40 A at least (PKR47019 p.135-136)"
       },
       {
         "part": "Output filter for long motor cable",
@@ -5878,6 +5934,16 @@
         "kind": "allowance",
         "source": "",
         "why": "Keeps the voltage slope at the motor inside the MNRE draft; question open with Schneider"
+      },
+      {
+        "part": "Control cable to the two machines",
+        "ref": "",
+        "make": "other",
+        "qty": 1,
+        "rs": 2500,
+        "kind": "allowance",
+        "source": "",
+        "why": "About 50 m with six cores: the stop circuit, the ready button and the horn"
       },
       {
         "part": "Cable glands and earthing",
@@ -5901,9 +5967,9 @@
       }
     ],
     "gst": 0.18,
-    "listed_rs": 80264,
-    "allowance_rs": 76000,
-    "total_rs": 184391,
+    "listed_rs": 104617,
+    "allowance_rs": 78500,
+    "total_rs": 216078,
     "beside_the_kit": [
       {
         "item": "mill",
@@ -5935,7 +6001,7 @@
     ],
     "machines_rs": 82600,
     "pipe_rs": 120000,
-    "everything_rs": 386991
+    "everything_rs": 418678
   },
   "by_year": {
     "2024": {
@@ -9992,7 +10058,7 @@
     "diesel_l_avoided_D": 908.4,
     "co2_kg_avoided_D": 2402.15,
     "farmers_save_rs_per_ha": 2365.0,
-    "kit_rs": 184391,
+    "kit_rs": 216078,
     "forecast_skill_vs_persistence": 0.353
   },
   "what_if": [

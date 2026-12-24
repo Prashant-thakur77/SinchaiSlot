@@ -38,7 +38,7 @@ export function FirstPump() {
           <tbody>
             {ROWS.filter(([k]) => p.expected[k]).map(([k, label, f, how]) => (
               <tr key={k} className="border-t border-soil align-baseline">
-                <th scope="row" className="py-3 pr-3 font-normal"><span className="block text-[16px] font-semibold leading-snug">{label}</span><span className="block text-[13px] leading-snug text-mist">{how}</span></th>
+                <th scope="row" className="py-3 pr-3 font-normal"><span className="block text-[16px] font-semibold leading-snug">{label}</span><span className="block text-[14px] leading-snug text-mist">{how}</span></th>
                 <td className="num whitespace-nowrap px-3 text-[17px] font-semibold md:text-[20px]">{f(p.expected[k].low)} to {f(p.expected[k].high)}</td>
                 <td className="pl-3 text-[14px] text-mist">not yet</td>
               </tr>

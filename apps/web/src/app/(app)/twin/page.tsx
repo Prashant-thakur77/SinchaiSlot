@@ -10,6 +10,8 @@ import { Shell } from "@/components/Shell";
 import { Btn, ErrorNote, Readout, Roll, SourceTag } from "@/components/ui";
 import { fmt, getJSON, postJSON, type ServerEvent, useApi, useEvents } from "@/lib/api";
 import { CLOUD } from "@/lib/day";
+import { useNames } from "@/lib/names";
+import { min } from "@/lib/plan";
 import type { Snapshot, Telemetry } from "@/lib/types";
 
 type Village = {
@@ -19,6 +21,9 @@ type Village = {
 };
 
 const LANG: Record<string, string> = { mai: "Maithili", bho: "Bhojpuri", hi: "Hindi", en: "English" };
+
+type Limit = { season: string; season_cap_m3: number; used_m3: number; used_fraction: number };
+const SEASON: Record<string, string> = { rabi: "winter", zaid: "summer", kharif: "rains" };
 
 type Feed = { ts: string; kind: string; text: string };
 
@@ -39,19 +44,22 @@ export default function TwinPage() {
     }, 250);
   }, [reloadLedger]);
   useEffect(() => () => { if (ledgerTimer.current) clearTimeout(ledgerTimer.current); }, []);
+  const clock = snap?.clock;
   const tel: Telemetry | null = useMemo(
     () =>
-      telLive && (!drive || telLive.ts >= drive.ts)
+      // A reading from later than the village's clock belongs to the day before the reset.
+      telLive && (!drive || telLive.ts >= drive.ts) && (!clock || min(telLive.ts.slice(11, 16)) <= min(clock) + 15)
         ? telLive
         : drive
           ? { ...drive, pv_kw: drive.pv_kw_available, flow_m3h_true: drive.extras?.flow_m3h_true }
           : null,
-    [telLive, drive],
+    [telLive, drive, clock],
   );
+  const { data: limit } = useApi<Limit>("/api/budget", 5000);
   const { data: change } = useApi<{ today: { changeovers: number } }>("/api/drive/changeover", 15000);
   const [feed, setFeed] = useState<Feed[]>([]);
+  const { named, owners } = useNames();
   const [selected, setSelected] = useState<PlotFeature | null>(null);
-
 
   const onEvent = useCallback((e: ServerEvent) => {
     if (e.kind === "telemetry") setTel(e as unknown as Telemetry);
@@ -64,24 +72,25 @@ export default function TwinPage() {
     if (e.kind === "receipt") {
       refreshLedger();
       const r = e as unknown as { m3: number; diesel_l_avoided: number; co2_kg_avoided: number; receipt_id: string; farmer_ref: string };
-      push(`Receipt ${r.receipt_id}: ${r.m3.toFixed(1)} m³ to ${r.farmer_ref}, ${r.diesel_l_avoided.toFixed(2)} L diesel avoided`);
+      push(`Receipt ${r.receipt_id}: ${r.m3.toFixed(1)} m³ to ${r.farmer_ref}${r.diesel_l_avoided ? `, ${r.diesel_l_avoided.toFixed(2)} L of diesel not burned` : ""}`);
     }
     if (e.kind === "plan") {
       const p = e as unknown as { version: number; reason: string; changes: { reason_en: string }[] };
-      if (p.version > 1) push(`Plan v${p.version} (${p.reason}): ${p.changes.length} changes`);
+      if (p.version > 1) push(`New plan (${p.reason}): ${p.changes.length === 1 ? "1 change" : `${p.changes.length} changes`}`);
     }
     if (e.kind === "nowcast") push(String((e as unknown as { message: string }).message));
     if (e.kind === "callback") {
       const c = e as unknown as { name: string; language: string; change?: { kind?: string } };
       const about = c.change?.kind === "stopped" ? "to say that the pump has stopped" : "with the new time";
-      push(`Saathi calls ${c.name} (${c.language}) ${about}`);
+      push(`Saathi calls ${c.name} in ${LANG[c.language] ?? "Hindi"} ${about}`);
     }
     if (e.kind === "edge") {
       const ev = e as unknown as { type: string; booking_id?: string; fault?: string; setting?: string; needs?: string };
       if (ev.type === "slot_started") push(`Pump started for booking ${ev.booking_id}`);
       if (ev.type === "unlocked") push(`Booking ${ev.booking_id} paid: unlock code accepted by the pump`);
-      if (ev.type === "drive_fault") push(`Drive fault ${ev.fault}`);
+      if (ev.type === "drive_fault") push(`The drive stopped on fault ${ev.fault}`);
       if (ev.type === "drive_not_set_up") push(`The drive is not set up: ${ev.setting} must be ${ev.needs}. Nothing starts until it is`);
+      if (ev.type === "changeover_failed") push("A switch did not follow. All motors are off until somebody has looked at it");
       if (ev.type === "stopped") push("Somebody stopped the machine. It stays off until they start it again");
       if (ev.type === "acknowledged") push("The machine may run again: the rest of the day is planned anew");
     }
@@ -120,13 +129,14 @@ export default function TwinPage() {
   const batKw = cur ? Math.min(cur.battery_kwh * 2, Math.max(pv - (tel?.power_kw ?? 0) - loadKw, 0)) : 0;
   // Water in the run that is on now: metered, but its receipt is written when the run ends.
   const runM3 = snap?.edge?.run?.m3 ?? 0;
-  const one = ledger?.rows.find((r) => r.m3 > 0);
+  const ownField = !!activeFarmerId && owners.has(activeFarmerId); // the owner had solar water before, so no diesel is counted for it
+  const nowMin = snap ? Number(snap.clock.slice(0, 2)) * 60 + Number(snap.clock.slice(3, 5)) : 360;
+  // The plan holds the whole day; only the hours that are still to come are "still planned", the running half hour in part.
+  const ahead = snap?.slots.reduce((sum, x) => sum + (x.booking_id ? x.water_m3.P50 * Math.min(1, Math.max(0, (min(x.start) + 30 - nowMin) / 30)) : 0), 0);
+  const one = ledger?.rows.find((r) => r.diesel_l_avoided > 0);
   const litresPerM3 = one ? one.diesel_l_avoided / one.m3 : 0;
-  const zaidUsed = snap?.budget.used_m3?.zaid ?? 0;
-  const zaidCap = snap ? snap.budget.annual_m3 * 0.4 : 1;
 
   // The clock can jump (the cloud button, a click on the day bar): refetch the ledger with it.
-  const clock = snap?.clock;
   useEffect(() => {
     if (clock) refreshLedger();
   }, [clock, refreshLedger]);
@@ -152,7 +162,6 @@ export default function TwinPage() {
     return () => clearTimeout(t);
   }, [early, start]);
 
-  const nowMin = snap ? Number(snap.clock.slice(0, 2)) * 60 + Number(snap.clock.slice(3, 5)) : 360;
   const running = !!snap?.edge?.run;
 
   return (
@@ -235,15 +244,15 @@ export default function TwinPage() {
         {/* Instrument strip */}
         <section aria-label="Today in numbers" className="grid min-w-0 grid-cols-2 divide-soil border-y border-soil sm:grid-cols-3 sm:divide-x lg:grid-cols-4 xl:col-span-2">
           <Readout label="Water given today" value={ledger ? fmt.n(today.m3 + runM3, 0) : "–"} unit="m³" tone="text-water-ink" sub={!ledger ? "receipts not loaded" : runM3 > 0 ? `${fmt.n(today.m3, 0)} m³ on receipts, ${fmt.n(runM3, 0)} m³ in this run` : `${today.n} receipt${today.n === 1 ? "" : "s"}`} />
-          <Readout label="Still planned today" value={fmt.n(snap?.summary.water_m3_p50, 0)} unit="m³" sub="if the sun is as forecast" />
-          <Readout label="Diesel not burned today" value={ledger ? fmt.n(today.diesel + runM3 * litresPerM3, 1) : "–"} unit="L" sub="against a 5 HP diesel pump" />
+          <Readout label="Still planned today" value={fmt.n(ahead, 0)} unit="m³" sub="from now on, if the sun is as forecast" />
+          <Readout label="Diesel not burned today" value={ledger ? fmt.n(today.diesel + (ownField ? 0 : runM3 * litresPerM3), 1) : "–"} unit="L" sub="against a 5 HP diesel pump" />
           <div className="col-span-2 min-w-0 px-4 py-3 max-sm:px-0 sm:col-span-1">
-            <div className="flex items-center gap-2 text-[13px] text-mist">Water limit, summer <SourceTag kind="assumption" /></div>
-            <div className="num mt-1.5 text-[28px] leading-none md:text-[34px]">{snap ? <Roll value={fmt.pct(zaidUsed / zaidCap, 0)} /> : "–"}<span className="ml-1.5 text-sm text-mist">used</span></div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-night-3" role="meter" aria-valuemin={0} aria-valuemax={zaidCap} aria-valuenow={zaidUsed} aria-label="Season budget used">
-              <div className="h-full rounded-full bg-water transition-[width] duration-500" style={{ width: `${Math.min(100, (zaidUsed / zaidCap) * 100)}%` }} />
+            <div className="flex items-center gap-2 text-[14px] text-mist">Groundwater limit{limit?.season ? `, ${SEASON[limit.season] ?? limit.season}` : ""}</div>
+            <div className="num mt-1.5 text-[28px] leading-none md:text-[34px]">{limit ? <Roll value={fmt.pct(limit.used_fraction, 0)} /> : "–"}<span className="ml-1.5 text-sm text-mist">used</span></div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-night-3" role="meter" aria-valuemin={0} aria-valuemax={limit?.season_cap_m3 ?? 1} aria-valuenow={limit?.used_m3 ?? 0} aria-label="Groundwater used this season">
+              <div className="h-full rounded-full bg-water transition-[width] duration-500" style={{ width: `${Math.min(100, (limit?.used_fraction ?? 0) * 100)}%` }} />
             </div>
-            <div className="num mt-1 text-[13px] text-mist">{snap ? `${fmt.n(zaidUsed, 0)} of ${fmt.n(zaidCap, 0)} m³; the pump stops there` : "not loaded"}</div>
+            <div className="num mt-1 text-[14px] text-mist">{limit ? `${fmt.n(limit.used_m3, 0)} of ${fmt.n(limit.season_cap_m3, 0)} m³; the pump stops there` : "not loaded"}</div>
           </div>
         </section>
 
@@ -254,9 +263,9 @@ export default function TwinPage() {
             {feed.length === 0 && <li className="pl-4 text-mist">{snap ? "The day has not started yet." : "Not loaded."}</li>}
             {feed.map((f, i) => (
               <li key={i} className="relative flex gap-3 py-1 pl-4">
-                <span className={`absolute -left-[4px] top-[9px] h-[7px] w-[7px] rounded-full ${f.kind === "nowcast" || f.kind === "callback" ? "bg-water" : f.kind === "receipt" ? "bg-sun" : f.text.startsWith("Drive fault") ? "bg-fault" : "bg-soil"}`} aria-hidden />
+                <span className={`absolute -left-[4px] top-[9px] h-[7px] w-[7px] rounded-full ${f.kind === "nowcast" || f.kind === "callback" ? "bg-water" : f.kind === "receipt" ? "bg-sun" : f.text.startsWith("The drive stopped") ? "bg-fault" : "bg-soil"}`} aria-hidden />
                 <span className="shrink-0 text-mist">{f.ts}</span>
-                <span className={f.kind === "nowcast" ? "text-water-ink" : "text-fog"}>{f.text}</span>
+                <span className={f.kind === "nowcast" ? "text-water-ink" : "text-fog"}>{named(f.text)}</span>
               </li>
             ))}
           </ol>

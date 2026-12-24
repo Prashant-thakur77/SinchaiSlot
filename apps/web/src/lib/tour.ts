@@ -3,10 +3,10 @@
 import { useSyncExternalStore } from "react";
 
 /** The guided path: each stop is one page, one thing to press and one thing to watch. */
-type Stop = { at: string; href: string; where: string; press: string; phone?: string; look: string };
+type Stop = { at: string; href: string; where: string; press: string; phone?: string; look: string; cloud?: boolean };
 export const TOUR: Stop[] = [
   { at: "0:00", href: "/phone", where: "Farmer phone", press: "Press Missed call, then 1, then Pay.", look: "Saathi calls back in Maithili with a time and one price for the field. Nothing is booked before the yes." },
-  { at: "0:25", href: "/twin", where: "Village", press: "Press Go to the cloud at the top.", phone: "Press Menu, then Go to the cloud.", look: "A neighbour is done early, then a cloud comes. Both times the plan is made again and Saathi calls Ramesh." },
+  { at: "0:25", href: "/twin", where: "Today in the village", cloud: true, press: "Press Go to the cloud at the top.", phone: "Press Menu, then Go to the cloud.", look: "A cloud covers the sun, the plan moves, and Ramesh's phone rings with his new time." },
   { at: "0:50", href: "/drive#changeover", where: "Altivar drive", press: "Press Switch to flour mill.", look: "Stop, standstill, contactor open, new settings, contactor closed, start. Never two machines at once." },
   { at: "1:10", href: "/lab", where: "Proof", press: "Read the two tables.", look: "Three ways to run one pump, then the same three with the same mill and cutter for everybody." },
 ];

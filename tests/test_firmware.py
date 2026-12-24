@@ -281,7 +281,7 @@ def test_budget_cutoff(bench):
     bench.wait(lambda: not running(bench), 10, "stopped")
     used = 5.0 - bench.telemetry()[-1]["budget_left_m3"]
     assert used <= 5.4 + one_step(bench, 30)
-    record("The groundwater budget stops the pump even inside a paid slot", budget_m3=5.0, pumped_m3=round(used, 2))
+    record("The groundwater limit stops the pump even inside a paid slot", budget_m3=5.0, pumped_m3=round(used, 2))
 
 
 def test_dry_well_and_drive_fault(bench):
@@ -428,7 +428,7 @@ def test_power_cut_while_the_mill_runs(bench):
     assert done["start"] < minute and done["kwh"] == pytest.approx(2.0, abs=0.02 + one_step(bench, 3.7))
     assert bench.kwh[1] - unseen == pytest.approx(2.0, abs=0.1 + 2 * one_step(bench, 3.7)), "the mill gets the rest, not a new allowance"
     assert bench.events("changeover")[-1]["from"] is None and bench.events("changeover")[-1]["to"] == "mill"
-    record("After a power cut the caps and the day's energy are read from flash, all contactors are open, and the mill gets only the rest",
+    record("After a power cut the limits and the day's energy are read from flash, all contactors are open, and the mill gets only the rest",
            cap_kwh=2.0, before_cut_kwh=round(before, 2), firmware_kwh=done["kwh"], drive_kwh=round(bench.kwh[1] - unseen, 2))
 
 

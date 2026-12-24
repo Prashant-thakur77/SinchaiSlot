@@ -27,7 +27,7 @@ ADVICE = {
                "hi": "पैनल धूप से कम बिजली दे रहे हैं। पैनल धोएँ और छाया या टूटा पैनल देखें।"},
     "friction": {"en": "The motor is working harder than it should. Check the bearing and clear the impeller.",
                  "hi": "मोटर ज़रूरत से ज़्यादा ज़ोर लगा रही है। बेयरिंग और इम्पेलर जाँचें।"},
-    "water": {"en": "The water is getting deeper. Measure the well and lower the season's water budget if confirmed.",
+    "water": {"en": "The water is getting deeper. Measure the well and lower the season's water limit if confirmed.",
               "hi": "पानी नीचे जा रहा है। कुएँ का स्तर नापें और सही हो तो सीज़न का पानी बजट घटाएँ।"},
     "ok": {"en": "Running as it did when it was new.", "hi": "पंप ठीक चल रहा है।"},
 }

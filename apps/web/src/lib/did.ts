@@ -1,0 +1,57 @@
+/** What one step of an assistant did, in words. The names on the left are the server's. */
+const DID: Record<string, string> = {
+  find_slots: "Looked for free hours on the pump",
+  quote_price: "Worked out the price",
+  book_slot: "Booked the hours",
+  cancel_slot: "Cancelled a booking",
+  my_bookings: "Looked up the farmer's bookings",
+  get_balance: "Looked up what is still to be paid",
+  pay_link: "Made a payment request",
+  pay_after_harvest: "Set the payment for after the harvest",
+  harvest_offer: "Checked who may pay after the harvest",
+  record_payment: "Wrote down a payment",
+  check_schemes: "Looked up the subsidies",
+  report_issue: "Wrote down a complaint",
+  explain_plan_change: "Looked up why a time changed",
+  explain_diff: "Looked up why a time changed",
+  what_if: "Tried what a change would do",
+  today_plan: "Read today's plan",
+  solve_plan: "Made the plan again",
+  run_forecast: "Read the sun forecast",
+  budget_status: "Checked the groundwater limit",
+  drive_status: "Read the drive",
+  diagnose: "Looked for the fault",
+  pump_health: "Compared the pump with when it was new",
+  set_dry_run: "Set the dry-run protection",
+  inject_fault: "Caused a fault for the demo",
+  reset_fault: "Cleared a fault on the drive",
+  stop_machine: "Stopped the machine",
+  log_maintenance: "Wrote down a repair",
+  request_part: "Asked for a spare part",
+  water_quality: "Looked up the water quality",
+  hisaab_ask: "Asked the accounts",
+  query_ledger_sql: "Searched the receipts",
+  ledger_summary: "Added up the receipts",
+  verify_ledger: "Checked every receipt",
+  audit_ledger: "Checked the receipts for faults",
+  claim_pack: "Made the list for a claim",
+  cash_book: "Read the cash book",
+  recharge_plan: "Worked out how to refill the groundwater",
+  cluster_overview: "Read the three pumps",
+  suggest_transfers: "Looked for a pump with time to spare",
+  transfer_options: "Looked for a pump with time to spare",
+  transfer_booking: "Moved a booking to another pump",
+  pump_passport: "Read the pump passport",
+  list_sellers: "Looked up other water sellers",
+  book_seller: "Booked with another seller",
+  vistaar_handoff: "Passed the question to the farm advisers",
+};
+const did = (tool: string) => DID[tool] ?? tool.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
+
+/** The same steps while they wait for a yes. */
+const TO_DO: Record<string, string> = {
+  book_slot: "Book the hours", cancel_slot: "Cancel the booking", record_payment: "Write down the payment", report_issue: "Write down the complaint",
+  log_maintenance: "Write down the repair", request_part: "Ask for a spare part", reset_fault: "Clear the fault on the drive", book_seller: "Book with another seller",
+};
+/** One step in words: what was done, or what is to be done once somebody says yes. */
+export const step = (tool: string, waits: boolean) => (waits ? TO_DO[tool] ?? did(tool) : did(tool));

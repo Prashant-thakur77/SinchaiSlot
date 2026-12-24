@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Motif } from "@/components/Art";
 import { DayBar } from "@/components/DayBar";
 import { TourBar } from "@/components/TourBar";
@@ -11,18 +11,19 @@ import { useHoldTarget } from "@/lib/hold";
 type Item = { href: string; label: string; hi?: string; main?: boolean; motif: string; what: string; icon: string };
 
 export const NAV: Item[] = [
-  { href: "/judge", main: true, label: "90-second tour", motif: "parrot", what: "Four stops, then five questions with where to look and what each answer does not show.", icon: "M4 12l5 5L20 6" },
+  { href: "/judge", main: true, label: "90-second tour", motif: "parrot", what: "Four stops, then five questions: where to look, and what each answer does not show.", icon: "M4 12l5 5L20 6" },
   { href: "/twin", main: true, label: "Today in the village", motif: "sun", what: "See the fields, the pump and where the sun is going right now.", icon: "M3 12h4l3-8 4 16 3-8h4" },
   { href: "/planner", label: "Plan for the day", motif: "cloud", what: "Today's plan on the forecast. Drag a cloud across it to see what would move.", icon: "M4 6h16M4 12h10M4 18h6" },
   { href: "/cluster", label: "Three pumps", motif: "lotus", what: "Three pumps, one water table. Move a booking when one falls short.", icon: "M5 17a2 2 0 104 0 2 2 0 00-4 0M15 17a2 2 0 104 0 2 2 0 00-4 0M10 6a2 2 0 104 0 2 2 0 00-4 0M7 15l4-7M17 15l-4-7" },
   { href: "/phone", main: true, label: "Farmer phone", hi: "Saathi", motif: "parrot", what: "Give a missed call. Saathi calls back and books in the farmer's language.", icon: "M8 3h8v18H8zM11 18h2" },
-  { href: "/mitra", label: "Operator app", hi: "Saur Mitra", motif: "pump", what: "The operator's phone app.", icon: "M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2" },
+  { href: "/mitra", label: "Operator app", motif: "pump", what: "The phone app of the Saur Mitra, the person who runs the pump.", icon: "M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2" },
+  { href: "/board", label: "Pump-house board", motif: "sun", what: "The price and the rules on one sheet for the pump-house wall.", icon: "M4 4h16v12H4zM8 8h8M8 12h5M12 16v4" },
   { href: "/hisaab", label: "Ask the accounts", hi: "Hisaab", motif: "pot", what: "Ask the accounts a question in plain words.", icon: "M4 19h16M7 15V9M12 15V5M17 15v-4" },
   { href: "/rollout", label: "Will it pay here?", motif: "pot", what: "Put in your own prices and see who earns what.", icon: "M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11zM12 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" },
   { href: "/ledger", label: "Receipts", hi: "Rasid", motif: "fish", what: "Every litre has a receipt. Change one and see it caught.", icon: "M6 3h12v18l-3-2-3 2-3-2-3 2z" },
-  { href: "/drive", main: true, label: "Altivar drive", motif: "wheel", what: "It runs the pump, the mill and the cutter. Inject a fault and watch the response.", icon: "M4 5h16v14H4zM8 9h8M8 13h4" },
+  { href: "/drive", main: true, label: "Altivar drive", motif: "wheel", what: "It runs the pump, the mill and the cutter. Cause a fault and watch what it does.", icon: "M4 5h16v14H4zM8 9h8M8 13h4" },
   { href: "/lab", main: true, label: "Proof", motif: "tree", what: "How every number was tested, including what did not help.", icon: "M9 3v6L4 19h16L15 9V3" },
-  { href: "/trace", label: "Agent trace", motif: "vine", what: "Every step the agents took, and what waited for a yes.", icon: "M5 5h4v4H5zM15 15h4v4h-4zM9 7h6v10" },
+  { href: "/trace", label: "Step by step", motif: "vine", what: "Every step the assistants took, and what waited for a yes.", icon: "M5 5h4v4H5zM15 15h4v4h-4zM9 7h6v10" },
 ];
 const MAIN = NAV.filter((n) => n.main);
 const MORE = NAV.filter((n) => !n.main);
@@ -40,7 +41,7 @@ function SideLink({ n, on }: { n: Item; on: boolean }) {
     <li>
       <Link href={n.href} aria-current={on ? "page" : undefined} className={`flex items-center gap-2.5 rounded-full px-3 py-2 text-[15px] transition-colors ${on ? "bg-sun/35 font-medium text-ink" : "text-fog hover:bg-night-3"}`}>
         <Icon d={n.icon} />
-        <span className="flex-1 leading-tight">{n.label}{n.hi && <span className="block text-[13px] text-mist" lang="hi">{n.hi}</span>}</span>
+        <span className="flex-1 leading-tight">{n.label}{n.hi && <span className="block text-[14px] text-mist" lang="hi">{n.hi}</span>}</span>
       </Link>
     </li>
   );
@@ -48,9 +49,7 @@ function SideLink({ n, on }: { n: Item; on: boolean }) {
 
 export function Shell({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
   const path = usePathname();
-  const router = useRouter();
   const [palette, setPalette] = useState(false);
-  const [q, setQ] = useState("");
   const [more, setMore] = useState(false);
   const showMore = more || MORE.some((n) => n.href === path);
   useHoldTarget(path);
@@ -61,14 +60,12 @@ export function Shell({ title, children, actions }: { title: string; children: R
         e.preventDefault();
         setPalette((p) => !p);
       }
-      if (e.key === "Escape") setPalette(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   const here = NAV.find((n) => n.href === path) ?? (path.startsWith("/passport") ? { motif: "lotus", what: "One pump on one page, for a lender or a funder." } : undefined);
-  const items = NAV.filter((n) => `${n.label} ${n.hi ?? ""}`.toLowerCase().includes(q.toLowerCase()));
 
   return (
     <div className="flex min-h-dvh">
@@ -84,12 +81,12 @@ export function Shell({ title, children, actions }: { title: string; children: R
           <ul className="flex flex-col gap-0.5">{MAIN.map((n) => <SideLink key={n.href} n={n} on={path === n.href} />)}</ul>
           <div>
             <button onClick={() => setMore((v) => !v)} aria-expanded={showMore} aria-controls="more-screens" className="flex w-full items-center justify-between rounded-full px-3 py-1.5 text-[14px] text-mist hover:bg-night-3">
-              More screens <span aria-hidden className={`transition-transform ${showMore ? "rotate-90" : ""}`}>›</span>
+              More pages <span aria-hidden className={`transition-transform ${showMore ? "rotate-90" : ""}`}>›</span>
             </button>
             {showMore && <ul id="more-screens" className="mt-1 flex flex-col gap-0.5">{MORE.map((n) => <SideLink key={n.href} n={n} on={path === n.href} />)}</ul>}
           </div>
         </div>
-        <button onClick={() => setPalette(true)} className="m-3 flex items-center justify-between rounded-full border border-soil px-3 py-1.5 text-[13px] text-mist hover:bg-night-3">
+        <button onClick={() => setPalette(true)} className="m-3 flex items-center justify-between rounded-full border border-soil px-3 py-1.5 text-[14px] text-mist hover:bg-night-3">
           Jump to… <kbd className="num">Ctrl K</kbd>
         </button>
       </nav>
@@ -110,42 +107,40 @@ export function Shell({ title, children, actions }: { title: string; children: R
         </main>
         <TourBar path={path} />
       </div>
-      {palette && (
-        <div role="dialog" aria-modal="true" aria-label="Command palette" className="fixed inset-0 z-40 flex items-start justify-center bg-ink/40 p-4 pt-[15vh]" onClick={() => setPalette(false)}>
-          <div className="w-full max-w-md overflow-hidden rounded-lg border border-soil bg-night-2" onClick={(e) => e.stopPropagation()}>
-            <input
-              autoFocus
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && items[0]) {
-                  router.push(items[0].href);
-                  setPalette(false);
-                }
-              }}
-              placeholder="Go to a screen…"
-              aria-label="Search screens"
-              className="w-full border-b border-soil bg-transparent px-4 py-3 text-sm outline-none"
-            />
-            <ul className="max-h-80 overflow-y-auto p-1">
-              {items.map((n) => (
-                <li key={n.href}>
-                  <button
-                    onClick={() => {
-                      router.push(n.href);
-                      setPalette(false);
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded px-3 py-2 text-left text-sm text-fog hover:bg-night-3"
-                  >
-                    <Icon d={n.icon} /> {n.label}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      )}
+      {palette && <Palette onClose={() => setPalette(false)} />}
     </div>
+  );
+}
+
+/** Ctrl K: type a few letters, go to a page. A real dialog, so Tab stays inside and Esc closes it. */
+function Palette({ onClose }: { onClose: () => void }) {
+  const router = useRouter();
+  const box = useRef<HTMLDialogElement>(null);
+  const [q, setQ] = useState("");
+  const items = NAV.filter((n) => `${n.label} ${n.hi ?? ""}`.toLowerCase().includes(q.toLowerCase()));
+  const go = (href: string) => { router.push(href); onClose(); };
+  useEffect(() => box.current?.showModal(), []);
+  return (
+    <dialog ref={box} aria-label="Go to a page" onClose={onClose} onClick={(e) => e.target === e.currentTarget && onClose()}
+      onKeyDown={(e) => {
+        if (e.key !== "Tab") return; // past the last one, start again
+        const all = [...e.currentTarget.querySelectorAll<HTMLElement>("input, button")], i = all.indexOf(document.activeElement as HTMLElement);
+        if (e.shiftKey ? i <= 0 : i === all.length - 1) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus(); }
+      }}
+      className="mx-auto mt-[15vh] w-[calc(100%-2rem)] max-w-md rounded-lg border border-soil bg-night-2 p-0 text-ink backdrop:bg-ink/40">
+      <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && items[0]) go(items[0].href); }}
+        placeholder="Go to a page…" aria-label="Search pages" className="w-full border-b border-soil bg-transparent px-4 py-3 text-[16px] outline-none" />
+      <ul className="max-h-80 overflow-y-auto p-1">
+        {items.map((n) => (
+          <li key={n.href}>
+            <button onClick={() => go(n.href)} className="flex min-h-10 w-full items-center gap-2.5 rounded px-3 text-left text-[15px] text-fog hover:bg-night-3">
+              <Icon d={n.icon} /> {n.label}
+            </button>
+          </li>
+        ))}
+        {items.length === 0 && <li className="px-3 py-2 text-[15px] text-mist">No page with this name.</li>}
+      </ul>
+    </dialog>
   );
 }
 

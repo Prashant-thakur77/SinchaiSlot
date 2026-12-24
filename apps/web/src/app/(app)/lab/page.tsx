@@ -10,7 +10,9 @@ import { FirstPump } from "@/components/FirstPump";
 import { Shell } from "@/components/Shell";
 import { ErrorNote, Panel, SourceTag } from "@/components/ui";
 import { fmt, useApi, useCanon } from "@/lib/api";
+import { longDate } from "@/lib/day";
 import type { Band, Proof } from "@/lib/types";
+import { oneName } from "@/lib/words";
 
 type Score = { wrong_bookings: number; must_not_book: number; yes_understood: number; real_yes: number };
 type Evals = {
@@ -94,10 +96,9 @@ export default function LabPage() {
           </section>
 
           <section aria-labelledby="p-limits" id="limits" className="scroll-mt-24">
-            <Head id="p-limits" kicker="Written from the results by the same program">What it does not do</Head>
+            <Head id="p-limits" kicker="From the same results">What it does not do</Head>
             <ul className="flex max-w-[80ch] list-disc flex-col gap-3 pl-5 text-[16px] leading-relaxed text-fog marker:text-terra">
-              {canon.limits.map((t) => <li key={t}>{t}</li>)}
-              <li>It has not run in a village yet. The farmers, the drive and the phone line in this demo are simulated.</li>
+              {canon.limits.map((t) => <li key={t}>{oneName(t)}</li>)}
             </ul>
           </section>
 
@@ -115,14 +116,14 @@ export default function LabPage() {
             <FirmwarePanel />
             <Panel fold id="forecast" title="How good is the solar forecast?" right={`${fmt.pct(p.forecast.skill_vs_persistence)} better than yesterday's sun`}>
               <p className="text-[16px] leading-relaxed"><b className="num text-[28px] font-semibold">{fmt.pct(p.forecast.skill_vs_persistence)}</b><br />lower error than using yesterday&apos;s sun, over {fmt.n(p.forecast.n_test_hours)} daylight hours of {p.forecast.test_years.join(" and ")}. Trained on {p.forecast.train_years.join(" and ")}.</p>
-              <p className="num mt-3 text-[14px] text-mist">Pinball loss {p.forecast.sinchaislot_meta.pinball_w_m2} W/m²; yesterday&apos;s sun {p.forecast.persistence.pinball_w_m2}; the usual sun for the date {p.forecast.climatology.pinball_w_m2}. The band meant to hold 80% of hours holds {fmt.pct(p.forecast.sinchaislot_meta.p10_p90_coverage)}.</p>
+              <p className="mt-3 text-[14px] text-mist">The error, as pinball loss in W/m²: ours {p.forecast.sinchaislot_meta.pinball_w_m2}, yesterday&apos;s sun {p.forecast.persistence.pinball_w_m2}, the usual sun for the date {p.forecast.climatology.pinball_w_m2}. The range that should hold eight in ten hours holds {fmt.pct(p.forecast.sinchaislot_meta.p10_p90_coverage)}.</p>
             </Panel>
             <Panel fold id="weeks" title="One village, week by week" right="sun used, for three ways of running">{p.weekly_example?.D && <Weekly p={p} />}</Panel>
-            <Panel fold id="all" title="Every way of running the pump, with bands" right="and how fast the optimiser is">
+            <Panel fold id="all" title="Every way of running the pump, with its range" right="and how fast the planner is">
             <div className="grid min-w-0 gap-6">
-              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="All policies">
+              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Every way of running the pump">
                 <table className="num w-full min-w-[760px] text-[14px]">
-                  <thead className="text-left text-[13px] text-mist"><tr><th className="py-2 font-normal">Middle (P10 to P90)</th><th className="font-normal">Sun used</th><th className="font-normal">Fields finished</th><th className="font-normal">Solar water, m³</th><th className="font-normal">Diesel not burned, L</th><th className="font-normal">Owner keeps, ₹</th></tr></thead>
+                  <thead className="text-left text-[14px] text-mist"><tr><th className="py-2 font-normal">Middle (range of eight in ten years)</th><th className="font-normal">Sun used</th><th className="font-normal">Fields finished</th><th className="font-normal">Solar water, m³</th><th className="font-normal">Diesel not burned, L</th><th className="font-normal">Owner keeps, ₹</th></tr></thead>
                   <tbody>
                     {Object.entries(p.policies).map(([k, b]) => (
                       <tr key={k} className={`border-t border-soil ${k === "D" ? "font-semibold" : "text-fog"}`}>
@@ -134,9 +135,9 @@ export default function LabPage() {
                 </table>
               </div>
               {ev?.optimiser_benchmark && (
-                <p className="max-w-[80ch] text-[14px] text-mist">Optimiser: {Object.entries(ev.optimiser_benchmark.by_size).map(([size, r]) => `${size} bookings in ${r.solve_s_median.toFixed(1)} s`).join(", ")} (middle case); never more than {(Math.max(...Object.values(ev.optimiser_benchmark.by_size).map((r) => r.gap_max)) * 100).toFixed(1)}% from the proven best plan.</p>
+                <p className="max-w-[80ch] text-[14px] text-mist">The planner: {Object.entries(ev.optimiser_benchmark.by_size).map(([size, r]) => `${size} bookings in ${r.solve_s_median.toFixed(1)} s`).join(", ")} (middle case); never more than {(Math.max(...Object.values(ev.optimiser_benchmark.by_size).map((r) => r.gap_max)) * 100).toFixed(1)}% from the proven best plan.</p>
               )}
-              <p className="text-[14px] text-mist">Everything here is read from <code>reports/proof.json</code> ({p.generated_at.slice(0, 10)}), which <code>make proof</code> writes. For other prices and places, <Link href="/rollout" className="underline underline-offset-4">put in your own numbers</Link>.</p>
+              <p className="text-[14px] text-mist">One program counted every number on this page on {longDate(p.generated_at.slice(0, 10))}. For other prices and places, <Link href="/rollout" className="underline underline-offset-4">put in your own numbers</Link>.</p>
             </div>
             </Panel>
           </section>
@@ -184,7 +185,7 @@ function Weekly({ p }: { p: Proof }) {
         {y.ticks(4).map((t) => <text key={t} x={pad.l - 6} y={y(t) + 4} textAnchor="end" className="num text-[14px] max-md:text-[30px]" fill="var(--mist)">{t}</text>)}
         {w.D.week.map((d, i) => (i % 9 === 0 ? <text key={d} x={x(i)} y={H - 8} className="text-[14px] max-md:text-[30px]" fill="var(--mist)" textAnchor="middle">{new Date(d).toLocaleString("en-IN", { month: "short" })}</text> : null))}
       </svg>
-      <figcaption className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-mist">
+      <figcaption className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[14px] text-mist">
         <span><span className="mr-1.5 inline-block h-3 w-3 rounded-sm bg-sun/30 align-[-1px]" aria-hidden />sun available, kWh a week</span>
         {lines.map(([k, name, c]) => <span key={k}><span className="mr-1.5 inline-block h-[3px] w-5 align-middle" style={{ background: c }} aria-hidden />{name}</span>)}
       </figcaption>

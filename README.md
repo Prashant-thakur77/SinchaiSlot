@@ -142,7 +142,7 @@ On 206 days of 2026, none of them used for the fit, the sun gave at least our di
 | More demand: every watering asked for at our pump | 58% | 68% | ₹76,000 |
 | Battery charging: 6 battery packs a day | 82% | 81% | ₹78,000 |
 
-**We tested the yes.** 0 of 303 sentences that were not a yes led to a booking, in four languages, on first contact with the sentences. It understood 92 of 134 real yeses at once and asked the others again. On 204 full test conversations it got 99.0% right with
+**We tested the yes.** 0 of 303 sentences that were not a yes led to a booking, in four languages, on first contact with the sentences. It understood 92 of 134 real yeses at once and asked the others again. 37 of 64 questions in the farmers' own words got the right answer the first time the phone met them, 2 got the answer to another question and 0 led to a booking. The others were asked again. We have widened the rules since, and a question it does not know now goes to the operator. On 204 full test conversations it got 99.5% right with
 0 wrong bookings, after fixes from a first run that is kept in `reports/evals.json`.
 
 **We ran the controller.** The real ESP32 firmware runs in an emulator against the simulated drive (`make firmware-evidence`):
@@ -157,21 +157,21 @@ On 206 days of 2026, none of them used for the fit, the sun gave at least our di
 
 <details><summary>The other 24 of the 32 rules it passed</summary>
 
-- After a power cut nothing starts until somebody resets what had stopped it, also when the cause cannot be seen any more.
-- On a drive that is not set up nothing starts, and the event names the setting, what the drive says and what it needs.
-- Too little sun for the drive is not a fault: the pump goes on by itself when the sun is back, a mill waits for a person.
-- A run that a power cut ends gets its own receipt, up to the minute it was last seen running.
 - With no clock the pump stays off.
 - An unpaid slot does not run; a code works once; the pump stops at the booked volume.
 - Slots of the same farmer that follow each other are one run and one receipt.
 - Control: on the drive's factory setting the same power cut leaves an SLF1 fault.
-- The groundwater budget stops the pump even inside a paid slot.
+- The groundwater limit stops the pump even inside a paid slot.
 - A dry well stops the pump.
 - A full 24-slot day plan is accepted, an older version is ignored, and a payment survives a re-plan.
 - A water slot nobody has paid for gives its sun to the mill; when the farmer enters the code the pump takes over.
 - The mill stops at its energy for the day, also with the link down, and for the rest of its slot when the sun is too weak to grind.
-- After a power cut the caps and the day's energy are read from flash, all contactors are open, and the mill gets only the rest.
+- After a power cut the limits and the day's energy are read from flash, all contactors are open, and the mill gets only the rest.
 - A contactor that sticks or does not close stops everything with all coils off; nothing starts until someone resets it.
+- After a power cut nothing starts until somebody resets what had stopped it, also when the cause cannot be seen any more.
+- On a drive that is not set up nothing starts, and the board names the setting that is wrong: from the factory settings one after the other, for each motor, until all are right.
+- When the panels give too little for the drive itself (USF, every evening) the pump goes on by itself when the sun is back; a mill waits for a person.
+- A run that a power cut ends gets its own receipt, up to the minute it was last seen running, so the next run of the booking carries only its own water.
 - A pump that does not start, or stops by itself, is started again every 30 seconds.
 - A stop command stops the machine and keeps it off until reset_fault: for the next farmer, in the middle of a changeover and after a power cut.
 - A fault whose number is not in our list stops the pump and is cleared by a reset like any other.
@@ -185,23 +185,22 @@ On 206 days of 2026, none of them used for the fit, the sun gave at least our di
 </details>
 
 ## What it does not do
-- The rules do the work, not the optimiser: finish the field that has started, then the one that dries out first, and say no at once when the sun is short. Kept in a notebook, with last week's water in place of a forecast, they finish 82% of fields; ours finishes 82%, a plain queue 76%. The software keeps the rules for a hundred families by phone, counts the water, and gives the mill the sun that is left. It does not pump more: the queue pumps 1.4% more.
-- The yes or no finishes no extra field. The same planner without it finishes 83%, but leaves 8% half watered instead of 2%. It is there for the answer: whoever hears a no can hire a pump the same day.
-- An owner with the same mill, a price per m³ and a plain queue keeps about ₹6,500 a year more than with us; ₹6,000 of that is our fee.
-- The biggest fields lose. Of the biggest quarter 30% get no solar water, against 16% in a queue, because a big field seldom fits between the others in three days. Of the smallest quarter 93% are finished, against 79%.
-- An owner who only wants money should sell by the hour and add the mill: that brings about ₹73,000 a year, ours ₹56,000. The difference stays with the farmers, who pay less, and 82% of fields are finished instead of 65%.
-- We let an hourly seller stop when the sun gives less than 40% of the full flow. One who sells at any flow finishes 5 points more fields, and our lead over them is smaller by that much.
-- We ask for the money before the water, or after the harvest for a small fee. Most sellers in the field paper take about 30% at the watering and the rest later. If our rule sends every fourth buyer away, the owner keeps about ₹51,000.
-- Few owners run a second machine from a solar pump: 1 of 51 in a survey of 2023. Ours is a side income only if grain and fodder really come to the pump.
-- Peak weeks stay short: 17% of requests get no solar water and go to a diesel pump (22% when water is sold by the hour).
-- The solar forecast is worth little over planning on yesterday's sun: it finishes no more fields and the mill grinds 8% more flour. Even a perfect forecast would finish no more either.
-- Cheap farm power is the biggest risk. If half of the buyers get their own connection the owner keeps about ₹41,000 a year. We would start where there is no farm line yet.
 - It has not run in a village. The farmers, the drive and the phone line in the demo are simulated.
+- Cheap farm power is the biggest risk. If half of the buyers get their own connection the owner keeps about ₹41,000 a year. We would start where there is no farm line yet.
+- The biggest fields lose. Of the biggest quarter 30% get no solar water, against 16% in a queue, because a big field seldom fits between the others in three days. Of the smallest quarter 93% are finished, against 79%.
+- Peak weeks stay short: 17% of requests get no solar water and go to a diesel pump (22% when water is sold by the hour).
+- Few owners run a second machine from a solar pump: 1 of 51 in a survey of 2023. Ours is a side income only if grain and fodder really come to the pump.
+- We ask for the money before the water, or after the harvest for a small fee. Most sellers in the field paper take about 30% at the watering and the rest later. If our rule sends every fourth buyer away, the owner keeps about ₹51,000.
+- An owner who only wants money should sell by the hour and add the mill: that brings about ₹73,000 a year, ours ₹56,000. The difference stays with the farmers, who pay less, and 82% of fields are finished instead of 65%.
+- An owner with the same mill, a price per m³ and a plain queue keeps about ₹6,500 a year more than with us; ₹6,000 of that is our fee.
+- We let an hourly seller stop when the sun gives less than 40% of the full flow. One who sells at any flow finishes 5 points more fields, and our lead over them is smaller by that much.
+- The solar forecast is worth little over planning on yesterday's sun: it finishes no more fields and the mill grinds 8% more flour. Even a perfect forecast would finish no more either.
+- The rules do the work, not the optimiser. Kept in a notebook, with last week's water in place of a forecast, they finish 82% of fields too. The software keeps them for a hundred families by phone, counts the water and gives the mill the sun that is left. Saying yes or no finishes no extra field either: it leaves 2% half watered instead of 8%, and whoever hears a no can hire a pump the same day.
 
 ## What it costs, and who earns
 | | |
 |---|---|
-| Kit for a pump that already stands there | about ₹1,84,000 with 18% GST, [part by part](docs/schneider/design-pack.md) |
+| Kit for a pump that already stands there | about ₹2,16,000 with 18% GST, [part by part](docs/schneider/design-pack.md) |
 | Flour mill and chaff cutter | about ₹83,000 with tax |
 | Buried pipe to the fields, 300 m | about ₹1,20,000, where none is laid yet |
 | Water | ₹4.00/m³ (₹120 for an hour in full sun); 33% cheaper than diesel per m³, 0% to 65% across diesel pumps of 15 to 30 m³/h and the two published prices |
@@ -212,13 +211,13 @@ On 206 days of 2026, none of them used for the fit, the sun gave at least our di
 
 | What is bought | Price | Cash a year | Paid back in |
 |---|---|---|---|
-| The kit, a mill and a cutter, where the pipe is already laid | ₹2,67,000 | ₹56,000 | 4.8 years |
-| The same, and 300 m of buried pipe | ₹3,87,000 | ₹56,000 | 6.9 years |
-| The first line, for a group that pays an operator a quarter of the sales | ₹2,67,000 | ₹38,000 | 7.1 years |
-| The same group, with the pipe | ₹3,87,000 | ₹38,000 | 10.2 years |
-| The same group with the pipe, counting also what its farmers save on water | ₹3,87,000 | ₹74,000 | 5.2 years |
-| The kit and the pipe, water only | ₹3,04,000 | ₹32,000 | 9.6 years |
-| The kit, a mill and a cutter for a small group, 3 ha and 17 farmers, pipe laid | ₹2,67,000 | ₹24,000 | 11.0 years |
+| The kit, a mill and a cutter, where the pipe is already laid | ₹2,99,000 | ₹56,000 | 5.3 years |
+| The same, and 300 m of buried pipe | ₹4,19,000 | ₹56,000 | 7.4 years |
+| The first line, for a group that pays an operator a quarter of the sales | ₹2,99,000 | ₹38,000 | 7.9 years |
+| The same group, with the pipe | ₹4,19,000 | ₹38,000 | 11.1 years |
+| The same group with the pipe, counting also what its farmers save on water | ₹4,19,000 | ₹74,000 | 5.6 years |
+| The kit and the pipe, water only | ₹3,36,000 | ₹32,000 | 10.6 years |
+| The kit, a mill and a cutter for a small group, 3 ha and 17 farmers, pipe laid | ₹2,99,000 | ₹24,000 | 12.3 years |
 
 These years count every buyer from the first day and no loan. Farmers save about ₹2,400 per hectare a year against hired diesel water. At ₹3.70/m³ an owner earns the same as by selling hours, if neither
 has a mill.
@@ -245,7 +244,7 @@ CO₂ counts only the diesel that was not burned: about 2.4 tonnes of CO₂ a ye
 | Finds the best working point of the panels by itself | The pump gives water from early morning, without a battery |
 | Reports speed and power over Modbus | A second water meter: both give the flow through the pump curve, which checks the meter on the pipe and stands in for it |
 | Holds settings for several motors | One drive for the pump, the mill and the cutter, changed over at standstill through interlocked contactors |
-| Reports fault codes | The Copilot tells the operator what to check, from the drive's manual |
+| Reports fault codes | The operator app says what to check, from the drive's manual |
 | Stops by itself when the controller goes silent | No pump runs away when the network or the board fails |
 
 The voltages, currents, fuses, wiring and parts are worked out in the [design pack](docs/schneider/design-pack.md); each limit has its page in
@@ -283,7 +282,7 @@ More: [the plan for the first pump](docs/pilot.md), [architecture](docs/architec
 - **Real:** sun and weather (NASA POWER, 2016 to 2025), archived forecasts (ECMWF, GFS, ICON), today's forecast and the satellite's sunlight
   (Open-Meteo, refreshed every hour), Sentinel-2 images, the seven pumps' logs, prices with a source.
 - **Simulated:** who asks for water on which day, the pump, the drive, the phone line.
-- **Assumed:** 53 values we found no source for, each marked with its reason in `packages/schemas/sinchai_schemas/constants.yaml`.
+- **Assumed:** 52 values we found no source for, each marked with its reason in `packages/schemas/sinchai_schemas/constants.yaml`.
 - **To check before a field trial:** Altivar registers without a published address (SPD, NPR, PVSA, LDCA, LITR, GPPT, GPTT, SLFV, PVLD, PVLT, PVCS, PCQ1-PCQ5, PCP1-PCP5, JAMS, DC_BUS_VOLTAGE, SOLAR_POWER, MPPT_STATE; never read), fault codes without a
   confirmed number (SCF2, TSF), a vendor quote for the kit, today's diesel and mill prices, and our Maithili and Bhojpuri
   sentences with a native speaker.

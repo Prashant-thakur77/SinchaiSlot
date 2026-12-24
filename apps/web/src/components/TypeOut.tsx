@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-/** Text that arrives word by word, like a voice being transcribed. Splits with Intl.Segmenter so Devanagari
- *  conjuncts and matras stay whole. Reduced motion or an old browser: the full text at once. */
-export function TypeOut({ text, msPerWord = 70 }: { text: string; msPerWord?: number }) {
+/** Text that arrives word by word, like a voice being written down. The words still to come already hold their place,
+ *  so nothing moves while it is read. Reduced motion or an old browser: the full text at once. */
+export function TypeOut({ text, msPerWord = 60 }: { text: string; msPerWord?: number }) {
   const words = useMemo(() => {
+    // Segmenter keeps Devanagari conjuncts and vowel signs whole.
     const Seg = (Intl as unknown as { Segmenter?: new (l?: string, o?: { granularity: string }) => { segment: (s: string) => Iterable<{ segment: string }> } }).Segmenter;
     if (!Seg) return [text];
     return Array.from(new Seg(undefined, { granularity: "word" }).segment(text), (s) => s.segment);
@@ -19,7 +20,7 @@ export function TypeOut({ text, msPerWord = 70 }: { text: string; msPerWord?: nu
   }, [words, msPerWord]);
   return (
     <>
-      <span aria-hidden>{words.slice(0, n).join("")}</span>
+      <span aria-hidden>{words.slice(0, n).join("")}<span className="invisible">{words.slice(n).join("")}</span></span>
       <span className="sr-only">{text}</span>
     </>
   );

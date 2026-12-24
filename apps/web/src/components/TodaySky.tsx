@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { SourceTag } from "@/components/ui";
 import { useApi } from "@/lib/api";
+import { spoken } from "@/lib/day";
 
 type Day = { date: string; low: number; mid: number; high: number; seen: number | null };
 type Sky = {
@@ -88,13 +89,13 @@ export function TodaySky() {
   }, [here]);
   if (!sky || !here) return null;
   return (
-    <section id="today" className="relative z-10 mx-auto max-w-[1400px] px-5 py-[12vh] md:px-10" aria-labelledby="t-today" data-testid="today">
+    <section id="today" className="relative z-10 mx-auto max-w-[1320px] px-5 py-[12vh] md:px-10" aria-labelledby="t-today" data-testid="today">
       <div className="grid items-center gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div>
           <p className="flex flex-wrap items-center gap-2 text-[15px] text-mist">{dayName(sky.date, true)}, the sky over Pusa <SourceTag kind="real" /></p>
           <h2 id="t-today" className="h-page mt-3">{sky.today ? "And today?" : "And on a real day?"} About <span className="text-water-ink">{sky.water.mid} m³</span> of water.</h2>
           <p className="mt-5 max-w-[46ch] text-[18px] leading-relaxed text-fog">
-            That is what one 5 HP pump can lift with the sun three weather services expect{sky.good_hours && <>, most of it between {sky.good_hours[0]} and {sky.good_hours[1]}</>}. Even if the day turns out dim: {sky.water.low} m³.
+            That is what one 5 HP pump can lift with the sun three weather services expect{sky.good_hours && <>, most of it between {spoken(sky.good_hours[0])} and {spoken(sky.good_hours[1])}</>}. Even if the day turns out dim: {sky.water.low} m³.
           </p>
           <p className="mt-4 max-w-[46ch] text-[18px] leading-relaxed text-fog">
             On <b className="font-semibold text-ink">{sky.at_least_low} of the last {sky.days_known} days</b> the sun gave at least the dim-day figure that the forecast of the day before leads to.

@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { CompareTable } from "@/components/Evidence";
 import { Shell } from "@/components/Shell";
 import { ErrorNote } from "@/components/ui";
 import { useApi, useCanon } from "@/lib/api";
 import { setTour, TOUR } from "@/lib/tour";
+import { oneName } from "@/lib/words";
 
 type Doc = { found: number; portal_found: number };
 
@@ -15,7 +15,7 @@ export default function JudgePage() {
   const { data: sc } = useApi<{ districts: unknown[] }>("/api/scale");
   const canon = useCanon();
   const n = canon?.numbers;
-  const t = (k: string) => n?.[k]?.text ?? "…";
+  const t = (k: string) => oneName(n?.[k]?.text ?? "…");
   const pct = (x: number) => `${Math.round(x * 100)}%`;
   const rows: { name: string; claim: string; go: [string, string][]; limit: string }[] = [
     {
@@ -25,23 +25,23 @@ export default function JudgePage() {
     },
     {
       name: "Architecture and design", claim: `One Altivar Solar drive runs and measures three motors. The controller keeps the paid plan when the network fails, and the pump stops by itself when the controller fails. ${n?.firmware ? `${n.firmware.text.charAt(0).toUpperCase()}${n.firmware.text.slice(1)}.` : ""} Nothing is booked without a clear yes.`,
-      go: [["/drive#changeover", "Switch the drive from pump to mill"], ["/drive", "Break the drive and follow the fix"], ["/trace", "Read every step the assistant took"]],
+      go: [["/drive#changeover", "Switch the drive from pump to mill"], ["/drive", "Stop the drive and find the fault"], ["/trace", "Read every step the assistant took"]],
       limit: "The drive is simulated from Schneider's register map and manuals. No hardware has been run.",
     },
     {
-      name: "Impact, measured", claim: `Compared with what people do today, not with nothing. The simulation was tested first on the logs of seven real pumps: ${t("field_check")}. Then everybody got the same mill and cutter, to see what the planning alone does.`,
+      name: "Impact, measured", claim: `Compared with what people do today, not with nothing. The simulation was tested on real logs first: ${t("field_check")}. Then everybody got the same mill and cutter, to see what the planning alone does.`,
       go: [["/lab", "See the comparison and its limits"], ["/lab#first-pump", "What the first real season should show"]],
       limit: "The planner adds little water; it decides who can rely on it. An owner who sells by the hour and buys a mill earns more than with us, so our first customers are groups and owners who sell nothing yet.",
     },
     {
       name: "Feasible and affordable", claim: `The kit goes on a pump that already stands there: ${t("kit")}. Paid back in ${t("payback")}. Try ${sc?.districts.length ?? "several"} districts with their own sun, your prices and your doubts.`,
-      go: [["/rollout", "Change the costs"], ["/drive#retrofit", "Use another maker's controller"], ["/drive#doctor", "Find a fault early"]],
+      go: [["/rollout", "Change the costs"], ["/drive#retrofit", "Use another maker's drive"], ["/drive#doctor", "Find a fault early"]],
       limit: `No supplier quote yet. Where farm power has arrived, electric water is cheaper than ours.${doc ? ` The fault finder (${pct(doc.found)} of slow faults found, against ${pct(doc.portal_found)} for a daily energy alert) is tested on simulated faults only.` : ""}`,
     },
     {
-      name: "Sustainability", claim: `${t("diesel_per_ha")}. ${t("groundwater").charAt(0).toUpperCase()}${t("groundwater").slice(1)}; in a stressed block the cap is cut and bookings above it are refused. No field gets more water than its crop needs.`,
+      name: "Sustainability", claim: `Diesel not burned: ${t("diesel_per_ha")}. Groundwater: ${t("groundwater")}; where groundwater is short the limit is lower, and bookings above it are refused. No field gets more water than its crop needs.`,
       go: [["/ledger", "Check the receipts yourself"], ["/cluster", "Three pumps, one water table"]],
-      limit: "The cap comes from district figures. A village needs its own reading before a pilot.",
+      limit: "The limit comes from district figures. A village needs its own reading before a pilot.",
     },
   ];
   return (
@@ -57,20 +57,14 @@ export default function JudgePage() {
               <Link href={s.href} onClick={() => setTour(i)} className="block border-t-2 border-ink/70 pt-3 hover:border-sun">
                 <span className="num text-[14px] text-sun-ink">{s.at}</span>
                 <span className="block text-[18px] font-semibold text-ink">{s.where}</span>
-                <span className="mt-1.5 block text-[15px] font-medium leading-snug text-fog">{s.press}</span>
+                <span className="mt-1.5 block text-[15px] font-medium leading-snug text-fog max-md:hidden">{s.press}</span>
+                <span className="mt-1.5 block text-[15px] font-medium leading-snug text-fog md:hidden">{s.phone ?? s.press}</span>
                 <span className="mt-1.5 block text-[14px] leading-snug text-mist">{s.look}</span>
               </Link>
             </li>
           ))}
         </ol>
       </section>
-      {canon && (
-        <section aria-labelledby="t-result" className="mt-12">
-          <h2 id="t-result" className="h-lead mb-3">What changes in one year</h2>
-          <CompareTable canon={canon} />
-          <p className="mt-3 text-[14px] text-mist">Simulated: {t("sim_scale")}.</p>
-        </section>
-      )}
       <h2 id="questions" className="h-lead mt-12 scroll-mt-28">Five questions, and where to look</h2>
       <ol className="mt-3 flex flex-col">
         {rows.map((r) => (
@@ -86,7 +80,7 @@ export default function JudgePage() {
           </li>
         ))}
       </ol>
-      <p className="border-t border-soil pt-5 text-[15px] text-mist">Pressed the wrong thing? Reset starts the day again. You have a village of your own, so nobody else is disturbed.</p>
+      <p className="border-t border-soil pt-5 text-[15px] text-mist">Pressed the wrong thing? Reset starts the day again. <span className="max-md:hidden">It is at the top of every page.</span><span className="md:hidden">It is under Menu.</span></p>
     </Shell>
   );
 }

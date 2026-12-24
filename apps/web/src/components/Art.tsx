@@ -53,7 +53,8 @@ export function ArtDefs() {
 
 const ring = (n: number) => Array.from({ length: n }, (_, i) => (i * 360) / n);
 
-export function SunFace({ r = 60, spin = true }: { r?: number; spin?: boolean }) {
+/** The sun with its face. Asleep, it closes its eyes. */
+export function SunFace({ r = 60, spin = true, asleep = false }: { r?: number; spin?: boolean; asleep?: boolean }) {
   const s = r / 60;
   return (
     <g transform={`scale(${s})`}>
@@ -68,8 +69,11 @@ export function SunFace({ r = 60, spin = true }: { r?: number; spin?: boolean })
       {ring(28).map((a) => <circle key={a} cx="0" cy="-55" r="3" fill={PAPER} transform={`rotate(${a})`} />)}
       <C r={47} fill="var(--sun)" w={4} />
       {/* face */}
-      <path d="M-29 -10q11 -11 22 0q-11 10 -22 0zM7 -10q11 -11 22 0q-11 10 -22 0z" fill={PAPER} stroke={INK} strokeWidth="2.2" />
-      <circle cx="-18" cy="-10" r="4.4" fill={INK} /><circle cx="18" cy="-10" r="4.4" fill={INK} />
+      <g className="art-eyes" style={{ transform: asleep ? "scaleY(.06)" : undefined, opacity: asleep ? 0 : 1 }}>
+        <path d="M-29 -10q11 -11 22 0q-11 10 -22 0zM7 -10q11 -11 22 0q-11 10 -22 0z" fill={PAPER} stroke={INK} strokeWidth="2.2" />
+        <circle cx="-18" cy="-10" r="4.4" fill={INK} /><circle cx="18" cy="-10" r="4.4" fill={INK} />
+      </g>
+      <path d="M-30 -11q12 10 24 0M6 -11q12 10 24 0M-26 -6l-3 4M-18 -4v5M-10 -6l3 4M10 -6l-3 4M18 -4v5M26 -6l3 4" fill="none" stroke={INK} strokeWidth="2.6" strokeLinecap="round" className="art-lids" style={{ opacity: asleep ? 1 : 0 }} />
       <path d="M-31 -21q13 -10 25 -1M31 -21q-13 -10 -25 -1M-2 -12q-7 17 -1 19q4 1 6 -2" fill="none" stroke={INK} strokeWidth="2.4" strokeLinecap="round" />
       <path d="M-13 18q13 12 26 0q-13 -5 -26 0z" fill="var(--terra)" stroke={INK} strokeWidth="2" />
       <circle cx="-29" cy="9" r="5" fill="var(--terra)" opacity=".55" /><circle cx="29" cy="9" r="5" fill="var(--terra)" opacity=".55" />
@@ -170,11 +174,11 @@ export function PumpHead({ flow = true }: { flow?: boolean }) {
   );
 }
 
-function Cloud() {
+export function Cloud({ rain = true }: { rain?: boolean }) {
   return (
     <g>
       <D d="M-70 22 Q-92 -4 -60 -18 Q-54 -52 -18 -40 Q8 -64 34 -36 Q74 -40 74 -8 Q92 18 62 22Z" fill="var(--mistfill)" hatch="h-wave" w={4.5} />
-      {[-44, -16, 12, 40].map((x) => <path key={x} d={`M${x} 34l-6 20`} stroke="var(--water-deep)" strokeWidth="4" strokeLinecap="round" />)}
+      {rain && [-44, -16, 12, 40].map((x) => <path key={x} d={`M${x} 34l-6 20`} stroke="var(--water-deep)" strokeWidth="4" strokeLinecap="round" />)}
     </g>
   );
 }
@@ -210,6 +214,52 @@ function Vine() {
         <g key={x} transform={`translate(${x} ${y}) rotate(${a})`}><D d="M0 0 Q-15 -18 0 -38 Q15 -18 0 0Z" fill="var(--leaf)" hatch="h-ink" w={3} /></g>
       ))}
       <C x={-74} y={32} r={9} fill="var(--terra)" w={3} /><C x={76} y={-32} r={9} fill="var(--sun)" w={3} />
+    </g>
+  );
+}
+
+/** A farmer in profile, as the wall painters draw people, holding up a button phone. `lines` stand on its screen. Drawn in 0 0 340 300. */
+export function FarmerWithPhone({ lines, ringing }: { lines: string[]; ringing: boolean }) {
+  return (
+    <g>
+      {/* body, neck, scarf */}
+      <D d="M196 304 Q190 236 214 206 Q236 186 272 188 Q312 192 322 232 L332 304Z" fill="var(--sun)" hatch="h-v" w={5} />
+      <D d="M236 192 L240 156 L282 156 L280 194 Q258 208 236 192Z" fill="#b9764a" w={4} />
+      <D d="M222 200 Q256 224 294 196 L304 214 Q262 244 214 218Z" fill="var(--leaf)" hatch="h-ink2" w={4} />
+      {/* head in profile, one large eye */}
+      <D d="M222 78 Q214 92 212 104 L194 122 Q200 130 211 129 Q206 135 210 140 Q206 146 212 151 Q214 170 238 172 Q276 172 288 138 Q298 100 286 78Z" fill="#c98656" w={5} />
+      <path d="M212 106 Q226 88 250 106 Q228 120 212 106Z" fill={PAPER} stroke={INK} strokeWidth="3" strokeLinejoin="round" />
+      <circle cx="229" cy="106" r="6.4" fill={INK} />
+      <path d="M210 92 Q226 78 252 92" fill="none" stroke={INK} strokeWidth="4" strokeLinecap="round" />
+      <path d="M206 138 Q220 126 240 142 Q222 142 210 144Z" fill={INK} stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+      <path d="M272 112q12 4 6 18q-6 8 -12 0" fill="#c98656" stroke={INK} strokeWidth="3" strokeLinecap="round" />
+      <circle cx="270" cy="138" r="4.6" fill="var(--sun)" stroke={INK} strokeWidth="2" />
+      {/* turban */}
+      <D d="M284 74 Q318 96 312 150 Q300 168 292 150 Q296 112 270 92Z" fill="var(--terra)" hatch="h-ink" w={4} />
+      <D d="M210 92 Q196 46 236 30 Q288 14 302 58 Q306 84 288 96 Q252 74 210 92Z" fill="var(--terra)" w={5} />
+      <path d="M214 74 Q250 50 300 66M218 56 Q252 36 294 48M236 34 Q256 28 272 32" fill="none" stroke={PAPER} strokeWidth="4" strokeLinecap="round" />
+      <circle cx="222" cy="66" r="4" fill="var(--sun)" stroke={INK} strokeWidth="2" />
+      {/* the phone */}
+      <g className={ringing ? "phone-ring" : undefined} style={{ transformOrigin: "100px 260px" }}>
+        <path d="M34 78 L34 66 Q34 58 42 58" fill="none" stroke={INK} strokeWidth="9" strokeLinecap="round" />
+        <rect x="24" y="74" width="152" height="250" rx="24" fill="#3f6a52" stroke={INK} strokeWidth="7" />
+        <rect x="24" y="74" width="152" height="250" rx="24" fill="none" stroke={PAPER} strokeWidth="2" />
+        <rect x="38" y="92" width="124" height="96" rx="9" fill="#f1ecca" stroke={INK} strokeWidth="4" />
+        <g fill={INK} textAnchor="middle" style={{ fontFamily: "var(--font-mukta), sans-serif", fontVariantNumeric: "tabular-nums" }}>
+          {lines.length > 1 && <text x="100" y="124" fontSize="25">{lines[0]}</text>}
+          <text x="100" y={lines.length > 1 ? 163 : 152} fontSize="32" fontWeight="700" textLength={lines.at(-1)!.length > 7 ? 108 : undefined} lengthAdjust="spacingAndGlyphs">{lines.at(-1)}</text>
+        </g>
+        <rect x="42" y="202" width="52" height="20" rx="10" fill="var(--leaf)" stroke={INK} strokeWidth="3" />
+        <rect x="106" y="202" width="52" height="20" rx="10" fill="var(--terra)" stroke={INK} strokeWidth="3" />
+        {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => <rect key={i} x={42 + (i % 3) * 41} y={234 + Math.floor(i / 3) * 24} width="34" height="16" rx="5" fill="#f1ecca" stroke={INK} strokeWidth="2.4" />)}
+      </g>
+      {/* arm and hand */}
+      <D d="M300 246 Q296 296 236 300 L176 296 L178 262 L232 262 Q250 258 256 232Z" fill="var(--sun)" hatch="h-v" w={5} />
+      <D d="M190 256 Q168 246 150 254 Q140 260 150 266 L144 270 Q138 278 150 282 L148 288 Q146 298 162 300 L190 300Z" fill="#c98656" w={4} />
+      <path d="M190 254V300" stroke="var(--terra)" strokeWidth="8" /><path d="M190 254V300" stroke={INK} strokeWidth="1.6" />
+      {ringing && <g className="ring-waves" fill="none" stroke={INK} strokeWidth="5" strokeLinecap="round">
+        <path d="M14 84 Q-2 104 4 130" /><path d="M-4 70 Q-26 102 -16 142" />
+      </g>}
     </g>
   );
 }

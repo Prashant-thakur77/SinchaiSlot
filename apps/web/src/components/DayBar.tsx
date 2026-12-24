@@ -5,7 +5,8 @@ import Link from "next/link";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { JoinByPhone } from "@/components/JoinByPhone";
 import { postJSON, useApi } from "@/lib/api";
-import { CLOUD } from "@/lib/day";
+import { AGAIN, CLOUD, longDate } from "@/lib/day";
+import { farmerForTheCloud, sayForRamesh, useRameshLine } from "@/lib/ramesh";
 import type { Snapshot } from "@/lib/types";
 
 const DAY0 = 6 * 60;
@@ -52,9 +53,19 @@ function useDay() {
       }),
     [data, run],
   );
+  /** The cloud always has a farmer to call: a day that is past it starts again, and Ramesh books and pays if nobody has. */
+  const toCloud = () =>
+    run(async () => {
+      sayForRamesh(null);
+      const now = data?.clock ?? "06:00";
+      if (data?.cloud_applied && now < CLOUD.over) return void window.dispatchEvent(new Event(AGAIN)); // it is here: play it once more
+      if (now >= CLOUD.at) await postJSON("/api/demo/reset");
+      await farmerForTheCloud();
+      await postJSON("/api/demo/run_to", { hhmm: CLOUD.until });
+    });
   const play = () => run(() => postJSON("/api/demo/autoplay", { on: !data?.playing, speed: 60 }));
-  const reset = () => run(() => postJSON("/api/demo/reset"));
-  return { data, busy, failed, run, goTo, play, reset, now: data?.clock ? toMin(data.clock) : DAY0 };
+  const reset = () => run(() => { sayForRamesh(null); return postJSON("/api/demo/reset"); });
+  return { data, busy, failed, goTo, toCloud, play, reset, now: data?.clock ? toMin(data.clock) : DAY0 };
 }
 type Day = ReturnType<typeof useDay>;
 
@@ -130,12 +141,12 @@ function DayStrip({ day }: { day: Day }) {
                 style={{ left: `${(geo.x / W) * 100}%`, top: `${(geo.y / H) * 100}%` }} aria-hidden />
             )}
             {hover !== null && (
-              <span className="num pointer-events-none absolute -top-0.5 -translate-x-1/2 rounded bg-night px-1 text-[13px] text-fog" style={{ left: `${((hover - DAY0) / (DAY1 - DAY0)) * 100}%` }}>
+              <span className="num pointer-events-none absolute -top-0.5 -translate-x-1/2 rounded bg-night px-1 text-[14px] text-fog" style={{ left: `${((hover - DAY0) / (DAY1 - DAY0)) * 100}%` }}>
                 {toHHMM(Math.round(hover / 10) * 10)}
               </span>
             )}
           </div>
-          <div className="num mt-0.5 flex justify-between text-[13px] text-mist" aria-hidden>
+          <div className="num mt-0.5 flex justify-between text-[14px] text-mist" aria-hidden>
             {["06", "08", "10", "12", "14", "16", "18"].map((h) => <span key={h}>{h}</span>)}
           </div>
     </div>
@@ -145,11 +156,11 @@ function DayStrip({ day }: { day: Day }) {
 const PILL = "min-h-9 rounded-full border px-3.5 text-[14px] disabled:opacity-60";
 
 function DayButtons({ day, onDone }: { day: Day; onDone?: () => void }) {
-  const { data, busy, play, goTo, reset } = day;
+  const { data, busy, play, toCloud, reset } = day;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <button disabled={busy} onClick={() => { void play(); onDone?.(); }} className={`${PILL} border-soil text-fog hover:bg-night-2`}>{data?.playing ? "Pause" : "Play"}</button>
-      <button disabled={busy} onClick={() => { void goTo(toMin(CLOUD.until)); onDone?.(); }} className={`${PILL} border-water-deep/60 text-water-ink hover:bg-water/10`}>Go to the cloud</button>
+      <button disabled={busy} onClick={() => { void toCloud(); onDone?.(); }} className={`${PILL} border-water-deep/60 text-water-ink hover:bg-water/10`}>Go to the cloud</button>
       <button disabled={busy} onClick={() => { void reset(); onDone?.(); }} className={`${PILL} border-soil text-mist hover:bg-night-2`}>Reset</button>
       <JoinByPhone />
     </div>
@@ -160,6 +171,7 @@ function DayButtons({ day, onDone }: { day: Day; onDone?: () => void }) {
 export function DayBar({ menu, title }: { menu: ReactNode; title: ReactNode }) {
   const day = useDay();
   const { data, now, failed } = day;
+  const forRamesh = useRameshLine();
   const sheet = useRef<HTMLDialogElement>(null);
   const close = () => sheet.current?.close();
   return (
@@ -186,12 +198,12 @@ export function DayBar({ menu, title }: { menu: ReactNode; title: ReactNode }) {
       <div className="relative hidden flex-wrap items-center gap-x-4 gap-y-2 px-8 py-2 md:flex">
         <div className="num flex items-baseline gap-2 text-fog">
           <span className="text-[28px] font-medium leading-none text-sun-ink" aria-live="polite">{data?.clock ?? "--:--"}</span>
-          <span className="text-[13px] text-mist">{data?.day} · real sun</span>
-          {data?.cloud_applied && <span className="rounded bg-water/15 px-1.5 py-px text-[13px] text-water-ink">cloud</span>}
+          <span className="text-[14px] text-mist">{data?.day ? longDate(data.day) : ""} · real sun</span>
         </div>
         <div className="min-w-[260px] flex-1"><DayStrip day={day} /></div>
         <DayButtons day={day} />
       </div>
+      {forRamesh && <p role="status" className="relative bg-water/20 px-4 py-1.5 text-[15px] md:px-8">{forRamesh}</p>}
       {failed && <p role="alert" className="relative px-4 pb-2 text-[14px] text-fault md:px-8">{failed}</p>}
     </header>
   );

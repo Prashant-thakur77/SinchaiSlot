@@ -1,21 +1,17 @@
+import { step } from "@/lib/did";
 import type { ToolCall } from "@/lib/types";
 
+/** What was done in one turn, step by step, and which step waits for the farmer's yes. */
 export function ToolList({ calls }: { calls: ToolCall[] }) {
+  if (!calls.length) return <p className="text-[15px] text-mist">Only an answer this time. Nothing was booked or changed.</p>;
   return (
-    <ol className="flex flex-col gap-2">
+    <ol className="flex flex-col divide-y divide-soil">
       {calls.map((c, i) => (
-        <li key={i} className="rounded-md border border-soil bg-night p-2.5">
-          <div className="flex flex-wrap items-center gap-2 text-[13px]">
-            <code className="num text-sun-ink">{c.tool}</code>
-            {c.needs_confirmation && <span className="rounded bg-sun/15 px-1.5 text-sun-ink">needs confirmation</span>}
-            {c.confirmed && <span className="rounded bg-leaf/15 px-1.5 text-leaf-ink">confirmed by farmer</span>}
-            {c.error && <span className="rounded bg-fault/15 px-1.5 text-fault">{c.error}</span>}
-            <span className="num ml-auto text-mist">{c.latency_ms} ms</span>
-          </div>
-          <details className="mt-1">
-            <summary className="cursor-pointer text-[13px] text-mist">args and result</summary>
-            <pre tabIndex={0} className="num mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-[13px] text-fog">{JSON.stringify({ args: c.args, result: c.result }, null, 1)}</pre>
-          </details>
+        <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-3 py-2 text-[15px] first:pt-0 last:pb-0">
+          <span>{step(c.tool, c.needs_confirmation && !c.confirmed)}</span>
+          {c.needs_confirmation && !c.confirmed && <span className="text-[14px] text-sun-ink">waits for the yes</span>}
+          {c.confirmed && <span className="text-[14px] text-leaf-ink">confirmed by farmer</span>}
+          {c.error && <span className="basis-full text-[14px] text-fault">{c.error}</span>}
         </li>
       ))}
     </ol>

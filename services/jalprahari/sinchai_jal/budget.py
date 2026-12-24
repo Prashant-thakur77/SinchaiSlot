@@ -97,7 +97,7 @@ class WaterBudget:
         if frac >= ALERT_FRACTION and key not in self._alerted:
             self._alerted.add(key)
             self.alerts.append(Alert(d, s, frac,
-                                     f"{s} groundwater budget {frac:.0%} used",
+                                     f"{s} groundwater limit {frac:.0%} used",
                                      f"{s} मौसम का भूजल बजट {frac:.0%} इस्तेमाल हो चुका है"))
 
     def mark_bound(self) -> None:

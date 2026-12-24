@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Motif } from "@/components/Art";
-import { longDate } from "@/components/OneDay";
 import { Mark } from "@/components/Shell";
 import { ApiError, postJSON, type ServerEvent, useApi, useEvents } from "@/lib/api";
+import { longDate, plain, spoken } from "@/lib/day";
 import type { AgentReply, LedgerRow, Snapshot } from "@/lib/types";
 import { deviceCode } from "@/lib/village";
 
@@ -111,7 +111,7 @@ export default function JoinPage() {
       </div>
 
       <section aria-live="polite" className="mt-5">
-        {news && <p className="deva mb-3 rounded-[16px] border border-water-deep/40 bg-water/15 p-4 text-[16px]">Saathi called you: {news}</p>}
+        {news && <p className="deva mb-3 rounded-[16px] border border-water-deep/40 bg-water/15 p-4 text-[16px]">Saathi called you: {me.language === "en" ? plain(news) : news}</p>}
 
         {!mine && !call && (
           <Step title="Give the pump a missed call" note="It costs the farmer nothing. The pump calls back.">
@@ -120,7 +120,7 @@ export default function JoinPage() {
         )}
         {!mine && call && (
           <Step title="The pump calls back" note="Nothing is booked until you press 1.">
-            <p className="deva rounded-[16px] bg-[#f1ecca] p-4 text-[17px] leading-relaxed" lang={me.language}>{call.line}</p>
+            <p className="deva rounded-[16px] bg-[#f1ecca] p-4 text-[17px] leading-relaxed" lang={me.language}>{me.language === "en" ? plain(call.line) : call.line}</p>
             {call.ask ? (
               <div className="mt-3 grid grid-cols-2 gap-3">
                 <Big onClick={() => press("1")} disabled={busy}>1 · Yes, book</Big>
@@ -132,13 +132,13 @@ export default function JoinPage() {
           </Step>
         )}
         {mine && !mine.paid && (
-          <Step title={mine.slot_start ? `Booked: ${mine.slot_start} to ${mine.slot_end}` : "Booked: first sun tomorrow"} note="Test payment. No money moves.">
+          <Step title={mine.slot_start ? `Booked: ${spoken(mine.slot_start)} to ${spoken(mine.slot_end ?? mine.slot_start)}` : "Booked: first sun tomorrow"} note="Test payment. No money moves.">
             <Big onClick={pay} disabled={busy}>Pay ₹{mine.price_rs.toFixed(0)}</Big>
           </Step>
         )}
         {mine && mine.paid && (
           <Step
-            title={mine.running ? "Your water is running" : done ? "Your field is watered" : mine.slot_start ? `Paid. Your water runs ${mine.slot_start} to ${mine.slot_end}` : "Paid. Your water runs at first sun tomorrow"}
+            title={mine.running ? "Your water is running" : done ? "Your field is watered" : mine.slot_start ? `Paid. Your water runs ${spoken(mine.slot_start)} to ${spoken(mine.slot_end ?? mine.slot_start)}` : "Paid. Your water runs at first sun tomorrow"}
             note={mine.running || done ? undefined : "Look at the main screen: your slot is on the plan. Press Play there to run the day."}
           >
             <div className="rounded-[16px] border border-soil bg-paper p-4">
@@ -146,11 +146,11 @@ export default function JoinPage() {
               <div className="mt-3 h-3 overflow-hidden rounded-full bg-night-3" role="meter" aria-label="Water delivered" aria-valuemin={0} aria-valuemax={mine.m3} aria-valuenow={got}>
                 <div className="h-full rounded-full bg-water-deep transition-[width] duration-700" style={{ width: `${Math.min(100, (got / mine.m3) * 100)}%` }} />
               </div>
-              {code && <p className="num mt-3 text-[15px]">Unlock code <b className="tracking-[.12em]">{code.replace(/(\d{3})(?=\d)/g, "$1 ")}</b><span className="block text-[13px] text-mist">Works once, on this pump, even with no network.</span></p>}
+              {code && <p className="num mt-3 text-[15px]">Unlock code <b className="tracking-[.12em]">{code.replace(/(\d{3})(?=\d)/g, "$1 ")}</b><span className="block text-[14px] text-mist">Works once, on this pump, even with no network.</span></p>}
               {receipts.map((r) => (
                 <p key={r.receipt_id} className="num mt-3 border-t border-soil pt-3 text-[14px]">
-                  Receipt {r.receipt_id}: {r.m3.toFixed(1)} m³, {r.kwh.toFixed(1)} kWh of sun, {r.start.slice(11, 16)} to {r.end.slice(11, 16)}
-                  <span className="block truncate text-[13px] text-mist">sha-256 {r.hash.slice(0, 24)}…</span>
+                  Receipt {r.receipt_id}: {r.m3.toFixed(1)} m³, {r.kwh.toFixed(1)} kWh of sun, {spoken(r.start.slice(11, 16))} to {spoken(r.end.slice(11, 16))}
+                  <span className="block truncate text-[14px] text-mist">sha-256 {r.hash.slice(0, 24)}…</span>
                 </p>
               ))}
             </div>
@@ -170,7 +170,7 @@ function Frame({ children, snap }: { children: React.ReactNode; snap: Snapshot |
         <span className="num ml-auto text-[15px] text-sun-ink" aria-label="Village time">{snap?.clock ?? "--:--"}</span>
       </header>
       <main className="flex-1 pt-5">{children}</main>
-      <footer className="pt-8 text-[13px] text-mist">A made-up village on the real weather of {snap?.day ? longDate(snap.day) : "one day in 2024"}. The names are invented.</footer>
+      <footer className="pt-8 text-[14px] text-mist">A made-up village on the real weather of {snap?.day ? longDate(snap.day) : "one day in 2024"}. The names are invented.</footer>
     </div>
   );
 }

@@ -1,18 +1,23 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
+import { farmerForTheCloud } from "@/lib/ramesh";
 import { setTour, TOUR, useTour } from "@/lib/tour";
 
 /** At the foot of every page while the tour is on: what to press here, what to watch, and the way on. */
 export function TourBar({ path }: { path: string }) {
   const i = useTour();
+  // The stop with the cloud needs a farmer to call, also when the visitor left the phone before booking or paying.
+  const cloudNext = i !== null && TOUR[i].cloud && TOUR[i].href === path;
+  useEffect(() => { if (cloudNext) farmerForTheCloud().catch(() => {}); }, [cloudNext]);
   if (i === null) return null;
   const s = TOUR[i], next = TOUR[i + 1], here = s.href.split("#")[0] === path;
   return (
-    <aside aria-label="Guided tour" className="sticky bottom-0 z-20 border-t-2 border-ink bg-[#f7dca2] px-4 py-3 text-ink md:px-8">
+    <aside aria-label="Guided tour" data-tour className="sticky bottom-0 z-20 border-t-2 border-ink bg-[#f7dca2] px-4 py-3 text-ink md:px-8">
       <div className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-x-6 gap-y-2">
         <p className="min-w-0 flex-1 basis-[18rem] text-[15px] leading-snug">
-          <span className="num mr-2 text-[13px]">{i + 1} of {TOUR.length}</span>
+          <span className="num mr-2 text-[14px]">{i + 1} of {TOUR.length}</span>
           {here ? <><b className={`font-semibold ${s.phone ? "max-md:hidden" : ""}`}>{s.press}</b>{s.phone && <b className="font-semibold md:hidden">{s.phone}</b>} <span className="hidden sm:inline">{s.look}</span></> : <b className="font-semibold">You left the tour at “{s.where}”.</b>}
         </p>
         <div className="flex items-center gap-2">

@@ -6,23 +6,24 @@ import { useState } from "react";
 import { Shell } from "@/components/Shell";
 import { Changeover } from "@/components/Changeover";
 import { DesignPack, FirmwarePanel } from "@/components/DesignPack";
-import { PumpDoctor } from "@/components/PumpDoctor";
 import { RetrofitTable } from "@/components/RetrofitTable";
+import { SlowFaults } from "@/components/SlowFaults";
 import { Btn, ErrorNote, Panel, SourceTag } from "@/components/ui";
 import { postJSON, useApi } from "@/lib/api";
+import { faultInWords } from "@/lib/faults";
 import type { Telemetry } from "@/lib/types";
 
-type Drive = Telemetry & { pv_kw_available: number; extras: { low_light: boolean; flow_m3h_true: number; note: string }; unverified_registers: string[] };
+type Drive = Telemetry & { pv_kw_available: number; extras: { low_light: boolean } };
 type Calib = { curve: { kw: number; m3h: number }[]; calibration_points: { kw: number; estimate_m3h: number; meter_m3h: number }[]; k: number; cutoff_kw: number; label: string };
 type Fault = { mnemonic: string; name: string; lft: number | null; description: string; verified: boolean };
 type Diagnosis = { fault: string | null; name?: string; step?: number; of?: number; instruction_en: string; instruction_hi: string | null; source?: string; done: boolean; next_tool?: string | null; candidates?: { fault: string; name: string; score: number }[] };
 
 const ROWS: { key: keyof Telemetry; label: string; reg: string; addr: number; unit: string; digits?: number }[] = [
-  { key: "state", label: "State (ETA)", reg: "ETA", addr: 3201, unit: "" },
+  { key: "state", label: "State", reg: "ETA", addr: 3201, unit: "" },
   { key: "freq_hz", label: "Output frequency", reg: "RFR", addr: 3202, unit: "Hz", digits: 1 },
   { key: "speed_rpm", label: "Motor speed", reg: "RFRD", addr: 8604, unit: "rpm" },
   { key: "current_a", label: "Motor current", reg: "LCR", addr: 3204, unit: "A", digits: 1 },
-  { key: "power_pct", label: "Motor power", reg: "OPR", addr: 3211, unit: "% nom." },
+  { key: "power_pct", label: "Motor power", reg: "OPR", addr: 3211, unit: "% of full" },
   { key: "motor_v", label: "Motor voltage", reg: "UOP", addr: 3208, unit: "V" },
   { key: "thermal_pct", label: "Drive thermal state", reg: "THD", addr: 3209, unit: "%" },
   { key: "energy_kwh", label: "Energy", reg: "APH + UNT", addr: 3230, unit: "kWh" },
@@ -62,29 +63,29 @@ export default function DrivePage() {
           <div className="device rounded-xl border border-ink bg-[#344a3f] p-5 shadow-xl">
             <div className="flex items-center justify-between gap-4">
               <div>
-                <div className="text-[13px] font-semibold tracking-wide text-se-ink">Schneider Electric</div>
+                <div className="text-[14px] font-semibold tracking-wide text-se-ink">Schneider Electric</div>
                 <div className="text-xl font-semibold">Altivar Solar ATV320</div>
               </div>
-              <div className="text-right text-[13px] text-mist">
+              <div className="text-right text-[14px] text-mist">
                 Modbus ID 1 · 19200 8E1
                 <br />
-                <span className="text-water-ink">simulated drive</span> <SourceTag kind="simulated" />
+                <SourceTag kind="simulated" />
               </div>
             </div>
             <div className="mt-4 grid grid-cols-[1fr_auto] gap-4">
               <div className="rounded-md border border-black/50 bg-[#0a1210] p-4 shadow-inner" aria-live="polite">
-                <div className="num text-[13px] text-se-ink/80">{!d ? "NO DATA" : d.fault ? "FLT" : running ? (d.extras.low_light ? "LOW LIGHT" : "RUN") : "RDY"}</div>
+                <div className="num text-[14px] text-se-ink/80">{!d ? "NO DATA" : d.fault ? "FLT" : running ? (d.extras.low_light ? "LOW LIGHT" : "RUN") : "RDY"}</div>
                 <div className="num text-5xl tracking-tight text-se-ink" style={{ textShadow: "0 0 12px rgba(61,205,88,.45)" }}>
                   {!d ? "–" : d.fault ?? d.freq_hz.toFixed(1)}
                   {d && !d.fault && <span className="ml-1 text-xl">Hz</span>}
                 </div>
-                <div className="num mt-2 grid grid-cols-3 gap-2 text-[13px] text-se-ink/90">
+                <div className="num mt-2 grid grid-cols-3 gap-2 text-[14px] text-se-ink/90">
                   <span>{d ? d.power_kw.toFixed(2) : "–"} kW</span>
                   <span>{d ? d.current_a.toFixed(1) : "–"} A</span>
                   <span>{d ? d.energy_kwh.toFixed(0) : "–"} kWh</span>
                 </div>
               </div>
-              <div className="flex flex-col justify-center gap-2 text-[13px]">
+              <div className="flex flex-col justify-center gap-2 text-[14px]">
                 {[
                   { l: "RDY", on: !!d && !d.fault, c: "bg-se" },
                   { l: "RUN", on: running && !d?.extras.low_light, c: "bg-se" },
@@ -98,31 +99,30 @@ export default function DrivePage() {
               </div>
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              <label className="text-[13px] text-mist">
-                Inject fault{" "}
-                <select value={fault} onChange={(e) => setFault(e.target.value)} className="ml-1 rounded border border-soil bg-night px-2 py-1 text-fog">
+              <label className="text-[14px] text-mist">
+                Cause a fault{" "}
+                <select value={fault} onChange={(e) => setFault(e.target.value)} className="ml-1 min-h-10 max-w-full rounded-lg border border-soil bg-night px-2.5 text-[15px] text-fog">
                   {(faults ?? []).filter((f) => f.lft !== null).map((f) => (
-                    <option key={f.mnemonic} value={f.mnemonic}>{f.mnemonic}: {f.name}</option>
+                    <option key={f.mnemonic} value={f.mnemonic}>{f.mnemonic}: {faultInWords(f.mnemonic) ?? f.name}</option>
                   ))}
                 </select>
               </label>
-              <Btn tone="fault" disabled={busy} onClick={() => act(async () => { await postJSON("/api/drive/fault", { fault }); setDiag(null); })}>Inject</Btn>
+              <Btn tone="fault" disabled={busy} onClick={() => act(async () => { await postJSON("/api/drive/fault", { fault }); setDiag(null); })}>Stop the drive</Btn>
               <Btn disabled={busy} onClick={() => act(() => postJSON("/api/drive/dry_run", { on: true }))}>Well runs dry</Btn>
               <Btn disabled={busy} onClick={() => act(() => postJSON("/api/drive/dry_run", { on: false }))}>Water back</Btn>
             </div>
-            <p className="mt-2 text-[13px] text-mist">{d?.extras.note}</p>
           </div>
 
-          <Panel title="When it stops: a guided fix" right={d?.fault ? <span className="text-[13px] text-fault">Fault {d.fault}: {d.fault_name}</span> : <span className="text-[13px] text-mist">no fault</span>}>
-            {!d?.fault && !diag && <p className="text-sm text-mist">Inject a fault on the faceplate. The Copilot reads the fault code from the drive (register LFT) and walks the Saur Mitra through the fix, step by step.</p>}
-            {d?.fault && !diag && <Btn tone="sun" onClick={() => ask(0)}>Start the guided fix</Btn>}
+          <Panel title="Fault finder: when the drive stops" right={d?.fault ? <span className="text-[14px] text-fault">{faultInWords(d.fault) ?? d.fault_name} ({d.fault})</span> : <span className="text-[14px] text-mist">no fault</span>}>
+            {!d?.fault && !diag && <p className="text-[15px] text-mist">Choose a fault above and stop the drive. The fault finder reads the code from the drive and leads the Saur Mitra to the cause, one step at a time.</p>}
+            {d?.fault && !diag && <Btn tone="sun" onClick={() => ask(0)}>Find the fault</Btn>}
             {diag && (
               <div className="flex flex-col gap-3">
-                <div className="num text-[13px] text-mist">
+                <div className="num text-[14px] text-mist">
                   Step {(diag.step ?? 0) + 1} of {diag.of ?? 1} · {diag.source}
                 </div>
                 {diag.instruction_hi && <p className="deva text-lg" lang="hi">{diag.instruction_hi}</p>}
-                <p className={diag.instruction_hi ? "text-[13px] text-mist" : "text-[15px]"}>{diag.instruction_en}</p>
+                <p className={diag.instruction_hi ? "text-[14px] text-mist" : "text-[15px]"}>{diag.instruction_en}</p>
                 <div className="flex flex-wrap gap-2">
                   {!diag.done && <Btn tone="sun" onClick={() => ask(step + 1)}>Done, next step</Btn>}
                   {diag.done && (
@@ -135,7 +135,7 @@ export default function DrivePage() {
                         })
                       }
                     >
-                      Reset the drive (confirm)
+                      Yes, clear the fault
                     </Btn>
                   )}
                   <Btn onClick={() => setDiag(null)}>Close</Btn>
@@ -153,7 +153,7 @@ export default function DrivePage() {
               stands in when the meter is silent. The meter (the dots) sets one correction factor, <span className="num">{cal?.k.toFixed(3)}</span>. Below <span className="num">{cal?.cutoff_kw.toFixed(2)} kW</span> the
               pump lifts nothing, so that sun goes to the mill or the batteries.
             </p>
-            <p className="mt-1.5 text-[13px] text-mist">{cal?.label}</p>
+            <p className="mt-1.5 text-[14px] text-mist">The pump curve is a model, and the meter in this demo is simulated too.</p>
           </Panel>
         </div>
       </div>
@@ -162,12 +162,12 @@ export default function DrivePage() {
         <h2 className="mt-6 text-[22px] font-semibold">For an engineer who wants to check</h2>
         <DesignPack />
         <FirmwarePanel />
-        <PumpDoctor />
+        <SlowFaults />
         <RetrofitTable fold />
         <Panel fold id="registers" title="Which registers do we read?" right="addresses from Schneider's Modbus manual NVE41308">
-          <table className="num w-full text-[13px]">
+          <table className="num w-full text-[14px]">
             <thead>
-              <tr className="text-left text-[13px] text-mist">
+              <tr className="text-left text-[14px] text-mist">
                 <th className="pb-2 font-normal">Value</th>
                 <th className="pb-2 font-normal">Register</th>
                 <th className="pb-2 text-right font-normal">Reading</th>
@@ -179,7 +179,7 @@ export default function DrivePage() {
                 return (
                   <tr key={r.reg} className="border-t border-soil">
                     <td className="py-1.5 font-sans">{r.label}</td>
-                    <td className="py-1.5 text-mist">{r.reg} <span className="text-[13px]">@{r.addr}</span></td>
+                    <td className="py-1.5 text-mist">{r.reg} <span className="text-[14px]">@{r.addr}</span></td>
                     <td className="py-1.5 text-right">
                       {typeof v === "number" ? v.toFixed(r.digits ?? 0) : String(v ?? "–").replaceAll("_", " ")} <span className="text-mist">{r.unit}</span>
                     </td>
@@ -190,7 +190,7 @@ export default function DrivePage() {
           </table>
           <p className="mt-3 text-[14px] leading-relaxed text-mist">
             Schneider&apos;s manual gives no Modbus address for panel voltage, panel power, sun tracking or the drive&apos;s own flow
-            estimate, so we do not read them ({d?.unverified_registers.slice(-6).join(", ")}).
+            estimate, so we do not read them.
           </p>
         </Panel>
       </div>

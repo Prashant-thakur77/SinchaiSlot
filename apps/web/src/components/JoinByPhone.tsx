@@ -34,7 +34,7 @@ export function JoinByPhone() {
           setCopied(false);
           setOpen((o) => !o);
         }}
-        className="rounded-full bg-ink px-3 py-1 text-[13px] font-medium text-paper hover:bg-fog"
+        className="rounded-full bg-ink px-3 py-1 text-[14px] font-medium text-paper hover:bg-fog"
       >
         Join by phone
       </button>
@@ -42,16 +42,16 @@ export function JoinByPhone() {
         <div role="dialog" aria-label="Join by phone" className="absolute right-0 top-[calc(100%+10px)] z-30 w-[276px] rounded-[18px] border border-soil bg-paper p-4 shadow-[0_18px_50px_-14px_rgba(90,66,20,.45)]">
           <div className="flex justify-center"><Qr text={link} size={208} label="QR code: join this village by phone" /></div>
           <p className="mt-3 text-[15px] font-semibold leading-snug">Scan it. Your phone becomes a farmer in this village.</p>
-          <p className="mt-1 text-[13px] leading-snug text-mist">Book water, pay, and watch the plan on this screen change. Nothing you do here moves anyone else&apos;s demo.</p>
+          <p className="mt-1 text-[14px] leading-snug text-mist">Book water, pay, and watch the plan on this screen change. Nothing you do here moves anyone else&apos;s demo.</p>
           <div className="mt-3 flex items-center justify-between gap-2">
             <button
               onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true)).catch(() => {})}
-              className="min-h-9 rounded-full border border-soil px-3 text-[13px] text-fog hover:bg-night-3"
+              className="min-h-9 rounded-full border border-soil px-3 text-[14px] text-fog hover:bg-night-3"
             >
               {copied ? "Copied" : "Copy the link"}
             </button>
-            <a href={link} target="_blank" rel="noreferrer" className="text-[13px] text-fog underline underline-offset-4">Open it here</a>
-            <span className="num text-[13px] text-mist" aria-live="polite">{data?.phones ?? 0} joined</span>
+            <a href={link} target="_blank" rel="noreferrer" className="text-[14px] text-fog underline underline-offset-4">Open it here</a>
+            <span className="num text-[14px] text-mist" aria-live="polite">{data?.phones ?? 0} joined</span>
           </div>
         </div>
       )}

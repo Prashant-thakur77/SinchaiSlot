@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const SCREENS = ["/", "/twin", "/planner", "/phone", "/drive", "/ledger", "/lab", "/trace", "/hisaab", "/mitra", "/cluster", "/passport/P2", "/rollout", "/judge", "/board"];
 
@@ -35,6 +35,38 @@ test("farmer books by missed call; nothing is booked before the yes", async ({ p
   expect(f.bookings.length).toBe(1);
 });
 
+test("after each press the English and the next button are in view above the tour bar", async ({ page, request }) => {
+  for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768], [390, 844], [360, 640]]) {
+    const size = `${width}x${height}`;
+    await request.post("/api/demo/reset");
+    await page.setViewportSize({ width, height });
+    await page.goto("/phone");
+    await page.evaluate(() => sessionStorage.setItem("tour", "0"));
+    await page.reload();
+    await expect(page.getByRole("complementary", { name: "Guided tour" })).toBeVisible();
+    const inView = async (what: Locator, name: string) => {
+      await expect(what).toBeVisible();
+      await expect.poll(async () => {
+        const box = await what.boundingBox();
+        const [top, bottom] = await page.evaluate(() => [document.querySelector("header")!.getBoundingClientRect().bottom, document.querySelector("[data-tour]")!.getBoundingClientRect().top]);
+        return !!box && box.y >= top && box.y + box.height <= bottom;
+      }, { message: `${name} at ${size}`, timeout: 6_000 }).toBe(true);
+    };
+    const talk = page.getByTestId("talk");
+    const one = page.getByRole("group", { name: "Keypad" }).getByRole("button", { name: "1", exact: true });
+    await page.getByRole("button", { name: "Missed call" }).click();
+    await inView(talk.getByText(/Press 1 for yes/), "the offer in English");
+    await inView(one, "key 1");
+    await one.click();
+    await inView(talk.getByText(/Booked\. Booking/), "the answer in English");
+    const pay = page.getByRole("button", { name: /^Pay ₹/ });
+    await inView(pay, "Pay");
+    await pay.click();
+    await inView(page.getByText("Unlock code"), "the unlock code");
+  }
+  await request.post("/api/demo/reset");
+});
+
 test("farmer can answer by speaking, and Saathi is read aloud", async ({ page, request }) => {
   await request.post("/api/demo/reset");
   // The browser's own recogniser and voices need a microphone and audio, so both are stood in for here.
@@ -66,31 +98,87 @@ test("farmer can answer by speaking, and Saathi is read aloud", async ({ page, r
 
 test("the cloud of the demo day re-plans with reasons and callbacks", async ({ page, request }) => {
   await request.post("/api/demo/reset");
+  await request.post("/api/demo/run_to", { data: { hhmm: "11:40" } });
   await page.goto("/planner");
-  await page.getByRole("button", { name: "Go to the cloud" }).click();
-  await expect(page.getByText(/11:[34]\d · plan v?\d+/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/11:[34]\d · plan \d+/)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/less sun now expected/).first()).toBeVisible();
   // Nobody has paid for this afternoon, so nobody is called; the page offers the day with Ramesh in it.
   const story = page.getByTestId("cloud");
   await expect(story).toContainText("nobody was called");
   await story.getByRole("button", { name: "Play the day with Ramesh in it" }).click();
-  await expect(story).toContainText("Saathi called Ramesh Sahni", { timeout: 40_000 });
-  await expect(story).toContainText(/moved from \d+:\d+/);
+  await expect(story).toContainText(/Ramesh: booked for .* a cloud has come: now until \d+:\d\d [ap]m/, { timeout: 40_000 });
+  await story.getByText("What Saathi said").click();
+  await expect(story).toContainText(/Your (water|new water)/);
   const cbs = await (await request.get("/api/channels/callbacks")).json();
   expect(cbs.length).toBeGreaterThan(0);
 });
 
-test("Saur Mitra app is Hindi first and switches to English @mobile", async ({ page }) => {
-  await page.goto("/mitra");
-  await expect(page.getByText("सौर मित्र")).toBeVisible();
-  await page.getByRole("button", { name: "English" }).click();
-  await expect(page.getByText("Saur Mitra", { exact: true })).toBeVisible();
+test("the sky of the plan is empty until somebody places a cloud on it", async ({ page, request }) => {
+  await request.post("/api/demo/reset");
+  await page.goto("/planner");
+  await expect(page.getByRole("heading", { name: "The sun this plan expects" })).toBeVisible();
+  await expect(page.getByText(/−\d+% sun/)).toHaveCount(0);
+  await page.getByRole("combobox", { name: "From" }).selectOption("12:00");
+  await expect(page.getByText("12:00–15:00 · −50% sun")).toBeVisible();
 });
 
-test("cluster shows three pumps and a Pump Passport with a scorecard", async ({ page }) => {
+test("the cloud always has a farmer to call: Ramesh books and pays if he had not", async ({ page, request }) => {
+  await page.goto("/twin");
+  for (const paidOnly of [false, true]) {
+    await request.post("/api/demo/reset");
+    if (paidOnly) {
+      const call = await (await request.post("/api/channels/ivr/missed_call", { data: { farmer_id: "H01" } })).json();
+      await request.post("/api/channels/ivr/say", { data: { session_id: call.session_id, dtmf: "1" } });
+    }
+    await page.reload();
+    await expect(page.getByText("06:00").filter({ visible: true }).first()).toBeVisible();
+    await page.getByRole("button", { name: "Go to the cloud" }).click();
+    await expect(page.getByRole("banner").getByRole("status")).toContainText(paidOnly ? "had booked but not paid, so we paid for him" : "had not booked yet, so we booked and paid for him", { timeout: 20_000 });
+    await expect(page.getByTestId("cloud-line")).toContainText("a cloud has come: now until", { timeout: 40_000 });
+    const mine = (await (await request.get("/api/farmers/H01")).json()).bookings;
+    expect(mine).toHaveLength(1);
+  }
+  await request.post("/api/demo/reset");
+});
+
+test("the cloud plays as a scene and ends on the phone with the new time @mobile", async ({ page, request }) => {
+  const small = page.viewportSize()!.width < 768;
+  await request.post("/api/demo/reset");
+  await page.goto("/twin");
+  if (small) await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "Go to the cloud" }).filter({ visible: true }).click();
+  const scene = page.getByTestId("cloud");
+  await expect(scene.locator("[data-done=false]")).toBeVisible({ timeout: 40_000 });
+  await expect(scene.locator("[data-done=true]")).toBeVisible({ timeout: 15_000 });
+  const until = (await page.getByTestId("cloud-line").innerText()).match(/now until (\d+:\d\d [ap]m)/)![1];
+  await expect(scene.locator("svg text").filter({ hasText: until })).toBeInViewport();
+  await expect(scene).toBeInViewport({ ratio: 0.9 });
+  await scene.getByRole("button", { name: "Watch again" }).click();
+  await expect(scene.locator("[data-done=false]")).toBeVisible();
+  await request.post("/api/demo/reset");
+});
+
+test("the operator app is Hindi first and switches to English @mobile", async ({ page, request }) => {
+  await request.post("/api/demo/reset");
+  await page.goto("/mitra");
+  await expect(page.getByText("सौर मित्र · पंप P1")).toBeVisible();
+  // State and names in Hindi, the chosen tab filled, a word where there is nothing, and a way back.
+  await expect(page.getByTestId("machine")).toHaveText(/तैयार|चल रही है|रुकी है/);
+  await expect(page.getByText("किरण कुमारी").first()).toBeVisible();
+  await page.getByRole("button", { name: "अलर्ट" }).click();
+  await expect(page.getByRole("button", { name: "अलर्ट" })).toHaveCSS("background-color", "rgb(235, 166, 58)");
+  await expect(page.getByText("कोई शिकायत नहीं")).toBeVisible();
+  await expect(page.getByRole("link", { name: "साइट पर वापस" })).toHaveAttribute("href", "/twin");
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(page.getByText("Saur Mitra · Pump P1")).toBeVisible();
+});
+
+test("the three pumps page is calm, says once that it is simulated, and shows three pumps and a Pump Passport with a scorecard", async ({ page }) => {
   await page.goto("/cluster");
-  await expect(page.getByText("Chakhaji Saur Pump 3 (simulated)")).toBeVisible();
-  await page.getByRole("link", { name: "Pump Passport →" }).first().click();
+  await expect(page.getByRole("heading", { name: "Chakhaji Saur Pump 3" })).toBeVisible();
+  // One label says once that the pumps are made up; the page does not repeat it beside every number.
+  await expect(page.getByText("simulated", { exact: true })).toHaveCount(1);
+  await page.getByRole("link", { name: "Pump Passport" }).first().click();
   await expect(page.getByRole("img", { name: /Scorecard \d+ of 100/ })).toBeVisible();
 });
 
@@ -103,7 +191,7 @@ test("the operator stops the machine; it stays off until somebody starts it @mob
   await expect(page.getByRole("heading", { name: "The machine is stopped" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Stop the machine" })).toHaveCount(0);
   await request.post("/api/demo/run_to", { data: { hhmm: "10:10" } });
-  await expect(page.getByText("STOP", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("machine")).toHaveText("Stopped");
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
   await page.getByRole("button", { name: "Start it again" }).click();
@@ -113,17 +201,42 @@ test("the operator stops the machine; it stays off until somebody starts it @mob
   await request.post("/api/demo/reset");
 });
 
-test("the board for the pump house shows our price and prints on one sheet", async ({ page, request }) => {
+test("the board for the pump house shows our price for a kattha too and prints on one sheet", async ({ page, request }) => {
   const price = (await (await request.get("/api/numbers")).json()).numbers.price_solar.value as number;
+  const c = await (await request.get("/api/constants")).json();
+  const kattha = Math.round((price * c.buyer_depth_mm.value * 10) / c.katha_per_ha.value);
   await page.goto("/board");
   await expect(page.getByText(`₹${price.toFixed(2)}`)).toBeVisible();
+  await expect(page.getByText(`₹${kattha}`, { exact: true })).toBeVisible();
   await page.getByLabel("Number for missed calls").fill("06274 000 000");
   await expect(page.getByRole("main")).toContainText("06274 000 000");
   const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
   expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
 });
 
-test("Saur Mitra reads the sample soil card and applies it @mobile", async ({ page }) => {
+test("the home page ends with the board on the pump house wall @mobile", async ({ page }) => {
+  await page.goto("/");
+  const wall = page.locator("#board");
+  await wall.scrollIntoViewIfNeeded();
+  await expect(wall.getByText("सोलर पंप का पानी")).toBeVisible();
+  await expect(wall.getByText(/^₹\d+\.\d\d$/)).toBeVisible();
+  await wall.getByRole("link", { name: "Read the board and print it" }).click();
+  await expect(page.getByRole("button", { name: "Print" })).toBeVisible();
+});
+
+test("the search box finds a page, keeps the Tab key inside and closes", async ({ page }) => {
+  await page.goto("/lab");
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+  const box = page.getByRole("dialog", { name: "Go to a page" });
+  await expect(async () => { await page.keyboard.press("Control+k"); await expect(box).toBeVisible({ timeout: 800 }); }).toPass();
+  for (let i = 0; i < 20; i++) await page.keyboard.press("Tab");
+  expect(await box.evaluate((e) => e.contains(document.activeElement))).toBe(true);
+  await box.getByRole("textbox", { name: "Search pages" }).fill("board");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/board/);
+});
+
+test("the operator app reads the sample soil card and applies it @mobile", async ({ page }) => {
   await page.goto("/mitra");
   await page.getByRole("button", { name: "मिट्टी" }).click();
   await page.getByRole("button", { name: "नमूना कार्ड पढ़ें" }).click();
@@ -150,7 +263,7 @@ test("rollout matches the published proof and reacts to a site with no machine",
   expect(await years()).toBeGreaterThan(before);
 });
 
-test("Pump Doctor names the cause of each fault", async ({ page }) => {
+test("the fault finder names the cause of each slow fault", async ({ page }) => {
   await page.goto("/drive#doctor");
   for (const [btn, text] of [["Dust builds up", "Wash them"], ["Bearing wears", "bearing"], ["Water drops", "getting deeper"], ["Nothing wrong", "when it was new"]]) {
     await page.getByRole("button", { name: btn }).click();
@@ -163,20 +276,48 @@ test("one drive switches from pump to mill in order, and a stuck contactor stops
   const panel = page.locator("#changeover");
   await panel.getByRole("button", { name: "Switch to flour mill" }).click();
   await expect(panel.getByText("On the drive now: Flour mill")).toBeVisible({ timeout: 15000 });
-  await expect(panel.getByText(/CNFS = 2: configuration 1/)).toBeVisible();
+  await expect(panel.getByText(/CNFS = 2: setup 1/)).toBeVisible();
   await expect(panel.getByText(/never fed from the drive output|not on the drive at all/)).toBeVisible();
   await panel.getByRole("combobox").selectOption("stuck_closed");
   await panel.getByRole("button", { name: "Switch to chaff cutter" }).click();
   await expect(panel.getByRole("alert")).toContainText("stuck closed", { timeout: 15000 });
   await page.locator("#retrofit summary").click();
-  await expect(page.locator("#retrofit").getByRole("table")).toContainText("Edge kit");
+  await expect(page.locator("#retrofit").getByRole("table")).toContainText("another maker's drive");
+});
+
+test("on a phone the names under the switches stand above the tour bar after a switch @mobile", async ({ page }) => {
+  test.skip(page.viewportSize()!.width >= 768, "phones only");
+  await page.addInitScript(() => sessionStorage.setItem("tour", "2"));
+  await page.goto("/drive#changeover");
+  const panel = page.locator("#changeover");
+  await panel.getByRole("button", { name: "Switch to flour mill" }).click();
+  await expect(panel.getByText(/Switched in \d+ seconds/)).toBeInViewport({ timeout: 15_000 });
+  const name = (await panel.locator("svg text", { hasText: "Chaff cutter" }).filter({ visible: true }).boundingBox())!;
+  const bar = (await page.getByRole("complementary", { name: "Guided tour" }).boundingBox())!;
+  expect(name.y + name.height).toBeLessThan(bar.y);
+});
+
+test("each step stands there in words, with who said yes", async ({ page, request }) => {
+  await request.post("/api/demo/reset");
+  const call = await (await request.post("/api/channels/ivr/missed_call", { data: { farmer_id: "H01" } })).json();
+  await request.post("/api/channels/ivr/say", { data: { session_id: call.session_id, text: null, dtmf: "1" } });
+  await page.goto("/trace");
+  await page.getByRole("button", { name: "Saathi, on the phone", exact: true }).click();
+  const steps = page.getByRole("list", { name: "Steps" });
+  await expect(steps).toContainText("Booked the hours");
+  await expect(steps).toContainText("Done after a yes");
+  await expect(page.getByText("book_slot")).toBeHidden(); // the raw record stays folded
+  await page.getByRole("button", { name: "Saathi calls back" }).first().click();
+  await expect(steps).toContainText("Book the hoursWaits for a yes");
+  await request.post("/api/demo/reset");
 });
 
 test("the 90-second tour quotes the canonical numbers", async ({ page, request }) => {
   const n = (await (await request.get("/api/numbers")).json()).numbers;
   await page.goto("/judge");
   await expect(page.getByRole("heading", { name: "Four stops, 90 seconds" })).toBeVisible();
-  await expect(page.getByTestId("compare")).toContainText(n.price_solar.text.split("/")[0]);
+  await expect(page.getByText(n.kit.text)).toBeVisible();
+  await expect(page.getByTestId("compare")).toHaveCount(0); // the table stands on the home page and in Proof
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /tour|village|phone|drive|Proof/ })).toHaveCount(5);
 });
 
@@ -192,11 +333,11 @@ test("the tour leads through four pages; what it says to press is there @mobile"
   await page.getByRole("group", { name: "Keypad" }).getByRole("button", { name: "1", exact: true }).click();
   await page.getByRole("button", { name: /^Pay ₹/ }).click();
   await expect(page.getByText("Unlock code")).toBeVisible();
-  await bar.getByRole("link", { name: "Next: Village" }).click();
+  await bar.getByRole("link", { name: "Next: Today in the village" }).click();
   await expect(page.getByRole("heading", { name: "Today in the village" })).toBeVisible();
   if (phone) await page.getByRole("button", { name: "Menu" }).click();
   await page.getByRole("button", { name: "Go to the cloud" }).filter({ visible: true }).click();
-  await expect(page.getByTestId("cloud")).toContainText("Saathi called Ramesh Sahni", { timeout: 40_000 });
+  await expect(page.getByTestId("cloud-line")).toContainText("a cloud has come: now until", { timeout: 40_000 });
   await bar.getByRole("link", { name: "Next: Altivar drive" }).click();
   await page.locator("#changeover").getByRole("button", { name: "Switch to flour mill" }).click();
   await expect(page.locator("#changeover")).toContainText(/Switched in \d+ seconds/, { timeout: 15_000 });
@@ -214,7 +355,7 @@ test("the phone menu opens, closes with Esc and leads to every page @mobile", as
   await page.goto("/lab");
   const menu = page.getByRole("dialog", { name: "Menu" });
   await page.getByRole("button", { name: "Menu" }).click();
-  await expect(menu.getByRole("navigation").getByRole("link")).toHaveCount(12);
+  await expect(menu.getByRole("navigation").getByRole("link")).toHaveCount(13);
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await page.getByRole("button", { name: "Menu" }).click();
@@ -243,11 +384,51 @@ test("a changed receipt is found and named, and can be put back", async ({ page,
 
 test("the accounts answer in a sentence, also for a month without water", async ({ page }) => {
   await page.goto("/hisaab");
-  const ask = page.getByRole("textbox", { name: "Question about the ledger" });
+  const ask = page.getByRole("textbox", { name: "Question about the accounts" });
   await expect(page.getByText(/[\d,]+ litres of diesel not burned/)).toBeVisible();
   await ask.fill("How much diesel did we avoid in July 2023?");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.getByText("No solar water was given in July 2023")).toBeVisible();
+});
+
+test("one booking is one line of times, from the first one to the end it has now @mobile", async ({ page, request }) => {
+  await request.post("/api/demo/reset");
+  const call = await (await request.post("/api/channels/ivr/missed_call", { data: { farmer_id: "H01" } })).json();
+  await request.post("/api/channels/ivr/say", { data: { session_id: call.session_id, text: null, dtmf: "1" } });
+  const his = async () => ((await (await request.get("/api/bookings")).json()) as { id: string; farmer_id: string; times: { end: string }[] }[]).find((b) => b.farmer_id === "H01")!;
+  await request.post("/api/tools/record_payment", { data: { args: { booking_id: (await his()).id, method: "upi", farmer_id: "H01" }, confirm: true } });
+  await page.goto("/phone");
+  await expect(page.getByTestId("times")).toHaveText(/^Ramesh: Booked \d+:\d\d am to \d+:\d\d pm\.$/);
+  await request.post("/api/demo/run_to", { data: { hhmm: "11:40" } });
+  await page.reload();
+  await expect(page.getByTestId("times")).toHaveText(/^Ramesh: Booked \d+:\d\d am, called forward to \d+:\d\d am, now until \d+:\d\d pm\.$/);
+  // "Still planned" on the village page is what is ahead, not the plan of the whole day.
+  const st = (await (await request.get("/api/state")).json()) as { summary: { water_m3_p50: number } };
+  await page.goto("/twin");
+  const ahead = page.getByRole("region", { name: "Today in numbers" }).getByText("Still planned today").locator("..");
+  await expect(ahead).toContainText(/[1-9]\d* ?m³/);
+  expect(parseInt((await ahead.innerText()).match(/(\d+)\s*m³/)![1])).toBeLessThan(st.summary.water_m3_p50 / 2);
+  await request.post("/api/demo/reset");
+});
+
+test("a complaint about the operator reaches the owner on the accounts page, not the operator", async ({ page }) => {
+  await page.route("**/api/issues?owner=1", (r) => r.fulfill({ json: [{ id: 1, farmer_id: "H01", kind: "overcharge", note: "He asked for more than the receipt says", status: "open", at: "2024-02-24T10:15:00" }] }));
+  await page.goto("/hisaab");
+  const owner = page.getByRole("region", { name: "Complaints for the owner" });
+  await expect(owner).toContainText("Ramesh Sahni");
+  await expect(owner).toContainText("more than the receipt says");
+});
+
+test("receipts name the farmer, say why the village is smaller, and the claim reads as a sentence", async ({ page, request }) => {
+  const people = (await (await request.get("/api/village")).json()).farmers as { id: string; name: string }[];
+  const row = (await (await request.get("/api/ledger?limit=1&kind=water")).json()).rows[0];
+  await page.goto("/ledger");
+  await expect(page.getByRole("article", { name: `Receipt ${row.receipt_id}` })).toContainText(people.find((f) => f.id === row.farmer_ref)!.name);
+  await expect(page.getByTestId("smaller")).toContainText("households at a pump");
+  await page.getByRole("button", { name: "Build claim" }).click();
+  const claim = page.getByRole("region", { name: "A claim for a funder" });
+  await expect(claim).toContainText("(not a registered carbon credit). Simulated village on real weather. Water counted by the water meter");
+  expect(await claim.innerText()).not.toMatch(/\.\./);
 });
 
 test("the live link opens on a running day", async ({ page, request }) => {
@@ -268,7 +449,7 @@ for (const path of SCREENS) {
     expect(errors, errors.join("\n")).toEqual([]);
     await expect(page.getByRole("heading").first()).toBeVisible();
     await expect(page.getByText("could not be drawn")).toHaveCount(0);
-    await expect(page.getByText(/not answering/).first()).toBeVisible();
+    await expect(page.getByText(/not answering|सर्वर जवाब नहीं दे रहा/).first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
   test(`${path} survives answers with nothing in them`, async ({ page }) => {
@@ -278,6 +459,47 @@ for (const path of SCREENS) {
     await expect(page.getByRole("heading").first()).toBeVisible();
   });
 }
+
+test("with the server away every page shows its saved answers and says so", async ({ page }) => {
+  await page.route("**/api/**", (r) => r.abort());
+  const seen: [string, (p: Page) => Locator][] = [
+    ["/rollout", (p) => p.getByTestId("payback").filter({ hasText: /\d/ })],
+    ["/ledger", (p) => p.getByRole("article", { name: /Receipt R\d+/ }).first()],
+    ["/cluster", (p) => p.getByText("Chakhaji Saur Pump 3", { exact: true }).first()],
+    ["/drive", (p) => p.getByRole("button", { name: "Switch to flour mill" })],
+    ["/passport/P2", (p) => p.getByRole("img", { name: /Scorecard \d+ of 100/ })],
+    ["/trace", (p) => p.getByRole("button", { name: /कतेक लागत/ })],
+    ["/lab", (p) => p.getByTestId("compare")],
+    ["/twin", (p) => p.getByText(/Water is going to/)],
+    ["/mitra", (p) => p.getByText("07:00–11:30").first()],
+    ["/phone", (p) => p.getByText("The farmer phone needs the server")],
+  ];
+  for (const [path, what] of seen) {
+    await page.goto(path);
+    await expect(what(page), path).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(path === "/mitra" ? "सर्वर जवाब नहीं दे रहा" : "You are looking at a saved copy"), path).toBeVisible();
+  }
+});
+
+test("the operator app keeps its last answers on the phone and says they are old, and no other page does", async ({ page, context }) => {
+  await page.goto("/mitra");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload(); // from here on the worker answers for the page
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open("sinchai-data-v3")).keys()).filter((k) => k.url.includes("/api/bookings")).length)).toBe(1);
+  await expect(page.getByText("पिछला डेटा दिखा रहे हैं")).toHaveCount(0);
+  await context.setOffline(true);
+  await expect(page.getByText("इंटरनेट नहीं है: पिछला डेटा दिखा रहे हैं")).toBeVisible();
+  await context.setOffline(false);
+  await context.route("**/api/**", (r) => r.abort()); // the network is there, the server is not
+  await expect(page.getByText("सर्वर जवाब नहीं दे रहा: पिछला डेटा दिखा रहे हैं")).toBeVisible({ timeout: 10_000 });
+  const old = await page.evaluate(async () => (await fetch("/api/bookings", { headers: { "X-Village": document.cookie.match(/village=(\w+)/)![1] } })).headers.get("X-Saved"));
+  expect(old).toBe("1");
+  await context.unroute("**/api/**");
+  await expect(page.getByText("पिछला डेटा दिखा रहे हैं")).toHaveCount(0, { timeout: 10_000 });
+  expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map((r) => new URL(r.scope).pathname))).toEqual(["/mitra"]);
+  await page.goto("/twin");
+  expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull();
+});
 
 test("every button on every page can be pressed twice", async ({ page, request }) => {
   test.setTimeout(420_000);
@@ -301,6 +523,14 @@ test("every button on every page can be pressed twice", async ({ page, request }
 
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
+  test("the cloud is shown as its end picture at once", async ({ page, request }) => {
+    await request.post("/api/demo/reset");
+    await page.goto("/twin");
+    await page.getByRole("button", { name: "Go to the cloud" }).click();
+    await expect(page.getByTestId("cloud").locator("[data-done=true]")).toBeVisible({ timeout: 40_000 });
+    await expect(page.getByTestId("cloud").locator("svg text").filter({ hasText: /\d+:\d\d [ap]m/ })).toBeInViewport({ timeout: 2_000 });
+    await request.post("/api/demo/reset");
+  });
   test("story shows its content without animation", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Ride-sharing for solar pumps." })).toBeVisible();
