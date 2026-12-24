@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { Ask } from "@/components/Ask";
 import { OPERATOR_TOKEN, postJSON, useApi } from "@/lib/api";
 
 type Booking = { id: string; pump_id: string; farmer_id: string; farmer: string; tenant: boolean; crop: string | null; slot_start: string | null; slot_end: string | null; m3: number; m3_delivered: number; price_rs: number; status: string; paid: boolean; channel: string };
@@ -14,8 +15,8 @@ type SoilRes = { taw_mm_per_m: number; taw_basis: string; texture_hi: string | n
 type Diag = { step?: number; of?: number; instruction_en: string; instruction_hi: string | null; done: boolean };
 
 const T = {
-  hi: { today: "आज", cash: "पैसा", alerts: "अलर्ट", fix: "मरम्मत", water: "पानी", collect: "नकद लिया", paid: "भुगतान हो गया", noSlot: "आज समय नहीं", confirm: "पक्का करें", cancel: "रहने दें", code: "कोड", due: "बाकी", got: "जमा", share: "आपका हिस्सा", offline: "इंटरनेट नहीं है: पिछला डेटा दिखा रहे हैं", nofault: "ड्राइव ठीक चल रहा है", start: "मरम्मत शुरू करें", next: "हो गया, आगे", reset: "ड्राइव रीसेट करें", budget: "भूजल बजट", fault: "फ़ॉल्ट", m3: "घन मीटर", rs: "₹", tenant: "बटाईदार", lang: "English", issues: "शिकायतें", harvest: "आधा अभी, बाकी फ़सल के बाद", later: "फ़सल के बाद", soil: "मिट्टी", scan: "नमूना कार्ड पढ़ें", upload: "कार्ड की फ़ोटो लें", farmerPick: "किसान", useCard: "खेत पर लागू करें", applied: "लागू हो गया", water_every: "पानी तब दें जब इतना सूखे", manual: "फ़ोटो नहीं पढ़ी जा सकी: मान हाथ से भरें", board: "पंप पर लगाने का बोर्ड छापें", stop: "मशीन रोकें", held: "मशीन रुकी है", heldSince: "{at} से रुकी है।", heldNote: "अपने आप नहीं चलेगी, अगले किसान के लिए भी नहीं। जिनका पानी बाकी है, उन्हें फ़ोन कर दिया है।", again: "फिर चालू करें", againAsk: "क्या सब लोग मशीन से दूर हैं और ढक्कन बंद है?", againYes: "हाँ, चालू करें" },
-  en: { today: "Today", cash: "Cash", alerts: "Alerts", fix: "Repair", water: "water", collect: "Cash received", paid: "Paid", noSlot: "no slot today", confirm: "Confirm", cancel: "Cancel", code: "Code", due: "Due", got: "Collected", share: "Your share", offline: "Offline: showing the last saved data", nofault: "Drive is running normally", start: "Start the guided fix", next: "Done, next", reset: "Reset the drive", budget: "Groundwater budget", fault: "Fault", m3: "m³", rs: "₹", tenant: "tenant", lang: "हिंदी", issues: "Complaints", harvest: "Half now, rest after harvest", later: "after harvest", soil: "Soil", scan: "Read the sample card", upload: "Photograph a card", farmerPick: "Farmer", useCard: "Apply to the plot", applied: "Applied", water_every: "Water when the root zone has dried by", manual: "Photo could not be read: type the values", board: "Print the board for the pump house", stop: "Stop the machine", held: "The machine is stopped", heldSince: "Stopped since {at}.", heldNote: "It will not start by itself, not even for the next farmer. Whoever is waiting for water has been called.", again: "Start it again", againAsk: "Is everybody away from the machine and the cover closed?", againYes: "Yes, start it" },
+  hi: { today: "आज", cash: "पैसा", alerts: "अलर्ट", fix: "मरम्मत", water: "पानी", collect: "नकद लिया", paid: "भुगतान हो गया", noSlot: "आज समय नहीं", confirm: "पक्का करें", cancel: "रहने दें", code: "कोड", due: "बाकी", got: "जमा", share: "आपका हिस्सा", offline: "इंटरनेट नहीं है: पिछला डेटा दिखा रहे हैं", nofault: "ड्राइव ठीक चल रहा है", start: "मरम्मत शुरू करें", next: "हो गया, आगे", reset: "ड्राइव रीसेट करें", budget: "भूजल बजट", fault: "फ़ॉल्ट", m3: "घन मीटर", rs: "₹", tenant: "बटाईदार", lang: "English", issues: "शिकायतें", harvest: "आधा अभी, बाकी फ़सल के बाद", later: "फ़सल के बाद", soil: "मिट्टी", scan: "नमूना कार्ड पढ़ें", upload: "कार्ड की फ़ोटो लें", farmerPick: "किसान", useCard: "खेत पर लागू करें", applied: "लागू हो गया", water_every: "पानी तब दें जब इतना सूखे", manual: "फ़ोटो नहीं पढ़ी जा सकी: मान हाथ से भरें", board: "पंप पर लगाने का बोर्ड छापें", stop: "मशीन रोकें", held: "मशीन रुकी है", heldSince: "{at} से रुकी है।", heldNote: "अपने आप नहीं चलेगी, अगले किसान के लिए भी नहीं। जिनका पानी बाकी है, उन्हें फ़ोन कर दिया है।", again: "फिर चालू करें", againAsk: "क्या सब लोग मशीन से दूर हैं और ढक्कन बंद है?", againYes: "हाँ, चालू करें", missed: "बात मशीन तक नहीं पहुँची। पंप का लाल बटन दबाएँ।" },
+  en: { today: "Today", cash: "Cash", alerts: "Alerts", fix: "Repair", water: "water", collect: "Cash received", paid: "Paid", noSlot: "no slot today", confirm: "Confirm", cancel: "Cancel", code: "Code", due: "Due", got: "Collected", share: "Your share", offline: "Offline: showing the last saved data", nofault: "Drive is running normally", start: "Start the guided fix", next: "Done, next", reset: "Reset the drive", budget: "Groundwater budget", fault: "Fault", m3: "m³", rs: "₹", tenant: "tenant", lang: "हिंदी", issues: "Complaints", harvest: "Half now, rest after harvest", later: "after harvest", soil: "Soil", scan: "Read the sample card", upload: "Photograph a card", farmerPick: "Farmer", useCard: "Apply to the plot", applied: "Applied", water_every: "Water when the root zone has dried by", manual: "Photo could not be read: type the values", board: "Print the board for the pump house", stop: "Stop the machine", held: "The machine is stopped", heldSince: "Stopped since {at}.", heldNote: "It will not start by itself, not even for the next farmer. Whoever is waiting for water has been called.", again: "Start it again", againAsk: "Is everybody away from the machine and the cover closed?", againYes: "Yes, start it", missed: "The machine did not get this. Press the red button at the pump." },
 };
 
 const CROP_HI: Record<string, string> = { wheat: "गेहूँ", maize: "मक्का", paddy: "धान", potato: "आलू", veg_summer: "सब्ज़ी", fallow: "परती" };
@@ -51,6 +52,7 @@ export default function MitraPage() {
   const [offer, setOffer] = useState<Offer | null>(null);
   const [askStart, setAskStart] = useState(false);
   const [sending, setSending] = useState(false);
+  const [missed, setMissed] = useState(false);
   const [laterNote, setLaterNote] = useState<Record<string, string>>({});
   const [soilFarmer, setSoilFarmer] = useState("H01");
   const [card, setCard] = useState<Record<string, number | string | null> | null>(null);
@@ -121,13 +123,14 @@ export default function MitraPage() {
   };
   const machine = async (what: "stop" | "reset") => {
     setSending(true);
+    setMissed(false);
     try {
       await postJSON(`/api/drive/${what}`);
-      setAskStart(false);
       await reloadDrive();
     } catch {
-      /* the banner above says that the server is away; the button stays where it is */
+      setMissed(true); // the button at the pump works without any network
     } finally {
+      setAskStart(false);
       setSending(false);
     }
   };
@@ -138,15 +141,15 @@ export default function MitraPage() {
   ];
 
   return (
-    <div className="mitra min-h-dvh md:bg-[#d9d2c1] md:py-6" lang={lang}>
-    <div className="relative mx-auto min-h-dvh max-w-md bg-paper pb-24 md:min-h-[860px] md:overflow-hidden md:rounded-[32px] md:shadow-2xl">
+    <div className="mitra min-h-dvh md:bg-paper-2 md:py-6" lang={lang}>
+    <div className="relative mx-auto min-h-dvh max-w-md bg-paper pb-44 md:min-h-[860px] md:overflow-hidden md:rounded-[32px] md:shadow-2xl">
       <header className="sticky top-0 z-10 flex items-center justify-between border-b border-ink/10 bg-paper/95 px-4 py-3 backdrop-blur">
         <div>
           <h1 className="deva text-[20px] font-semibold leading-tight">{lang === "hi" ? "सौर मित्र" : "Saur Mitra"}</h1>
-          <div className="text-[13px] text-[#3d4a43]">Pump P1 · Sunita Kumari</div>
+          <div className="text-[13px] text-fog">Pump P1 · Sunita Kumari</div>
         </div>
         <div className="flex items-center gap-2">
-          <span className={`rounded-full px-2.5 py-1 text-[13px] font-medium ${drive?.fault || drive?.held ? "bg-fault text-white" : "bg-[#14652a] text-white"}`}>
+          <span className={`rounded-full px-2.5 py-1 text-[13px] font-medium ${drive?.fault || drive?.held ? "bg-fault text-white" : "bg-leaf-ink text-white"}`}>
             {drive?.held ? "STOP" : drive?.fault ? drive.fault : drive?.state === "operation_enabled" ? `${drive.freq_hz.toFixed(0)} Hz` : "RDY"}
           </span>
           <button onClick={() => setLang(lang === "hi" ? "en" : "hi")} className="rounded-full border border-ink/20 px-3 py-1.5 text-[13px]">
@@ -161,7 +164,7 @@ export default function MitraPage() {
           const clock = snap?.clock ?? "";
           const now = (bookings ?? []).find((b) => b.slot_start && b.slot_end && b.slot_start <= clock && clock < b.slot_end);
           return (
-            <section aria-live="polite" className="overflow-hidden rounded-2xl bg-[#1d6478] p-4 text-white">
+            <section aria-live="polite" className="overflow-hidden rounded-2xl bg-water-ink p-4 text-white">
               <div className="deva text-[13px] opacity-80">{lang === "hi" ? "अभी चल रहा है" : "Running now"} · <span className="num">{clock}</span></div>
               <div className="deva mt-1 text-[20px] font-semibold">{now ? now.farmer : lang === "hi" ? "चक्की / बैटरी" : "Mill / batteries"}</div>
               <div className="num mt-2 flex gap-4 text-[15px]"><span>{drive.freq_hz.toFixed(0)} Hz</span><span>{drive.power_kw.toFixed(2)} kW</span>{now && <span>{now.m3_delivered.toFixed(0)}/{now.m3.toFixed(0)} {t.m3}</span>}</div>
@@ -170,51 +173,37 @@ export default function MitraPage() {
                   <div className="h-full rounded-full bg-white transition-[width] duration-700" style={{ width: `${Math.min(100, (now.m3_delivered / Math.max(1, now.m3)) * 100)}%` }} />
                 </div>
               )}
-              <button onClick={() => machine("stop")} disabled={sending} className="deva mt-4 min-h-14 w-full rounded-xl bg-fault text-[18px] font-semibold text-white disabled:opacity-60">
-                {t.stop}
-              </button>
             </section>
           );
         })()}
         {tab === "today" && drive?.held && (
-          <section aria-live="assertive" className="rounded-2xl border-2 border-fault bg-[#fffcf4] p-4">
+          <section aria-live="assertive" className="rounded-2xl border-2 border-fault bg-night-2 p-4">
             <h2 className="deva text-[20px] font-semibold text-fault">{t.held}</h2>
             <p className="deva mt-1 text-[15px]">
               {drive.stood_since && <b className="font-semibold">{t.heldSince.replace("{at}", drive.stood_since)} </b>}
               {t.heldNote}
             </p>
-            {askStart ? (
-              <div className="mt-4">
-                <p className="deva text-[17px] font-semibold">{t.againAsk}</p>
-                <div className="mt-3 grid grid-cols-2 gap-3">
-                  <button onClick={() => setAskStart(false)} className="deva min-h-12 rounded-xl border border-ink/20 text-[16px]">{t.cancel}</button>
-                  <button onClick={() => machine("reset")} disabled={sending} className="deva min-h-12 rounded-xl bg-[#14652a] text-[16px] font-semibold text-white disabled:opacity-60">{t.againYes}</button>
-                </div>
-              </div>
-            ) : (
-              <button onClick={() => setAskStart(true)} className="deva mt-4 min-h-12 w-full rounded-xl bg-ink text-[17px] font-semibold text-paper">{t.again}</button>
-            )}
           </section>
         )}
         {tab === "today" &&
           (bookings ?? []).map((b) => (
-            <article key={b.id} className="rounded-2xl border border-ink/15 bg-[#fffcf4] bg-[repeating-linear-gradient(0deg,transparent_0_27px,rgba(20,40,30,.06)_27px_28px)] p-4">
+            <article key={b.id} className="rounded-2xl border border-soil bg-night-2 p-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <div className="deva text-[18px] font-semibold">{b.farmer}</div>
-                  <div className="text-[13px] text-[#3d4a43]">
+                  <div className="text-[13px] text-fog">
                     {lang === "hi" ? CROP_HI[b.crop ?? ""] ?? b.crop : b.crop} {b.tenant ? `· ${t.tenant}` : ""} · {lang === "hi" ? CHANNEL_HI[b.channel] ?? b.channel : b.channel}
                   </div>
                 </div>
-                <div className="num text-right text-[22px] font-semibold text-[#1d6478]">{b.slot_start ? `${b.slot_start}–${b.slot_end}` : <span className="deva text-[14px] opacity-60">{t.noSlot}</span>}</div>
+                <div className="num text-right text-[22px] font-semibold text-water-ink">{b.slot_start ? `${b.slot_start}–${b.slot_end}` : <span className="deva text-[14px] opacity-60">{t.noSlot}</span>}</div>
               </div>
               <div className="num mt-2 flex items-center gap-4 text-[15px]">
-                <span className="flex items-center gap-1 text-[#1d6478]"><Icon d={ICON.drop} className="h-4 w-4" /> <span className="text-ink">{b.m3_delivered.toFixed(0)}/{b.m3.toFixed(0)} {t.m3}</span></span>
+                <span className="flex items-center gap-1 text-water-ink"><Icon d={ICON.drop} className="h-4 w-4" /> <span className="text-ink">{b.m3_delivered.toFixed(0)}/{b.m3.toFixed(0)} {t.m3}</span></span>
                 <span>₹{b.price_rs.toFixed(0)}</span>
               </div>
               <div className="mt-3">
                 {b.paid ? (
-                  <div className="deva rounded-xl bg-[#e3f3e6] px-3 py-2.5 text-[15px] font-medium text-[#1d6b30]">
+                  <div className="deva rounded-xl bg-leaf/20 px-3 py-2.5 text-[15px] font-medium text-leaf-ink">
                     ✓ {t.paid}
                     {codes[b.id] && <span className="num ml-2">{t.code} {codes[b.id]}</span>}
                     {laterNote[b.id] && <span className="num ml-2 text-[13px] opacity-80">· {t.later} {laterNote[b.id]}</span>}
@@ -235,7 +224,7 @@ export default function MitraPage() {
               [t.due, cashBook.due_rs],
               [t.share, cashBook.saur_mitra_share_rs],
             ].map(([k, v]) => (
-              <div key={k as string} className="rounded-2xl border border-ink/15 bg-[#fffcf4] p-4">
+              <div key={k as string} className="rounded-2xl border border-soil bg-night-2 p-4">
                 <div className="deva text-[14px] opacity-70">{k}</div>
                 <div className="num text-[30px] font-semibold">₹{Number(v).toLocaleString("en-IN")}</div>
               </div>
@@ -246,12 +235,12 @@ export default function MitraPage() {
         {tab === "alerts" && (
           <section className="flex flex-col gap-3">
             {alerts.map((a) => (
-              <div key={a.k} className={`deva rounded-2xl p-4 text-[16px] ${a.red ? "bg-fault text-white" : "border border-ink/15 bg-[#fffcf4]"}`}>{a.text}</div>
+              <div key={a.k} className={`deva rounded-2xl p-4 text-[16px] ${a.red ? "bg-fault text-white" : "border border-soil bg-night-2"}`}>{a.text}</div>
             ))}
-            <Link href="/board" className="deva flex min-h-12 items-center justify-between rounded-2xl border border-ink/15 bg-[#fffcf4] px-4 text-[16px] font-medium">{t.board} <span aria-hidden>→</span></Link>
+            <Link href="/board" className="deva flex min-h-12 items-center justify-between rounded-2xl border border-soil bg-night-2 px-4 text-[16px] font-medium">{t.board} <span aria-hidden>→</span></Link>
             <h2 className="deva mt-2 text-[15px] font-semibold">{t.issues}</h2>
             {(issues ?? []).map((i) => (
-              <div key={i.id} className="deva rounded-xl border border-ink/15 bg-[#fffcf4] p-3 text-[14px]">
+              <div key={i.id} className="deva rounded-xl border border-soil bg-night-2 p-3 text-[14px]">
                 <span className="num opacity-60">#{i.id} {i.at.slice(11, 16)}</span> {i.kind}: {i.note}
               </div>
             ))}
@@ -259,7 +248,7 @@ export default function MitraPage() {
         )}
 
         {tab === "soil" && (
-          <section className="flex flex-col gap-3 rounded-2xl border border-ink/15 bg-[#fffcf4] p-5">
+          <section className="flex flex-col gap-3 rounded-2xl border border-soil bg-night-2 p-5">
             <label className="deva flex items-center justify-between gap-3 text-[15px]">
               {t.farmerPick}
               <select value={soilFarmer} onChange={(e) => setSoilFarmer(e.target.value)} className="min-h-11 flex-1 rounded-xl border border-ink/20 bg-paper px-3">
@@ -286,14 +275,14 @@ export default function MitraPage() {
                       className="num min-h-10 rounded-lg border border-ink/20 bg-paper px-2 text-[15px]" />
                   </label>
                 ))}
-                <button onClick={applyCard} className="deva col-span-2 mt-1 min-h-12 rounded-xl bg-[#1d6478] text-[16px] font-semibold text-white">{t.useCard}</button>
+                <button onClick={applyCard} className="deva col-span-2 mt-1 min-h-12 rounded-xl bg-water-ink text-[16px] font-semibold text-white">{t.useCard}</button>
               </div>
             )}
             {soil && (
-              <div role="status" className="rounded-xl bg-[#e8f1f6] p-3">
+              <div role="status" className="rounded-xl bg-water/15 p-3">
                 <p className="deva text-[16px]">{soil.texture_hi ?? soil.card.texture ?? "–"} · {t.water_every} <span className="num font-semibold">{soil.irrigate_when_depleted_mm} mm</span> <span className="num text-[13px] opacity-70">(पहले {soil.default_irrigate_when_depleted_mm})</span></p>
                 <p className="mt-1 text-[13px] opacity-70">{soil.taw_basis} · TAW {soil.taw_mm_per_m} mm/m · pH {soil.ph_class ?? "–"} · OC {soil.ratings.oc_pct ?? "–"} · N {soil.ratings.n_kg_ha ?? "–"}</p>
-                {soil.flags.map((f) => <p key={f.en} className="deva mt-1 text-[14px] text-[#8a4b00]">{lang === "hi" ? f.hi : f.en}</p>)}
+                {soil.flags.map((f) => <p key={f.en} className="deva mt-1 text-[14px] text-sun-ink">{lang === "hi" ? f.hi : f.en}</p>)}
                 <p className="deva mt-1 text-[13px] opacity-70">{lang === "hi" ? "खाद की सलाह: भारत-विस्तार 155261" : "Fertiliser advice: Bharat-VISTAAR 155261"}</p>
               </div>
             )}
@@ -301,7 +290,7 @@ export default function MitraPage() {
         )}
 
         {tab === "fix" && (
-          <section className="rounded-2xl border border-ink/15 bg-[#fffcf4] p-5">
+          <section className="rounded-2xl border border-soil bg-night-2 p-5">
             {!drive?.fault && !diag && <p className="deva text-[17px]">{t.nofault}</p>}
             {drive?.fault && !diag && (
               <>
@@ -322,7 +311,7 @@ export default function MitraPage() {
                       await postJSON("/api/agents/copilot", { text: "haan", session_id: "mitra" });
                       setDiag(null);
                     }}
-                    className="deva min-h-12 rounded-xl bg-[#1d8a37] text-[17px] font-semibold text-white"
+                    className="deva min-h-12 rounded-xl bg-leaf-ink text-[17px] font-semibold text-white"
                   >
                     {t.reset}
                   </button>
@@ -334,26 +323,40 @@ export default function MitraPage() {
       </main>
 
       {confirm && (
-        <div role="dialog" aria-modal="true" aria-labelledby="cfm" className="fixed inset-0 z-20 flex items-end bg-black/40 p-4 sm:items-center sm:justify-center">
-          <div className="w-full max-w-md rounded-2xl bg-paper p-5">
-            <p id="cfm" className="deva text-[19px]">
-              {lang === "hi" ? `${confirm.farmer} से ₹${confirm.price_rs.toFixed(0)} नकद लिया?` : `Received ₹${confirm.price_rs.toFixed(0)} cash from ${confirm.farmer}?`}
-            </p>
-            {offer?.eligible && (
-              <button onClick={() => payLater(confirm)} className="deva mt-4 min-h-12 w-full rounded-xl border-2 border-[#1d6478] text-[16px] font-semibold text-[#1d6478]">
-                {t.harvest}: ₹{offer.pay_now_rs.toFixed(0)} + ₹{(offer.after_harvest_rs + offer.fee_rs).toFixed(0)} {offer.due ? `${offer.due.slice(8, 10)}/${offer.due.slice(5, 7)}` : ""}
-              </button>
-            )}
-            {offer && !offer.eligible && <p className="deva mt-3 text-[13px] opacity-70">{lang === "hi" ? offer.reason_hi : offer.reason_en}</p>}
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <button onClick={() => setConfirm(null)} className="deva min-h-12 rounded-xl border border-ink/20 text-[16px]">{t.cancel}</button>
-              <button onClick={() => collect(confirm)} className="deva min-h-12 rounded-xl bg-ink text-[16px] font-semibold text-paper">{t.confirm}</button>
-            </div>
+        <Ask lang={lang} onClose={() => setConfirm(null)}
+          title={<span className="deva">{lang === "hi" ? `${confirm.farmer} से ₹${confirm.price_rs.toFixed(0)} नकद लिया?` : `Received ₹${confirm.price_rs.toFixed(0)} cash from ${confirm.farmer}?`}</span>}>
+          {offer?.eligible && (
+            <button onClick={() => payLater(confirm)} className="deva mt-4 min-h-12 w-full rounded-xl border-2 border-water-ink text-[16px] font-semibold text-water-ink">
+              {t.harvest}: ₹{offer.pay_now_rs.toFixed(0)} + ₹{(offer.after_harvest_rs + offer.fee_rs).toFixed(0)} {offer.due ? `${offer.due.slice(8, 10)}/${offer.due.slice(5, 7)}` : ""}
+            </button>
+          )}
+          {offer && !offer.eligible && <p className="deva mt-3 text-[14px] text-fog">{lang === "hi" ? offer.reason_hi : offer.reason_en}</p>}
+          <div className="mt-5 grid grid-cols-2 gap-3">
+            <button onClick={() => setConfirm(null)} className="deva min-h-12 rounded-xl border border-ink/20 text-[16px]">{t.cancel}</button>
+            <button onClick={() => collect(confirm)} className="deva min-h-12 rounded-xl bg-ink text-[16px] font-semibold text-paper">{t.confirm}</button>
           </div>
-        </div>
+        </Ask>
+      )}
+      {askStart && (
+        <Ask lang={lang} title={<span className="deva">{t.againAsk}</span>} onClose={() => setAskStart(false)}>
+          <div className="mt-5 grid grid-cols-2 gap-3">
+            <button onClick={() => setAskStart(false)} className="deva min-h-12 rounded-xl border border-ink/20 text-[16px]">{t.cancel}</button>
+            <button onClick={() => machine("reset")} disabled={sending} className="deva min-h-12 rounded-xl bg-leaf-ink text-[16px] font-semibold text-white disabled:opacity-60">{t.againYes}</button>
+          </div>
+        </Ask>
       )}
 
-      <nav aria-label="Saur Mitra" className="fixed inset-x-0 bottom-0 mx-auto grid max-w-md grid-cols-5 border-t border-ink/10 bg-paper md:absolute">
+      {/* The way to stop the machine is on every tab, in the same place. */}
+      <div className="fixed inset-x-0 bottom-0 mx-auto max-w-md border-t border-ink/10 bg-paper md:absolute">
+        {missed && <p role="alert" className="deva px-4 pt-3 text-[15px] font-semibold text-fault">{t.missed}</p>}
+        <div className="px-4 py-2.5">
+          {drive?.held ? (
+            <button onClick={() => setAskStart(true)} className="deva min-h-14 w-full rounded-xl bg-ink text-[18px] font-semibold text-paper">{t.again}</button>
+          ) : (
+            <button onClick={() => machine("stop")} disabled={sending} className="deva min-h-14 w-full rounded-xl bg-fault text-[18px] font-semibold text-white disabled:opacity-60">{t.stop}</button>
+          )}
+        </div>
+        <nav aria-label="Saur Mitra" className="grid grid-cols-5 border-t border-ink/10">
         {([
           ["today", ICON.today, t.today],
           ["cash", ICON.cash, t.cash],
@@ -361,13 +364,14 @@ export default function MitraPage() {
           ["fix", ICON.fix, t.fix],
           ["soil", ICON.soil, t.soil],
         ] as const).map(([k, icon, label]) => (
-          <button key={k} onClick={() => setTab(k)} aria-current={tab === k ? "page" : undefined} className={`deva flex min-h-16 flex-col items-center justify-center gap-0.5 text-[13px] ${tab === k ? "font-semibold text-ink" : "text-[#3d4a43]"}`}>
+          <button key={k} onClick={() => setTab(k)} aria-current={tab === k ? "page" : undefined} className={`deva flex min-h-16 flex-col items-center justify-center gap-0.5 text-[13px] ${tab === k ? "font-semibold text-ink" : "text-fog"}`}>
             <Icon d={icon} className="h-6 w-6" />
             {label}
             {k === "alerts" && alerts.some((a) => a.red) && <span className="sr-only">(needs attention)</span>}
           </button>
-        ))}
-      </nav>
+          ))}
+        </nav>
+      </div>
       <Link href="/twin" className="sr-only focus:not-sr-only">Dashboard</Link>
     </div>
     </div>

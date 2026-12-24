@@ -6,6 +6,7 @@ import pytest
 from sinchai_devices.adapter import InProcessAltivar
 from sinchai_devices.altivar_model import AltivarModel
 from sinchai_edge.controller import EdgeController, MemoryUplink, unlock_code
+from sinchai_edge.signing import sign_command, sign_plan
 
 SECRET = b"test-secret"
 
@@ -28,7 +29,7 @@ def setup(tmp_path=None, pv=4.0, m3=10.0, budget=100.0, paid=False):
          "paid": paid},
         {"start": "2024-12-10T11:00", "end": "2024-12-10T12:00", "kind": "mill"},
     ]}
-    ec.receive_plan(plan)
+    ec.receive_plan(sign_plan(SECRET, plan))
     return ec, model, up, clk
 
 
@@ -62,12 +63,14 @@ def test_offline_operation_buffers_and_flushes(tmp_path):
     up.connected = False
     run(ec, clk, 30)
     assert ec.delivered_m3["B1"] > 7.0
-    assert len(ec.outbox) > 10 and not any(t.endswith("event") and p.get("type") == "slot_completed"
-                                           for t, p in up.sent)
+    assert {p["type"] for _, p in ec.outbox} >= {"slot_started", "slot_completed"} and 29 <= len(ec.readings) <= 31
+    assert not any(p.get("type") == "slot_completed" for _, p in up.sent)
     up.connected = True
     ec.flush()
-    assert len(ec.outbox) == 0
+    assert len(ec.outbox) == len(ec.readings) == 0
     assert any(p.get("type") == "slot_completed" for _, p in up.sent)
+    kept = [p for t, p in up.sent if t.endswith("telemetry")]
+    assert len(kept) >= 29 and all(p["stored"] for p in kept) and len({p["ts"][:16] for p in kept}) == len(kept)
 
 
 def test_plan_survives_restart(tmp_path):
@@ -107,15 +110,15 @@ def test_a_reset_before_the_controller_has_seen_the_fault_still_clears_it():
 
 def test_older_plan_version_ignored():
     ec, model, up, clk = setup()
-    ec.receive_plan({"pump_id": "P1", "version": 0, "budget_remaining_m3": 1, "slots": []})
+    ec.receive_plan(sign_plan(SECRET, {"pump_id": "P1", "version": 0, "budget_remaining_m3": 1, "slots": []}))
     assert ec.plan.version == 1
 
 
 def _two_slot_plan(version=1, m3=20.0):
-    return {"pump_id": "P1", "version": version, "budget_remaining_m3": 100.0, "slots": [
+    return sign_plan(SECRET, {"pump_id": "P1", "version": version, "budget_remaining_m3": 100.0, "slots": [
         {"start": "2024-12-10T10:00", "end": "2024-12-10T10:30", "kind": "water", "booking_id": "B1", "m3": m3, "paid": True},
         {"start": "2024-12-10T10:30", "end": "2024-12-10T11:00", "kind": "water", "booking_id": "B1", "m3": m3, "paid": True},
-        {"start": "2024-12-10T11:00", "end": "2024-12-10T11:30", "kind": "water", "booking_id": "B1", "m3": m3, "paid": True}]}
+        {"start": "2024-12-10T11:00", "end": "2024-12-10T11:30", "kind": "water", "booking_id": "B1", "m3": m3, "paid": True}]})
 
 
 def test_back_to_back_slots_of_one_farmer_are_one_run(tmp_path):
@@ -148,15 +151,15 @@ def test_restart_in_mid_run_keeps_the_start_time_and_the_energy(tmp_path):
 def test_messages_wait_for_the_control_loop_and_a_bad_one_is_skipped(capsys, tmp_path):
     from queue import SimpleQueue
 
-    from sinchai_edge.run import commands, serve
+    from sinchai_edge.run import serve
 
     ec, _, _, clk = setup(tmp_path)
     inbox: SimpleQueue = SimpleQueue()
-    on_cmd = commands(ec, lambda: clk.t)
+    on_cmd = lambda msg: ec.command(msg, clk.t)  # noqa: E731
     for msg in ({"type": "unlock"}, None, {"type": "no such thing"}, {"type": "stop"}):
         inbox.put((on_cmd, msg))
     serve(inbox, 0.05)
     assert ec.held and capsys.readouterr().out.count("ignored a message") == 2
-    inbox.put((on_cmd, {"type": "reset_fault"}))
+    inbox.put((on_cmd, sign_command(SECRET, "P1", "reset_fault", ec.stop_n)))
     serve(inbox, 0.05)
     assert not ec.held

@@ -7,10 +7,10 @@ from sinchai_rasid.reports import claim_pack, summarise, to_csv, write_pdf
 from sinchai_schemas import constants as C
 
 
-def _r(i, m3=30.0, kwh=3.7, meter=None, hour=10):
+def _r(i, m3=30.0, kwh=3.7, meter=None, drive=None, hour=10):
     return make_water_receipt(f"R{i}", f"B{i}", "P1", f"plot{i}", f"F{i % 7}", i % 2 == 0,
                               f"2024-12-{1 + i % 28:02d}T{hour:02d}:00", f"2024-12-{1 + i % 28:02d}T{hour + 1:02d}:00",
-                              kwh, m3, 3.0, m3_meter=meter)
+                              kwh, m3, 3.0, m3_meter=meter, m3_drive=drive)
 
 
 def test_diesel_and_co2_from_constants():
@@ -58,12 +58,13 @@ def test_audit_rules():
     rs = [_r(i) for i in range(60)]
     rs.append(_r(100, m3=200.0, kwh=1.0))  # impossible water
     rs.append(_r(101, m3=20.0, kwh=0.0))  # water without energy
-    rs.append(_r(102, m3=30.0, kwh=3.7, meter=15.0))  # meter disagreement
+    rs.append(_r(102, m3=15.0, kwh=3.7, meter=15.0, drive=30.0))  # meter disagreement
+    rs.append(_r(103, m3=30.0, kwh=3.7, meter=30.0, drive=29.1))  # as far apart as two good meters may be
     f = audit(rs, pump_energy_slots=[("2024-12-05T15:00", 2.0)])
     rules = {(x.rule, x.receipt_id) for x in f}
     assert ("R1", "R100") in rules
     assert ("R3", "R101") in rules
-    assert ("R4", "R102") in rules
+    assert [r for rule, r in rules if rule == "R4"] == ["R102"]
     assert any(x.rule == "R2" for x in f)
 
 

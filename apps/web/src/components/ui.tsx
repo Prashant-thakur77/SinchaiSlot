@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Fold } from "@/components/Fold";
 
 export type Source = "real" | "simulated" | "published" | "assumption" | "model";
 
@@ -55,7 +56,8 @@ export function Stat({
   );
 }
 
-export function Panel({ title, right, children, className = "", id }: { title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; id?: string }) {
+export function Panel({ title, right, children, className = "", id, fold = false }: { title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; id?: string; fold?: boolean }) {
+  if (fold) return <Fold id={id} title={title} right={right} className={className}>{children}</Fold>;
   return (
     <section id={id} className={`min-w-0 scroll-mt-24 rounded-[20px] border border-soil bg-night-2 ${className}`}>
       {(title || right) && (
@@ -141,7 +143,7 @@ export function Roll({ value, className = "" }: { value: string; className?: str
 /** One readout in an instrument strip: label, rolling value, unit; no card around it. */
 export function Readout({ label, value, unit, tone = "text-ink", sub, source }: { label: ReactNode; value: string; unit?: string; tone?: string; sub?: ReactNode; source?: Source }) {
   return (
-    <div className="min-w-0 px-4 py-3 first:pl-0">
+    <div className="min-w-0 px-4 py-3 first:pl-0 max-sm:px-0">
       <div className="flex items-center gap-2 text-[13px] text-mist">{label}{source && <SourceTag kind={source} />}</div>
       <div className={`mt-1.5 flex items-baseline gap-1 font-medium text-[28px] leading-none md:text-[34px] ${tone}`}>
         <Roll value={value} />

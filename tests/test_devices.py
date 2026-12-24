@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import socket
 import threading
 import time
@@ -114,33 +115,41 @@ def _free_port():
     return p
 
 
-def test_modbus_tcp_end_to_end():
-    from pymodbus.server import StartAsyncTcpServer
-    from sinchai_devices.sim_server import SIM_CTRL_FAULT, build_device
+@contextlib.contextmanager
+def modbus_drive(**model):
+    """The simulated drive behind a real Modbus TCP port, and an adapter connected to it."""
+    from pymodbus.server import ModbusTcpServer
+    from sinchai_devices.sim_server import build_device
 
-    port = _free_port()
-    model = AltivarModel(pv_kw=lambda t: 4.0)
-    dev = build_device(model)
-    loop = asyncio.new_event_loop()
+    port, m = _free_port(), AltivarModel(**{"pv_kw": lambda t: 4.0, **model})
+    loop, up, ended = asyncio.new_event_loop(), threading.Event(), None
 
-    def run():
-        asyncio.set_event_loop(loop)
-        loop.run_until_complete(StartAsyncTcpServer(context=dev, address=("127.0.0.1", port)))
+    async def main():
+        nonlocal ended
+        server, ended = ModbusTcpServer(build_device(m), address=("127.0.0.1", port)), asyncio.Event()
+        await server.serve_forever(background=True)
+        up.set()
+        await ended.wait()
+        await server.shutdown()
 
-    th = threading.Thread(target=run, daemon=True)
+    th = threading.Thread(target=lambda: loop.run_until_complete(main()), daemon=True)
     th.start()
-    for _ in range(50):
-        try:
-            a = AltivarModbusAdapter("127.0.0.1", port=port)
-            break
-        except ConnectionError:
-            time.sleep(0.1)
-    a.start(50)
-    time.sleep(0.3)
-    t = a.read_telemetry()
-    assert t.state == "operation_enabled"
-    a.client.write_register(SIM_CTRL_FAULT, M.faults()["OLF"].lft_value, device_id=1)
-    t = a.read_telemetry()
-    assert t.fault == "OLF"
-    a.close()
-    loop.call_soon_threadsafe(loop.stop)
+    assert up.wait(10)
+    a = AltivarModbusAdapter("127.0.0.1", port=port)
+    try:
+        yield a, m
+    finally:
+        a.close()
+        loop.call_soon_threadsafe(ended.set)
+        th.join(10)
+
+
+def test_modbus_tcp_end_to_end():
+    from sinchai_devices.sim_server import SIM_CTRL_FAULT
+
+    with modbus_drive() as (a, _):
+        a.start(50)
+        time.sleep(0.3)
+        assert a.read_telemetry().state == "operation_enabled"
+        a.client.write_register(SIM_CTRL_FAULT, M.faults()["OLF"].lft_value, device_id=1)
+        assert a.read_telemetry().fault == "OLF"

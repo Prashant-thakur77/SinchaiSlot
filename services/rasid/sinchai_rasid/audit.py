@@ -95,8 +95,8 @@ def rules(receipts: list[Receipt], pump: PumpModel | None = None) -> list[Findin
             found(r, "R1", "high", f"{r.m3:.1f} m3 in {hours * 60:.0f} min; the pump moves at most {per_h * (hours + ROUNDING_H):.1f}")
         if water and r.m3 > 1 and r.kwh < 0.05:
             found(r, "R3", "high", "water recorded with no pump energy")
-        if water and r.m3_meter is not None and r.m3 > 0 and abs(r.m3_meter - r.m3) / r.m3 > 0.2:
-            found(r, "R4", "medium", f"meter {r.m3_meter:.1f} vs drive {r.m3:.1f} m3")
+        if water and r.m3_meter is not None and r.m3_drive is not None and abs(r.m3_meter - r.m3_drive) > 0.2 * max(r.m3_drive, 1.0):
+            found(r, "R4", "medium", f"meter {r.m3_meter:.1f} vs drive {r.m3_drive:.1f} m3")
         if r.kind in kw and r.kwh > kw[r.kind] * 1.05 * (hours + ROUNDING_H):
             found(r, "R5", "high", f"{r.kwh:g} kWh in {hours * 60:.0f} min needs {r.kwh / max(hours, ROUNDING_H):.1f} kW; "
                                    f"this machine is rated {kw[r.kind]:g} kW")

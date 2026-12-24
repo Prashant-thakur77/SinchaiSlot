@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Motif } from "@/components/Art";
+import { longDate } from "@/components/OneDay";
 import { Mark } from "@/components/Shell";
-import { postJSON, type ServerEvent, useApi, useEvents } from "@/lib/api";
+import { ApiError, postJSON, type ServerEvent, useApi, useEvents } from "@/lib/api";
 import type { AgentReply, LedgerRow, Snapshot } from "@/lib/types";
 import { deviceCode } from "@/lib/village";
 
@@ -16,7 +17,7 @@ const LANGS: [string, string][] = [["en", "English"], ["hi", "हिन्दी
 /** A visitor's own phone, playing one farmer of the village on the main screen. */
 export default function JoinPage() {
   const [me, setMe] = useState<Me | null>(null);
-  const [full, setFull] = useState<string | null>(null);
+  const [no, setNo] = useState<"full" | "away" | null>(null);
   const [call, setCall] = useState<{ id: string; line: string; ask: boolean } | null>(null);
   const [code, setCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,9 +29,9 @@ export default function JoinPage() {
   const join = useCallback(async (language: string) => {
     try {
       setMe(await postJSON<Me>("/api/village/join", { device: deviceCode(), language }));
-      setFull(null);
+      setNo(null);
     } catch (e) {
-      setFull(e instanceof Error ? e.message : String(e));
+      setNo(e instanceof ApiError && e.status >= 400 && e.status < 500 ? "full" : "away");
     }
   }, []);
   useEffect(() => {
@@ -75,20 +76,20 @@ export default function JoinPage() {
       setCode(r.unlock_code);
     });
 
-  if (full) {
+  if (no) {
     return (
-      <Frame clock={snap?.clock}>
-        <h1 className="h-lead">The village is full today.</h1>
-        <p className="mt-2 text-[16px] text-fog">Every farmer who needs water has a player already. Ask for Reset on the main screen, then try again.</p>
+      <Frame snap={snap}>
+        <h1 className="h-lead">{no === "full" ? "The village is full today." : "The village is not answering."}</h1>
+        <p className="mt-2 text-[16px] text-fog">{no === "full" ? "Every farmer who needs water has a player already. Ask for Reset on the main screen, then try again." : "The server cannot be reached from this phone just now. Check the network and try again."}</p>
         <button onClick={() => join("en")} className="mt-5 min-h-12 w-full rounded-full bg-sun text-[17px] font-semibold text-ink">Try again</button>
       </Frame>
     );
   }
-  if (!me) return <Frame clock={snap?.clock}><p className="text-mist" role="status">Finding you a field…</p></Frame>;
+  if (!me) return <Frame snap={snap}><p className="text-mist" role="status">Finding you a field…</p></Frame>;
 
   const done = mine && !mine.running && got > 0.5;
   return (
-    <Frame clock={snap?.clock}>
+    <Frame snap={snap}>
       <div className="flex items-start gap-3">
         <Motif name="parrot" size={64} />
         <div>
@@ -160,16 +161,16 @@ export default function JoinPage() {
   );
 }
 
-function Frame({ children, clock }: { children: React.ReactNode; clock?: string }) {
+function Frame({ children, snap }: { children: React.ReactNode; snap: Snapshot | null }) {
   return (
     <div className="mx-auto flex min-h-dvh max-w-[460px] flex-col px-5 pb-8 pt-4">
       <header className="flex items-center gap-2 border-b border-soil pb-3">
         <Mark size={24} />
         <span className="font-display text-[20px]">SinchaiSlot</span>
-        <span className="num ml-auto text-[15px] text-sun-ink" aria-label="Village time">{clock ?? "--:--"}</span>
+        <span className="num ml-auto text-[15px] text-sun-ink" aria-label="Village time">{snap?.clock ?? "--:--"}</span>
       </header>
       <main className="flex-1 pt-5">{children}</main>
-      <footer className="pt-8 text-[13px] text-mist">A simulated village on real weather from 2 March 2024. The names are invented.</footer>
+      <footer className="pt-8 text-[13px] text-mist">A made-up village on the real weather of {snap?.day ? longDate(snap.day) : "one day in 2024"}. The names are invented.</footer>
     </div>
   );
 }

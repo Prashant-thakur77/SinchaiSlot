@@ -109,10 +109,12 @@ def _minute(t: datetime) -> str:
     return t.isoformat(timespec="minutes")
 
 
-def record_water_receipt(s, b: db.Booking, total_m3: float, total_kwh: float, start: datetime, end: datetime) -> dict | None:
+def record_water_receipt(s, b: db.Booking, total_m3: float, total_kwh: float, start: datetime, end: datetime,
+                         by_meter: bool = False, total_drive_m3: float | None = None) -> dict | None:
     """Write the receipt for what the edge metered since this booking's last one. The edge reports running totals, so
     a repeated message adds nothing, and a message about a time this booking already has a receipt for is an old one
-    (or a demo day played again): both return None."""
+    (or a demo day played again): both return None. `by_meter`: a water meter counted it, not the drive.
+    `total_drive_m3`: what the drive made of the same water; it goes on the receipt beside the meter's figure."""
     with WRITING:
         _head_row(s, lock=True)
         before = _receipts_of(s, db.LedgerRow.booking_id == b.id, db.LedgerRow.kind == "water")
@@ -120,9 +122,12 @@ def record_water_receipt(s, b: db.Booking, total_m3: float, total_kwh: float, st
         if m3 <= 0.01 or (before and _minute(start) < max(r.end for r in before)):
             s.commit()  # lets go of the lock
             return None
+        earlier = [_in_payload(r, "m3_drive") for r in before]
+        known = total_drive_m3 is not None and all(isinstance(x, int | float) for x in earlier)
+        drive = max(total_drive_m3 - sum(earlier), 0.0) if known else None
         f = s.get(db.Farmer, b.farmer_id)
         r = make_water_receipt("", b.id, b.pump_id, b.plot_id, b.farmer_id, bool(f and f.tenant), _minute(start), _minute(end),
-                               kwh, m3, C.get("sinchaislot_tariff_rs_per_m3"))
+                               kwh, m3, C.get("sinchaislot_tariff_rs_per_m3"), m3_meter=m3 if by_meter else None, m3_drive=drive)
         return row_to_dict(append(s, r))
 
 
@@ -150,7 +155,8 @@ def row_to_dict(r: db.LedgerRow) -> dict:
             "pump_id": r.pump_id, "plot_id": r.plot_id, "farmer_ref": r.farmer_ref, "tenant": r.tenant,
             "start": r.start, "end": r.end, "kwh": r.kwh, "m3": r.m3, "amount_rs": r.amount_rs,
             "diesel_l_avoided": r.diesel_l_avoided, "co2_kg_avoided": r.co2_kg_avoided,
-            "quantity": _in_payload(r, "quantity"), "method": _in_payload(r, "method"), "hash": r.hash,
+            "quantity": _in_payload(r, "quantity"), "method": _in_payload(r, "method"),
+            "m3_drive": _in_payload(r, "m3_drive"), "hash": r.hash,
             "prev_hash": r.prev_hash, "sig": r.sig}
 
 
@@ -246,7 +252,7 @@ def _typed(field: str, value: Any) -> Any:
         try:
             return _minute(datetime.fromisoformat(value).replace(tzinfo=None))
         except ValueError as e:
-            raise BadEdit(f"{field} must be a time such as 2024-03-02T10:30") from e
+            raise BadEdit(f"{field} must be a time such as 2024-02-24T10:30") from e
     if not (0 < len(value) <= _IDS[field] and value.isascii() and value.replace("-", "").isalnum()):
         raise BadEdit(f"{field} must be a short id such as H05")
     return value

@@ -55,10 +55,10 @@ def test_every_field_a_reader_sees_is_caught_and_named(client, field, value):
 def test_the_original_value_is_shown_next_to_the_edit(client):
     h = _in("cheatvalue")
     r = _water(client, h)[0]
-    client.post("/api/ledger/tamper", json={"receipt_id": r["receipt_id"], "field": "m3", "value": r["m3"] + 40}, headers=h)
+    client.post("/api/ledger/tamper", json={"receipt_id": r["receipt_id"], "field": "m3", "value": r["m3"] * 3}, headers=h)
     v = client.get("/api/ledger/verify", headers=h).json()
     p = next(p for p in v["problems"] if p["field"] == "m3")
-    assert p["said"] == pytest.approx(r["m3"] + 40) and p["should"] == pytest.approx(r["m3"])
+    assert p["said"] == pytest.approx(r["m3"] * 3) and p["should"] == pytest.approx(r["m3"])
     assert any(x["receipt_id"] == r["receipt_id"] for x in v["implausible"]), "that much water is not possible either"
     assert client.get("/api/ledger/claim", headers=h).json()["ledger_verified"] is False
     assert client.get("/api/ledger/report.pdf", headers=h).content[:4] == b"%PDF"
@@ -211,7 +211,7 @@ def test_a_rebuild_of_the_shared_village_needs_the_token(client, monkeypatch):
     assert client.post("/api/demo/reset", params={"reseed": True}).status_code == 401
     assert client.post("/api/demo/reset", params={"reseed": True}, headers={"Authorization": "Bearer nope"}).status_code == 401
     assert not ran
-    assert client.post("/api/demo/reset").status_code == 200, "the plain reset of the demo day stays open"
+    assert client.post("/api/demo/reset").status_code == 401, "nobody else starts the shared day again"
 
 
 def test_in_production_the_printed_token_opens_nothing_shared(client, monkeypatch, caplog):

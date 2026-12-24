@@ -7,7 +7,7 @@ export type District = {
 };
 export type Costs = { upkeep: number; perHour: number; helper: number; fee: number; hired: number; co2: number; litresPerHour: number; dieselFlow: number };
 export type Inputs = {
-  today: "own_land" | "by_hour"; kit: number; support: number; tariff: number; dieselPerHour: number;
+  today: "own_land" | "by_hour"; kit: number; machinesRs: number; pipeRs: number; support: number; tariff: number; dieselPerHour: number;
   demand: number; millKg: number; millRs: number; machines: boolean; hired: boolean;
 };
 export type Result = {
@@ -33,6 +33,13 @@ function flour(p: Proof, kgPerDay: number): number {
 }
 const MILL_RS = 2, BASE_KG = 40; // the price and the grain the published runs were made with (constants.yaml)
 
+/** The cash of the middle village is not exactly the sum of its middle parts (about 1% apart). The difference is carried
+ *  in the upkeep, so that the published inputs give the published cash. */
+function middle(p: Proof, k: Costs): number {
+  const D = p.policies.D, machines = flour(p, BASE_KG) * MILL_RS + D.revenue_chaff_rs.p50;
+  return D.owner_cash_rs.p50 - (D.revenue_water_rs.p50 + machines * (1 - k.helper) - k.upkeep - k.perHour * D.pump_h.p50 - 12 * k.fee);
+}
+
 /** One pump, one year. Starts from the middle simulated Samastipur village and scales it by the district's sun and the
  *  visitor's numbers. An estimate for choosing a place, not another simulation. */
 export function unitEconomics(p: Proof, home: District, d: District, i: Inputs, k: Costs): Result {
@@ -45,14 +52,14 @@ export function unitEconomics(p: Proof, home: District, d: District, i: Inputs, 
   const chaff = i.machines ? sunMachines * D.revenue_chaff_rs.p50 : 0;
   const sales = water + mill + chaff;
   const hours = D.pump_h.p50 * ((D.owner_m3.p50 + D.buyers_solar_m3.p50 * i.demand) / (D.owner_m3.p50 + D.buyers_solar_m3.p50));
-  const upkeep = k.upkeep + k.perHour * hours;
+  const upkeep = k.upkeep + k.perHour * hours - middle(p, k);
   const operator = i.hired ? sales * k.hired : 0;
   const helper = i.hired ? 0 : (mill + chaff) * k.helper; // a hired operator also runs the machines
   const fee = 12 * k.fee;
   const keeps = sales - upkeep - operator - helper - fee;
   const today = i.today === "by_hour" ? p.money.hourly_seller_cash_rs : 0;
   const gain = keeps - today;
-  const cost = i.kit * (1 - i.support);
+  const cost = (i.kit + i.machinesRs + i.pipeRs) * (1 - i.support);
   const dieselRs = i.dieselPerHour / k.dieselFlow;
   const litres = ((m3 + D.owner_m3.p50 * sunWater) / k.dieselFlow) * k.litresPerHour;
   return {

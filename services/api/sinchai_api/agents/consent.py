@@ -69,6 +69,7 @@ MINE = _words("मेरा मेरे मेरी मुझे हमर ह
 ACCEPT = _words("मंजूर manzoor manjoor manjur agree agreed")
 # Only with a number that was read out in the offer.
 AROUND_NUMBER = _words("बजे बाला वाला वला से सं तक धरि ले रुपये रुपया रुपए रुपिया टाका टका घन मीटर दोपहर",
+                       "कट्ठा कट्ठे kattha katha kathha घंटा घंटे ghanta ghante",
                        "baje bala wala wale se sa san tak dhari le rupaye rupaya rupiya rupya rs taka ghan meter dopahar "
                        "duphariya", "to till until o clock oclock am pm rupees cubic metre metres meters by past")
 
@@ -88,13 +89,14 @@ _NUMBERS = NumberWords(_fold)
 
 
 def offer_numbers(offer: dict) -> frozenset[int]:
-    """The numbers Saathi read out: start and end time (12 and 24 hour clock), price and water."""
+    """The numbers Saathi read out: start and end time (12 and 24 hour clock), price, kattha and hours."""
     out: set[int] = set()
     for key in ("window_start", "window_end"):
         if offer.get(key):
             h, m = int(str(offer[key])[:2]), int(str(offer[key])[3:5])
             out |= {h, (h - 1) % 12 + 1, m}
-    out |= {int(round(float(offer[k]))) for k in ("price_rs", "need_m3", "expected_m3_p50") if offer.get(k)}
+    out |= {int(round(float(offer[k]))) for k in ("price_rs", "need_m3", "expected_m3_p50", "kattha", "today_kattha", "rest_kattha", "hours")
+            if offer.get(k)}
     return frozenset(out)
 
 
@@ -122,7 +124,7 @@ def consent(text: str, about: str = "book_slot", numbers: Iterable[int] = (), en
         return "unclear" if strong_word else "no"  # "yes ... no" in one breath is neither
     if "?" in text or "？" in text or words.count("ha") > 2:  # "ha ha ha" may be laughing
         return "unclear"
-    act = BOOK if about == "book_slot" else CANCEL if about == "cancel_slot" else frozenset()
+    act = BOOK if about in ("book_slot", "book_seller") else CANCEL if about == "cancel_slot" else frozenset()
     command = any(w in act for w in words) or (len(words) > 1 and words[-1] in DO)
     strong = command or strong_word or all(w == "1" for w in words)
     if not strong and not any(w in WEAK for w in words):

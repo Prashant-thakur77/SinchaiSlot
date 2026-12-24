@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Shell } from "@/components/Shell";
+import { Ask } from "@/components/Ask";
 import { Btn, ErrorNote, Panel, SourceTag, Stat } from "@/components/ui";
 import { fmt, getJSON, OPERATOR_TOKEN, postJSON, useApi } from "@/lib/api";
 
 type Health = { pump_id: string; status: "live" | "late" | "silent" | "stalled" | "never"; last_seen: string | null; minutes_since: number | null; reason_en: string; reason_hi: string; alert: boolean; source: string };
 type Quality = { borewell: string; ec_dsm: number; tds_mg_l: number; restriction: "none" | "slight_moderate" | "severe"; label_en: string; label_hi: string; crops_ok: string[]; crops_at_risk: string[]; source: string };
-type Pump = { pump_id: string; name: string; kwp: number; lon: number; lat: number; operator: string; plots: number; bookings_today: number; water_m3_p50: number; requested_m3: number; short_today: { booking_id: string; need_m3: number; expected_today_m3: number }[]; fault: string | null; live: boolean; health: Health; water_quality: Quality };
+type Pump = { pump_id: string; name: string; kwp: number; lon: number; lat: number; operator: string; plots: number; bookings_today: number; water_m3_p50: number; requested_m3: number; short_today: { booking_id: string; need_m3: number; expected_today_m3: number }[]; full_later: { booking_id: string; left_m3: number; expected_today_m3: number; full_by: string }[]; told_no: number; fault: string | null; live: boolean; health: Health; water_quality: Quality };
 type Cluster = { day: string; clock: string; pumps: Pump[]; transmitting: number; context: { value: number; note: string } };
 type Suggest = { pump_id: string; fault: string | null; suggestions: { booking_id: string; need_m3: number; expected_here_m3: number; to_pump: string; distance_m: number; expected_today_m3: number; slots: string | null }[] };
 type Recharge = { extraction_m3_per_year: number; target_m3_per_year: number; period: string; cheapest: string | null; options: { kind: string; name_en: string; name_hi: string; m3_per_year_each: number; cost_rs_each: number; count: number; total_m3_per_year: number; total_cost_rs: number; rs_per_m3_year: number; source_kind: string }[] };
@@ -73,7 +74,7 @@ function SiteMap({ pumps, village, bounds, layer }: { pumps: Pump[]; village: Vi
       </svg>
       <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-mist">
         <SourceTag kind="real" /> Sentinel-2 L2A, 26 Jan 2025, 10 m
-        <SourceTag kind="simulated" /> pumps and plots placed on the image
+        <SourceTag kind="simulated" /> three made-up pumps on real farmland near Pusa, Samastipur
       </div>
     </div>
   );
@@ -126,17 +127,17 @@ export default function ClusterPage() {
   };
 
   return (
-    <Shell title="Pump cluster">
+    <Shell title="Three pumps">
       <ErrorNote error={error || err} />
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <Panel className="xl:sticky xl:top-4 xl:self-start" title="Three pumps, one sky" right={
+        <Panel className="xl:sticky xl:top-4 xl:self-start" title="Where they stand" right={
           <div className="flex gap-1" role="group" aria-label="Map layer">
             <Btn tone={layer === "true" ? "sun" : "ghost"} onClick={() => setLayer("true")}>Satellite</Btn>
             <Btn tone={layer === "crops" ? "sun" : "ghost"} onClick={() => setLayer("crops")}>Crop seasons</Btn>
           </div>}>
           <SiteMap pumps={data?.pumps ?? []} village={village} bounds={bounds} layer={layer} />
           {layer === "crops" && (
-            <p className="mt-2 text-[13px] text-mist">Classes from 30 clear Sentinel-2 dates (Jun 2024–May 2025) by NDVI phenology; seasons, not species, and not checked against field labels. This point sits on Samastipur town, so most of the image is built-up.</p>
+            <p className="mt-2 text-[13px] text-mist">From 30 clear satellite pictures, June 2024 to May 2025: 73% of this square carries two crops a year. The colours show seasons, not kinds of crop, and nobody has checked them in the field.</p>
           )}
         </Panel>
 
@@ -169,8 +170,10 @@ export default function ClusterPage() {
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center gap-2 text-[13px] text-mist">Today <SourceTag kind="simulated" /></div>
                   <div className="num text-lg text-water-ink">{fmt.n(p.water_m3_p50)} <span className="text-[13px] text-mist">of {fmt.n(p.requested_m3)} m³</span></div>
-                  <div className="text-[13px] text-mist">{p.bookings_today} bookings · {p.plots} plots{p.fault ? <span className="text-fault"> · fault {p.fault}</span> : null}</div>
-                  {p.short_today.length > 0 && <div className="text-[13px] text-sun-ink">{p.short_today.length} bookings short today</div>}
+                  <div className="text-[13px] text-mist">{p.bookings_today} booking{p.bookings_today === 1 ? "" : "s"} · {p.plots} plots{p.fault ? <span className="text-fault"> · fault {p.fault}</span> : null}</div>
+                  {p.full_later.length > 0 && <div className="text-[13px] text-mist">{p.full_later.length} get{p.full_later.length === 1 ? "s" : ""} the rest tomorrow or later, in time for the crop</div>}
+                  {p.short_today.length > 0 && <div className="text-[13px] text-sun-ink">{p.short_today.length} will get less than promised</div>}
+                  {p.told_no > 0 && <div className="text-[13px] text-mist">{p.told_no} told no in the morning; called first if a place becomes free</div>}
                 </div>
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center gap-2 text-[13px] text-mist">Borewell water <SourceTag kind="simulated" /></div>
@@ -181,15 +184,19 @@ export default function ClusterPage() {
               </div>
               {(p.short_today.length > 0 || p.fault) && (
                 <div className="mt-3 border-t border-soil pt-3">
-                  <Btn tone="sun" onClick={() => suggest(p.pump_id)} disabled={busy}>{busy && sugg === null ? "Checking neighbours…" : "Find a neighbouring pump"}</Btn>
+                  <Btn tone="sun" onClick={() => suggest(p.pump_id)} disabled={busy}>{busy && sugg === null ? "Asking the neighbours…" : "Can a neighbour take it?"}</Btn>
                 </div>
               )}
             </Panel>
           ))}
 
+          {data && !data.pumps.some((p) => p.short_today.length > 0 || p.fault) && (
+            <p className="rounded-[16px] border border-soil bg-night-2 px-5 py-4 text-[15px] text-fog">Nothing has to move now. When a pump stops or will miss a promise, a button here asks the other two.</p>
+          )}
+
           {sugg && (
-            <Panel title={`Transfers from ${sugg.pump_id}`} right={<span className="text-[13px] text-mist">within {700} m of field channel · needs confirmation</span>}>
-              {sugg.suggestions.length === 0 ? <p className="text-[13px] text-mist">No reachable pump has spare sun for these bookings today.</p> : (
+            <Panel title={`Bookings of ${sugg.pump_id} that a neighbour could take`} right={<span className="text-[13px] text-mist">within 700 m of field channel</span>}>
+              {sugg.suggestions.length === 0 ? <p className="text-[13px] text-mist">No pump within reach has sun to spare for them today.</p> : (
                 <ul className="flex flex-col gap-2">
                   {sugg.suggestions.map((s) => (
                     <li key={s.booking_id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-night px-3 py-2">
@@ -205,8 +212,8 @@ export default function ClusterPage() {
           {done && <p role="status" className="rounded-lg border border-leaf/40 bg-leaf/10 px-3 py-2 text-[13px] text-leaf-ink">Moved: {done}</p>}
 
           {recharge && (
-            <Panel title="Recharge pairing" right={<span className="text-[13px] text-mist">{recharge.period}</span>}>
-              <p className="text-[13px] text-mist">The cluster drew <span className="num text-ink">{fmt.n(recharge.extraction_m3_per_year)} m³</span> of groundwater in the last year (drive-metered receipts). To put it back:</p>
+            <Panel title="Putting the water back" right={<span className="text-[13px] text-mist">{recharge.period}</span>}>
+              <p className="text-[13px] text-mist">The three pumps drew <span className="num text-ink">{fmt.n(recharge.extraction_m3_per_year)} m³</span> of groundwater in the last year (from the receipts). To put it back:</p>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 {recharge.options.map((o) => (
                   <div key={o.kind} className={`rounded-lg border p-3 ${recharge.cheapest === o.kind ? "border-water/60" : "border-soil"}`}>
@@ -224,16 +231,13 @@ export default function ClusterPage() {
       </div>
 
       {pending && (
-        <div role="dialog" aria-modal="true" aria-labelledby="mv-t" className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md rounded-xl border border-soil bg-night-2 p-5">
-            <h2 id="mv-t" className="text-lg text-ink">Move {pending.booking_id} to {pending.to_pump}?</h2>
-            <p className="mt-2 text-[13px] text-mist">The farmer is told the new time and gets a new unlock code; the code for the old pump stops working.</p>
-            <div className="mt-4 flex justify-end gap-2">
-              <Btn tone="ghost" onClick={() => setPending(null)}>Keep it</Btn>
-              <Btn tone="sun" onClick={move} disabled={busy}>Confirm move</Btn>
-            </div>
+        <Ask title={`Move ${pending.booking_id} to ${pending.to_pump}?`} onClose={() => setPending(null)}>
+          <p className="mt-2 text-[15px] leading-relaxed text-fog">The farmer is told the new time and gets a new unlock code. The code for the old pump stops working.</p>
+          <div className="mt-4 flex justify-end gap-2">
+            <Btn onClick={() => setPending(null)}>Keep it here</Btn>
+            <Btn tone="sun" onClick={move} disabled={busy}>Move it</Btn>
           </div>
-        </div>
+        </Ask>
       )}
     </Shell>
   );

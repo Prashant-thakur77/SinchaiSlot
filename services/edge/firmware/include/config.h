@@ -23,12 +23,27 @@
 #define WATCHDOG_S 30              // a loop that hangs this long restarts the board, which drops every coil
 
 // Same values as sinchai_edge.controller
-#define RETRY_START_S 30           // a drive that did not start, or stopped by itself, is started again
-#define MILL_MIN_KW 2.0f           // below this a stone mill grinds badly, so it is stopped
-#define MILL_LOW_S 180
+#define RETRY_START_S 30           // a pump that did not start, or stopped by itself, is started again
+#define MILL_LOW_KW 2.0f           // in weaker sun a stone mill grinds badly and a cutter jams, so they are stopped
+#define CHAFF_LOW_KW 0.6f
+#define LOW_S 180
+#define READY_S 900                // a press of the ready button counts for this long, and for one run
+#define HORN_S 5                   // everybody near the machine hears this before anything moves
+#define PRESS_MS 50                // a shorter pulse on the button's wire is a disturbance, not a hand. Real milliseconds
+#define KEY_WAIT_MS 30000          // a code that is not finished is forgotten after this long
+#define METER_SILENT_S 180         // the pump runs and the water meter gives no pulse for this long: the drive's estimate takes over
+#define METER_DIFFERS 0.2f         // more than this between meter and drive over one run is reported
+#define PULSE_MS 50                // the water meter's contact has to rest this long before it counts again. Real milliseconds
 #define MILL_RATED_KW 3.7f         // same as sinchai_devices.adapter.MOTOR_KW; the pump's is in pump_curve.h
 #define CHAFF_RATED_KW 1.5f
 #define LOAD_LEFT_KWH 0.01f        // a machine with less than this left for the day is not started
+
+// Same values as sinchai_devices.charger, in seconds
+#define CHARGER_SPARE_S 300        // so long the sun has to be more than the drive can use before the charger goes on
+#define CHARGER_LEAST_S 600        // and then it stays as it is for at least this long, on or off,
+#define CHARGER_LOW_S 60           // unless the drive really gets too little: below CHARGER_LOW_HZ for this long
+#define CHARGER_LOW_HZ 45.0f
+#define CHARGER_GONE_S 60          // after that it goes off when there was no spare sun for this long
 
 // Same values as sinchai_devices.changeover, in seconds
 #define STOP_TIMEOUT_S 30.0f
@@ -39,9 +54,13 @@
 
 // How long the drive may take to answer. Real milliseconds in every build: this is the cable, not the machine.
 #define START_TIMEOUT_MS 3000
-#define DRIVE_SILENT_MS 30000
+// The drive stops the motor by itself after 5 s without a request, but every request resets that timer, also one whose
+// answer never arrives. So a board that hears nothing has to be silent itself. Same values as sinchai_edge.controller.
+#define DEAF_MS 10000              // without a valid answer for this long: one last stop, then silence
+#define RAMP_DOWN_MS 20000         // the drive's 5 s, its 10 s ramp (factory DEC) and 5 s more; then the contactors open
+#define LISTEN_EVERY_MS 30000      // one question now and then, to see whether the drive is back
 
-// Pins (README.md has the wiring). None of them is a strapping, flash or input-only pin, and none of the outputs
+// Pins (README.md has the wiring). None of them is a strapping or flash pin, and none of the outputs
 // moves while the chip boots. The RS-485 pins are named here because the framework's own choice for Serial2 has
 // changed between versions (now 4 and 25, which are the driver enable and the coil of K1 on this board).
 #if CONFIG_IDF_TARGET_ESP32S3
@@ -55,6 +74,11 @@
 #define PIN_AUX_K2 9
 #define PIN_AUX_K3 10
 #define PIN_CHARGER_EN 11
+#define PIN_READY 12
+#define PIN_HORN 13
+#define PIN_FLOW 14
+#define PIN_SDA 18
+#define PIN_SCL 21
 #define UART_PINS 43, 44
 #else
 #define PIN_RS485_RX 16
@@ -66,6 +90,11 @@
 #define PIN_AUX_K2 19              //   LOW = contactor open; HIGH = contactor closed, or a broken wire
 #define PIN_AUX_K3 21
 #define PIN_CHARGER_EN 33          // HIGH = the battery charger may run
+#define PIN_READY 13               // ready button at the mill and the cutter, to GND, pull-up on: LOW = pressed
+#define PIN_HORN 32                // HIGH = horn
+#define PIN_FLOW 34                // water meter's pulse contact, to GND; this pin needs an outside 10 k pull-up
+#define PIN_SDA 23                 // clock chip and keypad
+#define PIN_SCL 22
 #define UART_PINS 1, 3             // USB serial
 #endif
 
@@ -79,11 +108,14 @@
 #define REG_OPR 3211
 #define REG_APH 3230
 #define REG_UNT 3234
+#define REG_HMIS 3240              // what the drive shows on its display
 #define REG_LFT 7121
 #define REG_CNFS 8020              // active motor configuration: 0 = changing, 1..3 = configuration 0..2
 #define REG_TTO 6005               // Modbus timeout, 0.1 s
 #define REG_SLL 7010               // what the drive does when this board goes silent
 
+#define ETA_FAULT 0x0008           // status word: the drive is in fault
+#define HMIS_STO 30                // Safe Torque Off: the emergency stop is pressed
 #define COMM_TIMEOUT_DS 50         // 5 s
 #define SLL_PER_STT 2              // stop on the ramp, no fault (NVE41308 p.66); the factory value trips SLF1
 
@@ -96,7 +128,8 @@
 
 // Two uses on one pin would let serial data switch a contactor, so the build stops.
 constexpr int USED_PINS[] = {UART_PINS, RS485_DE_PIN, PIN_RS485_RX, PIN_RS485_TX, PIN_COIL_K1, PIN_COIL_K2, PIN_COIL_K3,
-                             PIN_AUX_K1, PIN_AUX_K2, PIN_AUX_K3, PIN_CHARGER_EN};
+                             PIN_AUX_K1, PIN_AUX_K2, PIN_AUX_K3, PIN_CHARGER_EN, PIN_READY, PIN_HORN,
+                             PIN_FLOW, PIN_SDA, PIN_SCL};
 constexpr bool pinsDiffer() {
   for (unsigned i = 0; i < sizeof(USED_PINS) / sizeof(int); i++)
     for (unsigned j = 0; j < i; j++)

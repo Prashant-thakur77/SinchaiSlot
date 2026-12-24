@@ -1,6 +1,6 @@
 """Villages built from real pumps, and the check of the model against what those pumps did.
 
-Seven shared 5 HP solar pumps in one village of Samastipur were logged from April 2017 to March 2018 (constants:
+Seven shared 5 HP solar pumps in one village of Samastipur were logged in 2017-18, which we take as April to March (constants:
 field_pumps). Each simulated village is one of them: its winter and summer area and its number of buyers.
 
 One number is fitted: the share of irrigations that buyers take from this pump (the rest is skipped, rained off or

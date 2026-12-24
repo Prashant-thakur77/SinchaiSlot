@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import math
 from collections.abc import Callable
 from datetime import date
 from typing import Annotated, Any
@@ -51,7 +50,7 @@ def day(v: str) -> str:
     except ValueError:
         ok = False
     if not ok:
-        raise ValueError("must be a date such as 2024-03-02")
+        raise ValueError("must be a date such as 2024-02-24")
     return v
 
 
@@ -66,7 +65,7 @@ def odd_value(v: Any, depth: int = 0) -> str | None:
     if isinstance(v, bool) or v is None:
         return None
     if isinstance(v, int | float):
-        return None if math.isfinite(v) and abs(v) <= MAX_NUMBER else "a number is out of range"
+        return None if abs(v) <= MAX_NUMBER else "a number is out of range"
     if isinstance(v, str):
         if len(v) > 10_000:
             return "a text is too long"

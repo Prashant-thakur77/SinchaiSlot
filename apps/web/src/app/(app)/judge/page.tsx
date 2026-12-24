@@ -5,6 +5,7 @@ import { CompareTable } from "@/components/Evidence";
 import { Shell } from "@/components/Shell";
 import { ErrorNote } from "@/components/ui";
 import { useApi, useCanon } from "@/lib/api";
+import { setTour, TOUR } from "@/lib/tour";
 
 type Doc = { found: number; portal_found: number };
 
@@ -18,7 +19,7 @@ export default function JudgePage() {
   const pct = (x: number) => `${Math.round(x * 100)}%`;
   const rows: { name: string; claim: string; go: [string, string][]; limit: string }[] = [
     {
-      name: "Problem and idea", claim: `A solar pump given to one farmer in Bihar runs ${t("hours_today")}, while the farmer next door hires a diesel pump. SinchaiSlot lets the neighbours share it: book by missed call, pay for the water you get, and let the mill use what is left of the sun.`,
+      name: "Problem and idea", claim: `A solar pump given to one farmer in Bihar runs ${t("hours_today")}, while the farmer next door hires a diesel pump. SinchaiSlot lets the neighbours share it: book by missed call, pay for the water you get, hear a clear no when the sun is not enough, and let the mill use what is left.`,
       go: [["/", "Follow Ramesh's day"], ["/phone", "Give a missed call"]],
       limit: "Ramesh is a made-up farmer. The Maithili and Bhojpuri wording still needs a native speaker.",
     },
@@ -28,12 +29,12 @@ export default function JudgePage() {
       limit: "The drive is simulated from Schneider's register map and manuals. No hardware has been run.",
     },
     {
-      name: "Impact, measured", claim: `Compared with what people do today, not with nothing. The simulation was tested first on the logs of seven real pumps: ${t("field_check")}.`,
+      name: "Impact, measured", claim: `Compared with what people do today, not with nothing. The simulation was tested first on the logs of seven real pumps: ${t("field_check")}. Then everybody got the same mill and cutter, to see what the planning alone does.`,
       go: [["/lab", "See the comparison and its limits"], ["/lab#first-pump", "What the first real season should show"]],
-      limit: "The planner adds no water; it decides who can rely on it. For an owner who already sells by the hour the money is about the same.",
+      limit: "The planner adds little water; it decides who can rely on it. An owner who sells by the hour and buys a mill earns more than with us, so our first customers are groups and owners who sell nothing yet.",
     },
     {
-      name: "Feasible and affordable", claim: `The kit goes on a pump that already stands there: ${t("kit")}, paid back in ${t("payback")}. Try ${sc?.districts.length ?? "several"} districts with their own sun, your prices and your doubts.`,
+      name: "Feasible and affordable", claim: `The kit goes on a pump that already stands there: ${t("kit")}. Paid back in ${t("payback")}. Try ${sc?.districts.length ?? "several"} districts with their own sun, your prices and your doubts.`,
       go: [["/rollout", "Change the costs"], ["/drive#retrofit", "Use another maker's controller"], ["/drive#doctor", "Find a fault early"]],
       limit: `No supplier quote yet. Where farm power has arrived, electric water is cheaper than ours.${doc ? ` The fault finder (${pct(doc.found)} of slow faults found, against ${pct(doc.portal_found)} for a daily energy alert) is tested on simulated faults only.` : ""}`,
     },
@@ -43,26 +44,21 @@ export default function JudgePage() {
       limit: "The cap comes from district figures. A village needs its own reading before a pilot.",
     },
   ];
-  const tour: { at: string; href: string; where: string; doThis: string; look: string }[] = [
-    { at: "0:00", href: "/", where: "Home", doThis: "Read the first screen", look: "Ride-sharing for solar pumps: water rides first, the empty seats go to the flour mill." },
-    { at: "0:15", href: "/phone", where: "Farmer phone", doThis: "Press Missed call, 1, then Pay", look: "Saathi calls back in Maithili with a time and a price, and books only after a yes." },
-    { at: "0:35", href: "/twin", where: "Village", doThis: "Press Cloud at 13:45", look: "A cloud comes, the plan is made again, and Saathi calls Ramesh with what changes for him." },
-    { at: "0:55", href: "/drive#changeover", where: "Altivar drive", doThis: "Press Switch to flour mill", look: "Stop, standstill, contactor open, new settings, contactor closed, start." },
-    { at: "1:15", href: "/lab", where: "Proof", doThis: "Look at the table and the seven pumps", look: "Three ways to run one pump, on a simulation tested against real logs." },
-  ];
   return (
     <Shell title="90-second tour">
       {!canon && <ErrorNote error={error} />}
       <section aria-labelledby="t-tour">
-        <h2 id="t-tour" className="h-lead">Five stops, 90 seconds</h2>
-        <ol className="mt-4 grid gap-3 md:grid-cols-5">
-          {tour.map((s, i) => (
+        <h2 id="t-tour" className="h-lead">Four stops, 90 seconds</h2>
+        <p className="mt-2 max-w-[62ch] text-[17px] leading-relaxed text-fog">A bar at the foot of the page says what to press and leads to the next stop. You have a village of your own: nothing you press disturbs anybody else.</p>
+        <Link href={TOUR[0].href} onClick={() => setTour(0)} className="mt-5 inline-flex min-h-12 items-center rounded-full bg-ink px-7 text-[17px] font-medium text-paper hover:bg-fog">Start the tour</Link>
+        <ol className="mt-7 grid gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-4">
+          {TOUR.map((s, i) => (
             <li key={s.href}>
-              <Link href={s.href} className="flex h-full flex-col rounded-[16px] border border-soil bg-night-2 p-4 transition-colors hover:border-ink/40 hover:bg-paper">
+              <Link href={s.href} onClick={() => setTour(i)} className="block border-t-2 border-ink/70 pt-3 hover:border-sun">
                 <span className="num text-[14px] text-sun-ink">{s.at}</span>
-                <span className="mt-1 text-[18px] font-semibold text-ink">{i + 1}. {s.where}</span>
-                <span className="mt-2 text-[15px] font-medium leading-snug text-fog">{s.doThis}</span>
-                <span className="mt-2 text-[14px] leading-snug text-mist">{s.look}</span>
+                <span className="block text-[18px] font-semibold text-ink">{s.where}</span>
+                <span className="mt-1.5 block text-[15px] font-medium leading-snug text-fog">{s.press}</span>
+                <span className="mt-1.5 block text-[14px] leading-snug text-mist">{s.look}</span>
               </Link>
             </li>
           ))}
@@ -75,7 +71,7 @@ export default function JudgePage() {
           <p className="mt-3 text-[14px] text-mist">Simulated: {t("sim_scale")}.</p>
         </section>
       )}
-      <h2 className="h-lead mt-12">Five questions, and where to look</h2>
+      <h2 id="questions" className="h-lead mt-12 scroll-mt-28">Five questions, and where to look</h2>
       <ol className="mt-3 flex flex-col">
         {rows.map((r) => (
           <li key={r.name} className="grid gap-x-8 gap-y-3 border-t border-soil py-7 md:grid-cols-[240px_minmax(0,1fr)]">

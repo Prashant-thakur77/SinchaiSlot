@@ -217,7 +217,7 @@ for (const shot of cfg.shots) {
     execFileSync("ffmpeg", ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", list,
       "-vf", `fps=30,scale=${SW}:${SH}:flags=lanczos:in_color_matrix=bt601:out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709`,
       "-c:v", "libx264", "-crf", "16", "-preset", "veryfast", "-movflags", "+faststart", tmp]);
-  } catch (e) { console.error(`${shot.id}: encode failed, frames kept in ${dir}`); continue; }
+  } catch { console.error(`${shot.id}: encode failed, frames kept in ${dir}`); continue; }
   fs.renameSync(tmp, out);
   for (const e of events) {
     e.t = +(e.t - lead).toFixed(3);

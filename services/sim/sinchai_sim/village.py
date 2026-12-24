@@ -6,6 +6,7 @@ irrigation requests: the "same demand trace". Labelled SIMULATED.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -71,7 +72,7 @@ def _pick(rng: np.random.Generator, mix: dict[str, float]) -> str:
 def make_village(seed: int, n_households: int | None = None, years: tuple[int, ...] = (2023, 2024, 2025)) -> Village:
     rng = np.random.default_rng(seed)
     n = n_households or int(C.get("households_per_pump"))
-    command_ha = C.get("command_area_acres") * 0.404686
+    command_ha = C.get("command_area_ha")
     owner_ha = C.get("owner_plot_ha")
     tenant_share = C.get("tenant_share")
     langs = ["mai", "hi", "bho", "hi", "mai"]
@@ -84,7 +85,7 @@ def make_village(seed: int, n_households: int | None = None, years: tuple[int, .
     raw = rng.lognormal(mean=np.log(C.get("bihar_avg_holding_ha")), sigma=0.6, size=n - 1)
     raw = raw / raw.sum() * (command_ha - owner_ha)
     plots: list[Plot] = []
-    cx, cy = C.get("site_lon"), C.get("site_lat")
+    cx, cy = C.get("map_lon"), C.get("map_lat")
     areas = [owner_ha, *raw.tolist()]
     for i, h in enumerate(households):
         # Owner's land in two plots, others one plot each.
@@ -106,8 +107,10 @@ def make_village(seed: int, n_households: int | None = None, years: tuple[int, .
 
 
 def demand_trace(village: Village, daily: pd.DataFrame, start: date, end: date,
-                 awd: bool = False, sow_jitter_sd_days: float = 5.0) -> list[IrrRequest]:
-    """FAO-56 irrigation requests for every plot whose need falls in [start, end]."""
+                 awd: bool = False, sow_jitter_sd_days: float = 5.0,
+                 most_mm: float = math.inf) -> list[IrrRequest]:
+    """FAO-56 irrigation requests for every plot whose need falls in [start, end]. `most_mm` is the deepest layer put on a
+    field at one time, losses included."""
     rng = np.random.default_rng(village.seed + 7919)
     eff = C.get("application_efficiency")
     window = int(C.get("request_window_days"))
@@ -129,10 +132,11 @@ def demand_trace(village: Village, daily: pd.DataFrame, start: date, end: date,
                     k += 1
                     h = hh[p.household]
                     dl = window - 1 if crop.is_paddy else window
+                    net_mm = min(ev.net_mm, most_mm * eff)
                     out.append(IrrRequest(
                         id=f"Q{village.seed}-{k:05d}", plot=p.id, household=h.id, tenant=h.tenant, owner=h.owner,
                         crop=crop_key, stage=ev.stage, day=ev.day, deadline=ev.day + timedelta(days=dl),
-                        net_mm=ev.net_mm, gross_m3=fao56.gross_m3(ev.net_mm, p.area_ha, eff),
+                        net_mm=net_mm, gross_m3=fao56.gross_m3(net_mm, p.area_ha, eff),
                     ))
     out.sort(key=lambda r: (r.day, r.id))
     return out

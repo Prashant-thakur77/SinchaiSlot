@@ -21,9 +21,9 @@ from sinchai_rasid.audit import audit
 from sinchai_rasid.reports import claim_pack, summarise
 from sinchai_schemas import constants as C
 
-from . import db, ledger_service
+from . import db, ledger_service, promise_live
 from .settings import settings
-from .state import N_SLOTS, get_state
+from .state import N_SLOTS, VillageState, get_state
 
 Role = Literal["farmer", "operator", "funder", "planner", "system"]
 
@@ -93,6 +93,9 @@ def call(name: str, args: dict, ctx: ToolContext) -> dict:
 # Helpers
 # ===========================================================================
 
+MOST_M3 = 100_000.0  # nobody means more than this; the crop's need is the real cap
+
+
 def _tariff() -> float:
     return C.get("sinchaislot_tariff_rs_per_m3")
 
@@ -105,16 +108,41 @@ def _farmer_plot(s, farmer_id: str, plot_id: str | None) -> db.Plot:
     q = s.query(db.Plot).filter(db.Plot.farmer_id == farmer_id)
     if plot_id:
         q = q.filter(db.Plot.id == plot_id)
-    p = q.order_by(db.Plot.need_m3.desc()).first()
+    p = q.order_by(db.Plot.need_m3.desc(), db.Plot.id).first()
     if p is None:
         raise ToolError("no plot found for this farmer")
     return p
 
 
+def _open_booking(s, st: VillageState, plot_id: str) -> db.Booking | None:
+    return s.query(db.Booking).filter(db.Booking.plot_id == plot_id, db.Booking.day == st.day,
+                                      db.Booking.status.in_(db.OPEN)).first()
+
+
+OTHER_WATER = "other_water:"  # Memory key: water bought from a diesel pump for this field today, m3
+
+
+def _need_left(s, st: VillageState, p: db.Plot) -> float:
+    """What the field still needs: the crop's need less what it got today, from this pump or another one."""
+    got = sum(b.m3_delivered for b in s.query(db.Booking).filter(db.Booking.plot_id == p.id, db.Booking.day == st.day))
+    other = s.get(db.Memory, (p.farmer_id, OTHER_WATER + p.id))
+    return max(p.need_m3 - got - (float(other.value) if other else 0.0), 0.0)
+
+
 def _booking_view(s, b: db.Booking) -> dict:
     return {"booking_id": b.id, "day": b.day, "slot_start": b.slot_start, "slot_end": b.slot_end,
             "m3": b.m3_requested, "m3_delivered": round(b.m3_delivered, 1), "price_rs": b.price_rs,
-            "status": b.status, "paid": b.paid, "plot_id": b.plot_id}
+            "status": b.status, "paid": b.paid, "plot_id": b.plot_id, "finish_by": b.finish_by, "terms": b.terms}
+
+
+def _cannot(s, st: VillageState, p: db.Plot, m3: float, days_left: int) -> dict:
+    """The clear no: told now, while there is still time to hire another pump, and called when a place becomes free."""
+    if p.id not in st.no_place:
+        st.no_place.append(p.id)
+    per = promise_live.m3_per_kattha(p, m3)
+    return {"available": False, "reason": "cannot_finish", "need_m3": round(m3, 1), "plot_id": p.id, "crop": p.crop,
+            "kattha": promise_live.in_kattha(per, m3)[0], "days_left": days_left,
+            "need_by": promise_live.day_name(days_left, st.day), "seller": promise_live.diesel_seller(s, m3)}
 
 
 # ===========================================================================
@@ -124,62 +152,82 @@ def _booking_view(s, b: db.Booking) -> dict:
 class FindSlotsIn(BaseModel):
     farmer_id: str | None = None
     plot_id: str | None = None
-    m3: float | None = Field(None, description="Water wanted in m3; defaults to the crop's FAO-56 need")
+    m3: float | None = Field(None, gt=0, le=MOST_M3, description="Water wanted in m3; defaults to the crop's FAO-56 need")
+    kattha: float | None = Field(None, gt=0, le=2000, description="Or how much of the field to water, in kattha")
 
 
-@tool("find_slots", "Find when the shared solar pump can water a plot today, sized to the crop's need.",
+@tool("find_slots", "Can the shared solar pump finish this field in time, and when can it start? Sized to the crop's need.",
       ("farmer", "operator", "system"))
 def find_slots(ctx: ToolContext, inp: FindSlotsIn) -> dict:
-    """Solves a what-if plan with the new request and keeps it as an offer: if the farmer says yes
-    before the plan changes, exactly this plan is adopted, so what was offered is what is booked."""
+    """Yes only when the sun can finish the field before its crop needs the water. Then a what-if plan with the new request
+    is solved and kept as an offer: if the farmer says yes before the plan changes, exactly this plan is adopted, so what
+    was offered is what is booked."""
     import uuid
+
+    from . import cluster
 
     st = get_state()
     with db.session() as s:
         p = _farmer_plot(s, inp.farmer_id, inp.plot_id)
         f = s.get(db.Farmer, p.farmer_id)
-        cap = p.need_m3
-        m3 = min(inp.m3, cap) if inp.m3 else cap
+        if (b := _open_booking(s, st, p.id)) is not None:
+            return {"available": False, "reason": "already_booked", "crop": p.crop, **_booking_view(s, b)}
+        left = _need_left(s, st, p)
+        want = inp.m3 or (inp.kattha * promise_live.m3_per_kattha(p, left) if inp.kattha else None)
+        m3 = min(want, left) if want else left
         if m3 <= 0.5:
-            return {"available": False, "reason": "crop_need_met", "need_m3": round(cap, 1), "plot_id": p.id,
-                    "crop": p.crop}
-        prio = 1.0 + (0.5 if p.stage == "mid" else 0.0)
-        new = Request("NEW", p.farmer_id, m3, prio, due_today=True, tenant=bool(f.tenant))
+            return {"available": False, "reason": "crop_need_met", "need_m3": round(left, 1), "plot_id": p.id, "crop": p.crop}
+        here = p.pump_id == st.pump_id
+        nb = None if here else cluster.neighbours().get(p.pump_id)
         with st.lock:
-            plan_inp = st.build_input(s, freeze_from_now=st.slot_index() > 0, extra=[new])
-            display = st._display_scen
-            version = st.plan_version
-    plan = solve(plan_inp)
-    ks = [sp.slot for sp in plan.slots if sp.action == "req:NEW"]
-    if not ks:
-        return {"available": False, "reason": "no_sun_left_today", "need_m3": round(m3, 1), "plot_id": p.id,
-                "crop": p.crop, "next": "tomorrow morning"}
+            ans = promise_live.answer(st, s, p, m3)
+            if not ans.yes:
+                return _cannot(s, st, p, m3, ans.days_left)
+            due = ans.days_left == 0
+            new = Request("NEW", p.farmer_id, m3, 1.0 + (0.5 if p.stage == "mid" else 0.0) + (1.0 if due else 0.0), due_today=due,
+                          tenant=bool(f.tenant))
+            stands = here and st.stood_since is not None  # no time can be promised while the machine stands still
+            plan_inp = st.build_input(s, freeze_from_now=st.slot_index() > 0, extra=[new]) if here else \
+                nb.plan_input(st, s, extra=[new]) if nb else None
+            display, version = st._display_scen, st.plan_version if here else nb.version if nb else 0
+        other = promise_live.diesel_seller(s, m3)
+    plan = None if stands or plan_inp is None or st.slot_index() >= N_SLOTS else solve(plan_inp)
+    ks = [sp.slot for sp in plan.slots if sp.action == "req:NEW"] if plan else []
+    today = plan.served_m3["NEW"]["P50"] if plan and ks else 0.0
+    if today < 0.5:
+        plan, ks, today = None, [], 0.0
+    rest = max(m3 - today, 0.0)
+    rest = rest if rest > 1.0 else 0.0
+    per = promise_live.m3_per_kattha(p, m3)
+    today_k, rest_k = promise_live.in_kattha(per, today, rest)
     token = uuid.uuid4().hex[:10]
-    st.offers[token] = {"plan": plan, "inp": plan_inp, "display": display, "version": version,
-                        "farmer_id": p.farmer_id, "plot_id": p.id, "m3": round(m3, 1)}
-    today = plan.served_m3["NEW"]["P50"]
-    return {"available": True, "offer_token": token, "plot_id": p.id, "crop": p.crop, "stage": p.stage,
-            "need_m3": round(m3, 1), "window_start": st.slot_label(min(ks)), "window_end": st.slot_label(max(ks) + 1),
-            "slots": [st.slot_label(k) for k in ks],
-            "expected_m3_p50": round(today, 1), "expected_m3_p10": round(plan.served_m3["NEW"]["P10"], 1),
-            "carry_over_m3": round(max(m3 - today, 0.0), 1),
-            "price_rs": round(m3 * _tariff(), 0), "diesel_equivalent_rs": round(m3 * _diesel_rs_per_m3(), 0)}
+    finish_by = promise_live.day_name(max(ans.days, 1) if rest else 0, st.day)
+    st.offers[token] = {"plan": plan if here else None, "inp": plan_inp, "display": display, "version": version, "farmer_id": p.farmer_id,
+                        "plot_id": p.id, "m3": round(m3, 1), "finish_by": finish_by}
+    return {"available": True, "offer_token": token, "plot_id": p.id, "crop": p.crop, "stage": p.stage, "pump_id": p.pump_id,
+            "need_m3": round(m3, 1), "later": not ks, "window_start": st.slot_label(min(ks)) if ks else None,
+            "window_end": st.slot_label(max(ks) + 1) if ks else None, "slots": [st.slot_label(k) for k in ks],
+            "expected_m3_p50": round(today, 1), "expected_m3_p10": round(plan.served_m3["NEW"]["P10"], 1) if plan else 0.0,
+            "carry_over_m3": round(rest, 1), "finish_by": finish_by, "day": st.day,
+            "kattha": today_k + rest_k, "today_kattha": today_k, "rest_kattha": rest_k,
+            "price_rs": round(m3 * _tariff(), 0), "diesel_equivalent_rs": round(m3 * _diesel_rs_per_m3(), 0),
+            "cheaper": other if other and other["price_rs"] < round(m3 * _tariff()) else None}
 
 
 class QuoteIn(BaseModel):
     farmer_id: str | None = None
     plot_id: str | None = None
-    m3: float | None = None
+    m3: float | None = Field(None, gt=0, le=MOST_M3)
 
 
 @tool("quote_price", "Quote the price of solar water per m3 and compare with diesel.", ("farmer", "operator", "system"))
 def quote_price(ctx: ToolContext, inp: QuoteIn) -> dict:
     with db.session() as s:
-        m3 = inp.m3
-        if m3 is None and inp.farmer_id:
-            m3 = _farmer_plot(s, inp.farmer_id, inp.plot_id).need_m3
-    m3 = m3 or 30.0
-    return {"m3": round(m3, 1), "tariff_rs_per_m3": _tariff(), "price_rs": round(m3 * _tariff(), 0),
+        p = _farmer_plot(s, inp.farmer_id, inp.plot_id) if inp.farmer_id else None
+        usual = C.get("buyer_depth_mm") * 10  # m3 per hectare in one watering
+        m3 = inp.m3 or (p.need_m3 or usual * p.area_ha if p else usual / C.get("katha_per_ha"))
+        per = promise_live.m3_per_kattha(p, m3) if p and p.need_m3 else usual / C.get("katha_per_ha")
+    return {"m3": round(m3, 1), "kattha": promise_live.in_kattha(per, m3)[0], "tariff_rs_per_m3": _tariff(), "price_rs": round(m3 * _tariff(), 0),
             "diesel_rs_per_m3": round(_diesel_rs_per_m3(), 2), "diesel_price_rs": round(m3 * _diesel_rs_per_m3(), 0),
             "saving_rs": round(m3 * (_diesel_rs_per_m3() - _tariff()), 0)}
 
@@ -187,53 +235,76 @@ def quote_price(ctx: ToolContext, inp: QuoteIn) -> dict:
 class BookIn(BaseModel):
     farmer_id: str | None = None
     plot_id: str | None = None
-    m3: float | None = None
+    m3: float | None = Field(None, gt=0, le=MOST_M3)
     offer_token: str | None = Field(None, description="Token from find_slots; books exactly the offered slots")
 
 
-@tool("book_slot", "Book solar water for a plot today (needs the farmer's confirmation).",
+@tool("book_slot", "Book solar water for a field (needs the farmer's confirmation). Refused when the field cannot be finished in time.",
       ("farmer", "operator", "system"), confirm=True)
 def book_slot(ctx: ToolContext, inp: BookIn) -> dict:
+    from sqlalchemy.exc import IntegrityError
+
+    from . import cluster
+
     st = get_state()
     offer = st.offers.pop(inp.offer_token, None) if inp.offer_token else None
-    with db.session() as s:
-        if offer is not None:
-            inp.plot_id, m3_fixed = offer["plot_id"], offer["m3"]
-        p = _farmer_plot(s, inp.farmer_id, inp.plot_id)
-        m3 = m3_fixed if offer is not None else (min(inp.m3, p.need_m3) if inp.m3 else p.need_m3)
+    with st.lock, db.session() as s:  # one booking at a time: two callers cannot be promised the same sun
+        p = _farmer_plot(s, inp.farmer_id, offer["plot_id"] if offer else inp.plot_id)
+        if (b := _open_booking(s, st, p.id)) is not None:
+            return {"booked": False, "reason": "already_booked", **_booking_view(s, b)}
+        left = _need_left(s, st, p)
+        m3 = round(min(offer["m3"] if offer else inp.m3 or left, left), 1)
         if m3 <= 0.5:
             raise ToolError("the crop's water need is already met")
-        existing = s.query(db.Booking).filter(db.Booking.plot_id == p.id, db.Booking.day == st.day,
-                                              db.Booking.status.in_(["confirmed", "paid", "running"])).first()
-        if existing:
-            return {"booked": False, "reason": "already_booked", **_booking_view(s, existing)}
-        n = s.query(db.Booking).filter(db.Booking.pump_id == "P1", db.Booking.day == st.day).count() + 1
-        while s.get(db.Booking, f"B{st.day[5:7]}{st.day[8:10]}{n:03d}") is not None:
+        here = p.pump_id == st.pump_id
+        nb = None if here else cluster.neighbours().get(p.pump_id)
+        same_plan = offer is not None and offer["version"] == (st.plan_version if here else nb.version if nb else -1)
+        ans = promise_live.answer(st, s, p, m3)
+        if not ans.yes and not same_plan:
+            return {"booked": False, **_cannot(s, st, p, m3, ans.days_left)}
+        prefix = f"B{st.day[5:7]}{st.day[8:10]}" + ("" if here else p.pump_id)
+        n = s.query(db.Booking).filter(db.Booking.pump_id == p.pump_id, db.Booking.day == st.day).count() + 1
+        while s.get(db.Booking, f"{prefix}{n:03d}") is not None:
             n += 1
-        b = db.Booking(id=f"B{st.day[5:7]}{st.day[8:10]}{n:03d}", farmer_id=p.farmer_id, plot_id=p.id, pump_id="P1",
-                       day=st.day, m3_requested=round(m3, 1), price_rs=round(m3 * _tariff(), 0), status="confirmed",
-                       channel=ctx.channel)
+        b = db.Booking(id=f"{prefix}{n:03d}", farmer_id=p.farmer_id, plot_id=p.id, pump_id=p.pump_id, day=st.day, m3_requested=m3,
+                       price_rs=round(m3 * _tariff(), 0), status="confirmed", channel=ctx.channel,
+                       finish_by=offer["finish_by"] if same_plan and offer else promise_live.day_name(ans.days, st.day))
         s.add(b)
-        s.commit()
-        bid = b.id
-    if offer is not None and offer["version"] == st.plan_version:
-        plan, pinp = offer["plan"], offer["inp"]
-        for sp in plan.slots:
-            if sp.action == "req:NEW":
-                sp.action, sp.household = f"req:{bid}", p.farmer_id
-        plan.served_m3[bid] = plan.served_m3.pop("NEW", {})
-        for r in pinp.requests:
-            if r.id == "NEW":
-                r.id = bid
-        st.adopt(plan, pinp, f"{bid} booked", offer["display"])
-        honoured = True
-    else:
+        try:
+            s.commit()
+        except IntegrityError:  # another process booked this field a moment ago
+            s.rollback()
+            other = _open_booking(s, st, p.id)
+            if other is None:
+                raise ToolError("this field could not be booked, please try again") from None
+            return {"booked": False, "reason": "already_booked", **_booking_view(s, other)}
+        bid, fid, pid = b.id, p.farmer_id, p.id
+        if pid in st.no_place:
+            st.no_place.remove(pid)
+        honoured = bool(same_plan and offer and offer["plan"] is not None)
+        if honoured and offer:
+            plan, pinp = offer["plan"], offer["inp"]
+            for sp in plan.slots:
+                if sp.action == "req:NEW":
+                    sp.action, sp.household = f"req:{bid}", fid
+            plan.served_m3[bid] = plan.served_m3.pop("NEW", {})
+            for r in pinp.requests:
+                if r.id == "NEW":
+                    r.id = bid
+            st.adopt(plan, pinp, f"{bid} booked", offer["display"])
+    if nb is not None:
+        nb.solve(st)
+    elif not honoured:
         st.solve_plan(reason=f"{bid} booked", freeze_from_now=st.slot_index() > 0)
-        honoured = False
+    plan_now = nb.plan if nb is not None else st.plan
     with db.session() as s:
         b = s.get(db.Booking, bid)
-        return {"booked": True, "offer_honoured": honoured,
-                "expected_today_m3": round(st.plan.served_m3.get(bid, {}).get("P50", 0.0), 1), **_booking_view(s, b)}
+        today = plan_now.served_m3.get(bid, {}).get("P50", 0.0) if plan_now else 0.0
+        if today >= m3 - 1.0 and b.finish_by != st.day:
+            b.finish_by = st.day
+            s.commit()
+        return {"booked": True, "offer_honoured": honoured, "expected_today_m3": round(today, 1), "pump_id": b.pump_id,
+                **_booking_view(s, b)}
 
 
 class BookingRef(BaseModel):
@@ -241,26 +312,43 @@ class BookingRef(BaseModel):
     booking_id: str | None = None
 
 
-@tool("cancel_slot", "Cancel a booking (needs confirmation).", ("farmer", "operator", "system"), confirm=True)
+@tool("cancel_slot", "Cancel a booking (needs confirmation). Water already pumped stays paid; the rest goes back to the farmer.",
+      ("farmer", "operator", "system"), confirm=True)
 def cancel_slot(ctx: ToolContext, inp: BookingRef) -> dict:
+    from . import cluster
+
     st = get_state()
-    with db.session() as s:
+    with st.lock, db.session() as s:
+        st._sync_meter(s)
         q = s.query(db.Booking).filter(db.Booking.status.in_(["confirmed", "paid"]))
         if inp.booking_id:
             q = q.filter(db.Booking.id == inp.booking_id)
         if inp.farmer_id:
             q = q.filter(db.Booking.farmer_id == inp.farmer_id)
-        b = q.first()
+        b = q.order_by(db.Booking.created_at.desc()).first()
         if b is None:
             raise ToolError("no open booking to cancel")
-        b.status = "cancelled"
-        refund = b.price_rs if b.paid else 0.0
-        f = s.get(db.Farmer, b.farmer_id)
-        f.balance_rs += refund
+        used = round(min(b.m3_delivered, b.m3_requested) * _tariff(), 0) if b.price_rs else 0.0
+        credit = s.query(db.Credit).filter(db.Credit.booking_id == b.id, db.Credit.paid_on.is_(None)).first()
+        had_paid = (b.price_rs - (credit.amount_rs if credit else 0.0)) if b.paid else 0.0
+        refund = round(max(had_paid - used, 0.0), 0)
+        if credit is not None:  # only the water he got is still due after the harvest
+            owed = max(used - had_paid, 0.0)
+            if owed:
+                credit.fee_rs, credit.amount_rs = round(credit.fee_rs * owed / credit.amount_rs, 0), owed
+            else:
+                s.delete(credit)
+        b.status, b.price_rs = "cancelled", used
+        s.get(db.Farmer, b.farmer_id).balance_rs += refund
         s.commit()
-        bid = b.id
-    st.solve_plan(reason=f"{bid} cancelled")
-    return {"cancelled": True, "booking_id": bid, "refund_to_balance_rs": refund}
+        bid, pump_id = b.id, b.pump_id
+    if pump_id == st.pump_id:
+        res = st.solve_plan(reason=f"{bid} cancelled", freeze_from_now=st.slot_index() > 0)
+        st._callbacks_for([c for c in res["changes"] if c.get("subject") != bid])
+    elif (nb := cluster.neighbours().get(pump_id)) is not None:
+        nb.solve(st)
+    st.place_free()
+    return {"cancelled": True, "booking_id": bid, "refund_to_balance_rs": refund, "water_used_rs": used}
 
 
 class FarmerRef(BaseModel):
@@ -274,16 +362,23 @@ def my_bookings(ctx: ToolContext, inp: FarmerRef) -> dict:
         return {"bookings": [_booking_view(s, b) for b in bs]}
 
 
-@tool("get_balance", "Money due and credit balance for a farmer.", ("farmer", "operator", "system"))
+@tool("get_balance", "Money due, credit and water still owed to a farmer.", ("farmer", "operator", "system"))
 def get_balance(ctx: ToolContext, inp: FarmerRef) -> dict:
     with db.session() as s:
         f = s.get(db.Farmer, inp.farmer_id)
         if f is None:
             raise ToolError("unknown farmer")
-        due = sum(b.price_rs for b in s.query(db.Booking).filter(db.Booking.farmer_id == f.id,
-                                                                db.Booking.paid.is_(False),
-                                                                db.Booking.status != "cancelled").all())
-        return {"due_rs": round(due, 0), "credit_rs": round(f.balance_rs, 0)}
+        bs = s.query(db.Booking).filter(db.Booking.farmer_id == f.id, db.Booking.status.in_(db.OPEN)).all()
+        due = sum(b.price_rs for b in bs if not b.paid)
+        water = sum(max(b.m3_requested - b.m3_delivered, 0.0) for b in bs if b.paid)
+        later = s.query(db.Credit).filter(db.Credit.farmer_id == f.id, db.Credit.paid_on.is_(None)).all()
+        kattha = 0
+        if water > 0.5:
+            p = _farmer_plot(s, f.id, next(b.plot_id for b in bs if b.paid))
+            kattha = promise_live.in_kattha(promise_live.m3_per_kattha(p, water), water)[0]
+        return {"due_rs": round(due, 0), "credit_rs": round(f.balance_rs, 0), "water_owed_m3": round(water, 1),
+                "water_owed_kattha": kattha, "after_harvest_rs": round(sum(c.amount_rs + c.fee_rs for c in later), 0),
+                "after_harvest_due": min((c.due for c in later), default=None)}
 
 
 class PayIn(BaseModel):
@@ -312,30 +407,45 @@ class RecordPaymentIn(BaseModel):
     method: Literal["upi", "cash"] = "cash"
 
 
-@tool("record_payment", "Mark a booking paid (UPI callback or cash to the Saur Mitra) and issue the unlock code.",
+@tool("record_payment", "Mark a booking paid (UPI callback or cash to the operator) and issue the unlock code.",
       ("operator", "system", "farmer"), confirm=True)
 def record_payment(ctx: ToolContext, inp: RecordPaymentIn) -> dict:
+    """Recording the same payment twice changes nothing: the farmer gets the same code again. A farmer's own phone can only
+    report a UPI payment (test mode here; in the pilot the payment provider reports it), never cash."""
+    if ctx.role == "farmer" and inp.method != "upi":
+        raise ToolError("cash is recorded by the operator")
     st = get_state()
-    with db.session() as s:
+    with st.lock, db.session() as s:
         b = s.get(db.Booking, inp.booking_id)
         if b is None:
             raise ToolError("unknown booking")
-        if ctx.role == "farmer" and b.farmer_id != ctx.user_ref:
-            raise ToolError("not your booking")
+        if b.status not in db.OPEN:
+            raise ToolError(f"booking {b.id} is {b.status}, there is nothing to pay")
+        now_rs, new = b.price_rs, not b.paid
+        credit = s.query(db.Credit).filter(db.Credit.booking_id == b.id, db.Credit.paid_on.is_(None)).first()
+        if new and b.terms == "harvest" and credit is None:
+            o = _harvest_terms(s, st, b)
+            if o.eligible:
+                credit = db.Credit(farmer_id=b.farmer_id, booking_id=b.id, pump_id=b.pump_id, amount_rs=o.after_harvest_rs,
+                                   fee_rs=o.fee_rs, due=o.to_dict()["due"], created_on=st.day)
+                s.add(credit)
+        if credit is not None:
+            now_rs = b.price_rs - credit.amount_rs
+        if b.unlock_counter is None or new:
+            b.unlock_counter = st.edge.last_counter + 1 if st.edge else 0
         b.paid = True
-        b.status = "paid"
-        counter = st.edge.last_counter + 1 if st.edge else 0
-        b.unlock_counter = counter
+        b.status = "paid" if b.status == "confirmed" else b.status
         s.commit()
-        code = unlock_code(settings().edge_secret.encode(), b.pump_id, b.id, b.m3_requested, counter)
+        code = unlock_code(settings().edge_secret.encode(), b.pump_id, b.id, b.m3_requested, b.unlock_counter)
         pump_id = b.pump_id
-    st.paid(inp.booking_id)
-    if (n := st.neighbours.get(pump_id)) is not None:
-        n._publish(st)  # the pump next door learns that this booking may run
-    if st.edge and any(x.booking_id == inp.booking_id for x in st.edge.plan.slots):
-        st.edge.enter_code(inp.booking_id, code)
-    return {"paid": True, "booking_id": inp.booking_id, "method": inp.method, "unlock_code": code,
-            "sms": f"SinchaiSlot: booking {inp.booking_id} paid. Code {code}"}
+    if new:
+        st.paid(inp.booking_id)
+        if (n := st.neighbours.get(pump_id)) is not None:
+            n._publish(st)  # the pump next door learns that this booking may run
+        if st.edge and any(x.booking_id == inp.booking_id for x in st.edge.plan.slots):
+            st.edge.enter_code(inp.booking_id, code)
+    return {"paid": True, "already_paid": not new, "booking_id": inp.booking_id, "method": inp.method, "unlock_code": code,
+            "amount_rs": round(now_rs, 0), "sms": f"SinchaiSlot: booking {inp.booking_id} paid, Rs {now_rs:.0f}. Code {code}"}
 
 
 @tool("check_schemes", "Which government schemes this farmer may use (from cited scheme rules only).",
@@ -346,8 +456,8 @@ def check_schemes(ctx: ToolContext, inp: FarmerRef) -> dict:
         if f is None:
             raise ToolError("unknown farmer")
         area_acres = sum(p.area_ha for p in s.query(db.Plot).filter(db.Plot.farmer_id == f.id).all()) / 0.404686
-    out = [{
-        "scheme": "Bihar diesel subsidy (Kharif 2026)",
+    out: list[dict[str, Any]] = [{
+        "id": "diesel", "scheme": "Bihar diesel subsidy (Kharif 2026)",
         "rule": f"Rs {C.get('bihar_diesel_subsidy_rs_per_l')}/L, Rs {C.get('bihar_diesel_subsidy_rs_per_acre_irrigation')} "
                 f"per acre per irrigation, up to {C.get('bihar_diesel_subsidy_max_irrigations')} irrigations and "
                 f"{C.get('bihar_diesel_subsidy_max_acres')} acres",
@@ -358,27 +468,28 @@ def check_schemes(ctx: ToolContext, inp: FarmerRef) -> dict:
         "note": "Tenant eligibility not stated in the source; confirm with the block agriculture office.",
         "source": C.entry("bihar_diesel_subsidy_rs_per_l").source_url,
     }]
-    if f.owner or not f.tenant:
-        out.append({"scheme": "PM-KUSUM standalone solar pump", "status": "land-owning farmers may apply",
-                    "source": C.entry("kusum_standalone_pumps").source_url})
-    return {"farmer_id": f.id, "tenant": f.tenant, "schemes": out}
+    kusum = {"id": "kusum", "scheme": "PM-KUSUM standalone solar pump", "status": "land-owning farmers may apply",
+             "source": C.entry("kusum_standalone_pumps").source_url}
+    owns = f.owner or not f.tenant
+    return {"farmer_id": f.id, "tenant": f.tenant, "schemes": [*out, kusum] if owns else out, "not_for_this_farmer": [] if owns else [kusum]}
 
 
 class IssueIn(BaseModel):
     farmer_id: str | None = None
-    kind: Literal["no_water", "low_flow", "leak", "payment", "other"] = "other"
+    kind: Literal["no_water", "low_flow", "leak", "payment", "field", "overcharge", "other"] = "other"
     note: str = ""
 
 
 @tool("report_issue", "Report a problem with the pump, water or payment.", ("farmer", "operator", "system"))
 def report_issue(ctx: ToolContext, inp: IssueIn) -> dict:
     with db.session() as s:
-        i = db.Issue(farmer_id=inp.farmer_id, pump_id="P1", kind=inp.kind, note=inp.note[:500])
+        p = s.query(db.Plot).filter(db.Plot.farmer_id == inp.farmer_id).first() if inp.farmer_id else None
+        i = db.Issue(farmer_id=inp.farmer_id, pump_id=p.pump_id if p else "P1", kind=inp.kind, note=inp.note[:500])
         s.add(i)
         s.commit()
         iid = i.id
     get_state().bus.publish(get_state().clock.isoformat(), "issue", {"id": iid, "kind": inp.kind})
-    return {"issue_id": iid, "status": "open", "assigned_to": "Saur Mitra"}
+    return {"issue_id": iid, "status": "open", "assigned_to": "pump owner" if inp.kind == "overcharge" else "Saur Mitra"}
 
 
 @tool("explain_plan_change", "Why the farmer's water time changed in the latest plan.", ("farmer", "operator", "system"))
@@ -685,17 +796,26 @@ class SellerBookIn(BaseModel):
     hours: float = Field(1.0, gt=0, le=8)
 
 
-@tool("book_seller", "Book overflow water from a Paani Khata seller (needs confirmation).", ("farmer", "operator", "system"),
-      confirm=True)
+@tool("book_seller", "Hire a diesel or electric pump for a field the solar pump cannot finish (needs confirmation).",
+      ("farmer", "operator", "system"), confirm=True)
 def book_seller(ctx: ToolContext, inp: SellerBookIn) -> dict:
+    st = get_state()
     with db.session() as s:
         x = s.get(db.Seller, inp.seller_id)
         if x is None or not x.available:
             raise ToolError("seller not available")
         x.agent_bookings += 1
+        m3 = x.flow_m3h * inp.hours
+        if inp.farmer_id:  # the field gets its water there, so it does not need it here again
+            p = _farmer_plot(s, inp.farmer_id, None)
+            key = (p.farmer_id, OTHER_WATER + p.id)
+            old = s.get(db.Memory, key)
+            s.merge(db.Memory(farmer_id=key[0], key=key[1], value=round((float(old.value) if old else 0.0) + m3, 1)))
+            if p.id in st.no_place:
+                st.no_place.remove(p.id)
         s.commit()
-        return {"booked": True, "seller": x.display_name, "hours": inp.hours, "price_rs": round(x.rate_rs_per_h * inp.hours, 0),
-                "note": "Overflow booking; not counted as solar water in Rasid."}
+        return {"booked": True, "seller": x.display_name.split(" (")[0], "kind": x.kind, "hours": inp.hours, "m3": round(m3, 1),
+                "price_rs": round(x.rate_rs_per_h * inp.hours, 0), "note": "Not solar water, so it is not in the solar ledger."}
 
 
 # ===========================================================================
@@ -854,10 +974,17 @@ class HarvestIn(BaseModel):
     booking_id: str | None = None
 
 
+def _harvest_terms(s, st: VillageState, b: db.Booking):
+    from sinchai_rasid.credit import offer
+
+    p = s.get(db.Plot, b.plot_id)
+    return offer(b.price_rs, p.crop if p.crop in ("wheat", "maize", "paddy", "potato", "veg_summer") else "wheat",
+                 date.fromisoformat(st.day), _history(s, b.farmer_id))
+
+
 @tool("harvest_offer", "Can this booking be paid partly after harvest, how much now and how much later.",
       ("farmer", "operator", "system"))
 def harvest_offer(ctx: ToolContext, inp: HarvestIn) -> dict:
-    from sinchai_rasid.credit import offer
     st = get_state()
     with db.session() as s:
         q = s.query(db.Booking).filter(db.Booking.paid.is_(False), db.Booking.status == "confirmed")
@@ -868,30 +995,28 @@ def harvest_offer(ctx: ToolContext, inp: HarvestIn) -> dict:
         b = q.first()
         if b is None:
             raise ToolError("no unpaid booking")
-        p = s.get(db.Plot, b.plot_id)
-        o = offer(b.price_rs, p.crop if p.crop in ("wheat", "maize", "paddy", "potato", "veg_summer") else "wheat",
-                  date.fromisoformat(st.day), _history(s, b.farmer_id))
+        o = _harvest_terms(s, st, b)
         return {"booking_id": b.id, "farmer_id": b.farmer_id, **o.to_dict(),
                 "history": [{"due": r.due.isoformat(), "amount_rs": r.amount_rs,
                              "paid_on": r.paid_on.isoformat() if r.paid_on else None, "on_time": r.on_time()}
                             for r in _history(s, b.farmer_id)]}
 
 
-@tool("pay_after_harvest", "Take the pay-now part in cash or UPI and record the rest as due after harvest (needs confirmation).",
-      ("farmer", "operator", "system"), confirm=True)
+@tool("pay_after_harvest", "Agree to pay part now and the rest after harvest (needs confirmation). The code comes when the operator "
+      "has the first part.", ("farmer", "operator", "system"), confirm=True)
 def pay_after_harvest(ctx: ToolContext, inp: HarvestIn) -> dict:
+    """A farmer's yes sets the terms. Only the operator, who holds the cash, can turn it into a paid booking and a code."""
     o = harvest_offer(ctx, inp)
     if not o["eligible"]:
         raise ToolError(o["reason_en"])
-    st = get_state()
     with db.session() as s:
-        b = s.get(db.Booking, o["booking_id"])
-        s.add(db.Credit(farmer_id=b.farmer_id, booking_id=b.id, pump_id=b.pump_id, amount_rs=o["after_harvest_rs"],
-                        fee_rs=o["fee_rs"], due=o["due"], created_on=st.day))
+        s.get(db.Booking, o["booking_id"]).terms = "harvest"
         s.commit()
-    paid = record_payment(ctx, RecordPaymentIn(booking_id=o["booking_id"], method="cash"))
-    return {**paid, "pay_now_rs": o["pay_now_rs"], "after_harvest_rs": o["after_harvest_rs"], "fee_rs": o["fee_rs"],
-            "due": o["due"], "reason_en": o["reason_en"], "reason_hi": o["reason_hi"]}
+    out = {"agreed": True, "booking_id": o["booking_id"], "pay_now_rs": o["pay_now_rs"], "after_harvest_rs": o["after_harvest_rs"],
+           "fee_rs": o["fee_rs"], "due": o["due"], "reason_en": o["reason_en"], "reason_hi": o["reason_hi"]}
+    if ctx.role == "farmer":
+        return out
+    return {**out, **record_payment(ctx, RecordPaymentIn(booking_id=o["booking_id"], method="cash"))}
 
 
 # ===========================================================================

@@ -22,7 +22,7 @@ from sqlalchemy.exc import OperationalError
 
 @pytest.fixture(scope="module")
 def client(seeded):
-    with TestClient(main.app, raise_server_exceptions=False) as c:
+    with TestClient(main.app, raise_server_exceptions=False, headers={"Authorization": "Bearer dev-operator-token"}) as c:
         c.post("/api/demo/reset")
         yield c
 
@@ -210,6 +210,28 @@ def test_a_crowd_arriving_at_once_is_served_or_asked_to_wait(client, monkeypatch
     assert set(got) <= {200, 503} and got.count(200) > 30, got
     assert len(villages.all_open()) <= 6 and not villages._active
     assert client.get("/api/state", headers=_in("latecomer")).status_code == 200
+
+
+def test_somebody_who_opens_many_villages_loses_only_their_own(client, monkeypatch):
+    monkeypatch.setattr(settings(), "max_villages", 5)
+    villages.close_all()
+
+    def visit(code: str, address: str) -> str:
+        token = villages._who.set(address)
+        try:
+            return villages.get(code).code
+        finally:
+            villages._who.reset(token)
+
+    judge = [visit(f"judge00{k}", "10.0.0.1") for k in range(3)]
+    for k in range(30):
+        visit(f"flood{k:03d}", "10.0.0.66")
+    assert {v.code for v in villages.all_open()} >= set(judge)
+    monkeypatch.setattr(villages, "IN_USE_S", 0)  # half an hour later nobody is still looking at them
+    for k in range(5):
+        visit(f"later{k:03d}", "10.0.0.7")
+    assert not {v.code for v in villages.all_open()} & set(judge)
+    villages.close_all()
 
 
 def test_a_village_that_is_answering_is_not_dropped(client, monkeypatch):

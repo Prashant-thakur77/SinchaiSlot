@@ -15,9 +15,12 @@ from pathlib import Path
 import yaml
 from sinchai_schemas.money import inr
 
+from .physics import default_pump
+
 ROOT = Path(__file__).resolve().parents[3]
 MANUAL = "PKR47019.03"
 COPPER_OHM_KM = {2.5: 7.41, 4: 4.61, 6: 3.08, 10: 1.83}  # class 5 copper at 20 degC, IEC 60228 class 2 values
+INSULATION_PAPER = "https://www.osti.gov/servlets/purl/1313071"
 PANEL_SHEET = "https://communityarchive.victronenergy.com/storage/attachments/sp-series-315-350-p72-data-sheet-v3-0-2018.pdf"
 
 
@@ -56,10 +59,15 @@ class Site:
     cell_rise_c: float = 25  # panel over air in full sun, from NOCT 44 degC
     motor_kw: float = 3.7
     motor_v: float = 380
+    motor_pf: float = 0.82
+    motor_eff: float = 0.85
     pump_cable_m: float = 40
     machine_cable_m: float = 25
     cable_mm2: float = 4
     fan_m3h: float = 160
+    other_heat_w: float = 20  # supply, coils, relays and controller, beside the drive
+    sun_on_cabinet_w: float = 250  # 1000 W/m2 on about 0.5 m2 of a 600 x 800 x 300 mm cabinet, half of it taken in by light grey paint
+    roof_lets_through: float = 0.1  # what still reaches it under a shade roof
 
 
 @dataclass(frozen=True)
@@ -96,17 +104,50 @@ def inside_temp_c(watts: float, fan_m3h: float, outside_c: float) -> float:
     return outside_c + 3.1 * watts / fan_m3h
 
 
+def cabinet(drive: Drive, site: Site, roof: bool = True) -> tuple[float, float]:
+    """Air inside on the hottest day, and the current the drive may still give in it."""
+    sun = site.sun_on_cabinet_w * (site.roof_lets_through if roof else 1)
+    inside = inside_temp_c(drive.loss_w + site.other_heat_w + sun, site.fan_m3h, site.hottest_c)
+    return inside, drive.out_a * (1 - max(inside - drive.full_current_to_c, 0) * drive.derate_pct_per_c / 100)
+
+
+@dataclass(frozen=True)
+class HotNoon:
+    """The hottest noon. The panels' voltage is low then, and a drive cannot give a motor more than that voltage over the square
+    root of 2. Full load at a lower voltage needs more current, so the motor's own rated current limits the power."""
+
+    volts: float
+    full_load_a: float
+    motor_a: float
+    kw_by_current: float  # at the shaft, with the motor held at its rated current
+    kw_by_sun: float  # at the shaft, from what the panels give
+    m3h_by_current: float
+    m3h_by_sun: float
+
+
+def hot_noon(panel: Panel, drive: Drive, site: Site, panels: int) -> HotNoon:
+    volts = min(string_voltages(panels, panel, site)[1] / math.sqrt(2), site.motor_v)
+    kw = lambda v, a: math.sqrt(3) * v * a * site.motor_pf * site.motor_eff / 1000  # noqa: E731
+    motor_a = site.motor_kw / kw(site.motor_v, 1)
+    hot = 1 + panel.pmax_pct_c / 100 * (site.hottest_c + site.cell_rise_c - 25)
+    by_current = kw(volts, motor_a)
+    by_sun = min((panels * panel.wp * hot - drive.loss_w) / 1000 * site.motor_eff, site.motor_kw)
+    q = lambda p: float(default_pump().flow_for_power(p))  # noqa: E731
+    return HotNoon(volts, site.motor_kw / kw(volts, 1), motor_a, by_current, by_sun, q(by_current), q(by_sun))
+
+
 SUPPLY_SHEET = "Mean Well DDRH-60 data sheet, 31 March 2026"
 SUPPLY_STARTS_V, SUPPLY_W = 147, 60
-LOAD_24V = {"one contactor coil": 2.4, "relays": 2.0, "controller with 4G": 10.0, "water meter": 10.0, "fan": 10.0}
+LOAD_24V = {"one contactor coil": 2.4, "relays": 2.5, "controller with 4G": 10.0, "water meter": 10.0, "fan": 10.0,
+            "insulation monitor": 3.0, "clock chip and keypad": 0.5, "horn, 5 seconds at a start": 13.0}
 
 
 def checks(panel: Panel | None = None, drive: Drive | None = None, site: Site | None = None, panels: int = 15) -> list[Check]:
     panel, drive, site = panel or Panel(), drive or Drive(), site or Site()
     cold, hot = string_voltages(panels, panel, site)
-    motor_a = site.motor_kw * 1000 / (math.sqrt(3) * site.motor_v * 0.82 * 0.85)
-    inside = inside_temp_c(drive.loss_w + 15, site.fan_m3h, site.hottest_c)
-    left = drive.out_a * (1 - max(inside - drive.full_current_to_c, 0) * drive.derate_pct_per_c / 100)
+    noon = hot_noon(panel, drive, site, panels)
+    motor_a = noon.motor_a
+    inside, left = cabinet(drive, site)
     drop = cable_drop_pct(motor_a, site.pump_cable_m, site.cable_mm2, site.motor_v)
     longest = max(site.pump_cable_m, site.machine_cable_m)
     p = lambda n: f"{MANUAL} p.{n}"  # noqa: E731
@@ -114,12 +155,15 @@ def checks(panel: Panel | None = None, drive: Drive | None = None, site: Site | 
         Check("Highest voltage from the panels, coldest morning", f"{cold:.0f} V", f"at most {drive.dc_max_v:.0f} V", cold <= drive.dc_max_v, p(121)),
         Check("Working voltage, hottest noon", f"{hot:.0f} V", f"at least {drive.dc_min_v:.0f} V", hot >= drive.dc_min_v, p(121)),
         Check("Current from the panels in short circuit", f"{panel.isc * 1.25:.1f} A", f"below the {drive.fuse_a} A gR/gS fuse", panel.isc * 1.25 < drive.fuse_a, p(46)),
-        Check("Pump motor current at full load", f"{motor_a:.1f} A", f"at most {drive.out_a} A", motor_a <= drive.out_a, p(32)),
+        Check(f"Pump motor current at full load, {site.motor_v:.0f} V", f"{motor_a:.1f} A", f"at most {drive.out_a} A", motor_a <= drive.out_a, p(32)),
+        Check("Power at the hottest noon, motor held at its rated current", f"{noon.kw_by_current:.1f} kW at {noon.volts:.0f} V",
+              f"at least 90% of the {noon.kw_by_sun:.1f} kW the sun gives then", noon.kw_by_current >= 0.9 * noon.kw_by_sun, "sum below the table"),
         Check("Contactor size for that current", "12 A (LC1D12BL)", f"at least {drive.out_a} A", drive.out_a <= 12, "Schneider TeSys D, AC-3 rating"),
         Check("Closed-when-off contacts on each contactor", "3 (1 built in, 2 on LADN02)", "2 to block the others, 1 to report", True, "Schneider price list, June 2026"),
         Check("24 V supply when the sun comes up", f"on from {SUPPLY_STARTS_V} V", f"before the drive, {drive.dc_min_v:.0f} V", drive.dc_min_v > SUPPLY_STARTS_V, SUPPLY_SHEET),
         Check("Load on the 24 V supply", f"about {sum(LOAD_24V.values()):.0f} W", f"at most {SUPPLY_W} W", sum(LOAD_24V.values()) <= SUPPLY_W, "our estimate for each part"),
-        Check("Air inside the cabinet on the hottest day", f"{inside:.1f} °C", f"full current to {drive.full_current_to_c:.0f} °C, less above", left >= motor_a, p(23)),
+        Check("Air inside the cabinet on the hottest day, under a shade roof", f"{inside:.1f} °C, {left:.1f} A left",
+              f"at least the motor's {motor_a:.1f} A", left >= motor_a, p(23)),
         Check("Voltage lost in the pump cable", f"{drop:.1f}%", "at most 3%", drop <= 3, "design rule"),
         Check("Longest motor cable", f"{longest:.0f} m", f"output filter needed beyond {drive.filter_beyond_m:.0f} m", longest <= drive.filter_beyond_m, p(73)),
     ]
@@ -129,11 +173,12 @@ def checks(panel: Panel | None = None, drive: Drive | None = None, site: Site | 
 # list: they are questions for Schneider and for the first installation.
 MNRE = [
     ("Several outputs, one machine at a time, electrically interlocked", "clause 6, p.10", "yes",
-     "Three contactors, one closed at a time: checked by the controller through the auxiliary contacts, by the wiring, and between pump and mill also by a mechanical interlock"),
+     "Three contactors, one closed at a time: checked by the controller through the auxiliary contacts, and by the wiring of all three coils. Pump and mill also have a mechanical interlock; the chaff cutter's contactor has none"),
     ("No changeover by hand", "Annexure II item 2, p.23", "yes", "The controller switches; the farmer or owner never touches a contactor"),
     ("Its own settings for each machine", "Annexure II item 3, p.23", "yes", "The drive stores three motor configurations and loads the right one before it starts"),
     ("Runs dry: stop and report", "clause 10.3, p.14", "yes", "The drive's underload function (ULF) and a second check in the controller"),
-    ("Remote monitoring over GSM, hours and litres", "clause 13, p.16", "yes", "Every minute, stored on the controller when the network is down"),
+    ("Remote monitoring over GSM, hours and litres", "clause 13, p.16", "partly",
+     "Readings, energy and litres are sent, and one reading a minute is kept for more than five days without a network. The part that talks to the 4G modem is not written: until then it goes over Wi-Fi, for example a 4G router"),
     ("150% torque for 30 seconds for mills and cutters", "clause 6, p.10", "partly",
      "The drive gives 14.3 A for up to 60 seconds, 150% of its rated current (PKR47019.03 p.32); still to be shown with a loaded mill"),
     ("Voltage slope of 10 V/µs at most, or a clean sine", "clause 7, p.10", "no",
@@ -165,6 +210,11 @@ def pack() -> dict:
 
 def markdown(d: dict) -> str:
     rs = inr
+    panel, drive, site = Panel(), Drive(), Site()
+    noon, longest = hot_noon(panel, drive, site, 15), longest_string(panel, drive, site)
+    open_air, open_a = cabinet(drive, site, roof=False)
+    in_shade, shade_a = cabinet(drive, site)
+    heat, sun = drive.loss_w + site.other_heat_w, site.sun_on_cabinet_w
     out = ["# Design pack: one Altivar Solar drive for a pump, a mill and a chaff cutter", "",
            "For the electrician and the engineer who check the design. Nothing here has been built or tested on hardware yet. "
            "Limits are from Schneider's Altivar Solar ATV320 manual, PKR47019.03 (11/2024); temperatures are the coldest and hottest "
@@ -172,25 +222,58 @@ def markdown(d: dict) -> str:
            "## Wiring, from sun to motor", "",
            "```", "15 panels in one string (5.03 kWp)",
            "  -> DC isolator (A9N61690) -> 25 A gR/gS fuses -> surge protection -> drive ATV320U40N4C412",
-           "       |-> 4 A fuse -> 24 V supply DDRH-60-24: contactor coils, controller, meter, fan (no mains needed)",
+           "       |-> 4 A fuse -> 24 V supply DDRH-60-24: contactor coils, controller, water meter, insulation monitor, horn, fan (no mains needed)",
+           "       |-> insulation monitor between both poles and earth -> its alarm contact -> drive input set as external error",
            "       |-> battery charger, on the DC side, only when the drive is not tracking the sun",
            "drive output -> K1 pump | K2 mill | K3 chaff cutter   (one closed at a time)",
            "drive <- Modbus RTU, isolated RS-485 -> controller (ESP32-S3) -> 4G",
            "each coil <- relay <- controller, through a closed-when-off contact of each of the other two contactors",
+           "each coil <- also: its own closed-when-on contact in series with the drive's relay R2 (\"drive running\")",
            "emergency stop -> drive STO input, no software in between",
-           "cabinet, drive, motors and panel frames -> one earth bar; residual current device type B, 300 mA (p.73)", "```", "",
+           "water meter pulses, ready button at the mill and the cutter, keypad on the door, clock chip -> controller",
+           "horn <- relay <- controller, 5 seconds before the mill or the cutter moves",
+           "cabinet, drive, motors and panel frames -> one earth bar; neither pole of the panels is earthed", "```", "",
            "The STO input takes the motor's power away but not the voltage inside the drive: before anybody opens the cabinet, the DC "
            "isolator is opened and the drive is left to discharge.", "",
+           "**A contactor never opens under load.** If the controller restarts, its relays drop while the motor still turns. So each contactor "
+           "holds itself through its built-in closed-when-on contact and the drive's relay R2, which is closed while the drive runs (its factory "
+           f"setting, {MANUAL} p.128; 5 A at 30 V DC, p.60). The drive hears nothing more from the controller, stops the motor on its ramp after "
+           "5 seconds, R2 opens, and only then the contactor drops, without current. The interlock contacts stay in series with both paths. It needs "
+           "two wires for each contactor and no part.", "",
+           "The drive keeps its inputs, relays and fault settings separately for each of the three motors (NVE41295 p.290), so R2, the "
+           "external error and the answer to a silent controller have to be set in all three. The controller writes the last one itself.", "",
+           "**First earth fault.** The panel string is not earthed, so a first fault to earth has no way back and a residual current device "
+           "sees nothing; the manual's advice of a type B device (p.73) is for drives on an earthed mains. An insulation monitor measures the "
+           "resistance between the string and earth instead, which is how unearthed photovoltaic systems are watched "
+           f"([OSTI 1313071]({INSULATION_PAPER})). It sees panels, cables and the motor that runs. Its alarm contact goes to an input of the drive that is "
+           "assigned as external error (ETF, active high, NVE41295 p.341): the motor stops, the controller reports EPF1, and nothing starts "
+           "until somebody has looked. The contact closes on a fault, so press the monitor's test button at every visit. The monitor on "
+           "the list has to be rated for at least 778 V DC: ask the supplier.", "",
            "## Checks", "", "| Check | Result | Limit | Holds | Source |", "|---|---|---|---|---|"]
     out += [f"| {c['name']} | {c['value']} | {c['limit']} | {'yes' if c['ok'] else 'NO'} | {c['source']} |" for c in d["checks"]]
-    out += ["", f"Fifteen of these panels are the most one string can hold; a sixteenth would pass {Drive().dc_max_v:.0f} V on a cold morning. "
+    out += ["", f"Fifteen of these panels are the most one string can hold; a sixteenth would pass {drive.dc_max_v:.0f} V on a cold morning. "
             f"Panel values: [335 Wp, 72 cells]({PANEL_SHEET}).", "",
+            f"**The hottest noon** ({site.hottest_c} °C in the shade, the panels at {site.hottest_c + site.cell_rise_c:.0f} °C). The string works at "
+            f"{string_voltages(15, panel, site)[1]:.0f} V, and a drive cannot give the motor more than that divided by √2, {noon.volts:.0f} V. A 380 V motor would need "
+            f"{noon.full_load_a:.1f} A for its full {site.motor_kw} kW, more than the motor's {noon.motor_a:.1f} A and the drive's {drive.out_a} A. "
+            f"So the pump's settings hold the motor at {noon.motor_a:.1f} A: thermal current ITH ({MANUAL} p.101) and current limitation CLI, which is 1.5 times the "
+            f"drive's current from the factory (NVE41295 p.272). The motor then gives {noon.kw_by_current:.1f} kW and the pump {noon.m3h_by_current:.0f} m³/h by our pump curve. The sun alone "
+            f"would allow {noon.kw_by_sun:.1f} kW and {noon.m3h_by_sun:.0f} m³/h, because hot panels give less, so the low voltage costs "
+            f"{100 * (1 - noon.m3h_by_current / noon.m3h_by_sun):.0f}% of the water in that hour and less in every cooler one. The mill and the cutter have their own "
+            "settings in the drive: ITH as on their plates, but CLI as it comes, because they need the higher current for a few seconds to start. "
+            f"A longer string is not possible: {longest} panels is the limit on a cold morning. If a motor is bought new, one wound for about 340 V fits this string better: "
+            f"it takes {site.motor_kw * 1000 / (math.sqrt(3) * 340 * site.motor_pf * site.motor_eff):.1f} A at full load, still inside the drive's {drive.out_a} A.", "",
+            f"**Heat in the cabinet.** The drive gives off {drive.loss_w:.0f} W (p.55) and the rest about {site.other_heat_w:.0f} W. The fan moves {site.fan_m3h:.0f} m³/h, and "
+            f"3.1 m³/h carry one watt for each degree. Sun on the cabinet adds about {sun:.0f} W (0.5 m² at 1,000 W/m², half of it taken in by light grey paint): "
+            f"{site.hottest_c} + 3.1 × {heat + sun:.0f} / {site.fan_m3h:.0f} = {open_air:.1f} °C, and the drive may then give only {open_a:.1f} A. Under a "
+            f"shade roof a tenth of that sun is left: {in_shade:.1f} °C and {shade_a:.1f} A, against the motor's {noon.motor_a:.1f} A. So the roof is on the parts list.", "",
             "## Parts and cost", "", "| Part | Reference | Number | Each | Price |", "|---|---|---|---|---|"]
     out += [f"| {p['part']} | {p['ref'] or '-'} | {p['qty']} | {rs(p['rs'])} | "
-            + (f"[listed]({p['source']})" if p["kind"] == "listed" else "our allowance, no quote yet") + " |" for p in d["bom"]]
-    out += ["", f"Listed parts {rs(d['bom_listed_rs'])}, allowances {rs(d['bom_allowance_rs'])}, with {d['gst'] * 100:.0f}% GST "
-            f"**{rs(d['bom_total_rs'])}**. Prices seen on 24 December 2026. The pump, its borewell, the panels, the mill and the cutter are "
-            "taken as already there.", "",
+            + (f"[{p['seen']}]({p['source']})" if p["kind"] == "listed" else "our allowance, no quote yet") + " |" for p in d["bom"]]
+    out += ["", f"Parts with a price we saw {rs(d['bom_listed_rs'])}, allowances {rs(d['bom_allowance_rs'])}, with {d['gst'] * 100:.0f}% GST "
+            f"**{rs(d['bom_total_rs'])}**. Prices seen on 24 December 2026; nobody has quoted. The price of the drive is one shop's, 60% below the price printed "
+            "beside it, so ask for a quote before counting on it. The pump, its borewell, the panels, the mill and the cutter are "
+            "taken as already there. The battery charger and its packs are an option and not in this sum; the relay that allows it is.", "",
             "## India's draft rule for multi-machine controllers", "",
             "MNRE circulated a draft on 12 August 2026 (313-12/2/2026-S&QC). It is not in force. Where we stand:", "",
             "| It asks for | Where | Met | How |", "|---|---|---|---|"]
@@ -200,11 +283,15 @@ def markdown(d: dict) -> str:
             "2. Is there a test report for conversion and tracking efficiency of the solar version?",
             "3. May three motor configurations be switched many times a day? We plan up to six changes.",
             "4. Is a quote possible for the cabinet: drive, isolator, fuses, surge protection, three contactors, interlock, supply?",
+            "5. The panel string is not earthed. Do the screws of the drive's EMC filter have to come out, as for an IT mains, and which insulation monitor "
+            "do you recommend at 778 V DC beside this drive?",
             "", "## Open on our side", "",
             "- Nothing in this cabinet has been switched on yet. The first bench test is one contactor made to fail on purpose.",
             "- The firmware compiles for the ESP32-S3 board on the list. The part that talks to its 4G modem is not written; until then it goes "
             "online over Wi-Fi, for example a 4G router.",
-            "- The 24 V supply, the cabinet and the protection are allowances until there is a quote.", ""]
+            "- The 24 V supply, the cabinet, the insulation monitor and the protection are allowances until there is a quote.",
+            "- The circuit that holds a contactor until the motor stands is drawn and not tried.",
+            "- The keypad does not tell the farmer whether a code was taken: the pump starts when it is their time.", ""]
     return "\n".join(out)
 
 

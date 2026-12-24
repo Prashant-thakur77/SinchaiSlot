@@ -64,18 +64,18 @@ test("farmer can answer by speaking, and Saathi is read aloud", async ({ page, r
   expect((await page.evaluate(() => (window as unknown as { spoken: string[] }).spoken)).length).toBeGreaterThanOrEqual(2);
 });
 
-test("cloud at 13:40 re-plans with reasons and callbacks", async ({ page, request }) => {
+test("the cloud of the demo day re-plans with reasons and callbacks", async ({ page, request }) => {
   await request.post("/api/demo/reset");
   await page.goto("/planner");
-  await page.getByRole("button", { name: "Cloud at 13:45" }).click();
-  await expect(page.getByText(/13:4\d · plan v?\d+/)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Go to the cloud" }).click();
+  await expect(page.getByText(/11:[34]\d · plan v?\d+/)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/less sun now expected/).first()).toBeVisible();
   // Nobody has paid for this afternoon, so nobody is called; the page offers the day with Ramesh in it.
   const story = page.getByTestId("cloud");
   await expect(story).toContainText("nobody was called");
   await story.getByRole("button", { name: "Play the day with Ramesh in it" }).click();
   await expect(story).toContainText("Saathi called Ramesh Sahni", { timeout: 40_000 });
-  await expect(story).toContainText(/about \d+ cubic metres/);
+  await expect(story).toContainText(/moved from \d+:\d+/);
   const cbs = await (await request.get("/api/channels/callbacks")).json();
   expect(cbs.length).toBeGreaterThan(0);
 });
@@ -135,10 +135,15 @@ test("rollout matches the published proof and reacts to a site with no machine",
   const money = (await (await request.get("/api/proof")).json()).money;
   await page.goto("/rollout");
   const years = async () => parseFloat(await page.getByTestId("payback").innerText());
+  // The page opens with fewer buyers and says so beside the number, with the published figure for all of them.
+  await expect(page.getByTestId("buyers")).toContainText(`With all of them, as in Proof: ${money.payback[0].years} years`);
   await page.getByRole("slider", { name: /Buyers, against the simulated village/ }).fill("100");
   // Same inputs as the yearly comparison: our price, every buyer of the simulated village, an owner who runs it.
-  const published = money.tariffs.find((t: { tariff: number }) => t.tariff === 3.5).kit_paid_back_years;
-  await expect.poll(async () => Math.abs((await years()) - published)).toBeLessThan(0.25);
+  const [without, withPipe] = money.payback.map((r: { years: number }) => r.years);
+  await expect.poll(async () => Math.abs((await years()) - without)).toBeLessThan(0.06);
+  await page.getByRole("checkbox", { name: /buried pipe/ }).check();
+  await expect.poll(async () => Math.abs((await years()) - withPipe)).toBeLessThan(0.06);
+  await expect(page.getByText("Where the buried pipe is already there")).toBeVisible();
   const before = await years();
   await page.getByRole("checkbox", { name: /three-phase/ }).uncheck();
   await expect(page.getByText("plan on water only")).toBeVisible();
@@ -146,7 +151,7 @@ test("rollout matches the published proof and reacts to a site with no machine",
 });
 
 test("Pump Doctor names the cause of each fault", async ({ page }) => {
-  await page.goto("/drive");
+  await page.goto("/drive#doctor");
   for (const [btn, text] of [["Dust builds up", "Wash them"], ["Bearing wears", "bearing"], ["Water drops", "getting deeper"], ["Nothing wrong", "when it was new"]]) {
     await page.getByRole("button", { name: btn }).click();
     await expect(page.getByRole("status").filter({ hasText: text })).toBeVisible();
@@ -157,21 +162,65 @@ test("one drive switches from pump to mill in order, and a stuck contactor stops
   await page.goto("/drive#changeover");
   const panel = page.locator("#changeover");
   await panel.getByRole("button", { name: "Switch to flour mill" }).click();
-  await expect(panel.getByText("On the drive now: Flour mill.")).toBeVisible({ timeout: 15000 });
+  await expect(panel.getByText("On the drive now: Flour mill")).toBeVisible({ timeout: 15000 });
   await expect(panel.getByText(/CNFS = 2: configuration 1/)).toBeVisible();
   await expect(panel.getByText(/never fed from the drive output|not on the drive at all/)).toBeVisible();
   await panel.getByRole("combobox").selectOption("stuck_closed");
   await panel.getByRole("button", { name: "Switch to chaff cutter" }).click();
   await expect(panel.getByRole("alert")).toContainText("FCF1", { timeout: 15000 });
+  await page.locator("#retrofit summary").click();
   await expect(page.locator("#retrofit").getByRole("table")).toContainText("Edge kit");
 });
 
 test("the 90-second tour quotes the canonical numbers", async ({ page, request }) => {
   const n = (await (await request.get("/api/numbers")).json()).numbers;
   await page.goto("/judge");
-  await expect(page.getByRole("heading", { name: "Five stops, 90 seconds" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Four stops, 90 seconds" })).toBeVisible();
   await expect(page.getByTestId("compare")).toContainText(n.price_solar.text.split("/")[0]);
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /tour|village|phone|drive|Proof/ })).toHaveCount(5);
+});
+
+test("the tour leads through four pages; what it says to press is there @mobile", async ({ page, request }) => {
+  await request.post("/api/demo/reset");
+  const phone = page.viewportSize()!.width < 768;
+  const bar = page.getByRole("complementary", { name: "Guided tour" });
+  await page.goto("/judge");
+  await expect(bar).toHaveCount(0);
+  await page.getByRole("link", { name: "Start the tour" }).or(page.getByRole("button", { name: "Start the tour" })).click();
+  await expect(bar).toContainText("1 of 4");
+  await page.getByRole("button", { name: "Missed call" }).click();
+  await page.getByRole("group", { name: "Keypad" }).getByRole("button", { name: "1", exact: true }).click();
+  await page.getByRole("button", { name: /^Pay ₹/ }).click();
+  await expect(page.getByText("Unlock code")).toBeVisible();
+  await bar.getByRole("link", { name: "Next: Village" }).click();
+  await expect(page.getByRole("heading", { name: "Today in the village" })).toBeVisible();
+  if (phone) await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "Go to the cloud" }).filter({ visible: true }).click();
+  await expect(page.getByTestId("cloud")).toContainText("Saathi called Ramesh Sahni", { timeout: 40_000 });
+  await bar.getByRole("link", { name: "Next: Altivar drive" }).click();
+  await page.locator("#changeover").getByRole("button", { name: "Switch to flour mill" }).click();
+  await expect(page.locator("#changeover")).toContainText(/Switched in \d+ seconds/, { timeout: 15_000 });
+  await bar.getByRole("link", { name: "Next: Proof" }).click();
+  await expect(page.getByTestId("compare")).toBeVisible();
+  await expect(page.getByTestId("same-machines")).toBeVisible();
+  await bar.getByRole("link", { name: "Done. Five questions" }).click();
+  await expect(page.locator("#questions")).toBeInViewport();
+  await expect(bar).toHaveCount(0);
+  await request.post("/api/demo/reset");
+});
+
+test("the phone menu opens, closes with Esc and leads to every page @mobile", async ({ page }) => {
+  test.skip(page.viewportSize()!.width >= 768, "phones only");
+  await page.goto("/lab");
+  const menu = page.getByRole("dialog", { name: "Menu" });
+  await page.getByRole("button", { name: "Menu" }).click();
+  await expect(menu.getByRole("navigation").getByRole("link")).toHaveCount(12);
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await page.getByRole("button", { name: "Menu" }).click();
+  await menu.getByRole("link", { name: "Three pumps" }).click();
+  await expect(page.getByRole("heading", { name: "Three pumps" })).toBeVisible();
+  await expect(menu).toBeHidden();
 });
 
 test("a changed receipt is found and named, and can be put back", async ({ page, request }) => {
@@ -196,9 +245,9 @@ test("the accounts answer in a sentence, also for a month without water", async 
   await page.goto("/hisaab");
   const ask = page.getByRole("textbox", { name: "Question about the ledger" });
   await expect(page.getByText(/[\d,]+ litres of diesel not burned/)).toBeVisible();
-  await ask.fill("How much diesel did we avoid in February 2024?");
+  await ask.fill("How much diesel did we avoid in July 2023?");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
-  await expect(page.getByText("No solar water was given in February 2024")).toBeVisible();
+  await expect(page.getByText("No solar water was given in July 2023")).toBeVisible();
 });
 
 test("the live link opens on a running day", async ({ page, request }) => {
@@ -255,7 +304,7 @@ test.describe("reduced motion", () => {
   test("story shows its content without animation", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Ride-sharing for solar pumps." })).toBeVisible();
-    await expect(page.getByRole("img", { name: /Solar power on the demo day/ })).toBeAttached({ timeout: 15_000 });
+    await expect(page.getByRole("img", { name: /The plan at/ })).toBeAttached({ timeout: 15_000 });
   });
 });
 
@@ -267,4 +316,21 @@ test("the home page shows today's real sky, and does without it when it is missi
   await expect(page.locator("#t-proof")).toBeVisible();
   await expect(page.getByTestId("today")).toHaveCount(0);
   await expect(page.getByText(/saved copy|cannot be reached/i)).toHaveCount(0);
+});
+
+test("a link into a page lands on its target, also when the data above it comes late @mobile", async ({ page }) => {
+  await page.route("**/api/**", async (route) => {
+    await new Promise((r) => setTimeout(r, 400));
+    await route.continue();
+  });
+  for (const link of ["/judge#questions", "/lab#first-pump", "/lab#limits", "/drive#changeover", "/drive#retrofit", "/drive#doctor"]) {
+    await page.goto(link);
+    await page.waitForTimeout(1800);
+    const { top, height, end } = await page.evaluate((id) => ({
+      top: document.getElementById(id)?.getBoundingClientRect().top ?? -1, height: innerHeight,
+      end: scrollY + innerHeight >= document.documentElement.scrollHeight - 2,
+    }), link.split("#")[1]);
+    expect(top, link).toBeGreaterThanOrEqual(0);
+    expect(top, link).toBeLessThan(end ? height : height / 2);
+  }
 });

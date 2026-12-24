@@ -3,7 +3,7 @@
   1. Ramesh gives a missed call; Saathi calls back in Maithili, offers a slot sized to his wheat's need
   2. Ramesh says yes; the booking is read back; he pays the Saur Mitra (cash); unlock code issued
   3. The day runs on the real held-out sun; the edge controller runs slots on the Altivar drive model
-  4. At 13:40 the nowcast shows the afternoon below the forecast band: re-plan, reasons, callbacks
+  4. At 11:30 a cloud: the last half hour gave half the sun it should have. New plan, reasons, callbacks
   5. A drive fault (OHF) is injected; the Copilot walks the Saur Mitra through the fix
   6. Rasid: receipts verified, audit run, claim pack totals
 
@@ -18,7 +18,7 @@ import hashlib
 import json
 import time
 
-from . import db, state, tools
+from . import db, ledger_service, state, tools
 from .agents import operator, runtime, saathi
 
 
@@ -50,18 +50,30 @@ def run_once(verbose: bool = True) -> dict:
     if verbose:
         _p("Sunita records cash payment", pay["sms"])
 
-    st.advance((13 * 60 + 30) - (st.clock.hour * 60 + st.clock.minute))
-    before = st.snapshot()
-    st.advance(40)  # to 14:10, past the 13:40 nowcast
-    after = st.snapshot()
+    def strip(snap: dict) -> list[dict]:
+        return [{"start": x["start"], "action": x["action"], "farmer": x["farmer"]} for x in snap["slots"]]
+
+    def frame(snap: dict) -> dict:
+        """The day as it was planned at one moment, for the drawing of the story."""
+        last = snap["diffs"][-1] if snap["diffs"] else {"reason": "", "changes": []}
+        return {"at": snap["clock"], "why": last["reason"], "changes": [c["reason_en"] for c in last["changes"]], "slots": strip(snap)}
+
+    before = after = st.snapshot()
+    frames = [frame(log), frame(after)]
+    while not after["cloud_applied"] and after["clock"] < "16:00":
+        st.advance(5)
+        before, after = after, st.snapshot()
+        if after["plan_version"] != before["plan_version"]:
+            frames.append(frame(after))
     diff = after["diffs"][-1] if after["diffs"] else {"changes": []}
     if verbose:
-        _p("13:40 nowcast: afternoon below the forecast band",
+        _p(f"{after['cloud_at']}, a cloud: the plan is made again",
            f"plan v{before['plan_version']} -> v{after['plan_version']}\n" +
            "\n".join(" - " + c["reason_en"] for c in diff["changes"]))
         for cb in after["callbacks"]:
             print(f" phone rings: {cb['name']} ({cb['language']}): {cb['text']}")
 
+    st.advance((14 * 60 + 10) - (st.clock.hour * 60 + st.clock.minute))
     st.model.inject_fault("OHF")
     steps = []
     for k in range(10):
@@ -80,10 +92,15 @@ def run_once(verbose: bool = True) -> dict:
     if verbose:
         _p("Rasid at end of day", aud["reply"])
     with db.session() as s:
-        today = [r.receipt_id for r in s.query(db.LedgerRow).filter(db.LedgerRow.start >= st.day).all()]
+        ran = [{c: getattr(r, c) for c in ("receipt_id", "kind", "pump_id", "start", "end", "m3", "kwh", "amount_rs", "diesel_l_avoided")}
+               for r in s.query(db.LedgerRow).filter(db.LedgerRow.start >= st.day).order_by(db.LedgerRow.seq).all()]
+        today = [r["receipt_id"] for r in ran]
+        ran = [r for r in ran if r["pump_id"] == st.pump_id]
         ledger_head = s.query(db.LedgerRow).order_by(db.LedgerRow.seq.desc()).first().hash
         ramesh = s.get(db.Booking, bid)
         ramesh_m3 = ramesh.m3_delivered
+        mine = s.query(db.LedgerRow).filter(db.LedgerRow.booking_id == bid).order_by(db.LedgerRow.seq.desc()).first()
+        receipt = ledger_service.row_to_dict(mine)
     sig = hashlib.sha256(json.dumps({
         "changes": [(c["kind"], c["subject"], c["old_slots"], c["new_slots"]) for c in diff["changes"]],
         "callbacks": [c["text"] for c in after["callbacks"]], "receipts": len(today),
@@ -97,19 +114,20 @@ def run_once(verbose: bool = True) -> dict:
         "fault_cleared": fault_after is None,
         "budget_never_exceeded": st.budget.remaining(__import__("datetime").date.fromisoformat(st.day)) >= 0,
     }
-    def strip(snap: dict) -> list[dict]:
-        return [{"start": x["start"], "action": x["action"], "farmer": x["farmer"]} for x in snap["slots"]]
-
-    replay = {"day": st.day, "label": "REPLAY of the scripted demo day (real held-out sun)",
+    frames.append({**frame(st.snapshot()), "why": "the day as it ran", "changes": []})
+    replay = {"day": st.day, "cloud_at": after["cloud_at"], "label": "REPLAY of the scripted demo day (real held-out sun)",
               "changes": [{k: c[k] for k in ("kind", "subject", "old_slots", "new_slots", "reason_en", "reason_hi")}
                           for c in diff["changes"]],
-              "callbacks": after["callbacks"], "slots_before": strip(before), "slots_after": strip(after)}
+              "callbacks": after["callbacks"], "slots_before": strip(before), "slots_after": strip(after), "frames": frames,
+              "sun": {k: log["forecast"][k] for k in ("labels", "q10", "q50", "q90", "actual")}, "receipt": receipt,
+              "ramesh_m3": round(ramesh_m3, 1), "receipts": [
+                  {k: r[k] for k in ("receipt_id", "kind", "start", "end", "m3", "kwh", "amount_rs", "diesel_l_avoided")} for r in ran]}
     return {"signature": sig, "checks": checks, "replay": replay, "ramesh_m3": round(ramesh_m3, 1), "receipts_today": len(today),
             "changes": len(diff["changes"]), "callbacks": len(after["callbacks"])}
 
 
 def _write_replay(replay: dict) -> None:
-    """The 13:40 re-plan and callbacks, kept for the story page (served when the live day has not run)."""
+    """The new plan after the cloud and its callbacks, kept for the story page (served when the live day has not run)."""
     from .settings import ROOT
 
     (ROOT / "reports" / "story_replay.json").write_text(json.dumps(replay, ensure_ascii=False, indent=1, default=str))

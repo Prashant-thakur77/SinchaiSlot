@@ -67,7 +67,7 @@ export default function PlannerPage() {
   const spare = (snap?.summary.mill_kwh_p50 ?? 0) + (snap?.summary.chaff_kwh_p50 ?? 0) + (snap?.summary.battery_kwh_p50 ?? 0);
 
   return (
-    <Shell title="Day planner (Surya)">
+    <Shell title="Plan for the day">
       <ErrorNote error={error} />
       <CloudStory snap={snap} reload={reload} />
       <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
@@ -146,7 +146,7 @@ export default function PlannerPage() {
         {/* Plan changes as a dated log */}
         <aside aria-label="Why the plan changed" className="min-w-0">
           <h2 className="text-[18px] font-semibold text-ink">Why the plan changed</h2>
-          {!snap?.diffs.length && <p className="mt-2 text-sm text-mist">Nothing has changed yet. At 13:40 a cloud comes and the plan is made again with the sky as it is. Press “Cloud at 13:45” above to see it.</p>}
+          {!snap?.diffs.length && <p className="mt-2 text-sm text-mist">Nothing has changed yet. At 11:30 a cloud comes and the plan is made again with the sky as it is. Press “Go to the cloud” at the top to see it.</p>}
           <ol className="mt-3 flex flex-col border-l border-soil">
             {[...(snap?.diffs ?? [])].reverse().map((d) => (
               <li key={d.version} className="relative pb-5 pl-5">

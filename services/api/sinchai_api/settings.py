@@ -15,6 +15,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 ROOT = Path(__file__).resolve().parents[3]
 DEMO_TOKEN = "dev-operator-token"  # public on purpose: works on a developer's machine and inside a visitor's own village
 DEMO_SECRET = "dev-only-secret"
+DEMO_MQTT_PASSWORD = "dev-only-password"
 log = logging.getLogger("sinchai.settings")
 
 
@@ -25,6 +26,8 @@ class Settings(BaseSettings):
     redis_url: str | None = None
     mqtt_host: str | None = None
     mqtt_port: int = 1883
+    mqtt_user: str = "sinchai"  # the broker lets nobody in without a name and a password
+    mqtt_password: str = DEMO_MQTT_PASSWORD
 
     # LLM: "rules" (offline, default) or "anthropic" (needs ANTHROPIC_API_KEY or an ant auth profile)
     llm_provider: str = "rules"
@@ -51,6 +54,7 @@ class Settings(BaseSettings):
     api_token: str = DEMO_TOKEN  # bearer token for operator / funder routes
     rate_limit_per_min: int = 120
     demo_speed: float = 1.0
+    keep_day: bool = True  # after a restart the shared village goes on where it was; False begins its day again
     max_villages: int = 40  # private demo villages kept open at once (about 15 MB of disk each)
     live_sky: bool = True  # fetch today's real forecast for the site once an hour; off in the tests
     pump_id: str = "P1"
@@ -66,7 +70,9 @@ class Settings(BaseSettings):
 
 
 def check(s: Settings) -> Settings:
-    """In production nobody gets in with a token that is printed in this repository."""
+    """In production nobody gets in with a token that is printed in this repository. A line left empty in .env means the default."""
+    s.edge_secret = s.edge_secret or DEMO_SECRET
+    s.mqtt_user, s.mqtt_password = s.mqtt_user or "sinchai", s.mqtt_password or DEMO_MQTT_PASSWORD
     if not s.api_token.strip():
         s.api_token = DEMO_TOKEN if s.app_env != "production" else ""
     if s.app_env == "production":
@@ -75,7 +81,9 @@ def check(s: Settings) -> Settings:
             log.warning("API_TOKEN is not set: a random one was made for this run, so the operator routes of the shared "
                         "village are closed. Set API_TOKEN to use them.")
         if s.edge_secret == DEMO_SECRET:
-            log.warning("EDGE_SECRET is not set: unlock codes and receipt seals use the key printed in the repository.")
+            log.warning("EDGE_SECRET is not set: plans, unlock codes and receipt seals use the key printed in the repository.")
+        if s.mqtt_host and s.mqtt_password == DEMO_MQTT_PASSWORD:
+            log.warning("MQTT_PASSWORD is not set: the broker takes the password printed in the repository.")
     return s
 
 

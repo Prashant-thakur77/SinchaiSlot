@@ -2,7 +2,7 @@
 
 import { scaleLinear } from "d3-scale";
 import { line } from "d3-shape";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Panel, SourceTag } from "@/components/ui";
 import { fmt, useApi } from "@/lib/api";
 
@@ -22,15 +22,11 @@ const SIGN: Record<Cause, { name: string; col: string }> = {
 export function PumpDoctor() {
   const { data: r } = useApi<Doctor>("/api/doctor");
   const [kind, setKind] = useState("panels_dust");
-  // The panel arrives after the page, so a #doctor link has to scroll once it exists.
-  useEffect(() => {
-    if (r && location.hash === "#doctor") document.getElementById("doctor")?.scrollIntoView();
-  }, [r]);
   if (!r) return null;
   const ex = r.example[kind];
   const cause = ex.alert?.cause ?? "ok";
   return (
-    <Panel title="Pump Doctor" right={<SourceTag kind="simulated" />} className="mt-4" id="doctor">
+    <Panel fold title="Pump Doctor: a fault found before the pump stops" right={<>{fmt.pct(r.found)} of slow faults found <SourceTag kind="simulated" /></>} id="doctor">
       <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="min-w-0">
           <p className="max-w-[62ch] text-[15px] text-fog">A pump rarely stops on one bad day; it fades. The drive&apos;s own readings, compared with the neighbouring pumps and with last month, show why. Choose what goes wrong on 17 October:</p>

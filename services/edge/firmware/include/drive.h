@@ -11,6 +11,8 @@ struct Drive {
   uint16_t eta = 0, lft = 0;
   float hz = 0, kw = 0;
   bool running = false;  // operation enabled
+  bool fault = false;    // from the status word: LFT only names the last fault, and not every number is known
+  bool sto = false;      // the emergency stop is pressed; it cuts the motor's torque by wire
 };
 
 enum class Start : uint8_t { none, ready, enable };
@@ -42,7 +44,7 @@ static bool readReg(uint16_t reg, uint16_t &v) {
 
 static uint16_t stateOf(uint16_t eta) { return eta & 0x6F; }  // NVE41308 p.49
 static const char *stateName(uint16_t eta) {
-  if (eta & 0x08) return "fault";
+  if (eta & ETA_FAULT) return "fault";
   switch (stateOf(eta)) {
     case 0x40: return "switch_on_disabled";
     case 0x21: return "ready_to_switch_on";
@@ -55,13 +57,15 @@ static const char *stateName(uint16_t eta) {
 
 static Drive readDrive() {
   Drive d;
-  uint16_t rfr = 0, opr = 0;
-  d.ok = readReg(REG_ETA, d.eta) && readReg(REG_RFR, rfr) && readReg(REG_OPR, opr) && readReg(REG_LFT, d.lft);
+  uint16_t rfr = 0, opr = 0, hmis = 0;
+  d.ok = readReg(REG_ETA, d.eta) && readReg(REG_RFR, rfr) && readReg(REG_OPR, opr) && readReg(REG_LFT, d.lft) && readReg(REG_HMIS, hmis);
   if (!d.ok) return d;
   d.hz = (int16_t)rfr / 10.0f;
   // OPR is a share of the rated power of the motor whose settings are active.
   d.kw = (int16_t)opr / 100.0f * (configBits & CMD_CONFIG_1 ? MILL_RATED_KW : configBits & CMD_CONFIG_2 ? CHAFF_RATED_KW : PUMP_RATED_KW);
   d.running = stateOf(d.eta) == 0x27;
+  d.fault = d.eta & ETA_FAULT;
+  d.sto = hmis == HMIS_STO;
   return d;
 }
 

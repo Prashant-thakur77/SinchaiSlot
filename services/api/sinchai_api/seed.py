@@ -2,8 +2,9 @@
 
 * farmers, plots and crops from the synthetic village (names are fictional)
 * plot need from the FAO-56 water balance on real NASA POWER weather
-* the demo day's bookings from that day's FAO-56 irrigation requests
-* the Rasid ledger history from running policy D (SinchaiSlot) on 2024-01-01 .. the day before the demo
+* the demo morning: who rang, and who of them was told yes by the rule of the yearly comparison (promise_live.py)
+* the Rasid ledger history from running policy D (SinchaiSlot) on 2023-03-01 .. the day before the demo, with the buying
+  habits fitted to the logs of seven real pumps (sinchai_sim.field)
 * Paani Khata sellers (diesel / electric pump owners) around the cluster
 """
 
@@ -13,17 +14,22 @@ import hashlib
 import math
 from datetime import date, datetime, timedelta
 
+from sinchai_devices.flow_meter import SimFlowMeter
+from sinchai_jal.budget import WaterBudget, season_of, season_start
 from sinchai_planner import fao56
-from sinchai_rasid.ledger import Receipt, make_water_receipt
+from sinchai_planner.promise import SURE, Field, ready_in
+from sinchai_rasid.ledger import Receipt, make_load_receipt, make_water_receipt
 from sinchai_schemas import constants as C
 from sinchai_sim import data as simdata
 from sinchai_sim import engine as E
+from sinchai_sim import field as F
 from sinchai_sim import policies as P
 from sinchai_sim.village import demand_trace, make_village
 
 from . import db, ledger_service
+from .promise_live import NO_PLACE, choose, day_name, days_left, water_m3
 from .settings import settings
-from .state import load_proof
+from .state import DAY_START_H, SLOT_MIN, half_hour_series, load_proof
 
 # Fictional names for the synthetic households (no real persons).
 NAMES = [
@@ -37,6 +43,10 @@ NAMES = [
     "Sushila Devi",
 ]
 RAMESH_ID = "H01"
+RAMESH_KATTHA = 6  # a little over a quarter of an acre
+# Who rang each pump before the demo morning, of the fields that need water. Around the seven logged pumps about a third
+# of the irrigations are bought from the shared pump (reports/field_check.json); the rest have their own source.
+RANG = {"P1": ("H21", "H31", "H42"), "P2": ("H08", "H12", "H28", "H48"), "P3": ("H01", "H15", "H41", "H49")}
 LANG_NAMES = {"mai": "Maithili", "hi": "Hindi", "bho": "Bhojpuri", "en": "English"}
 
 
@@ -69,7 +79,8 @@ def crop_on(plot, day: date) -> tuple[str, str]:
     return "fallow", "-"
 
 
-SNAPSHOT_COLS = ("id", "farmer_id", "plot_id", "pump_id", "day", "m3_requested", "price_rs", "status", "channel", "paid")
+SNAPSHOT_COLS = ("id", "farmer_id", "plot_id", "pump_id", "day", "m3_requested", "price_rs", "status", "channel", "paid",
+                 "finish_by", "terms")
 
 
 def save_snapshot(s) -> None:
@@ -99,7 +110,7 @@ def restore_snapshot() -> None:
             f = s.get(db.Farmer, fid)
             if f is not None:
                 f.balance_rs = bal
-        s.query(db.Memory).filter(db.Memory.key != "__demo_snapshot__").delete()
+        s.query(db.Memory).filter(~db.Memory.key.startswith("__", autoescape=True)).delete(synchronize_session=False)
         s.query(db.Credit).filter(~db.Credit.booking_id.like("HIST-%")).delete(synchronize_session=False)
         s.query(db.Plot).update({db.Plot.taw_mm_per_m: None, db.Plot.soil_card: None}, synchronize_session=False)
         s.query(db.Issue).delete()
@@ -173,53 +184,87 @@ def _relabel(vil, pid: str, dlon: float, dlat: float) -> None:
 def _pump_history(pid: str, vseed: int, ledger_from: date, day: date) -> list[Receipt]:
     """Run SinchaiSlot (policy D) on one pump's village up to the day before the demo; its receipts.
     Runs in a worker process so the three pumps simulate in parallel."""
-    offsets = C.get("cluster_pump_offsets_deg")
-    dlon, dlat = offsets.get(pid, (0.0, 0.0))
+    dlon, dlat = C.get("cluster_pump_offsets_deg").get(pid, (0.0, 0.0))
     vil = make_village(vseed)
     _relabel(vil, pid, dlon, dlat)
     pv_act = simdata.pv_actual()
     pv_fc = _with_persistence_fill(pv_act, simdata.forecast_pv())
-    reqs = demand_trace(vil, simdata.daily_weather(), ledger_from, day + timedelta(days=10))
+    last = day - timedelta(days=1)
+    reqs = F.field_demand(vil, simdata.daily_weather(), ledger_from, last)
+    st = E.run_year(P.SinchaiSlot(), vil, reqs, E.build_year_data(pv_act, pv_fc, ledger_from, last), with_budget=True)
+    return _receipts_of(pid, st, {r.id: r for r in reqs})
+
+
+def _receipts_of(pid: str, st: E.State, reqs: dict) -> list[Receipt]:
+    """One receipt for every run of the pump or of a machine, at the time it ran. Plots that share an hour follow each
+    other; a run that goes on in the next hour stays one receipt."""
     tariff = C.get("sinchaislot_tariff_rs_per_m3")
-    h_from = ledger_from
-    out: list[Receipt] = []
-    # Ledger history: run SinchaiSlot (policy D) on this pump's village up to the day before the demo.
-    yd = E.build_year_data(pv_act, pv_fc, h_from, day - timedelta(days=1))
-    hist_reqs = [r for r in reqs if r.day < day]
-    st = E.run_year(P.SinchaiSlot(), vil, hist_reqs, yd, with_budget=True)
-    req_by_id = {r.id: r for r in hist_reqs}
-    hours: dict[tuple[date, int], list[dict]] = {}
-    for log in st.slot_log:
-        if log["req"] in req_by_id and log["m3"] > 0.01:
-            hours.setdefault((log["day"], log["slot"]), []).append(log)
-    for (d0, slot), logs in hours.items():
-        # Plots that share an hour are watered one after the other: each gets the part its energy took.
-        start = datetime.combine(d0, datetime.min.time()) + timedelta(hours=E.SLOT_HOURS[slot], minutes=30)
-        total, used = sum(x["kwh"] for x in logs), 0.0
-        for k, log in enumerate(logs, start=1):
-            r = req_by_id[log["req"]]
-            a = start + timedelta(minutes=round(60 * used / total)) if total else start
-            used += log["kwh"]
-            b = start + timedelta(minutes=round(60 * used / total) if total and k < len(logs) else 60)
-            out.append(make_water_receipt("", r.id, pid, r.plot, r.household, r.tenant,
-                                          a.isoformat(timespec="minutes"), b.isoformat(timespec="minutes"),
-                                          log["kwh"], log["m3"], tariff if not r.owner else 0.0))
-    for d in st.daily:
-        dd = d["day"]
-        for kind, kwh, qty, amount in (
-            ("mill", d.get("mill_kwh", 0), d.get("mill_kg", 0), d.get("mill_kg", 0) * C.get("mill_rs_per_kg")),
-            ("chaff", d.get("chaff_kwh", 0), d.get("chaff_h", 0),
-             d.get("chaff_h", 0) * C.get("chaff_cutter_rs_per_hour")),
-            ("battery", d.get("battery_kwh", 0), d.get("battery_kwh", 0) / C.get("battery_pack_kwh"),
-             d.get("battery_kwh", 0) / C.get("battery_pack_kwh") * C.get("battery_pack_rs_per_charge")),
-        ):
-            if kwh <= 0.01:
-                continue
-            out.append(Receipt(
-                receipt_id="", kind=kind, booking_id=None, pump_id=pid, plot_id=None, farmer_ref=None,
-                tenant=None, start=f"{dd.isoformat()}T07:00", end=f"{dd.isoformat()}T17:00", kwh=round(kwh, 3),
-                m3=0.0, quantity=round(qty, 2), amount_rs=round(amount, 2), method="drive-energy"))
+    runs: list[dict] = []
+    last: dict[str, dict] = {}
+    logs = [{**x, "kind": "water"} for x in st.slot_log if x["m3"] > 0.01] + [{**x, "req": None, "m3": 0.0} for x in st.machine_log]
+    for x in sorted(logs, key=lambda x: (x["day"], x["slot"], x["at"], x["kind"])):
+        a = datetime.combine(x["day"], datetime.min.time()) + timedelta(hours=E.SLOT_HOURS[x["slot"]] + x["at"], minutes=30)
+        b, run = a + timedelta(hours=x["h"]), last.get(x["kind"])
+        # The charger takes what is left over all day long: one receipt a day.
+        same = run is not None and run["req"] == x["req"] and run["day"] == x["day"] and (
+            x["kind"] == "battery" or a - run["end"] < timedelta(minutes=1))
+        if same and run is not None:
+            run.update(end=b, kwh=run["kwh"] + x["kwh"], m3=run["m3"] + x["m3"])
+        else:
+            last[x["kind"]] = {"kind": x["kind"], "req": x["req"], "day": x["day"], "start": a, "end": b, "kwh": x["kwh"], "m3": x["m3"]}
+            runs.append(last[x["kind"]])
+    out, pumped = [], 0.0
+    for run in runs:
+        start, end = (_minute(run[k]) for k in ("start", "end"))
+        if run["kwh"] < 0.02 or start == end:  # less than a minute
+            continue
+        if run["kind"] == "water":
+            r = reqs[run["req"]]
+            out.append(make_water_receipt("", r.id, pid, r.plot, r.household, r.tenant, start, end, run["kwh"], run["m3"],
+                                          tariff if not r.owner else 0.0, m3_meter=run["m3"], m3_drive=_drive_count(run["m3"], pumped)))
+            pumped += run["m3"]
+        else:
+            out.append(make_load_receipt("", run["kind"], pid, start, end, run["kwh"]))
     return out
+
+
+def _drive_count(m3: float, pumped: float) -> float:
+    """What the drive made of water the meter counted: up to 3% beside it, swinging as the simulated meter does."""
+    return m3 * (1 - SimFlowMeter.error * math.sin(2 * math.pi * pumped / 50))
+
+
+def _minute(t: datetime) -> str:
+    return (t + timedelta(seconds=30)).isoformat(timespec="minutes")
+
+
+def _morning(s, pid: str, vil, reqs: list, demo: dict, used_m3: float) -> list[str]:
+    """The bookings of the demo day: the farmers who rang and were told yes. Returns the plots that were told no."""
+    day = demo["date"]
+    today = sum(p * water_m3(half_hour_series(demo[q]), 0, SLOT_MIN, DAY_START_H)
+                for p, q in ((0.3, "pv_q10_kw"), (0.4, "pv_q50_kw"), (0.3, "pv_q90_kw")))
+    later = sum(demo["recent_days_m3"]) / len(demo["recent_days_m3"])
+    cap = WaterBudget.for_cluster().season_cap(season_of(date.fromisoformat(day))) - used_m3
+    prefix = "" if pid == "P1" else pid
+    rang = {f"{prefix}{h}" for h in RANG[pid]}
+    asked = [r for r in reqs if r.household in rang and r.day.isoformat() <= day <= r.deadline.isoformat()]
+    fields = [Field(r.plot, round(r.gross_m3, 1), days_left(r.deadline.isoformat(), day)) for r in asked]
+    if pid == "P1":  # Ramesh rings during the demo; the rule counts his field like the others, so his place is not given away
+        p = s.query(db.Plot).filter(db.Plot.farmer_id == RAMESH_ID).one()
+        fields.append(Field(p.id, p.need_m3, days_left(p.need_by, day)))
+    yes = choose(fields, today, later, cap)
+    promised = [f for f in fields if f.id in yes]
+    n = 0
+    for r, f in zip(asked, fields, strict=False):
+        if f.id not in yes:
+            continue
+        n += 1
+        paid = pid == "P1" or n % 3 != 0
+        s.add(db.Booking(id=f"B{day[5:7]}{day[8:10]}{prefix}{n:03d}", farmer_id=r.household, plot_id=r.plot, pump_id=pid, day=day,
+                         m3_requested=f.m3, price_rs=round(f.m3 * C.get("sinchaislot_tariff_rs_per_m3"), 0),
+                         status="paid" if paid else "confirmed", paid=paid, channel=["ivr", "whatsapp", "mitra", "ussd"][n % 4],
+                         finish_by=day_name(ready_in(f, promised, [SURE * today, SURE * later]) or 0, day)))
+    s.commit()
+    return [f.id for f in fields if f.id not in yes]
 
 
 def seed(ledger_from: date = date(2023, 3, 1), verbose: bool = True) -> dict:
@@ -229,78 +274,66 @@ def seed(ledger_from: date = date(2023, 3, 1), verbose: bool = True) -> dict:
     day = date.fromisoformat(proof["demo_day"]["date"])
     dw = simdata.daily_weather()
     offsets = C.get("cluster_pump_offsets_deg")
-    tariff = C.get("sinchaislot_tariff_rs_per_m3")
-    history: list[Receipt] = []
     n_farmers = n_plots = 0
 
     from concurrent.futures import ProcessPoolExecutor
 
     simdata.ensure_forecasts()  # made once here, or each of the workers below would train the same forecast
-    pool = ProcessPoolExecutor(max_workers=len(PUMPS))
-    jobs = [pool.submit(_pump_history, pid, vseed, ledger_from, day) for pid, vseed, _, _ in PUMPS]
+    with ProcessPoolExecutor(max_workers=len(PUMPS)) as pool:
+        past = dict(zip((p[0] for p in PUMPS), pool.map(_pump_history, *zip(*((p[0], p[1], ledger_from, day) for p in PUMPS), strict=True)),
+                        strict=True))
+    season = season_start(day).isoformat()
+    told_no: list[str] = []
     with db.session() as s:
         for k_pump, (pid, vseed, pname, operator) in enumerate(PUMPS):
             dlon, dlat = offsets.get(pid, (0.0, 0.0))
             vil = make_village(vseed)
             _relabel(vil, pid, dlon, dlat)
-            h_from = ledger_from
-            reqs = demand_trace(vil, dw, h_from, day + timedelta(days=10))
-            s.add(db.Pump(id=pid, name=pname, kwp=C.get("pv_kwp"), lon=C.get("site_lon") + dlon,
-                          lat=C.get("site_lat") + dlat, operator=operator))
+            reqs = demand_trace(vil, dw, day - timedelta(days=4), day + timedelta(days=3), most_mm=C.get("buyer_depth_mm"))
+            s.add(db.Pump(id=pid, name=pname, kwp=C.get("pv_kwp"), lon=C.get("map_lon") + dlon,
+                          lat=C.get("map_lat") + dlat, operator=operator))
             for i, h in enumerate(vil.households):
                 is_r = h.id == RAMESH_ID
                 s.add(db.Farmer(id=h.id, display_name=NAMES[(i + 17 * k_pump) % len(NAMES)],
                                 phone_hash=phone_hash(i + 100 * k_pump),
                                 language="mai" if is_r else h.language, tenant=True if is_r else h.tenant,
                                 owner=h.owner, balance_rs=0.0))
+            rang = {f"{'' if pid == 'P1' else pid}{h}" for h in RANG[pid]}
             for p in vil.plots:
                 crop, stage = crop_on(p, day)
+                # What still needs water from this pump: the fields that rang, and those that fall due from today on.
+                due = next((r for r in reqs if r.plot == p.id and r.deadline >= day and (r.household in rang or r.day >= day)), None)
+                need, need_by = (due.gross_m3, due.deadline) if due else (0.0, day + timedelta(days=int(C.get("request_window_days"))))
+                if due:  # farmers sow some days apart, so the crop that asks is the one that counts, not the calendar's
+                    crop, stage = due.crop, due.stage
                 if p.household == RAMESH_ID:
-                    # Persona: Ramesh, tenant on about half an acre of wheat at grain filling.
-                    crop, stage = "wheat", "mid"
-                    p.area_ha = 0.2
-                upcoming = [r for r in reqs if r.plot == p.id and day - timedelta(days=2) <= r.day <= day + timedelta(days=3)]
-                need = upcoming[0].gross_m3 if upcoming else 0.0
-                if p.household == RAMESH_ID:
-                    # Ramesh's wheat at grain filling: 50 mm net (below FAO-56 RAW for wheat, ~82 mm on loam).
-                    need = fao56.gross_m3(50, p.area_ha, C.get("application_efficiency"))
+                    # Persona: Ramesh, tenant on six kattha of wheat at grain filling, one watering as farmers here buy it.
+                    crop, stage, p.area_ha = "wheat", "mid", RAMESH_KATTHA / C.get("katha_per_ha")
+                    need = C.get("buyer_depth_mm") * 10 * p.area_ha
+                    need_by = day + timedelta(days=int(C.get("request_window_days")))
                 s.add(db.Plot(id=p.id, farmer_id=p.household, pump_id=pid, area_ha=round(p.area_ha, 4), crop=crop,
                               stage=stage, lon=p.lon, lat=p.lat, geojson=plot_square(p.lon, p.lat, p.area_ha),
-                              need_m3=round(need, 1)))
+                              need_m3=round(need, 1), need_by=need_by.isoformat()))
             n_farmers += len(vil.households)
             n_plots += len(vil.plots)
             s.commit()
-
-            # Demo-day bookings: the FAO-56 requests that have fallen due (Ramesh books live).
-            n = 0
-            prefix = "" if pid == "P1" else pid
-            for r in reqs:
-                if not day - timedelta(days=1) <= r.day <= day or r.household == RAMESH_ID:
-                    continue
-                n += 1
-                s.add(db.Booking(id=f"B{day:%m%d}{prefix}{n:03d}", farmer_id=r.household, plot_id=r.plot, pump_id=pid,
-                                 day=day.isoformat(), m3_requested=round(r.gross_m3, 1),
-                                 price_rs=round(r.gross_m3 * tariff, 0),
-                                 status="paid" if n % 4 else "confirmed", paid=bool(n % 4),
-                                 channel=["ivr", "whatsapp", "mitra", "ussd"][n % 4]))
-            s.commit()
-
+            used = sum(r.m3 for r in past[pid] if r.kind == "water" and r.start >= season)
+            told_no += _morning(s, pid, vil, reqs, proof["demo_day"], used)
+        s.merge(db.Memory(farmer_id="H00", key=NO_PLACE, value=told_no))
+        s.commit()
 
         # Paani Khata sellers.
-        sellers = [("S1", "Bhola Yadav (diesel)", "diesel", 120, 30), ("S2", "Raju Sahni (diesel)", "diesel", 130, 28),
-                   ("S3", "Gopal Paswan (diesel)", "diesel", 120, 30), ("S4", "Ashok Mahto (electric)", "electric", 90, 25)]
+        sellers = [("S1", "Bhola Yadav (diesel)", "diesel", 120, 20), ("S2", "Raju Sahni (diesel)", "diesel", 130, 21),
+                   ("S3", "Gopal Paswan (diesel)", "diesel", 120, 19), ("S4", "Ashok Mahto (electric)", "electric", 90, 22)]
         for k, (sid, nm, kind, rate, flow) in enumerate(sellers):
             ang = k * 1.6
             s.add(db.Seller(id=sid, display_name=nm, kind=kind, rate_rs_per_h=rate, flow_m3h=flow,
-                            lon=C.get("site_lon") + 0.006 * math.cos(ang), lat=C.get("site_lat") + 0.005 * math.sin(ang)))
+                            lon=C.get("map_lon") + 0.006 * math.cos(ang), lat=C.get("map_lat") + 0.005 * math.sin(ang)))
         s.commit()
 
         _seed_history_extras(s, day)
 
-        for j in jobs:
-            history.extend(j.result())
-        pool.shutdown()
-
+        history: list[Receipt] = [r for rs in past.values() for r in rs]
         # One hash chain for the cluster, in time order.
         history.sort(key=lambda r: (r.start, r.pump_id, r.kind, r.booking_id or ""))
         for k, rec in enumerate(history, start=1):

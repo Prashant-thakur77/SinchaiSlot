@@ -54,26 +54,27 @@
 <text x="1209.0" y="516" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">shows. Audit, funder report,</text>
 <text x="1209.0" y="542" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">pump passport.</text>
 <polyline points="420,600 420,660" fill="none" stroke="#8f5200" stroke-width="4" stroke-linejoin="round" marker-end="url(#as)"/>
-<text x="440" y="638" font-family="Mukta,system-ui,sans-serif" font-size="21" font-weight="600" fill="#8f5200" text-anchor="start">Day plan and signed codes</text>
+<text x="440" y="638" font-family="Mukta,system-ui,sans-serif" font-size="21" font-weight="600" fill="#8f5200" text-anchor="start">Signed day plan and codes</text>
 <polyline points="1010,660 1010,600" fill="none" stroke="#1d6478" stroke-width="4" stroke-linejoin="round" marker-end="url(#aw)"/>
 <text x="1030" y="638" font-family="Mukta,system-ui,sans-serif" font-size="21" font-weight="600" fill="#1d6478" text-anchor="start">Readings and receipts</text>
 <text x="725" y="638" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#6a6149" text-anchor="start">MQTT over 4G</text>
 <rect x="40" y="666" width="1520" height="474" rx="20" fill="#fffcf4" stroke="#eba63a" stroke-width="3"/>
 <text x="60" y="702" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#2b2a1b" text-anchor="start">At the pump: edge control and connected products</text>
 <text x="1540" y="702" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#8f5200" text-anchor="end">Everything in this frame works without the network</text>
-<rect x="60" y="722" width="560" height="184" rx="14" fill="#fbf5e7" stroke="#d9caa8" stroke-width="1.5"/>
-<rect x="60" y="738" width="6" height="152" rx="3" fill="#eba63a"/>
+<rect x="60" y="722" width="560" height="204" rx="14" fill="#fbf5e7" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="60" y="738" width="6" height="172" rx="3" fill="#eba63a"/>
 <text x="84" y="760" font-family="'Yatra One',serif" font-size="25" font-weight="400" fill="#2b2a1b" text-anchor="start">SinchaiSlot controller (ESP32)</text>
 <text x="84" y="794" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Keeps the day plan in its own memory, also after a power cut.</text>
 <text x="84" y="821" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Checks the farmer&#x27;s code. No payment, no water.</text>
 <text x="84" y="848" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Stops at the booked volume, the groundwater cap or a dry well.</text>
-<text x="84" y="875" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Changes from pump to mill to cutter, one motor at a time.</text>
+<text x="84" y="875" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Counts the water with a meter on the pipe.</text>
+<text x="84" y="902" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Changes from pump to mill to cutter, one motor at a time.</text>
 <rect x="880" y="722" width="340" height="204" rx="14" fill="#fbf5e7" stroke="#3dcd58" stroke-width="4"/>
 <text x="904" y="754" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="600" fill="#17702c" text-anchor="start">Schneider Electric</text>
 <text x="904" y="788" font-family="'Yatra One',serif" font-size="27" font-weight="400" fill="#2b2a1b" text-anchor="start">Altivar Solar ATV320</text>
 <text x="904" y="820" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Finds the best working point</text>
 <text x="904" y="846" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">of the panels by itself.</text>
-<text x="904" y="872" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Its speed and power meter the water.</text>
+<text x="904" y="872" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Its speed checks the water meter.</text>
 <text x="904" y="898" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Stops if the controller goes silent.</text>
 <polyline points="626,814 872,814" fill="none" stroke="#6a6149" stroke-width="3" stroke-linejoin="round" marker-end="url(#am)" marker-start="url(#am)"/>
 <text x="750.0" y="798" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="600" fill="#443d2b" text-anchor="middle">Modbus RTU</text>
@@ -96,7 +97,7 @@
 <polyline points="1262,888 1290,888" fill="none" stroke="#3dcd58" stroke-width="5" stroke-linejoin="round"/>
 <rect x="1290" y="867" width="52" height="42" rx="8" fill="#fffcf4" stroke="#2b2a1b" stroke-width="2"/>
 <text x="1316" y="895" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="600" fill="#2b2a1b" text-anchor="middle">K3</text>
-<circle cx="1364" cy="888" r="9" fill="#b98350"/>
+<circle cx="1364" cy="888" r="9" fill="#bd8853"/>
 <text x="1384" y="885" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#2b2a1b" text-anchor="start">Chaff cutter</text>
 <text x="1384" y="908" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="400" fill="#6a6149" text-anchor="start">1.5 kW, on spare sun</text>
 <text x="1290" y="944" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="600" fill="#443d2b" text-anchor="start">Interlocked: never two closed</text>
@@ -115,7 +116,7 @@
 <text x="1152" y="1019" font-family="'Yatra One',serif" font-size="22" font-weight="400" fill="#2b2a1b" text-anchor="start">Battery charger</text>
 <text x="1152" y="1047" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#443d2b" text-anchor="start">on the panel side, spare sun only</text>
 <polyline points="990,1026 1124,1026" fill="none" stroke="#8f5200" stroke-width="4" stroke-linejoin="round" marker-end="url(#as)"/>
-<text x="60" y="1108" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Emergency stop goes straight to the drive&#x27;s STO input, with no software in between.</text>
+<text x="60" y="1108" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Emergency stop goes straight to the drive&#x27;s STO input, with no software in between. The mill and the cutter start only after a person presses a button and a horn has sounded.</text>
 <text x="60" y="1182" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#3d6a2c" text-anchor="start">Running today:</text>
 <text x="206" y="1182" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="400" fill="#443d2b" text-anchor="start">everything on the server, on real sun data, and the controller&#x27;s own firmware in an ESP32 emulator.</text>
 <text x="60" y="1212" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#cf6a43" text-anchor="start">Simulated:</text>

@@ -8,8 +8,11 @@ standby for spare sun, and whoever was left out last time is not left out again 
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+
+SURE = 0.8  # the share of the expected water that is promised; chosen on 2022-23 weather (sinchai_sim.tuning)
 
 
 @dataclass(frozen=True)
@@ -21,20 +24,16 @@ class Field:
     left_out_before: bool = False
 
 
-def promises(fields: Sequence[Field], day_m3: Sequence[float]) -> set[str]:
-    """Ids to promise. `day_m3` is the water the sun can pump today, tomorrow and so on; the last value repeats."""
+def promises(fields: Sequence[Field], day_m3: Sequence[float], cap_m3: float = math.inf) -> set[str]:
+    """Ids to promise. `day_m3` is the water the sun can pump today, tomorrow and so on; the last value repeats.
+    `cap_m3` is what the groundwater cap still allows, however much sun there is."""
     if not day_m3:
         return {f.id for f in fields if f.promised}
-
-    def room(days: int) -> float:
-        known = min(days + 1, len(day_m3))
-        return sum(day_m3[:known]) + (days + 1 - known) * day_m3[-1]
-
     chosen = [f for f in fields if f.promised]
     rest = sorted((f for f in fields if not f.promised), key=lambda f: (f.days_left, f.m3, f.id))
     for f in rest:
         chosen.append(f)
-        while not _fits(chosen, room):
+        while not _fits(chosen, day_m3, cap_m3):
             loose = [c for c in chosen if not c.promised]
             if not loose:
                 break
@@ -42,8 +41,22 @@ def promises(fields: Sequence[Field], day_m3: Sequence[float]) -> set[str]:
     return {c.id for c in chosen}
 
 
-def _fits(chosen: list[Field], room) -> bool:
-    for days in {c.days_left for c in chosen}:
-        if sum(c.m3 for c in chosen if c.days_left <= days) > room(days) + 1e-6:
-            return False
-    return True
+def ready_in(field: Field, promised: Sequence[Field], day_m3: Sequence[float]) -> int | None:
+    """In how many days this field is full at the latest (0 = today) when the fields that dry out sooner go first.
+    None: not before its crop needs the water."""
+    first = [f for f in promised if f.id != field.id and (f.days_left, f.m3, f.id) < (field.days_left, field.m3, field.id)]
+    need = field.m3 + sum(f.m3 for f in first)
+    return next((d for d in range(field.days_left + 1) if need <= room(d, day_m3) + 1e-6), None)
+
+
+def room(days: int, day_m3: Sequence[float]) -> float:
+    """Water the sun can pump from today to the end of that day."""
+    known = min(days + 1, len(day_m3))
+    return sum(day_m3[:known]) + (days + 1 - known) * day_m3[-1]
+
+
+def _fits(chosen: list[Field], day_m3: Sequence[float], cap_m3: float) -> bool:
+    if sum(c.m3 for c in chosen) > cap_m3 + 1e-6:
+        return False
+    return all(sum(c.m3 for c in chosen if c.days_left <= days) <= room(days, day_m3) + 1e-6
+               for days in {c.days_left for c in chosen})

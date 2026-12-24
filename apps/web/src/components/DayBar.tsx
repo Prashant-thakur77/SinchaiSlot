@@ -1,9 +1,11 @@
 "use client";
 
 import { area, curveMonotoneX, line } from "d3-shape";
-import { useCallback, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { JoinByPhone } from "@/components/JoinByPhone";
 import { postJSON, useApi } from "@/lib/api";
+import { CLOUD } from "@/lib/day";
 import type { Snapshot } from "@/lib/types";
 
 const DAY0 = 6 * 60;
@@ -14,29 +16,25 @@ const toHHMM = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${
 /** Sky tint for a minute of the day: dawn rose -> noon white-gold -> dusk amber (the app's one light source). */
 export function skyAt(min: number, cloud = false): string {
   const t = Math.min(1, Math.max(0, (min - DAY0) / (DAY1 - DAY0)));
-  if (cloud && min >= 13 * 60 + 40 && min < 16 * 60 + 30) return "rgba(120,150,160,.22)";
+  if (cloud && min >= toMin(CLOUD.at) && min < toMin(CLOUD.over)) return "rgba(120,150,160,.22)";
   if (t < 0.18) return "rgba(232,140,120,.20)";
   if (t < 0.7) return "rgba(245,184,61,.16)";
   return "rgba(227,130,40,.24)";
 }
 
-/**
- * The day bar: the whole operating day of the real held-out date as one strip. Forecast band and actual sun
- * draw across it; the sun disc sits at "now" on the actual curve. Click (or arrow keys) to move the simulated
- * clock; going back replays the day from 06:00.
- */
-export function DayBar() {
+/** The simulated day: where its clock stands, and the ways to move it. One instance feeds the bar and the phone menu. */
+function useDay() {
   const { data, reload } = useApi<Snapshot>("/api/state", 2000);
   const [busy, setBusy] = useState(false);
-  const playing = !!data?.playing;
-  const [hover, setHover] = useState<number | null>(null);
-  const track = useRef<HTMLDivElement>(null);
-
+  const [failed, setFailed] = useState<string | null>(null);
   const run = useCallback(
     async (fn: () => Promise<unknown>) => {
       setBusy(true);
+      setFailed(null);
       try {
         await fn();
+      } catch (e) {
+        setFailed(e instanceof Error ? e.message : "That did not work. Please try again.");
       } finally {
         setBusy(false);
         reload();
@@ -48,12 +46,23 @@ export function DayBar() {
     (m: number) =>
       run(async () => {
         const target = Math.max(DAY0, Math.min(DAY1 - 10, Math.round(m / 10) * 10));
-        const now = data ? toMin(data.clock) : DAY0;
+        const now = data?.clock ? toMin(data.clock) : DAY0;
         if (target < now) await postJSON("/api/demo/reset");
         await postJSON("/api/demo/run_to", { hhmm: toHHMM(target) });
       }),
     [data, run],
   );
+  const play = () => run(() => postJSON("/api/demo/autoplay", { on: !data?.playing, speed: 60 }));
+  const reset = () => run(() => postJSON("/api/demo/reset"));
+  return { data, busy, failed, run, goTo, play, reset, now: data?.clock ? toMin(data.clock) : DAY0 };
+}
+type Day = ReturnType<typeof useDay>;
+
+/** The whole day as one strip: the forecast band, the sun that came, and a disc at the present minute. Click or use the arrow keys to move the clock. */
+function DayStrip({ day }: { day: Day }) {
+  const { data, busy, goTo } = day;
+  const [hover, setHover] = useState<number | null>(null);
+  const track = useRef<HTMLDivElement>(null);
 
   const W = 1000;
   const H = 40;
@@ -85,17 +94,7 @@ export function DayBar() {
   const now = geo?.now ?? DAY0;
 
   return (
-    <header className="sticky top-0 z-10 border-b border-soil bg-night/92 backdrop-blur">
-      <div className="pointer-events-none absolute inset-0 transition-[background] duration-700" style={{ background: `linear-gradient(90deg, transparent, ${skyAt(now, data?.cloud_applied)} ${((now - DAY0) / (DAY1 - DAY0)) * 100}%, transparent)` }} aria-hidden />
-      <div className="relative flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 md:px-8">
-        <div className="num flex items-baseline gap-2 text-fog" aria-live="polite">
-          <span className="font-medium text-2xl leading-none text-sun-ink md:text-[28px]">{data?.clock ?? "--:--"}</span>
-          <span className="hidden text-[13px] text-mist sm:inline">{data?.day} · real sun</span>
-          {data?.cloud_applied && <span className="rounded bg-water/15 px-1.5 py-px text-[13px] text-water-ink">cloud</span>}
-        </div>
-
-        {/* The day strip */}
-        <div className="order-last w-full md:order-none md:w-auto md:min-w-[260px] md:flex-1">
+    <div>
           <div
             ref={track}
             role="slider"
@@ -106,7 +105,7 @@ export function DayBar() {
             aria-valuenow={now}
             aria-valuetext={data?.clock ?? ""}
             aria-disabled={busy}
-            className="relative h-7 cursor-pointer rounded-md outline-none md:h-10 focus-visible:ring-2 focus-visible:ring-sun"
+            className="relative h-10 cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-sun"
             onClick={(e) => !busy && goTo(minAt(e.clientX))}
             onMouseMove={(e) => setHover(minAt(e.clientX))}
             onMouseLeave={() => setHover(null)}
@@ -136,28 +135,64 @@ export function DayBar() {
               </span>
             )}
           </div>
-          <div className="num mt-0.5 hidden justify-between text-[13px] text-mist md:flex" aria-hidden>
+          <div className="num mt-0.5 flex justify-between text-[13px] text-mist" aria-hidden>
             {["06", "08", "10", "12", "14", "16", "18"].map((h) => <span key={h}>{h}</span>)}
           </div>
-        </div>
+    </div>
+  );
+}
 
-        <div className="ml-auto flex flex-wrap items-center gap-1.5">
-          <button
-            disabled={busy}
-            onClick={() => run(async () => { await postJSON("/api/demo/autoplay", { on: !playing, speed: 60 }); })}
-            className="rounded-full border border-soil px-3 py-1.5 text-[14px] text-fog hover:bg-night-2"
-          >
-            {playing ? "Pause" : "Play"}
-          </button>
-          <button disabled={busy} onClick={() => goTo(13 * 60 + 45)} className="rounded-full border border-water-deep/60 px-3 py-1.5 text-[14px] text-water-ink hover:bg-water/10">
-            Cloud at 13:45
-          </button>
-          <button disabled={busy} onClick={() => run(() => postJSON("/api/demo/reset"))} className="rounded-full border border-soil px-3 py-1.5 text-[14px] text-mist hover:bg-night-2">
-            Reset
-          </button>
-          <JoinByPhone />
-        </div>
+const PILL = "min-h-9 rounded-full border px-3.5 text-[14px] disabled:opacity-60";
+
+function DayButtons({ day, onDone }: { day: Day; onDone?: () => void }) {
+  const { data, busy, play, goTo, reset } = day;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <button disabled={busy} onClick={() => { void play(); onDone?.(); }} className={`${PILL} border-soil text-fog hover:bg-night-2`}>{data?.playing ? "Pause" : "Play"}</button>
+      <button disabled={busy} onClick={() => { void goTo(toMin(CLOUD.until)); onDone?.(); }} className={`${PILL} border-water-deep/60 text-water-ink hover:bg-water/10`}>Go to the cloud</button>
+      <button disabled={busy} onClick={() => { void reset(); onDone?.(); }} className={`${PILL} border-soil text-mist hover:bg-night-2`}>Reset</button>
+      <JoinByPhone />
+    </div>
+  );
+}
+
+/** The top of every page: on a wide screen the day and its buttons, on a phone one slim line with the way home and the menu. */
+export function DayBar({ menu, title }: { menu: ReactNode; title: ReactNode }) {
+  const day = useDay();
+  const { data, now, failed } = day;
+  const sheet = useRef<HTMLDialogElement>(null);
+  const close = () => sheet.current?.close();
+  return (
+    <header className="sticky top-0 z-10 border-b border-soil bg-night/92 backdrop-blur">
+      <div className="pointer-events-none absolute inset-0 transition-[background] duration-700" style={{ background: `linear-gradient(90deg, transparent, ${skyAt(now, data?.cloud_applied)} ${((now - DAY0) / (DAY1 - DAY0)) * 100}%, transparent)` }} aria-hidden />
+
+      <div className="relative flex h-14 items-center gap-3 px-3 md:hidden">
+        <Link href="/" aria-label="SinchaiSlot, home" className="flex h-11 items-center gap-2 pl-1">{title}</Link>
+        <span className="num ml-auto text-[18px] font-medium text-sun-ink" aria-live="polite">{data?.clock ?? "--:--"}</span>
+        <button onClick={() => sheet.current?.showModal()} aria-haspopup="dialog" className="min-h-10 rounded-full border border-ink/40 px-4 text-[15px]">Menu</button>
       </div>
+      <dialog ref={sheet} aria-label="Menu" onClick={(e) => e.target === e.currentTarget && close()} className="m-0 max-h-none w-full max-w-none bg-transparent p-0 text-ink backdrop:bg-ink/40 md:hidden">
+        <div className="max-h-[92dvh] overflow-y-auto rounded-b-[20px] border-b border-soil bg-night px-4 pb-6 pt-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[15px] text-mist">The day in the village: <span className="num text-sun-ink">{data?.clock ?? "--:--"}</span></span>
+            <button onClick={close} className="min-h-10 rounded-full border border-ink/40 px-4 text-[15px]">Close</button>
+          </div>
+          <div className="mt-3"><DayStrip day={day} /></div>
+          <div className="mt-3"><DayButtons day={day} onDone={close} /></div>
+          <nav aria-label="Main (phone)" onClick={close} className="mt-5 border-t border-soil pt-4">{menu}</nav>
+        </div>
+      </dialog>
+
+      <div className="relative hidden flex-wrap items-center gap-x-4 gap-y-2 px-8 py-2 md:flex">
+        <div className="num flex items-baseline gap-2 text-fog">
+          <span className="text-[28px] font-medium leading-none text-sun-ink" aria-live="polite">{data?.clock ?? "--:--"}</span>
+          <span className="text-[13px] text-mist">{data?.day} · real sun</span>
+          {data?.cloud_applied && <span className="rounded bg-water/15 px-1.5 py-px text-[13px] text-water-ink">cloud</span>}
+        </div>
+        <div className="min-w-[260px] flex-1"><DayStrip day={day} /></div>
+        <DayButtons day={day} />
+      </div>
+      {failed && <p role="alert" className="relative px-4 pb-2 text-[14px] text-fault md:px-8">{failed}</p>}
     </header>
   );
 }

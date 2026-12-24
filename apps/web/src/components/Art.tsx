@@ -273,7 +273,7 @@ export function VillageScene({ className = "" }: { className?: string }) {
       {/* wheat */}
       {wheat.map(([x, y, s], i) => <g key={i} transform={`translate(${x} ${y}) scale(${s})`}><g className="art-sway" style={{ animationDelay: `${-i * 0.37}s` }}><Wheat /></g></g>)}
       {/* panels, pump */}
-      <g transform="translate(1222 396) scale(1.15)"><Panel3 /></g>
+      <g className="art-panel"><Panel3 /></g>
       <g transform="translate(470 440) scale(1.1)"><PumpHead /></g>
       {/* pond */}
       <D d="M180 600 Q200 520 470 516 Q760 506 900 536 Q1010 556 1010 640 H180Z" fill="var(--water)" hatch="h-wave" w={6} />

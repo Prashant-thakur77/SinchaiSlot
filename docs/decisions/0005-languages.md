@@ -8,4 +8,5 @@ strings are best-effort drafts. A native speaker must review them before any phr
 played to a farmer. Until then the demo labels these strings as draft.
 
 **Choice of default.** When the language cannot be detected, Saathi replies in the farmer's stored
-language (per-farmer memory), else Hindi.
+language (per-farmer memory), else Hindi. Maithili and Bhojpuri share many words; when a sentence has only shared ones,
+the stored language decides between the two.

@@ -1,5 +1,12 @@
 import type { LedgerRow } from "@/lib/types";
 
+const COUNTED_BY: Record<string, string> = {
+  "flow-meter": "Counted by the water meter",
+  "drive-estimate": "Counted by the Altivar drive, from its speed",
+  "drive-energy": "Energy counted by the Altivar drive",
+  "charger-energy": "Energy counted at the charger",
+};
+
 /** Rasid: a verified receipt printed on ledger paper. */
 export function Receipt({ r, fresh = false, stamp = "verified" }: { r: LedgerRow; fresh?: boolean; stamp?: "verified" | "pending" | "checking" | "changed" }) {
   const water = r.kind === "water";
@@ -53,7 +60,8 @@ export function Receipt({ r, fresh = false, stamp = "verified" }: { r: LedgerRow
           <span className={`ml-2 shrink-0 rounded border border-dashed border-ink/30 px-1.5 text-[13px] tracking-wider text-ink/50 ${stamp === "checking" ? "animate-pulse" : ""}`}>{stamp === "checking" ? "CHECKING" : "SEALED"}</span>
         )}
       </div>
-      <div className="mt-1 text-[13px] opacity-60">{r.method === "drive-estimate" ? "Measured by the Altivar drive" : r.method}</div>
+      <div className="mt-1 text-[13px] opacity-60">{COUNTED_BY[r.method] ?? r.method}
+        {r.method === "flow-meter" && r.m3_drive != null && <>. The Altivar drive counted <span className="num">{r.m3_drive.toFixed(1)} m³</span></>}</div>
     </article>
   );
 }

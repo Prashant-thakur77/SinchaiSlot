@@ -20,7 +20,7 @@ RAW_BODIES = [b"", b"{", b"null", b"[]", b'"text"', b"\xff\xfe\x00", b"[" * 50_0
               b'{"minutes": NaN, "speed": NaN, "args": {"m3": NaN}}', b'{"minutes": 1e999, "speed": -1e999}',
               b'{"text": "\\ud800", "farmer_id": "\\ud800", "hhmm": "\\ud800"}']
 GOOD = {"farmer_id": "H05", "text": "status", "hhmm": "06:10", "minutes": 1, "device": "phoneodd1", "session_id": "odd",
-        "key": "2", "fault": "OHF", "pump_id": "P1", "booking_id": "B0302001", "to_pump": "P2", "from_date": "2024-02-01",
+        "key": "2", "fault": "OHF", "pump_id": "P1", "booking_id": "B0224001", "to_pump": "P2", "from_date": "2024-02-01",
         "to_date": "2024-02-28", "part": "fuse", "action": "cleaned", "seller_id": "S1", "sql": "SELECT count(*) FROM ledger",
         "question": "water?", "field_water_level_mm": -100, "from_hhmm": "13:00", "to_hhmm": "15:00", "receipt_id": "R000003",
         "field": "m3", "value": 5, "name": "my_bookings"}

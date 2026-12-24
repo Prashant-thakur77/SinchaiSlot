@@ -121,7 +121,7 @@ def _per(top: str, bottom: str, receipts: list[dict], today: float) -> list[floa
 def _around(values: Iterable[float], digits: int, steps: int) -> list[float]:
     """Each value and the ones next to it: what the search starts from was rounded when it was written."""
     unit = 10**-digits
-    return list({round(v + d * unit, digits): None for v in values for d in range(-steps, steps + 1)})
+    return list({round(round(v, digits) + d * unit, digits): None for v in values for d in range(-steps, steps + 1)})
 
 
 def _guesses(p: dict, clues: Clues) -> Iterator[dict]:
@@ -129,7 +129,7 @@ def _guesses(p: dict, clues: Clues) -> Iterator[dict]:
     from the receipt itself and from its neighbours first, from today's constants last."""
     known, near = clues
     own_and_near, kind = [p, *near], p.get("kind")
-    tries: dict[str, Iterable] = {"method": METHODS, "tenant": (True, False, None), "m3_meter": (None,), "quantity": (None,)}
+    tries: dict[str, Iterable] = {"method": METHODS, "tenant": (True, False, None), "m3_meter": (None, p.get("m3")), "quantity": (None,)}
     m3, kwh, paid, diesel, co2 = (_numbers(p.get(k)) for k in ("m3", "kwh", "amount_rs", "diesel_l_avoided", "co2_kg_avoided"))
     if kind == "water":
         tariffs = _numbers(*(q.get("tariff_rs") for q in own_and_near), C.get("sinchaislot_tariff_rs_per_m3"))

@@ -1,0 +1,134 @@
+"""The first questions a farmer asks get a short true answer, and an open offer stays open behind it."""
+
+import re
+
+import pytest
+from sinchai_api import db, state, tools
+from sinchai_api.agents import i18n, questions, runtime, saathi
+from sinchai_schemas import constants as C
+
+
+@pytest.fixture()
+def village(seeded):
+    from sinchai_api.seed import restore_snapshot
+
+    restore_snapshot()
+    runtime.SESSIONS.clear()
+    state.reset_state()
+    yield state.get_state()
+    restore_snapshot()
+    state.reset_state()
+
+
+def caller(told_yes=True):
+    """A farmer whose field needs water and who is told yes (or no) this morning."""
+    with db.session() as s:
+        plots = s.query(db.Plot).filter(db.Plot.need_m3 > 10, db.Plot.pump_id == "P1").order_by(db.Plot.id).all()
+        s.expunge_all()
+    for p in plots:
+        r = tools.call("find_slots", {"farmer_id": p.farmer_id}, tools.ToolContext(role="system"))
+        if r.get("available") is told_yes and r.get("reason") != "already_booked":
+            return p, r
+    raise AssertionError("nobody")
+
+
+def say(fid, text, opening=False):
+    return saathi.handle(f"q-{fid}", fid, text, opening=opening)
+
+
+ASKED = {
+    "pay_first": ["पैसा पहले क्यों दूँ अगर पानी नहीं आया तो", "पाइ पहिने किएक", "पइसा पहिले काहे दीं", "Why should I pay first if the water does not come?"],
+    "per_hour": ["एक घंटे का कितना", "कतेक घंटा लागत", "केतना घंटा लागी", "How much for one hour?", "How many hours?"],
+    "dearer": ["आप महंगे क्यों हैं", "पड़ोसी 100 रुपये घंटा देता है", "The neighbour gives it for 100 an hour, why are you dearer?", "sasta pump kaun hai"],
+    "why_not_me": ["मुझे क्यों नहीं मिला", "हमरा किएक नै", "हमरा काहे ना", "Why not me?", "Why did the big farmer get it?"],
+    "overcharge": ["दीदी ज़्यादा पैसा मांग रही है", "बेसी पाइ माँगैत अछि", "जादे पइसा मांगत बा", "The operator is asking extra money"],
+    "evening": ["शाम को पानी मिलेगा", "राति मे पानि भेटत", "साँझ के पानी मिली", "Water in the evening?"],
+    "other_crop": ["मेरे खेत में तम्बाकू है", "हमर खेत मे तमाकू अछि", "My field has mustard"],
+}
+
+
+@pytest.mark.parametrize(("key", "text"), [(k, t) for k, xs in ASKED.items() for t in xs])
+def test_the_question_is_understood_and_the_offer_stays_open(village, key, text):
+    p, _ = caller()
+    offer = say(p.farmer_id, "", opening=True)
+    assert offer["pending"]["tool"] == "book_slot"
+    out = say(p.farmer_id, text)
+    starts = [re.split(r"{", line)[0].strip() for line in i18n.T[key].values()]
+    assert out["reply"].startswith(tuple(starts)), out["reply"]
+    assert out["pending"] and out["pending"]["tool"] == "book_slot", "the offer was lost"
+    with db.session() as s:
+        assert not s.query(db.Booking).filter(db.Booking.farmer_id == p.farmer_id).count(), "a question is not a yes"
+    say(p.farmer_id, "1")
+    with db.session() as s:
+        assert s.query(db.Booking).filter(db.Booking.farmer_id == p.farmer_id).count() == 1
+
+
+def test_every_answer_exists_in_all_languages_with_the_same_numbers():
+    for key in [*questions.WORDS, "field_size", "best_other", "cheaper", "harvest_first"]:
+        holes = {lang: sorted(re.findall(r"{(\w+)}", i18n.T[key][lang])) for lang in ("hi", "mai", "bho", "en")}
+        assert len({tuple(h) for h in holes.values()}) == 1, (key, holes)
+
+
+def test_how_much_is_the_price_of_the_callers_own_field(village):
+    per, _ = questions.usual_price()
+    for fid in ("H02", "H03", "H14"):
+        with db.session() as s:
+            p = s.query(db.Plot).filter(db.Plot.farmer_id == fid).order_by(db.Plot.need_m3.desc(), db.Plot.id).first()
+            kattha = p.area_ha * C.get("katha_per_ha")
+        q = tools.call("quote_price", {"farmer_id": fid}, tools.ToolContext(role="system"))
+        assert q["price_rs"] == pytest.approx(per * kattha, rel=0.35), (fid, kattha, q)
+        assert q["kattha"] == pytest.approx(kattha, abs=1)
+
+
+def test_no_water_is_sold_for_an_empty_field(village):
+    with db.session() as s:
+        assert not [p.id for p in s.query(db.Plot).filter(db.Plot.crop == "fallow", db.Plot.need_m3 > 0)]
+
+
+def test_one_watering_is_the_depth_the_comparison_uses(village):
+    with db.session() as s:
+        for p in s.query(db.Plot).filter(db.Plot.need_m3 > 0):
+            assert p.need_m3 <= C.get("buyer_depth_mm") * 10 * p.area_ha + 0.2, p.id
+
+
+def test_a_bigger_field_than_on_the_list_is_checked_by_a_person(village):
+    p, offer = caller()
+    say(p.farmer_id, "", opening=True)
+    out = say(p.farmer_id, f"My field is {offer['kattha'] + 7} kattha, not {offer['kattha']}")
+    assert f"On my list this field has {offer['kattha']} kattha" in out["reply"] and out["pending"]["tool"] == "book_slot"
+    with db.session() as s:
+        assert s.query(db.Issue).filter(db.Issue.kind == "field", db.Issue.farmer_id == p.farmer_id).count() == 1
+
+
+def test_a_complaint_about_the_operator_goes_past_the_operator(village):
+    from fastapi.testclient import TestClient
+    from sinchai_api.main import app
+
+    client = TestClient(app)
+    p, _ = caller()
+    say(p.farmer_id, "The operator is asking extra money")
+    assert not [i for i in client.get("/api/issues").json() if i["kind"] == "overcharge"]
+    assert [i["farmer_id"] for i in client.get("/api/issues?owner=1").json()] == [p.farmer_id]
+
+
+def test_pay_after_harvest_before_booking_leads_to_an_offer(village):
+    p, _ = caller()
+    out = say(p.farmer_id, "I will pay after harvest")
+    assert out["reply"].startswith("Yes, you can pay half now") and out["pending"]["tool"] == "book_slot"
+
+
+def test_a_cheaper_pump_is_named_also_when_we_can_do_it(village):
+    with db.session() as s:
+        x = s.get(db.Seller, "S4")
+        x.rate_rs_per_h = 50
+        s.commit()
+    p, r = caller()
+    assert r["cheaper"]["seller_id"] == "S4" and r["cheaper"]["price_rs"] < r["price_rs"]
+    assert say(p.farmer_id, "water")["reply"].count(str(r["cheaper"]["price_rs"])) >= 1
+
+
+@pytest.mark.parametrize("m3", [-5, 0, 1e12])
+def test_odd_amounts_are_refused(village, m3):
+    for tool in ("quote_price", "find_slots"):
+        with pytest.raises(Exception):  # noqa: B017 - the API turns it into a 4xx
+            tools.call(tool, {"farmer_id": "H02", "m3": m3}, tools.ToolContext(role="system"))

@@ -7,8 +7,10 @@ Wiring (single-line, see LOADS and SLD below):
                               │                                     └── K3 ── chaff cutter (configuration 2)
                               └── DC MPPT charge controller ── battery-pack charging bay
 
-  * K1, K2 and K3 are mechanically interlocked and each coil runs through the normally-closed auxiliary
-    contacts of the other two, so two motors can never be on the drive output at once.
+  * Each coil runs through the normally-closed auxiliary contacts of the other two contactors, so two motors can never be
+    on the drive output at once. K1 and K2 are also interlocked mechanically (one LAD9V2); K3 is not.
+  * Each contactor also holds itself through the drive's relay R2 ("drive running") until the motor stands, so none opens
+    under load when the controller restarts.
   * Battery packs are charged on the DC side, from the PV bus upstream of the drive, by their own charge
     controller. They are never fed from the drive's AC output. The charger takes only sun the drive is not
     using (pump at full speed, or the drive stopped).
@@ -20,7 +22,8 @@ The sequence (one step per state; the Edge runs it, the drive enforces its own c
   2. zero      wait until output frequency RFR (3202) reads 0.0 Hz and the drive is not running
   3. open      open the present contactor; its feedback must read open (else: stuck closed, FCF1)
   4. select    set control-word bits 12/13 for the new configuration; wait for CNFS (8020) to report it.
-               The drive only switches at standstill (NVE41295 p.290)
+               The drive only switches at standstill (NVE41295 p.290), and its fault settings change with the motor, so what it
+               does when the controller goes silent is written again
   5. interlock every contactor feedback must read open before any coil is energised
   6. close     close the new contactor; feedback must read closed within DBS (else: did not close, FCF2)
   7. start     run command with the new configuration's ramp. The mill starts with its hopper shut and
@@ -147,6 +150,15 @@ class Changeover:
         for k in COILS:
             self.contactors.set(k, False)
 
+    def give_up(self) -> None:
+        """The drive does not answer any more: end the sequence and leave the contactors as they are, because the motor may
+        still turn. let_go() opens them once it cannot."""
+        self.state, self.target, self.current = "idle", None, None
+
+    def let_go(self) -> None:
+        self.give_up()
+        self._open_all()
+
     def _finish(self, t: float, step: str, detail: str) -> None:
         self.current = self.target
         self._go(step, t, detail)
@@ -179,6 +191,7 @@ class Changeover:
         elif self.state == "select":
             got = self.drive.active_configuration()
             if got == new["config"]:
+                self.drive.commission()  # each configuration has its own answer to a silent controller (SLL)
                 self._go("interlock", t, f"CNFS = {got + 1}: configuration {got} ({new['label'].lower()}) active")
             elif waited > self.select_timeout_s:
                 self._fail(t, f"configuration {new['config']} not confirmed (CNFS {'changing' if got is None else got + 1})")

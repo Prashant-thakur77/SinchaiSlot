@@ -163,7 +163,10 @@ export type CanonNumber = { label: string; value: number | number[]; unit: strin
 type Cell = { value: number; text: string };
 /** One row of the comparison: the same pump for its owner's land only (A), sold by the hour (B) and on SinchaiSlot (D). */
 export type CompareRow = { label: string; note: string; A: Cell; B: Cell; D: Cell };
-export type Canon = { proof_generated_at: string; ways: Record<"A" | "B" | "D", string>; compare: CompareRow[]; numbers: Record<string, CanonNumber>; limits: string[] };
+/** The three ways of selling with the same pump, mill and cutter, so only the way of selling differs. */
+export type SameWay = "B+loads" | "C+loads" | "D";
+export type SameRow = { label: string; note: string } & Record<SameWay, Cell>;
+export type Canon = { proof_generated_at: string; ways: Record<"A" | "B" | "D", string>; compare: CompareRow[]; same_machines: { ways: Record<SameWay, string>; rows: SameRow[] }; numbers: Record<string, CanonNumber>; limits: string[] };
 
 /** The canonical numbers, fetched once. Every price and impact sentence in the app reads from here. */
 export function useCanon() {

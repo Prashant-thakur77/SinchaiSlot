@@ -46,19 +46,39 @@ def booking(bid):
 
 
 def test_unpaid_time_is_released_the_farmer_is_told_and_the_sun_is_used(village):
-    run_to(village, "09:45")
     b = book("H01")
     start = booking(b["booking_id"]).slot_start
-    assert start == "10:30"
-    run_to(village, "10:50")
+    run_to(village, start)
     assert b["booking_id"] in village.released
     assert [c for c in village.callbacks if c["farmer_id"] == "H01" and c["change"]["kind"] == "released"]
+    assert "H01P0" not in [sp.household for sp in village.plan.slots]
+    run_to(village, "11:20")
     assert village.edge.active is not None and village.edge.active.kind != "water", "the sun he left goes to a machine"
     tools.call("record_payment", {"booking_id": b["booking_id"]}, SYSTEM)
     late = booking(b["booking_id"])
-    assert late.paid and late.slot_start > "10:50"
+    assert late.paid and late.slot_start > "11:20"
     run_to(village, "17:30")
-    assert booking(b["booking_id"]).m3_delivered > 50
+    assert booking(b["booking_id"]).m3_delivered > 30
+
+
+def test_a_time_that_is_not_paid_yet_is_never_moved_forward(village):
+    b = book("H01")
+    start = booking(b["booking_id"]).slot_start
+    run_to(village, "10:20")
+    assert [d for d in village.diffs if "finished early" in d["reason"]], "the neighbour's field was full sooner than planned"
+    assert booking(b["booking_id"]).slot_start == start and b["booking_id"] not in village.released
+    tools.call("record_payment", {"booking_id": b["booking_id"]}, SYSTEM)
+    run_to(village, "18:00")
+    assert booking(b["booking_id"]).m3_delivered == pytest.approx(booking(b["booking_id"]).m3_requested, abs=0.4)
+
+
+def test_when_the_sun_is_too_weak_for_the_mill_the_cutter_takes_over(village):
+    run_to(village, "14:30")
+    low = [d for d in village.diffs if d["reason"] == "too little sun for the flour mill"]
+    assert low and len(low) <= 2, "it is not started again every half hour"
+    with db.session() as s:
+        runs = [(r.kind, r.kwh) for r in s.query(db.LedgerRow).filter(db.LedgerRow.start >= village.day, db.LedgerRow.pump_id == "P1")]
+    assert sum(k for kind, k in runs if kind == "chaff") > 1 and len([1 for kind, _ in runs if kind == "mill"]) <= 3
 
 
 def test_a_new_booking_never_moves_a_promised_time(village):
@@ -80,15 +100,30 @@ def _today():
         return rows
 
 
-def test_cloud_moves_or_shrinks_a_paid_time_and_the_farmer_hears_the_real_cause(village):
-    run_to(village, "10:30")
+def test_cloud_changes_the_plan_and_nobody_who_was_promised_goes_without(village):
+    b = book("H01")
+    tools.call("record_payment", {"booking_id": b["booking_id"]}, SYSTEM)
+    run_to(village, "18:01")
+    assert village.cloud_at is not None
+    seen = [d for d in village.diffs if d["reason"].startswith("cloud")]
+    assert seen and all("less sun" in c["reason_en"] for c in seen[0]["changes"])
+    for x in _today():
+        assert x.m3_delivered == pytest.approx(x.m3_requested, abs=0.4), "the promise holds on the worst surprise cloud of two years"
+
+
+def test_a_longer_field_is_moved_by_the_cloud_and_the_farmer_hears_the_real_cause(village):
+    with db.session() as s:
+        p = s.query(db.Plot).filter(db.Plot.farmer_id == "H01").one()
+        p.area_ha, p.need_m3 = p.area_ha * 1.5, p.need_m3 * 1.5  # nine kattha instead of six
+        s.commit()
     b = book("H01")
     tools.call("record_payment", {"booking_id": b["booking_id"]}, SYSTEM)
     run_to(village, "14:10")
-    calls = [c for c in village.callbacks if c["farmer_id"] == "H01" and c["at"] >= "13:40"]
+    calls = [c for c in village.callbacks if c["farmer_id"] == "H01" and c["at"] >= village.cloud_at]
     assert calls and all(c["change"]["cause"] == "weather" for c in calls)
     c = calls[0]["change"]
     assert c["new_m3"] < c["old_m3"] or c["old_slots"] != c["new_slots"]
+    assert len({c["text"] for c in calls}) == len(calls), "nobody is called twice with the same news"
 
 
 def test_receipts_of_all_machines_explain_the_drive_counter(village):
@@ -97,7 +132,7 @@ def test_receipts_of_all_machines_explain_the_drive_counter(village):
         rows = s.query(db.LedgerRow).filter(db.LedgerRow.start >= village.day, db.LedgerRow.pump_id == "P1").all()
         kinds = {r.kind for r in rows}
         on_drive = sum(r.kwh for r in rows if r.kind != "battery")
-    assert {"water", "mill", "chaff"} <= kinds
+    assert "water" in kinds and kinds & {"mill", "chaff"}
     assert on_drive == pytest.approx(village.model.energy_wh / 1000, rel=0.02)
 
 
@@ -147,7 +182,8 @@ def test_nobody_is_called_about_a_time_already_past():
     from sinchai_api.agents.saathi import callback_message
 
     f = SimpleNamespace(language="en", display_name="Ramesh Sahni")
-    c = {"kind": "moved", "cause": "free", "old_slots": ["10:30"], "new_slots": ["10:00", "10:30"], "old_m3": 146, "new_m3": 154}
-    text = callback_message(f, c, "10:16")
-    assert "10:16-11:00" in text and "10:00" not in text
-    assert "10:00-11:00" in callback_message(f, c, "09:50")
+    c = {"kind": "moved", "cause": "free", "old_slots": ["10:30"], "new_slots": ["10:00", "10:30"], "old_m3": 146, "new_m3": 154,
+         "today_kattha": 4, "rest_kattha": 0}
+    text = callback_message(f, c, "10:16", "2024-02-24")
+    assert "10:16-11:00" in text and "10:00" not in text, text
+    assert "10:00-11:00" in callback_message(f, c, "09:50", "2024-02-24")

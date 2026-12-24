@@ -6,8 +6,10 @@ ledger carries only the pseudonymous farmer reference.
 
 from __future__ import annotations
 
+import logging
 from contextvars import ContextVar
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import (
@@ -16,6 +18,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -26,6 +29,8 @@ from sqlalchemy import (
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 from .settings import settings
+
+log = logging.getLogger("sinchai.db")
 
 
 class Base(DeclarativeBase):
@@ -55,6 +60,7 @@ class Plot(Base):
     lat: Mapped[float] = mapped_column(Float)
     geojson: Mapped[dict[str, Any]] = mapped_column(JSON)
     need_m3: Mapped[float] = mapped_column(Float, default=0.0)  # FAO-56 remaining need now
+    need_by: Mapped[str] = mapped_column(String(10), default="")  # the last day this water still helps the crop
     taw_mm_per_m: Mapped[float | None] = mapped_column(Float, nullable=True)  # from a Soil Health Card
     soil_card: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
@@ -67,6 +73,10 @@ class Pump(Base):
     lon: Mapped[float] = mapped_column(Float)
     lat: Mapped[float] = mapped_column(Float)
     operator: Mapped[str] = mapped_column(String(64))
+
+
+OPEN = ("confirmed", "paid", "running")  # bookings that still hold a place at the pump
+OPEN_SQL = "status IN ('confirmed', 'paid', 'running')"
 
 
 class Booking(Base):
@@ -85,7 +95,12 @@ class Booking(Base):
     channel: Mapped[str] = mapped_column(String(16), default="ivr")
     paid: Mapped[bool] = mapped_column(Boolean, default=False)
     unlock_counter: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    finish_by: Mapped[str | None] = mapped_column(String(10), nullable=True)  # the day the farmer was promised a full field
+    terms: Mapped[str] = mapped_column(String(12), default="now")  # "harvest": part of the price is due after harvest
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (Index("one_open_booking_per_field", "plot_id", "day", unique=True,
+                            sqlite_where=text(OPEN_SQL), postgresql_where=text(OPEN_SQL)),)
 
 
 class LedgerRow(Base):
@@ -274,6 +289,27 @@ def reset_engine() -> None:
     if _engine is not None:
         _engine.dispose()
     _engine, _Session = None, None
+
+
+def damaged(e: Exception) -> bool:
+    """An SQLite file that holds something else or is broken. A database that is only busy is not damaged."""
+    return any(x in str(e) for x in ("file is not a database", "malformed", "disk image"))
+
+
+def set_aside(why: str) -> bool:
+    """Rename an SQLite file that cannot be used, so that nothing in it is lost. False when there is no such file."""
+    url = engine().url
+    if url.get_backend_name() != "sqlite" or not url.database or not Path(url.database).exists():
+        return False
+    reset_engine()
+    old = Path(url.database)
+    kept = old.with_name(f"{old.stem}.{why.replace(' ', '-')}-{datetime.now():%Y%m%d-%H%M%S}{old.suffix}")
+    old.rename(kept)
+    for x in ("-wal", "-shm"):
+        if (p := Path(f"{old}{x}")).exists():
+            p.rename(f"{kept}{x}")
+    log.warning("the database (%s) was kept as %s; a new one is made", why, kept)
+    return True
 
 
 def init_db(drop: bool = False) -> None:

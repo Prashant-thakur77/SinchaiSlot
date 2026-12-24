@@ -11,9 +11,9 @@ import type { Proof } from "@/lib/types";
 
 type Consts = Record<string, { value: number; source?: string }> & { buyer_most_irrigations?: { value: Record<string, number> } };
 const CHECKS = [
-  ["machine", "Someone here owns a mill or chaff cutter and will use it"],
-  ["near", "That machine is close enough to the pump for a cable"],
-  ["phase", "It has a three-phase motor"],
+  ["machine", "People here will bring grain or fodder to the pump"],
+  ["near", "The mill and the cutter can stand close to the pump"],
+  ["phase", "They have three-phase motors"],
 ] as const;
 
 export default function RolloutPage() {
@@ -23,6 +23,8 @@ export default function RolloutPage() {
   const [name, setName] = useState("Samastipur");
   const [today, setToday] = useState<Inputs["today"]>("own_land");
   const [kit, setKit] = useState<number | null>(null);
+  const [buyMachines, setBuyMachines] = useState(true);
+  const [buyPipe, setBuyPipe] = useState(false);
   const [support, setSupport] = useState(0);
   const [tariff, setTariff] = useState<number | null>(null);
   const [dieselPerHour, setDiesel] = useState<number | null>(null);
@@ -39,24 +41,26 @@ export default function RolloutPage() {
   const machines = CHECKS.every(([k]) => checks[k]);
   const v = (k: string) => c?.[k]?.value ?? 0;
   const i: Inputs = {
-    today, kit: kit ?? Math.round((p?.money.kit_rs ?? 0) / 1000) * 1000, support, tariff: tariff ?? v("sinchaislot_tariff_rs_per_m3"),
+    today, kit: kit ?? Math.round((p?.money.kit_rs ?? 0) / 1000) * 1000, support,
+    machinesRs: buyMachines && machines ? p?.bom?.machines_rs ?? 0 : 0, pipeRs: buyPipe ? p?.bom?.pipe_rs ?? 0 : 0, tariff: tariff ?? v("sinchaislot_tariff_rs_per_m3"),
     dieselPerHour: dieselPerHour ?? v("diesel_water_rs_per_hour"), demand, millKg, millRs, machines, hired,
   };
-  const r = p && home && d && c
-    ? unitEconomics(p, home, d, i, {
-        upkeep: v("om_fixed_rs_per_year"), perHour: v("om_rs_per_hour"), helper: v("machine_cost_share"), fee: v("platform_fee_rs_per_month"), hired: v("saur_mitra_revenue_share"),
-        co2: v("co2_kg_per_l_diesel"), litresPerHour: v("diesel_l_per_hour_5hp"), dieselFlow: v("diesel_pump_flow_m3h"),
-      })
-    : null;
+  const costs = {
+    upkeep: v("om_fixed_rs_per_year"), perHour: v("om_rs_per_hour"), helper: v("machine_cost_share"), fee: v("platform_fee_rs_per_month"), hired: v("saur_mitra_revenue_share"),
+    co2: v("co2_kg_per_l_diesel"), litresPerHour: v("diesel_l_per_hour_5hp"), dieselFlow: v("diesel_pump_flow_m3h"),
+  };
+  const r = p && home && d && c ? unitEconomics(p, home, d, i, costs) : null;
+  const other = r && p && home && d ? unitEconomics(p, home, d, { ...i, pipeRs: buyPipe ? 0 : p.bom.pipe_rs ?? 0 }, costs) : null;
+  const full = p && home && d && demand < 1 ? unitEconomics(p, home, d, { ...i, demand: 1 }, costs) : null;
   // One watering as farmers here buy it: a layer of water over the field, losses included.
   const acre = (v("buyer_depth_mm") / 1000) * 4046.86;
   const times = c?.buyer_most_irrigations?.value[crop] ?? 1;
-  const bought = p ? Math.min(1, p.policies.D.full_service_share.p50) : 0;
+  const served = p ? Math.min(1, p.policies.D.full_service_share.p50) : 0;
 
   return (
     <Shell title="Will it pay here?">
       <ErrorNote error={error} />
-      {p && r && d && sc && c && (
+      {p && r && other && d && sc && c && (
         <div className="grid min-w-0 gap-5 xl:grid-cols-[400px_minmax(0,1fr)]">
           <Panel title="The place">
             <div className="flex flex-col gap-5">
@@ -76,12 +80,16 @@ export default function RolloutPage() {
                 </div>
               </fieldset>
 
-              <label className="flex min-h-11 items-center gap-3 text-[14px]">
-                <input type="checkbox" checked={power} onChange={(e) => setPower(e.target.checked)} className="h-5 w-5 shrink-0 accent-[var(--leaf-deep)]" />
-                Many buyers here already have a farm power line
-              </label>
+              <Tick on={power} set={setPower}>Many buyers here already have a farm power line</Tick>
 
               <Slider label="Cost of the kit" value={i.kit} set={setKit} min={60000} max={250000} step={5000} show={fmt.rs(i.kit)} note={<>Our <a className="underline underline-offset-2" href="https://github.com/Prashant-thakur77/SinchaiSlot/blob/main/docs/schneider/design-pack.md" target="_blank" rel="noreferrer">parts list</a>, with tax. No supplier quote yet.</>} />
+              <fieldset>
+                <legend className="text-[14px]">What else has to be bought?</legend>
+                <div className="mt-1 flex flex-col">
+                  <Tick on={buyMachines && machines} set={setBuyMachines} disabled={!machines}>A flour mill and a chaff cutter, {fmt.rs(p.bom.machines_rs)}</Tick>
+                  <Tick on={buyPipe} set={setBuyPipe}>300 m of buried pipe, {fmt.rs(p.bom.pipe_rs)}</Tick>
+                </div>
+              </fieldset>
               <Slider label="Paid by a grant or subsidy" value={support} set={setSupport} min={0} max={0.9} step={0.05} show={fmt.pct(support)} />
               <Slider label="Water price" value={i.tariff} set={setTariff} min={2} max={6} step={0.1} show={`₹${i.tariff.toFixed(2)} a m³`} note={`Hired diesel water: ₹${r.dieselRs.toFixed(2)} a m³ at ₹${i.dieselPerHour} an hour.`} />
               <Slider label="Diesel pump for hire" value={i.dieselPerHour} set={setDiesel} min={80} max={240} step={10} show={`₹${i.dieselPerHour} an hour`} note={`₹${v("diesel_water_rs_per_hour")} in Chakhaji before 2018, ₹${v("diesel_water_rs_per_hour_2021")} for one farmer in 2021.`} />
@@ -95,10 +103,7 @@ export default function RolloutPage() {
                 </p>
                 <div className="mt-2 flex flex-col gap-1">
                   {CHECKS.map(([key, label]) => (
-                    <label key={key} className="flex min-h-11 items-center gap-3 text-[14px]">
-                      <input type="checkbox" checked={checks[key]} onChange={(e) => setChecks({ ...checks, [key]: e.target.checked })} className="h-5 w-5 shrink-0 accent-[var(--leaf-deep)]" />
-                      {label}
-                    </label>
+                    <Tick key={key} on={checks[key]} set={(on) => setChecks({ ...checks, [key]: on })}>{label}</Tick>
                   ))}
                 </div>
               </fieldset>
@@ -115,13 +120,17 @@ export default function RolloutPage() {
           </Panel>
 
           <div className="sticky bottom-0 z-10 -mx-4 -my-2 flex items-baseline justify-between border-y border-soil bg-paper px-4 py-3 xl:hidden" aria-hidden>
-            <span className="text-[14px] text-mist">The kit is paid back in</span><span className="num text-[22px] font-medium">{paybackText(r.payback)}</span>
+            <span className="text-[14px] text-mist">All of it is paid back in</span><span className="num text-[22px] font-medium">{paybackText(r.payback)}</span>
           </div>
           <div className="flex min-w-0 flex-col gap-5">
             <Panel>
               <div aria-live="polite">
-                <p className="text-[15px] text-mist">The kit is paid back in</p>
+                <p className="text-[15px] text-mist">{bought(buyMachines && machines, buyPipe)} paid back in</p>
                 <p className={`num mt-1 text-[44px] font-medium leading-none md:text-[64px] ${r.payback === null || r.payback > 7 ? "text-fault" : "text-leaf-ink"}`} data-testid="payback">{paybackText(r.payback)}</p>
+                <p className="mt-2 max-w-[62ch] text-[16px] leading-relaxed text-fog" data-testid="buyers">
+                  {full ? <>Counted with {fmt.pct(demand)} of the buyers in our simulated village, because a new service fills slowly. With all of them, as in Proof: <b className="num font-semibold text-ink">{paybackText(full.payback)}</b>.</> : <>Counted with every buyer of our simulated village from the first day.</>}
+                </p>
+                <p className="mt-2 text-[16px] text-fog">{buyPipe ? "Where the buried pipe is already there" : "If the buried pipe has to be laid as well"}: <b className="num font-semibold text-ink">{paybackText(other.payback)}</b>.</p>
                 <p className="mt-3 max-w-[62ch] text-[16px] leading-relaxed text-fog">
                   {today === "own_land"
                     ? <>Today the pump earns its owner nothing in cash. With SinchaiSlot the owner keeps {rs(r.keeps)} a year, for {rs(r.cost)} spent.</>
@@ -155,7 +164,7 @@ export default function RolloutPage() {
                 Watering one acre takes about <b className="num">{fmt.n(acre)} m³</b>: <b className="num">{fmt.rs(acre * i.tariff)}</b> from the solar pump, {fmt.rs(acre * r.dieselRs)} from a hired diesel pump.
                 {" "}{times === 1 ? "Watered once, as most farmers here buy it" : `Watered ${times} times in a season`}, that is <b className="num">{fmt.rs(acre * (r.dieselRs - i.tariff) * times)}</b> kept per acre.
               </p>
-              <p className="mt-2 text-[14px] text-mist">In the simulation {fmt.pct(bought)} of requests were finished with solar water in time. In the busiest weeks some farmers still hire diesel.</p>
+              <p className="mt-2 text-[14px] text-mist">In the simulation {fmt.pct(served)} of requests were finished with solar water in time. In the busiest weeks some farmers still hire diesel.</p>
             </Panel>
 
             <div className="grid gap-5 md:grid-cols-2">
@@ -178,11 +187,21 @@ export default function RolloutPage() {
   );
 }
 
+const bought = (machines: boolean, pipe: boolean) => (machines && pipe ? "The kit, both machines and the pipe are" : machines ? "The kit and both machines are" : pipe ? "The kit and the pipe are" : "The kit is");
 const rs = (x: number) => fmt.rs(Math.round(x / 100) * 100);
 const paybackText = (y: number | null) => (y === null || y > 30 ? "never" : y < 1 ? `${Math.max(1, Math.round(y * 12))} months` : `${y.toFixed(1)} years`);
 
 function Warn({ children }: { children: ReactNode }) {
   return <p className="mt-3 max-w-[68ch] rounded-lg bg-sun/15 px-3 py-2 text-[15px] leading-relaxed text-sun-ink">{children}</p>;
+}
+
+function Tick({ on, set, disabled, children }: { on: boolean; set: (on: boolean) => void; disabled?: boolean; children: ReactNode }) {
+  return (
+    <label className={`flex min-h-11 items-center gap-3 text-[14px] ${disabled ? "opacity-70" : ""}`}>
+      <input type="checkbox" checked={on} disabled={disabled} onChange={(e) => set(e.target.checked)} className="h-5 w-5 shrink-0 accent-[var(--leaf-deep)]" />
+      <span>{children}</span>
+    </label>
+  );
 }
 
 function Choice({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {

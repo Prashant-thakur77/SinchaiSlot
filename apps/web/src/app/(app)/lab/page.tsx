@@ -5,7 +5,7 @@ import { scaleLinear } from "d3-scale";
 import { line } from "d3-shape";
 import type { ReactNode } from "react";
 import { FirmwarePanel } from "@/components/DesignPack";
-import { CompareTable, RealPumps, Served, WhatIf } from "@/components/Evidence";
+import { CompareTable, RealPumps, SameMachines, Served, WhatIf } from "@/components/Evidence";
 import { FirstPump } from "@/components/FirstPump";
 import { Shell } from "@/components/Shell";
 import { ErrorNote, Panel, SourceTag } from "@/components/ui";
@@ -22,6 +22,7 @@ type Evals = {
 
 const STEPS: [string, string][] = [
   ["B", "Sold by the hour, first come first served"],
+  ["B+loads", "The same, with a mill and a cutter"],
   ["C+loads", "Metered, with the same machines, first come first served"],
   ["D-no-promise", "SinchaiSlot without the promise rule"],
   ["D", "SinchaiSlot"],
@@ -47,8 +48,16 @@ export default function LabPage() {
             </p>
           </section>
 
+          {canon.same_machines && <section aria-labelledby="p-same">
+            <Head id="p-same" kicker="A harder question">Now give the other two the same mill and cutter</Head>
+            <SameMachines canon={canon} />
+            <p className="mt-4 max-w-[75ch] text-[16px] leading-relaxed text-fog">
+              An owner who only wants money should sell hours and add the mill. The planner is for pumps that belong to a group, and for owners whose pump waters only their own land today. It finishes more fields than either of the others and leaves fewer half watered. A family saves about as much as with any water meter, and nearly twice as much as when hours are sold.
+            </p>
+          </section>}
+
           <section aria-labelledby="p-real">
-            <Head id="p-real" kicker="Before we compared anything">We tested the simulation on seven real pumps</Head>
+            <Head id="p-real" kicker="Can the simulation be trusted?">We tested the simulation on seven real pumps</Head>
             <div className="grid gap-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
               <RealPumps p={p} />
               <div className="flex flex-col gap-4 text-[16px] leading-relaxed text-fog">
@@ -61,13 +70,13 @@ export default function LabPage() {
           </section>
 
           <section aria-labelledby="p-served">
-            <Head id="p-served" kicker="What the planner does">It finishes more fields with the same water.</Head>
+            <Head id="p-served" kicker="What the planner does">More fields finished with the same water</Head>
             <div className="grid gap-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
               <Served p={p} rows={STEPS} />
               <div className="flex flex-col gap-4 text-[16px] leading-relaxed text-fog">
                 <p>Half an irrigation is no use to a farmer, who still has to hire a diesel pump for the rest. So the planner promises only what the coming sun can finish, and says no early to the others, who go first next time.</p>
                 <p><b className="num text-[22px] font-semibold text-ink">{fmt.pct(n.promises_kept.value as number)}</b> of its promises were kept.</p>
-                <p>{cap(n.planner_fields.text)}. That was so in {n.planner_fields.better_in}. It pumps no more water to do it: {n.planner_vs_queue.text}.</p>
+                <p>{cap(n.planner_fields.text)}. That was so in {n.planner_fields.better_in}. It is not done with more water: {n.planner_vs_queue.text}.</p>
                 <p>{cap(n.gain_from_loads.text)}.</p>
               </div>
             </div>
@@ -84,7 +93,7 @@ export default function LabPage() {
             <p className="mt-5"><a className="inline-flex min-h-11 items-center text-[16px] font-medium underline underline-offset-4" href="https://github.com/Prashant-thakur77/SinchaiSlot/blob/main/docs/pilot.md">The whole plan: the site, who does what, and what would prove us wrong</a></p>
           </section>
 
-          <section aria-labelledby="p-limits">
+          <section aria-labelledby="p-limits" id="limits" className="scroll-mt-24">
             <Head id="p-limits" kicker="Written from the results by the same program">What it does not do</Head>
             <ul className="flex max-w-[80ch] list-disc flex-col gap-3 pl-5 text-[16px] leading-relaxed text-fog marker:text-terra">
               {canon.limits.map((t) => <li key={t}>{t}</li>)}
@@ -92,8 +101,9 @@ export default function LabPage() {
             </ul>
           </section>
 
-          <div className="grid min-w-0 items-start gap-5 lg:grid-cols-2">
-            <Panel title="Who may say yes" right={<SourceTag kind="model" />}>
+          <section aria-labelledby="p-more" className="grid min-w-0 gap-4">
+            <h2 id="p-more" className="h-lead">The smaller tests</h2>
+            <Panel fold id="consent" title="Does it ever book without a yes?" right={ev?.consent ? `${sum(ev.consent.first_run, "wrong_bookings")} times in ${sum(ev.consent.first_run, "must_not_book")} tries` : undefined}>
               {ev?.consent ? (
                 <>
                   <p className="text-[16px] leading-relaxed"><b className="num text-[28px] font-semibold">{sum(ev.consent.first_run, "wrong_bookings")} of {sum(ev.consent.first_run, "must_not_book")}</b><br />sentences that were not a yes led to a booking. They were written, in four languages, by someone who had not seen the rule.</p>
@@ -103,16 +113,13 @@ export default function LabPage() {
               {ev?.agent && <p className="mt-3 text-[15px] text-fog">Full conversations: {fmt.pct(ev.agent.case_success, 1)} right of {ev.agent.cases}, {ev.agent.wrong_bookings} wrong bookings, {fmt.n(ev.agent.latency_ms_p50)} ms for an answer without internet.{ev.first_heldout_run && <> The first run, before two fixes, had {fmt.pct(ev.first_heldout_run.case_success, 1)} right.</>}</p>}
             </Panel>
             <FirmwarePanel />
-            <Panel title="Solar forecast" right={<SourceTag kind="real" />}>
+            <Panel fold id="forecast" title="How good is the solar forecast?" right={`${fmt.pct(p.forecast.skill_vs_persistence)} better than yesterday's sun`}>
               <p className="text-[16px] leading-relaxed"><b className="num text-[28px] font-semibold">{fmt.pct(p.forecast.skill_vs_persistence)}</b><br />lower error than using yesterday&apos;s sun, over {fmt.n(p.forecast.n_test_hours)} daylight hours of {p.forecast.test_years.join(" and ")}. Trained on {p.forecast.train_years.join(" and ")}.</p>
               <p className="num mt-3 text-[14px] text-mist">Pinball loss {p.forecast.sinchaislot_meta.pinball_w_m2} W/m²; yesterday&apos;s sun {p.forecast.persistence.pinball_w_m2}; the usual sun for the date {p.forecast.climatology.pinball_w_m2}. The band meant to hold 80% of hours holds {fmt.pct(p.forecast.sinchaislot_meta.p10_p90_coverage)}.</p>
             </Panel>
-            <Panel title="Week by week, one village">{p.weekly_example?.D && <Weekly p={p} />}</Panel>
-          </div>
-
-          <details className="group border-t border-soil pt-4">
-            <summary className="flex min-h-11 cursor-pointer items-center text-[17px] font-semibold underline-offset-4 hover:underline">All ways of running the pump, with bands, and the optimiser</summary>
-            <div className="mt-4 grid min-w-0 gap-6">
+            <Panel fold id="weeks" title="One village, week by week" right="sun used, for three ways of running">{p.weekly_example?.D && <Weekly p={p} />}</Panel>
+            <Panel fold id="all" title="Every way of running the pump, with bands" right="and how fast the optimiser is">
+            <div className="grid min-w-0 gap-6">
               <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="All policies">
                 <table className="num w-full min-w-[760px] text-[14px]">
                   <thead className="text-left text-[13px] text-mist"><tr><th className="py-2 font-normal">Middle (P10 to P90)</th><th className="font-normal">Sun used</th><th className="font-normal">Fields finished</th><th className="font-normal">Solar water, m³</th><th className="font-normal">Diesel not burned, L</th><th className="font-normal">Owner keeps, ₹</th></tr></thead>
@@ -129,9 +136,10 @@ export default function LabPage() {
               {ev?.optimiser_benchmark && (
                 <p className="max-w-[80ch] text-[14px] text-mist">Optimiser: {Object.entries(ev.optimiser_benchmark.by_size).map(([size, r]) => `${size} bookings in ${r.solve_s_median.toFixed(1)} s`).join(", ")} (middle case); never more than {(Math.max(...Object.values(ev.optimiser_benchmark.by_size).map((r) => r.gap_max)) * 100).toFixed(1)}% from the proven best plan.</p>
               )}
-              <p className="text-[14px] text-mist">Everything here is read from <code>reports/proof.json</code> ({p.generated_at.slice(0, 10)}), which <code>make proof</code> writes. Why it is built this way: <Link href="/rollout" className="underline underline-offset-4">try your own numbers</Link>.</p>
+              <p className="text-[14px] text-mist">Everything here is read from <code>reports/proof.json</code> ({p.generated_at.slice(0, 10)}), which <code>make proof</code> writes. For other prices and places, <Link href="/rollout" className="underline underline-offset-4">put in your own numbers</Link>.</p>
             </div>
-          </details>
+            </Panel>
+          </section>
         </div>
       )}
     </Shell>
@@ -139,7 +147,7 @@ export default function LabPage() {
 }
 
 const ALL: Record<string, string> = {
-  A: "Owner's own land only", B: "Sold by the hour", C: "Per m³, with a mill, first come", "C+loads": "Per m³, with all machines, first come", D: "SinchaiSlot",
+  A: "Owner's own land only", B: "Sold by the hour", "B+loads": "Sold by the hour, with all machines", C: "Per m³, with a mill, first come", "C+loads": "Per m³, with all machines, first come", D: "SinchaiSlot",
   "D-water-only": "SinchaiSlot without machines", "D-no-promise": "Without the promise rule", "D-persistence": "Planning on yesterday's sun",
   "D-oracle": "Knowing the sun in advance", "D-noisy": "With a spoiled forecast",
 };
@@ -162,7 +170,7 @@ function Head({ id, kicker, children }: { id: string; kicker: string; children: 
 
 function Weekly({ p }: { p: Proof }) {
   const w = p.weekly_example;
-  const W = 800, H = 260, pad = { l: 40, r: 10, t: 10, b: 26 };
+  const W = 800, H = 280, pad = { l: 56, r: 10, t: 14, b: 40 };
   const n = w.D.week.length;
   const x = scaleLinear().domain([0, n - 1]).range([pad.l, W - pad.r]);
   const y = scaleLinear().domain([0, Math.max(...w.D.pv_kwh) * 1.05]).range([H - pad.b, pad.t]);
@@ -173,8 +181,8 @@ function Weekly({ p }: { p: Proof }) {
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Solar energy used each week in one village, for three ways of running the pump">
         <path d={`${mk(w.D.pv_kwh)} L ${x(n - 1)} ${y(0)} L ${x(0)} ${y(0)} Z`} fill="var(--sun)" opacity="0.16" />
         {lines.filter(([k]) => w[k]).map(([k, , c]) => <path key={k} d={mk(w[k].useful_kwh)} fill="none" stroke={c} strokeWidth={k === "D" ? 3 : 1.8} strokeDasharray={k === "D" ? undefined : k === "B" ? "7 4" : "2 4"} />)}
-        {y.ticks(4).map((t) => <text key={t} x={pad.l - 6} y={y(t) + 4} textAnchor="end" fontSize="13" fill="var(--mist)">{t}</text>)}
-        {w.D.week.map((d, i) => (i % 9 === 0 ? <text key={d} x={x(i)} y={H - 6} fontSize="13" fill="var(--mist)" textAnchor="middle">{new Date(d).toLocaleString("en-IN", { month: "short" })}</text> : null))}
+        {y.ticks(4).map((t) => <text key={t} x={pad.l - 6} y={y(t) + 4} textAnchor="end" className="num text-[14px] max-md:text-[30px]" fill="var(--mist)">{t}</text>)}
+        {w.D.week.map((d, i) => (i % 9 === 0 ? <text key={d} x={x(i)} y={H - 8} className="text-[14px] max-md:text-[30px]" fill="var(--mist)" textAnchor="middle">{new Date(d).toLocaleString("en-IN", { month: "short" })}</text> : null))}
       </svg>
       <figcaption className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-mist">
         <span><span className="mr-1.5 inline-block h-3 w-3 rounded-sm bg-sun/30 align-[-1px]" aria-hidden />sun available, kWh a week</span>

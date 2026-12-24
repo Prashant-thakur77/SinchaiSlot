@@ -5,13 +5,13 @@
 ## Layers (EcoStruxure mapping)
 | Layer | SinchaiSlot | Code |
 |---|---|---|
-| Connected products | Altivar Solar ATV320 drive on each pump: actuator (start/stop/speed, motor selection for pump, mill and cutter) and meter (frequency, power, energy, faults) | `services/devices` |
-| Edge control | SinchaiSlot Edge on ESP32 or Linux: holds the plan offline, unlock codes, drive-as-meter, budget and dry-run cut-off | `services/edge` (+ `firmware/`) |
+| Connected products | Altivar Solar ATV320 drive on each pump: actuator (start/stop, motor selection for pump, mill and cutter) and meter (frequency, power, energy, faults) | `services/devices` |
+| Edge control | SinchaiSlot Edge on ESP32 or Linux: holds the plan offline, unlock codes, water meter with the drive as its stand-in, budget and dry-run cut-off | `services/edge` (+ `firmware/`) |
 | Apps, analytics, services | Surya Planner, Jal Prahari, Rasid, agents, channels, dashboards | `services/*`, `apps/web` |
 
 ## Control path (deterministic)
 forecast (P10/P50/P90) + bookings + loads + budget → MILP (HiGHS) → plan → MQTT `sinchai/<pump>/plan`
-→ edge controller → Modbus CMD/LFR to the drive → telemetry → drive-as-meter → `slot_completed` event →
+→ edge controller → Modbus CMD/LFR to the drive → telemetry and water meter → `slot_completed` event →
 Rasid receipt (hash-chained). No language model is on this path.
 
 ## Conversation path
@@ -40,9 +40,12 @@ Code: `services/devices/sinchai_devices/changeover.py`; decision record `docs/de
 | The network | The controller keeps the day plan and the codes, runs what is paid, and sends the receipts later with the time the water ran | `test_link_down_keeps_pumping_and_receipts_arrive_later` |
 | Power to the controller, in the middle of a run | The drive stops by itself. After the restart the plan and the metered volume are read from memory and the farmer gets the rest | `test_power_cut_in_the_middle_of_a_slot` |
 | A contactor that sticks | Everything is switched off and stays off until somebody has looked | `test_stuck_contactor_stops_everything_until_someone_looks` |
-| The drive does not answer | It is asked again every 30 seconds; nothing is counted as pumped meanwhile | `test_a_drive_that_does_not_run_is_tried_again` |
+| Somebody presses the emergency stop | The motor loses its power by wire. Nothing starts when the button is let go, only after somebody has reset it | `test_the_emergency_stop_holds_after_it_is_released` |
+| The drive does not answer | After 10 seconds the controller says nothing on the cable either, so the drive's own timer stops the motor. It goes on when the drive answers and stands still | `test_a_board_that_no_longer_hears_the_drive_is_silent` |
 | The well runs dry | The pump stops | `test_dry_well_and_drive_fault` |
-| The controller's clock is lost | The pump stays off until the time is known | `test_no_clock_no_pumping` |
+| The controller's clock is lost | The clock chip gives the time back. Without the chip the pump stays off until the time is known | `test_no_clock_no_pumping` |
+| The water meter stops counting | After 3 minutes the drive's estimate takes over, and the controller reports it | `test_the_water_meter_decides_what_is_billed` |
+| Somebody sends the controller a false plan | It is refused, because the signature is wrong, and nothing changes | `test_only_signed_messages_start_anything` |
 | The same message arrives twice, or the day is started again | No water, payment or receipt is counted twice | `test_nothing_doubles_when_messages_repeat_and_the_day_starts_again` |
 | The planner finds no answer in time, or a gap in the forecast | A plain rule makes the day: due fields first, then the machines, inside the same limits | `test_a_village_never_gets_an_empty_day` |
 | The database is busy or the connection drops | Tried again, then a clear "try again" and reading goes on | `test_a_long_lock_is_a_clean_503_and_reading_goes_on` |
@@ -50,12 +53,12 @@ Code: `services/devices/sinchai_devices/changeover.py`; decision record `docs/de
 | Many visitors at once | Served, or asked to wait; no visitor sees another's village | `test_a_crowd_arriving_at_once_is_served_or_asked_to_wait` |
 | Nonsense sent to any route or tool | A plain message says what is wrong; the server goes on | `test_every_route_answers_odd_input_with_a_plain_4xx` |
 
-The first six run on the real ESP32 firmware in an emulator, against the simulated drive.
+The first nine run on the real ESP32 firmware in an emulator, against the simulated drive.
 
 ## Pumps with other controllers (Edge kit)
 For pumps already installed with another vendor's controller, the Edge kit uses a relay on the
 remote-stop or float input to run the pump, an energy meter or CT clamp to see it, and an optional pulse
-flow meter. Booking, unlock codes, the groundwater cap and receipts work the same; speed control, fault
+flow meter. Booking, unlock codes, the groundwater cap and receipts work the same; fault
 codes and the mill do not, and dry-run detection needs the flow meter.
 Code: `services/devices/sinchai_devices/edge_kit.py`; the capability table is on `/drive` and `/rollout`.
 

@@ -107,7 +107,7 @@ ETA_REMOTE_BIT = 0x0200
 ETA_TARGET_REACHED_BIT = 0x0400
 
 # HMIS drive state enumeration (NVE41316): only values documented there are used.
-HMIS = {"RDY": 2, "NST": 3, "RUN": 4, "ACC": 5, "DEC": 6, "FLT": 23}
+HMIS = {"RDY": 2, "NST": 3, "RUN": 4, "ACC": 5, "DEC": 6, "FLT": 23, "STO": 30}
 
 
 def decode_state(eta: int) -> str:

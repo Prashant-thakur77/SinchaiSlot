@@ -219,7 +219,8 @@ def main() -> None:
             "passes_thresholds": first["passes_thresholds"],
         }
         out["agent_label"] = ("After two fixes made from the first run's failures (an offer reply such as "
-                              "'ok book it' accepts the offer; bare 'जी' is a yes). The test set is no longer "
+                              "'ok book it' accepts the offer; bare 'जी' is a yes) and later ones (romanised words for a "
+                              "problem, Bhojpuri heard as Maithili, the name of the scheme asked for). The test set is no longer "
                               "strictly held-out for this run.")
         if a.skip_bench and "optimiser_benchmark" in first:
             out["optimiser_benchmark"] = first["optimiser_benchmark"]

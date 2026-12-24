@@ -26,11 +26,13 @@ from sinchai_channels.whatsapp import SimulatedWhatsApp
 from sinchai_rasid.reports import to_csv, write_pdf
 from sinchai_schemas import constants as C
 from sinchai_speech.adapters import make_asr, make_tts
+from sqlalchemy.exc import DatabaseError
 
-from . import db, guard, ledger_service, sky, state, tools, villages
+from . import db, guard, ledger_service, resume, sky, state, tools, villages
 from .agents import hisaab as hisaab_agent
 from .agents import operator, saathi
 from .guard import Id, Number, Text, TimeOfDay
+from .promise_live import in_kattha, m3_per_kattha
 from .settings import DEMO_TOKEN, ROOT, settings
 
 log = logging.getLogger("sinchai.api")
@@ -125,30 +127,62 @@ async def _ticker(period_s: float = 0.5) -> None:
             log.exception("the clock missed a tick")
 
 
+def _open_database() -> dict | None:
+    """Ready the database for a new start. Returns the day that was running when the server stopped, if there was one."""
+    from .seed import restore_snapshot, seed
+
+    try:
+        outdated = db.schema_outdated()
+        db.init_db()
+        with db.session() as s:
+            empty = s.query(db.Farmer).count() == 0
+    except DatabaseError as e:  # a damaged file is kept for whoever wants to look, and never stops the pump house
+        if not db.damaged(e) or not db.set_aside("damaged"):
+            raise
+        log.error("the database could not be read: %s", e)
+        db.init_db()
+        outdated, empty = False, True
+    if outdated and not empty:  # made by an older version: keep a copy, nothing in it is lost
+        db.set_aside("older version")
+        db.init_db()
+    if empty or outdated:
+        seed(verbose=False)
+        return None
+    day = resume.take() if S.keep_day else None
+    restore_snapshot()  # visitors' villages are copied from the first morning
+    return day
+
+
+def _go_on(day: dict) -> None:
+    try:
+        resume.put_back(day)
+    except Exception:  # noqa: BLE001 - a day that cannot go on must not keep the server down; it stays noted in the database
+        log.exception("the day before the restart could not be put back; it begins again")
+        from .seed import restore_snapshot
+
+        restore_snapshot()
+        state.reset_state()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     guard.allow_many_files()
-    outdated = db.schema_outdated()
-    db.init_db()
-    with db.session() as s:
-        empty = s.query(db.Farmer).count() == 0
-    if empty or outdated:  # first run, or a database from an older version: build the demo data afresh
-        from .seed import seed
-        await asyncio.to_thread(seed, verbose=False)
-    else:  # a restart begins the demo day again, so receipts of the day before the restart must not stay
-        from .seed import restore_snapshot
-        await asyncio.to_thread(restore_snapshot)
+    day = await asyncio.to_thread(_open_database)
     await asyncio.to_thread(state.get_state)
     from . import bridge, cluster
-    bridge.start()  # only now: messages that waited at the broker need a village to go to
-    await asyncio.to_thread(cluster.neighbours)  # plans P2 and P3 and sends P2's plan to its edge
+    await asyncio.to_thread(cluster.neighbours)  # plans P2 and P3
     await asyncio.to_thread(state.remember_morning)
-    await asyncio.to_thread(_ramesh_offer)
+    if day is None:
+        await asyncio.to_thread(_ramesh_offer)
     try:
         await asyncio.to_thread(villages.prepare)
     except Exception:  # noqa: BLE001 - for example a full disk: everybody shares the base village then
         log.exception("private villages are not available")
         villages.shutdown()
+    if day is not None:
+        await asyncio.to_thread(_go_on, day)
+    bridge.start()  # only now: messages that waited at the broker need a village to go to
+    await asyncio.to_thread(cluster.send_plans)  # P2's plan goes to its edge
     task = asyncio.create_task(_ticker())
     yield
     task.cancel()
@@ -236,6 +270,12 @@ def require_operator(role: str = Depends(role_from)) -> str:
     return role
 
 
+def at_the_pump(role: str = Depends(role_from)) -> None:
+    """Moving the shared pump or its day needs the operator. In a private village the visitor is the operator."""
+    if role != "operator" and villages.current() is None and villages.ready():
+        raise HTTPException(401, "operator token required for the shared village")
+
+
 # ---------------------------------------------------------------------------
 # Core
 # ---------------------------------------------------------------------------
@@ -269,13 +309,14 @@ def village(pump: str = "P1") -> dict:
         pumps = s.query(db.Pump).all()
         sellers = s.query(db.Seller).all()
         bookings = {b.plot_id: b for b in s.query(db.Booking).filter(db.Booking.day == state.get_state().day).all()}
-        feats = []
+        feats, no_place = [], set(state.get_state().no_place)
         for p in plots:
             f = farmers[p.farmer_id]
             b = bookings.get(p.id)
             feats.append({"type": "Feature", "geometry": p.geojson, "properties": {
                 "plot_id": p.id, "pump_id": p.pump_id, "farmer_id": f.id, "farmer": f.display_name, "tenant": f.tenant, "owner": f.owner,
                 "crop": p.crop, "stage": p.stage, "area_ha": p.area_ha, "need_m3": p.need_m3,
+                "need_by": p.need_by, "told_no": p.id in no_place, "finish_by": b.finish_by if b else None,
                 "booking": b.status if b else None, "slot": f"{b.slot_start}-{b.slot_end}" if b and b.slot_start else None,
                 "language": f.language}})
         return {
@@ -306,15 +347,18 @@ def bookings(day: str | None = None) -> list[dict]:
                         "m3": b.m3_requested, "price_rs": b.price_rs,
                         "m3_delivered": round(run["m3"] if run.get("booking_id") == b.id else b.m3_delivered, 1),
                         "running": run.get("booking_id") == b.id,
-                        "status": b.status, "paid": b.paid, "channel": b.channel})
+                        "status": b.status, "paid": b.paid, "channel": b.channel, "finish_by": b.finish_by, "terms": b.terms,
+                        "kattha": in_kattha(m3_per_kattha(p, b.m3_requested), b.m3_requested)[0] if p else None})
         return out
 
 
 @app.get("/api/issues")
-def issues() -> list[dict]:
+def issues(owner: bool = False) -> list[dict]:
+    """Complaints for the operator, or those about the operator, which only the pump's owner sees."""
     with db.session() as s:
+        q = s.query(db.Issue).filter(db.Issue.kind == "overcharge" if owner else db.Issue.kind != "overcharge")
         return [{"id": i.id, "farmer_id": i.farmer_id, "kind": i.kind, "note": i.note, "status": i.status,
-                 "at": i.created_at.isoformat()} for i in s.query(db.Issue).order_by(db.Issue.id.desc()).limit(30).all()]
+                 "at": i.created_at.isoformat()} for i in q.order_by(db.Issue.id.desc()).limit(30).all()]
 
 
 @app.get("/api/farmers/{farmer_id}")
@@ -374,7 +418,7 @@ def join_village(inp: JoinIn) -> dict:
         if fid is None:
             busy = {b.farmer_id for b in s.query(db.Booking).filter(db.Booking.day == st.day).all()} | set(st.joined.values())
             free = [p for p in s.query(db.Plot).filter(db.Plot.pump_id == st.pump_id, db.Plot.need_m3 > 8)
-                    .order_by(db.Plot.need_m3).all() if p.farmer_id not in busy]
+                    .order_by(db.Plot.need_m3).all() if p.farmer_id not in busy and p.id not in st.no_place]
             if not free:
                 raise HTTPException(409, "every farmer who needs water today is taken; press Reset on the main screen")
             fid = st.joined[inp.device] = free[0].farmer_id
@@ -394,10 +438,10 @@ def join_village(inp: JoinIn) -> dict:
     return out
 
 
-@app.post("/api/demo/reset")
+@app.post("/api/demo/reset", dependencies=[Depends(at_the_pump)])
 def demo_reset(reseed: bool = False, role: str = Depends(role_from)) -> dict:
     code = villages.current()
-    if reseed and code is None and role != "operator":
+    if reseed and code is None and role != "operator":  # also while private villages are not available
         raise HTTPException(401, "building the demo data again needs the operator token")
     if code is not None:
         state.get_state().autoplay = False
@@ -419,7 +463,7 @@ def demo_reset(reseed: bool = False, role: str = Depends(role_from)) -> dict:
     return st.snapshot()
 
 
-@app.post("/api/demo/advance")
+@app.post("/api/demo/advance", dependencies=[Depends(at_the_pump)])
 def demo_advance(inp: AdvanceIn) -> dict:
     with villages.moving_clock(villages.current()):
         st = state.get_state()
@@ -427,7 +471,7 @@ def demo_advance(inp: AdvanceIn) -> dict:
     return st.snapshot()
 
 
-@app.post("/api/demo/run_to")
+@app.post("/api/demo/run_to", dependencies=[Depends(at_the_pump)])
 def demo_run_to(inp: RunToIn) -> dict:
     with villages.moving_clock(villages.current()):
         st = state.get_state()
@@ -435,7 +479,7 @@ def demo_run_to(inp: RunToIn) -> dict:
     return st.snapshot()
 
 
-@app.post("/api/demo/autoplay")
+@app.post("/api/demo/autoplay", dependencies=[Depends(at_the_pump)])
 def demo_autoplay(inp: AutoplayIn) -> dict:
     st = state.get_state()
     st.autoplay, st.speed = inp.on, max(1.0, min(inp.speed, 600.0))
@@ -708,7 +752,7 @@ def drive_calibration() -> dict:
     k = float(est @ met / (est @ est))
     return {"curve": [{"kw": round(float(a), 3), "m3h": round(float(pm.flow_for_power(a)), 2)} for a in p],
             "calibration_points": pts, "k": round(k, 4), "cutoff_kw": round(pm.p_cutoff_kw, 3),
-            "label": "Pump curve model; calibration points SIMULATED (flow meter not fitted in the demo)"}
+            "label": "Pump curve model; calibration points SIMULATED (the demo's water meter is simulated too)"}
 
 
 @app.get("/api/drive/faults")
@@ -725,7 +769,7 @@ def drive_registers() -> list[dict]:
              "description": r.description[:160]} for r in M.registers().values()]
 
 
-@app.post("/api/drive/fault")
+@app.post("/api/drive/fault", dependencies=[Depends(at_the_pump)])
 def drive_fault(inp: FaultIn) -> dict:
     from sinchai_devices import altivar_map as M
     if inp.fault not in M.faults():
@@ -736,20 +780,20 @@ def drive_fault(inp: FaultIn) -> dict:
     return drive()
 
 
-@app.post("/api/drive/dry_run")
+@app.post("/api/drive/dry_run", dependencies=[Depends(at_the_pump)])
 def drive_dry(inp: DryIn) -> dict:
     state.get_state().model.set_dry_run(inp.on)
     return drive()
 
 
-@app.post("/api/drive/stop")
+@app.post("/api/drive/stop", dependencies=[Depends(at_the_pump)])
 def drive_stop() -> dict:
     """Somebody at the pump presses stop. It holds, for every farmer and through a power cut, until /api/drive/reset."""
     state.get_state().stop_machine()
     return drive()
 
 
-@app.post("/api/drive/reset")
+@app.post("/api/drive/reset", dependencies=[Depends(at_the_pump)])
 def drive_reset() -> dict:
     """The cause is fixed: clear the fault or the stop and plan the rest of the day again."""
     state.get_state().start_again()
@@ -1051,7 +1095,7 @@ def _ramesh_offer() -> dict | None:
             offer = {"mai": _offer_text("mai", r, "Ramesh"), "en": _offer_text("en", r, "Ramesh"),
                      "greet": i18n.say("greet", "mai", name="Ramesh"), "numbers": {k: r[k] for k in (
                          "need_m3", "expected_m3_p50", "carry_over_m3", "window_start", "window_end", "price_rs",
-                         "diesel_equivalent_rs")}}
+                         "diesel_equivalent_rs", "kattha", "today_kattha", "rest_kattha", "finish_by")}}
         _STORY[st.day] = offer
     return _STORY[st.day]
 
@@ -1068,7 +1112,7 @@ def today_sky() -> dict:
 @app.get("/api/story")
 def story() -> dict:
     """Live content for the landing story: Saathi's real offer to Ramesh (rendered from the planner,
-    cached), the latest plan-change callback if the day has run past 13:40, and the latest receipt."""
+    cached), the latest plan-change callback if the day has run past the cloud, and the latest receipt."""
     st = state.get_state()
     offer = _ramesh_offer()
     with db.session() as s:

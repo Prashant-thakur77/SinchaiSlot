@@ -25,8 +25,8 @@ def owner_cash(policy: str, water_rs: float, machines_rs: float, pump_h: float) 
     """What is left for the owner in a year, before counting water on the owner's own land.
 
     Owner-only: nothing is sold and, to our own disadvantage, upkeep is taken as nil. Selling by the hour: the field
-    paper's costs. Per-m3 operator: the same costs and a hired operator. SinchaiSlot: the same costs, the helper and
-    spares for the machines, and the flat platform fee.
+    paper's costs, and helper and spares where there are machines. Per-m3 operator: the same upkeep and a hired operator,
+    whose share also covers the machines. SinchaiSlot: upkeep, helper and spares, and the flat platform fee.
     """
     if policy.startswith("A"):
         return 0.0
@@ -34,9 +34,8 @@ def owner_cash(policy: str, water_rs: float, machines_rs: float, pump_h: float) 
     out = water_rs + machines_rs - upkeep
     if policy.startswith("C"):
         return out - (water_rs + machines_rs) * C.get("saur_mitra_revenue_share")
-    if policy.startswith("D"):
-        return out - machines_rs * C.get("machine_cost_share") - 12 * C.get("platform_fee_rs_per_month")
-    return out
+    out -= machines_rs * C.get("machine_cost_share")
+    return out - 12 * C.get("platform_fee_rs_per_month") if policy.startswith("D") else out
 
 
 def year_metrics(st: State, policy_name: str) -> dict:
@@ -151,12 +150,15 @@ def year_metrics(st: State, policy_name: str) -> dict:
         "buyer_households": len({p.req.household for p in buyers}),
         "pump_h": round(pump_h, 1),
         "pump_h_per_ha": round(pump_h / area, 1),
+        "run_h": round(pump_h + total("mill_h") + total("chaff_h"), 1),
         "owner_m3": round(owner_own_m3, 1),
         "buyers_solar_m3": round(sum(p.solar_m3 for p in buyers), 1),
         "buyers_need_m3": round(sum(p.req.gross_m3 for p in buyers), 1),
         "chaff_h": round(total("chaff_h"), 1),
         "farmers_save_rs": round(sum(p.solar_m3 for p in buyers) * cfg.diesel_rs_per_m3 - water_rev, 0),
         "farmers_save_rs_per_ha": round((sum(p.solar_m3 for p in buyers) * cfg.diesel_rs_per_m3 - water_rev) / area, 0),
+        "farmers_save_rs_per_household": round((sum(p.solar_m3 for p in buyers) * cfg.diesel_rs_per_m3 - water_rev)
+                                               / max(len({p.req.household for p in buyers}), 1), 0),
         "revenue_rs": round(revenue, 0),
         "revenue_water_rs": round(water_rev, 0),
         "revenue_mill_rs": round(mill_rev, 0),

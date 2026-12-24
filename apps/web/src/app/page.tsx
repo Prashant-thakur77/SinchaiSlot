@@ -1,18 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { area, curveMonotoneX, line } from "d3-shape";
-import { useEffect, useMemo, useRef, useState } from "react";
-import dynamic from "next/dynamic";
+import { useEffect, useRef, useState } from "react";
 import { Border, Motif, VillageScene } from "@/components/Art";
-import type { PlotFeature } from "@/components/PlotMosaic";
 import { CompareTable } from "@/components/Evidence";
+import { longDate, OneDay, type Replay, whole } from "@/components/OneDay";
 import { Receipt } from "@/components/Receipt";
 import { Mark, NAV } from "@/components/Shell";
 import { TodaySky } from "@/components/TodaySky";
 import { SourceTag } from "@/components/ui";
 import { fmt, getJSON, useCanon } from "@/lib/api";
-import type { LedgerRow, Proof } from "@/lib/types";
+import type { LedgerRow } from "@/lib/types";
 
 type Motion = { gsap: typeof import("gsap").gsap; ScrollTrigger: typeof import("gsap/ScrollTrigger").ScrollTrigger; Lenis: typeof import("lenis").default };
 
@@ -23,51 +21,21 @@ async function loadMotion(): Promise<Motion> {
   return { gsap: g.gsap, ScrollTrigger: st.ScrollTrigger, Lenis: l.default };
 }
 
-const PlotMosaic = dynamic(() => import("@/components/PlotMosaic").then((m) => m.PlotMosaic), { ssr: false });
-
 type Constants = Record<string, { value: number; unit: string; kind: string; source: string | null }>;
 type Story = {
   day: string;
   offer: { mai: string; en: string; greet: string } | null;
-  callbacks: { name: string; language: string; text: string; text_en?: string | null; at: string }[];
   receipt: LedgerRow | null;
-  replay: {
-    label: string;
-    callbacks: { name: string; language: string; text: string; text_en?: string | null; at: string }[];
-    slots_before: { start: string; action: string; farmer: string | null }[];
-    slots_after: { start: string; action: string; farmer: string | null }[];
-  } | null;
+  replay: Replay | null;
 };
-
-const SLOT_CLS: Record<string, string> = { req: "bg-water", mill: "bg-sun", chaff: "bg-chaff", battery: "bg-mist/70", idle: "bg-ink/[.08]" };
-
-const FARMER_SHADES = ["bg-water", "bg-[#a9d3dc]", "bg-water-deep", "bg-[#cfe6ea]"];
-
-function SlotStrip({ slots, order, className = "" }: { slots: { start: string; action: string; farmer: string | null }[]; order: string[]; className?: string }) {
-  return (
-    <div className={`grid h-5 grid-cols-24 gap-px ${className}`} style={{ gridTemplateColumns: `repeat(${slots.length}, minmax(0, 1fr))` }}>
-      {slots.map((s, i) => {
-        const prev = slots[i - 1];
-        const head = s.action === "req" && (!prev || prev.farmer !== s.farmer || prev.action !== "req");
-        return (
-          <div key={s.start} title={`${s.start} ${s.action === "req" ? s.farmer : s.action}`}
-            className={`relative rounded-[2px] ${s.action === "req" ? FARMER_SHADES[Math.max(0, order.indexOf(s.farmer ?? "")) % FARMER_SHADES.length] : SLOT_CLS[s.action] ?? "bg-soil"}`}>
-            {head && <span className="absolute -top-4 left-0 hidden whitespace-nowrap text-[13px] text-fog md:block">{s.farmer?.split(" ")[0]}</span>}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
 
 export default function Home() {
   const root = useRef<HTMLDivElement>(null);
-  const [proof, setProof] = useState<Proof | null>(null);
   const [c, setC] = useState<Constants | null>(null);
   const canon = useCanon();
   const nums = canon?.numbers;
   const [story, setStory] = useState<Story | null>(null);
-  const [plots, setPlots] = useState<PlotFeature[]>([]);
+  const replay = whole(story?.replay);
   const [motion, setMotion] = useState<Motion | null>(null);
   const skyRef = useRef<HTMLDivElement>(null);
   const sunRef = useRef<SVGCircleElement>(null);
@@ -83,10 +51,8 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    getJSON<Proof>("/api/proof").then(setProof).catch(() => {});
     getJSON<Constants>("/api/constants").then(setC).catch(() => {});
     getJSON<Story>("/api/story").then(setStory).catch(() => {});
-    getJSON<{ plots: { features: PlotFeature[] } }>("/api/village").then((v) => setPlots(v.plots.features)).catch(() => {});
   }, []);
 
   // Smooth scroll (off for reduced motion), driven by GSAP's ticker so ScrollTrigger stays in sync.
@@ -110,15 +76,12 @@ export default function Home() {
     const ctx = gsap.context(() => {
       const mm = gsap.matchMedia();
       // The whole page is one day: scroll position is the clock; the sky and the sun follow it.
-      const dayKw = proof?.demo_day?.pv_actual_kw ?? [];
-      const cum: number[] = [0];
-      dayKw.forEach((k, i) => cum.push(cum[i] + k));
       mm.add("(prefers-reduced-motion: no-preference)", () => {
         gsap.to(".scene-sun", { y: 40, ease: "none", scrollTrigger: { trigger: ".hero", start: "top top", end: "bottom top", scrub: true } });
         let progress = 0;
         motion.ScrollTrigger.create({ start: 0, end: "max", onUpdate: (self) => { progress = self.progress; } });
         // Repaint every frame: the pinned chapter's clock eases after the scroll, and the nav clock reads it.
-        const tick = () => paintSky(progress, skyRef.current, sunRef.current, hudRef.current, cum);
+        const tick = () => paintSky(progress, skyRef.current, sunRef.current, hudRef.current);
         gsap.ticker.add(tick);
         tick();
         return () => gsap.ticker.remove(tick);
@@ -134,19 +97,6 @@ export default function Home() {
           { clipPath: "polygon(0% 0%, 260% 0%, 0% 260%)", ease: "none", scrollTrigger: { trigger: ".beam-wrap", start: "top 85%", end: "top 15%", scrub: true } },
         );
         gsap.from(".phone-card", { y: 80, rotate: -4, opacity: 0, duration: 1.1, ease: "expo.out", scrollTrigger: { trigger: ".beam-wrap", start: "top 40%" } });
-        // Signature: the real day's sun draws across the screen; the cloud passes at 13:40.
-        const tl = gsap.timeline({ scrollTrigger: { trigger: ".day", start: "top top", end: "+=260%", scrub: 0.6, pin: true } });
-        tl.fromTo(".curve-actual", { strokeDashoffset: 1 }, { strokeDashoffset: 0, ease: "none", duration: 1 }, 0)
-          .fromTo(".curve-band", { opacity: 0 }, { opacity: 0.26, duration: 0.25 }, 0)
-          .fromTo(".curve-p50", { strokeDashoffset: 1 }, { strokeDashoffset: 0, ease: "none", duration: 1 }, 0)
-          .fromTo(".day-clock", { innerText: "06" }, { innerText: 18, snap: { innerText: 1 }, ease: "none", duration: 1, onUpdate() { const el = document.querySelector(".day-clock"); if (el) el.textContent = String(el.textContent).padStart(2, "0"); } }, 0)
-          .fromTo(".cloud", { xPercent: -120, opacity: 0 }, { xPercent: 40, opacity: 1, duration: 0.3 }, 0.55)
-          .to(".cloud", { xPercent: 140, opacity: 0, duration: 0.25 }, 0.85)
-          .fromTo(".cloud-note", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.12 }, 0.62)
-          .fromTo(".ring-card", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.12 }, 0.7)
-          .fromTo(".strip-before", { opacity: 1 }, { opacity: 0, duration: 0.08 }, 0.62)
-          .fromTo(".strip-after", { opacity: 0, clipPath: "inset(-24px 0 0 64%)" }, { opacity: 1, clipPath: "inset(-24px 0 0 0%)", duration: 0.12, ease: "power2.out" }, 0.62)
-          .fromTo(".ring-dot", { scale: 1 }, { scale: 1.6, repeat: 5, yoyo: true, duration: 0.02 }, 0.72);
         // Receipt prints at dusk.
         gsap.fromTo(".receipt-slot", { clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 0% 0)", ease: "power2.out", scrollTrigger: { trigger: ".dusk", start: "top 60%", end: "top 10%", scrub: true } });
         // Proof numbers count up once.
@@ -159,30 +109,11 @@ export default function Home() {
         });
       });
     }, root);
+    // A link to one part of the page lands there, also after the day in the middle has taken its room.
+    const to = window.location.hash && document.getElementById(window.location.hash.slice(1));
+    if (to) requestAnimationFrame(() => { motion.ScrollTrigger.refresh(); to.scrollIntoView(); });
     return () => ctx.revert();
-  }, [motion, proof, story, plots.length]);
-
-  const day = proof?.demo_day;
-  const chart = useMemo(() => {
-    if (!day) return null;
-    const W = 1600, H = 520, n = day.slots.length;
-    const max = Math.max(...day.pv_q90_kw) * 1.15;
-    const X = (i: number) => (i / (n - 1)) * W;
-    const Y = (v: number) => H - (v / max) * (H - 40);
-    const idx = day.slots.map((_, i) => i);
-    const smooth = (a: number[]) => line<number>().x(X).y((i) => Y(a[i])).curve(curveMonotoneX)(idx) ?? "";
-    const band = area<number>().x(X).y0((i) => Y(day.pv_q10_kw[i])).y1((i) => Y(day.pv_q90_kw[i])).curve(curveMonotoneX)(idx) ?? "";
-    // Hour index of the largest shortfall below P10 in the afternoon.
-    let worst = 7, gap = -1;
-    for (let i = 6; i < n - 2; i++) {
-      const g = day.pv_q10_kw[i] - day.pv_actual_kw[i];
-      if (g > gap) {
-        gap = g;
-        worst = i;
-      }
-    }
-    return { W, H, band, actual: smooth(day.pv_actual_kw), p50: smooth(day.pv_q50_kw), cloudX: X(worst), cloudY: Y(day.pv_actual_kw[worst]) };
-  }, [day]);
+  }, [motion, story]);
 
   const dieselRate = c?.diesel_water_rs_per_hour;
   const buy = c?.bihar_farmers_buying_irrigation;
@@ -203,12 +134,12 @@ export default function Home() {
           <line x1="0" x2="64" y1="24" y2="24" stroke="var(--soil)" strokeWidth="1" />
           <circle ref={sunRef} cx="4" cy="24" r="4.5" fill="var(--sun)" />
         </svg>
-        <span data-hud="clock" className="text-[15px] text-sun-ink">06:00</span><span data-hud="kwh">0.0 kWh of real sun so far</span>
+        <span data-hud="clock" className="text-[15px] text-sun-ink">5:30 am</span><span>{story ? longDate(story.day) : ""}</span>
       </div>
         <nav className="flex items-center gap-5 text-[13px] text-ink">
           <a href="#proof" className="hidden hover:underline sm:inline">Proof</a>
           <a href="#schneider" className="hidden hover:underline sm:inline">Schneider inside</a>
-          <Link href="/twin?live=1" className="rounded-full border border-ink/70 px-4 py-1.5 hover:bg-ink hover:text-paper">See today live</Link>
+          <Link href="/twin?live=1" className="rounded-full border border-ink/70 px-4 py-1.5 hover:bg-ink hover:text-paper">Open the village</Link>
         </nav>
       </header>
 
@@ -218,24 +149,24 @@ export default function Home() {
           <h1 className="max-w-[10.6em] h-hero">
             Ride-sharing for solar pumps.
           </h1>
-          <p className="mt-5 max-w-[44ch] text-[18px] leading-relaxed text-fog md:text-[21px]">
-            Water rides first, for any farmer who books it by phone. The empty seats go to the flour mill.
+          <p className="mt-5 max-w-[47ch] text-[18px] leading-relaxed text-fog md:text-[21px]">
+            In Bihar a solar pump given to one farmer runs {owner ? `${owner[0]} to ${owner[1]}` : "a few hundred"} hours a year. The farmer next door hires a
+            diesel pump. With SinchaiSlot both use the sun: water first, booked by missed call, and what is left turns a flour mill.
           </p>
-          <div className="mt-7 flex flex-wrap gap-3">
-            <Link href="/twin?live=1" className="rounded-full bg-ink px-6 py-3 text-[16px] font-medium text-paper hover:bg-fog">See today live</Link>
-            <Link href="/judge" className="rounded-full border border-ink/40 px-6 py-3 text-[16px] hover:bg-ink/5">Take the 90-second tour</Link>
-            <a href="#story" className="self-center px-2 py-3 text-[16px] underline underline-offset-4 hover:text-fog">Follow one day</a>
+          <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <Link href="/judge" className="rounded-full bg-ink px-7 py-3.5 text-[17px] font-medium text-paper hover:bg-fog">Take the 90-second tour</Link>
+            <a href="#story" className="py-3 text-[16px] underline underline-offset-4 hover:text-fog">Follow one day</a>
           </div>
         </div>
         <VillageScene className="mt-6 h-[46svh] w-full flex-1 md:absolute md:inset-x-0 md:bottom-0 md:mt-0 md:h-[74svh]" />
       </section>
       <Border className="relative z-10" id="bd-hero" />
 
-      {/* 06:00 PROBLEM */}
+      {/* DAWN: THE PROBLEM */}
       <section id="story" className="problem relative z-10 mx-auto max-w-[1400px] px-5 py-[15vh] md:px-10" aria-labelledby="t-problem">
-        <Clock t="06:00" label="Dawn, Samastipur" />
+        <Clock t="5:30 am" label="Dawn, Samastipur" />
         <h2 id="t-problem" className="mt-8 max-w-5xl h-chapter ">
-          {`A solar pump given to one farmer in Bihar runs ${owner ? `${owner[0]} to ${owner[1]}` : "…"} hours a year. Next door, a tenant hires a diesel pump at ₹${dieselRate?.value ?? "…"} an hour.`
+          {`Ramesh rents six kattha of wheat. Fifty metres away a solar pump will stand still at noon, and he will hire a diesel pump at ₹${dieselRate?.value ?? "…"} an hour.`
             .split(" ")
             .map((w, i) => <span key={i} className="fill-word">{w} </span>)}
         </h2>
@@ -244,27 +175,28 @@ export default function Home() {
             <span className="num text-2xl text-fog">{buy ? `${Math.round(buy.value * 100)}%` : "…"}</span><br />of Bihar&apos;s farmers bought their irrigation water in the 2019 national survey <SourceTag kind="published" />
           </p>
           <p>
-            <span className="num text-2xl text-fog">{nums ? `₹${(nums.price_diesel.value as number).toFixed(2)}` : "…"}</span><br />is what a cubic metre of diesel water costs at ₹{dieselRate?.value ?? "…"} an hour in Chakhaji, Samastipur <SourceTag kind="published" />
+            <span className="num text-2xl text-fog">{nums ? `about ₹${(nums.price_diesel.value as number).toFixed(0)}` : "…"}</span><br />for a cubic metre of diesel water: our estimate from the ₹{dieselRate?.value ?? "…"} an hour paid in Chakhaji, Samastipur <SourceTag kind="published" />
           </p>
           <p>
-            <span className="num text-2xl text-fog">{shared ? `${fmt.n(shared[0])} to ${fmt.n(shared[1])} h` : "…"}</span><br />a year is what the same pump runs when its owner sells water to the neighbours <SourceTag kind="published" />
+            <span className="num text-2xl text-fog">{shared ? `${fmt.n(shared[0])} to ${fmt.n(shared[1])} h` : "…"}</span><br />a year is what bigger pumps run when their owners lay a pipe and sell water by the hour <SourceTag kind="published" />
           </p>
         </div>
       </section>
 
-      {/* 10:00 THE BEAM */}
+      {/* 6:00 THE CALL */}
       <section className="beam-wrap relative z-10 min-h-[80vh]" aria-labelledby="t-book">
         <div className="beam absolute inset-0 bg-[#f3c469]" style={{ clipPath: "polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)" }} aria-hidden />
         <div className="relative mx-auto grid max-w-[1400px] items-center gap-10 px-5 py-[12vh] text-ink md:grid-cols-[1.1fr_0.9fr] md:px-10">
           <div>
             <Motif name="parrot" size={120} />
-            <div className="mt-6"><Clock t="10:00" label="Ramesh gives a missed call" dark /></div>
+            <div className="mt-6"><Clock t="6:00 am" label="Ramesh gives a missed call" dark /></div>
             <h2 id="t-book" className="mt-8 h-chapter ">
               The call is free. Saathi calls back in Maithili, already knowing what his wheat needs.
             </h2>
             <p className="mt-6 max-w-xl text-[16px] leading-relaxed">
-              The booking is sized to the crop by the FAO-56 water balance on today&apos;s weather, so nobody books more than the field can use.
-              Saathi reads the offer back and books only after he says yes. He pays {nums ? nums.price_solar.text : "…"}, {nums ? `${Math.round((nums.price_cheaper.value as number) * 100)}%` : "…"} under diesel.
+              He hears a time, and one price for his field: {replay ? `₹${Math.round(replay.receipt.amount_rs)}` : "…"}. He gets a yes only if the sun can
+              finish the field before the crop needs the water. If it cannot, he hears no at once, while there is still time to hire a pump.
+              Nothing is booked until he says yes.
             </p>
           </div>
           <div className="phone-card mx-auto w-full max-w-sm rounded-[28px] border-2 border-ink bg-paper p-5 text-ink shadow-[8px_8px_0_rgba(43,42,27,.16)]">
@@ -275,115 +207,29 @@ export default function Home() {
               <span className="rounded-full bg-sun px-3 py-1 font-medium text-ink">1 · हँ</span>
               <span className="rounded-full border border-ink/30 px-3 py-1">2 · नै</span>
             </div>
-            <p className="mt-3 text-[13px] text-mist">Live from the planner on the demo day. Voice simulated as text.</p>
+            <p className="mt-3 text-[13px] text-mist">This offer comes from the running planner. The voice is shown as text.</p>
           </div>
         </div>
       </section>
 
-      {/* 13:40 THE CLOUD (signature) */}
-      <section className="day relative z-10 flex min-h-[100svh] flex-col justify-center overflow-hidden pb-10 pt-20 md:h-[100svh] md:min-h-[600px] md:pb-8 md:pt-24" aria-labelledby="t-cloud">
-        {plots.length > 0 && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-[0.07]" aria-hidden>
-            <div className="w-[120vmin]"><PlotMosaic features={plots} /></div>
-          </div>
-        )}
-        <div className="cloud pointer-events-none absolute top-[10%] h-[60vh] w-[70vw] rounded-full bg-[radial-gradient(closest-side,rgba(120,134,138,.6),rgba(120,134,138,0))]" aria-hidden />
-        <div className="relative mx-auto w-full max-w-[1400px] px-5 md:px-10">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <Clock t="13:40" label="The day replays: watch the cloud arrive at 13:40" />
-              <h2 id="t-cloud" className="mt-4 max-w-3xl h-page ">
-                The forecast said sun. The sky said otherwise. The plan moves before the water stops.
-              </h2>
-            </div>
-            <div className="text-left md:text-right">
-              <div className="num text-[clamp(2.6rem,6vw,5.5rem)] leading-none text-sun-ink"><span className="day-clock">18</span>:00</div>
-              <div className="text-[13px] text-mist">{day?.date} · real sun, held-out day <SourceTag kind="real" /></div>
-            </div>
-          </div>
-          {chart && (
-            <div className="mt-6">
-              <div className="relative">
-              <svg viewBox={`0 0 ${chart.W} ${chart.H}`} preserveAspectRatio="none" className="aspect-[3/1] w-full overflow-visible md:aspect-auto md:h-[30vh]" role="img" aria-label="Solar power on the demo day: forecast band, forecast median and actual">
-                <path className="curve-band" d={chart.band} fill="var(--sun)" opacity="0.26" />
-                <path className="curve-p50" d={chart.p50} pathLength={1} strokeDasharray="1" fill="none" stroke="var(--sun-deep)" strokeWidth="3" strokeOpacity="0.8" vectorEffect="non-scaling-stroke" />
-                <path className="curve-actual" d={chart.actual} pathLength={1} strokeDasharray="1" fill="none" stroke="var(--ink)" strokeWidth="4" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-              </svg>
-              <div className="cloud-note pointer-events-none absolute flex items-center gap-2" style={{ left: `${(chart.cloudX / chart.W) * 100}%`, top: `${(chart.cloudY / chart.H) * 100}%`, transform: chart.cloudX / chart.W > 0.6 ? "translate(calc(-100% + 7px), -7px)" : "translate(-7px, -7px)", flexDirection: chart.cloudX / chart.W > 0.6 ? "row-reverse" : "row" }}>
-                <span className="h-3.5 w-3.5 rounded-full bg-water ring-4 ring-water/25" />
-                <span className="hidden whitespace-nowrap rounded bg-night/80 px-2 py-0.5 text-[13px] text-water-ink md:inline">less sun than the forecast thought possible</span>
-              </div>
-              </div>
-              {story?.replay && (
-                <div role="img" className="relative mt-7" aria-label="Pump plan for the day, before and after the 13:40 re-plan">
-                  {(() => {
-                    const order = [...new Set([...story.replay.slots_before, ...story.replay.slots_after].filter((s) => s.action === "req").map((s) => s.farmer ?? ""))];
-                    return (
-                      <>
-                        <SlotStrip slots={story.replay.slots_before} order={order} className="strip-before" />
-                        <SlotStrip slots={story.replay.slots_after} order={order} className="strip-after absolute inset-0" />
-                      </>
-                    );
-                  })()}
-                </div>
-              )}
-              <div className="mt-2 flex flex-wrap gap-4 text-[13px] text-mist">
-                <span><span className="mr-1.5 inline-block h-2 w-5 bg-sun/30 align-middle" />likely range</span>
-                <span><span className="mr-1.5 inline-block w-5 border-t-2 border-sun-deep align-middle" />middle forecast</span>
-                <span><span className="mr-1.5 inline-block w-5 border-t-[3px] border-ink align-middle" />actual sun</span>
-                {story?.replay && <span><span className="mr-1.5 inline-block h-2 w-5 bg-water align-middle" />water slots, re-planned at 13:40</span>}
-              </div>
-            </div>
-          )}
-          <div className="mt-5 grid gap-5 md:grid-cols-[1fr_minmax(0,380px)]">
-            <p className="max-w-2xl text-[16px] leading-relaxed text-fog">
-              Water still comes first and the mill waits. Every farmer whose time moved gets a call in their own language, and whoever is left
-              short goes first tomorrow.
-            </p>
-            <div className="ring-card rounded-2xl border border-water/40 bg-night-2 p-4">
-              {(() => {
-                const live = story?.callbacks?.length ? story.callbacks : null;
-                const list = live ?? story?.replay?.callbacks ?? [];
-                const last = list[list.length - 1];
-                return last ? (
-                  <>
-                    <div className="num flex items-center gap-2 text-[13px] text-water-ink">
-                      <span className="ring-dot inline-block h-2.5 w-2.5 rounded-full bg-water" aria-hidden />
-                      Saathi calls · {last.at} · {last.name}
-                      {!live && <SourceTag kind="simulated" className="ml-auto" />}
-                    </div>
-                    <p className="deva mt-2 text-[15px]" lang="mai">{last.text}</p>
-                    {last.text_en && <p className="mt-1.5 text-[13px] leading-snug text-fog">{last.text_en}</p>}
-                    {list.length > 1 && <p className="mt-2 text-[13px] text-mist">{list.length} farmers called about the change, each in their own language.</p>}
-                  </>
-                ) : (
-                  <>
-                    <div className="text-[13px] text-water-ink">Plan-change calls</div>
-                    <p className="mt-2 text-[14px] text-fog">Run the day in the Village Twin to hear who gets called, and what they are told.</p>
-                    <Link href="/twin" className="mt-3 inline-block text-[13px] text-sun-ink underline">Open the live day</Link>
-                  </>
-                );
-              })()}
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* ONE DAY (signature) */}
+      {replay && <OneDay replay={replay} kit={motion} />}
 
       {/* 18:00 DUSK RECEIPT */}
       <section className="dusk relative z-10 py-[12vh]" aria-labelledby="t-receipt">
         <div className="mx-auto grid max-w-[1400px] items-center gap-12 px-5 md:grid-cols-2 md:px-10">
           <div>
             <Motif name="fish" size={120} />
-            <div className="mt-6"><Clock t="18:00" label="The pump stops; the books close" /></div>
+            <div className="mt-6"><Clock t="6:00 pm" label="The pump stops and the books close" /></div>
             <h2 id="t-receipt" className="mt-8 h-chapter ">
               Every booking leaves a receipt a funder can pay against.
             </h2>
             <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-fog">
-              Water, energy, diesel and CO₂ avoided, read from the drive and sealed to the receipt before it. Change one later and the check
-              names the receipt and what it used to say. Receipts become CSR claims, a lender&apos;s credit file, and, with a rule change, the state diesel subsidy.
+              Water, energy, diesel and CO₂ avoided, counted at the pump and sealed to the receipt before it. Change one later and the check
+              names the receipt and what it used to say. A bank can read them, and so can a programme that pays for diesel saved.
             </p>
           </div>
-          <div className="receipt-slot mx-auto w-full max-w-sm">{story?.receipt && <Receipt r={story.receipt} />}</div>
+          <div className="receipt-slot mx-auto w-full max-w-sm">{(replay?.receipt ?? story?.receipt) && <Receipt r={(replay?.receipt ?? story?.receipt)!} />}</div>
         </div>
       </section>
 
@@ -418,9 +264,9 @@ export default function Home() {
           <ol className="relative mt-12 grid gap-10 md:grid-cols-3 md:gap-0">
             <div className="absolute left-[7px] top-2 bottom-2 w-[2px] bg-gradient-to-b from-se via-sun to-water md:left-0 md:right-0 md:top-[7px] md:bottom-auto md:h-[2px] md:w-auto md:bg-gradient-to-r" aria-hidden />
             {[
-              ["Connected product", "Altivar Solar ATV320", "Actuator and meter. The plan becomes start, stop and speed over Modbus; frequency and power become water. One motor configuration each for the pump, mill and chaff cutter, switched through interlocked contactors.", "bg-se"],
-              ["Edge control", "SinchaiSlot Edge", "ESP32 beside the drive. Holds tomorrow's plan offline, checks unlock codes, meters each booking, enforces the water budget and the dry-run cut-off. On another vendor's controller, a meter and a relay stand in for the drive.", "bg-sun"],
-              ["Apps and analytics", "Planner · farmer phone · receipts", "Forecast and stochastic optimiser, the farmer voice agent, verified receipts, the groundwater guard and the funder ledger.", "bg-water"],
+              ["Connected product", "Altivar Solar ATV320", "Runs the motor and says what is wrong when it stops. Its speed checks the water meter. The pump, the mill and the cutter each have their own settings in the drive, and only one can be switched on.", "bg-se"],
+              ["Edge control", "SinchaiSlot Edge", "A small controller beside the drive. It keeps the paid plan when the network fails, checks the farmer's code, counts the water and stops a dry pump. Beside another maker's controller, a water meter and a relay do the drive's part.", "bg-sun"],
+              ["Apps and analytics", "Planner, phone and receipts", "The plan from the sun forecast, the voice on the farmer's phone, the limit on groundwater, and a receipt for every run.", "bg-water"],
             ].map(([layer, name, text, dot]) => (
               <li key={layer} className="relative pl-8 md:pl-0 md:pr-10 md:pt-8">
                 <span className={`absolute left-0 top-0 h-4 w-4 rounded-full ring-4 ring-night-2 ${dot}`} aria-hidden />
@@ -435,7 +281,7 @@ export default function Home() {
 
       <footer className="relative z-10 mx-auto max-w-[1400px] px-5 py-16 md:px-10">
         <div className="flex flex-wrap items-center justify-between gap-6">
-          <Link href="/twin?live=1" className="rounded-full bg-sun px-7 py-3.5 text-[16px] font-medium text-ink hover:bg-sun-deep">See today live</Link>
+          <Link href="/twin?live=1" className="rounded-full bg-sun px-7 py-3.5 text-[16px] font-medium text-ink hover:bg-sun-deep">Open the village</Link>
           <ul className="flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-mist">
             {NAV.map((n) => <li key={n.href}><Link href={n.href} className="hover:text-fog">{n.label}</Link></li>)}
           </ul>
@@ -461,26 +307,24 @@ function Clock({ t, label, dark = false }: { t: string; label: string; dark?: bo
 }
 
 const SKY: [number, number[], number[]][] = [
-  // [progress, horizon RGBA, paper RGB]: dawn, morning, noon, 13:40 cloud, dusk, evening. Always light, always readable.
-  [0.0, [246, 196, 120, 0.5], [251, 245, 231, 1]],
-  [0.18, [246, 210, 130, 0.4], [252, 247, 235, 1]],
-  [0.36, [250, 224, 150, 0.35], [253, 249, 238, 1]],
-  [0.52, [150, 180, 188, 0.4], [243, 241, 231, 1]],
-  [0.72, [226, 140, 100, 0.34], [251, 241, 226, 1]],
-  [1.0, [185, 207, 143, 0.4], [248, 244, 230, 1]],
+  // [minute of the day, horizon RGBA, paper RGB]: dawn, morning, before noon, the cloud, dusk, evening. Always light, always readable.
+  [330, [246, 196, 120, 0.5], [251, 245, 231, 1]],
+  [480, [246, 210, 130, 0.4], [252, 247, 235, 1]],
+  [600, [250, 224, 150, 0.35], [253, 249, 238, 1]],
+  [690, [150, 180, 188, 0.4], [243, 241, 231, 1]],
+  [1080, [226, 140, 100, 0.34], [251, 241, 226, 1]],
+  [1140, [185, 207, 143, 0.4], [248, 244, 230, 1]],
 ];
 
-/** Paint the sky, the sun on its arc and the corner clock for a scroll progress p (0..1). */
-/** The story's clock: chapter times between chapters; inside the pinned 13:40 chapter, its own clock. */
+/** The story's clock: chapter times between chapters; inside the pinned day, the time of its step. It only goes forward. */
 function storyMinutes(): number {
   const day = document.querySelector<HTMLElement>(".day");
-  const dc = document.querySelector<HTMLElement>(".day-clock");
-  if (day && dc) {
+  if (day) {
     const r = day.getBoundingClientRect();
-    if (r.top <= 1 && r.bottom >= window.innerHeight - 1) return Number(dc.textContent || 6) * 60;
+    if (r.top <= 1 && r.bottom >= window.innerHeight - 1) return Number(day.dataset.min || 360);
   }
   const mark = window.innerHeight * 0.45;
-  const anchors: [string, number][] = [[".hero", 330], [".problem", 360], [".beam-wrap", 600], [".day", 600], [".dusk", 1080], ["#proof", 1110], ["#schneider", 1140]];
+  const anchors: [string, number][] = [[".hero", 330], [".problem", 330], [".beam-wrap", 360], [".day", 360], [".dusk", 1080], ["#proof", 1110], ["#schneider", 1140]];
   const pts = anchors
     .map(([sel, m]) => [document.querySelector<HTMLElement>(sel)?.getBoundingClientRect().top ?? Infinity, m] as [number, number])
     .filter(([y]) => Number.isFinite(y));
@@ -494,11 +338,16 @@ function storyMinutes(): number {
   return Math.max(330, Math.min(1140, m));
 }
 
-function paintSky(p: number, sky: HTMLDivElement | null, sun: SVGCircleElement | null, hud: HTMLDivElement | null, cum: number[]) {
-  const i = Math.max(0, SKY.findIndex(([q]) => q >= p) - 1);
+let skyMinute = 330;
+
+/** Paint the sky, the sun on its arc and the corner clock for a scroll progress p (0..1). */
+function paintSky(p: number, sky: HTMLDivElement | null, sun: SVGCircleElement | null, hud: HTMLDivElement | null) {
+  const mins = storyMinutes();
+  skyMinute += (mins - skyMinute) * 0.06; // the light follows the clock slowly, also when the day jumps to its next step
+  const i = Math.max(0, SKY.findIndex(([q]) => q >= skyMinute) - 1);
   const [q0, h0, z0] = SKY[i];
   const [q1, h1, z1] = SKY[Math.min(SKY.length - 1, i + 1)];
-  const k = q1 > q0 ? (p - q0) / (q1 - q0) : 0;
+  const k = q1 > q0 ? (skyMinute - q0) / (q1 - q0) : 0;
   const mix = (a: number[], b: number[]) => a.map((v, j) => (j < 3 ? Math.round(v + (b[j] - v) * k) : +(v + (b[j] - v) * k).toFixed(3)));
   const h = mix(h0, h1);
   const z = mix(z0, z1);
@@ -506,23 +355,13 @@ function paintSky(p: number, sky: HTMLDivElement | null, sun: SVGCircleElement |
   if (sky) sky.style.background = `radial-gradient(120% 70% at ${sx * 100}% 100%, rgba(${h.join(",")}) 0%, transparent 70%), rgb(${z.slice(0, 3).join(",")})`;
   if (sun) {
     // the same quadratic arc as the HUD path: M4 24 Q32 -8 60 24
-    const u = p;
+    const u = Math.min(1, Math.max(0, (skyMinute - 360) / 720));
     sun.setAttribute("cx", String((1 - u) * (1 - u) * 4 + 2 * (1 - u) * u * 32 + u * u * 60));
     sun.setAttribute("cy", String((1 - u) * (1 - u) * 24 + 2 * (1 - u) * u * -8 + u * u * 24));
-    sun.style.opacity = p > 0.48 && p < 0.6 ? "0.45" : "1";
+    sun.style.opacity = mins === 690 ? "0.45" : "1";
   }
   if (hud) {
-    const mins = storyMinutes();
-    const hh = Math.floor(mins / 60);
-    const clock = hud.querySelector('[data-hud="clock"]');
-    const kwh = hud.querySelector('[data-hud="kwh"]');
-    if (clock) clock.textContent = `${String(hh).padStart(2, "0")}:${String(Math.floor(mins % 60)).padStart(2, "0")}`;
-    if (kwh && cum.length > 1) {
-      // demo_day hours start 06:30-labelled at index 0; cumulative kWh of real sun to this minute
-      const x = Math.max(0, Math.min(cum.length - 1, (mins - 360) / 60));
-      const a = Math.floor(x);
-      const v = cum[a] + (cum[Math.min(cum.length - 1, a + 1)] - cum[a]) * (x - a);
-      kwh.textContent = `${v.toFixed(1)} kWh of real sun so far · 2 Mar 2024`;
-    }
+    const clock = hud.querySelector('[data-hud="clock"]'), h = Math.floor(mins / 60);
+    if (clock) clock.textContent = `${((h + 11) % 12) + 1}:${String(Math.floor(mins % 60)).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
   }
 }

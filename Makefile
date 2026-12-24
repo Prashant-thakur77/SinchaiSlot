@@ -21,10 +21,10 @@ seed: ## Build the demo database (Docker if running, else local SQLite)
 	@if $(COMPOSE) ps --status running api 2>/dev/null | grep -q api; then \
 		$(COMPOSE) exec api python -m sinchai_api.seed; else $(UV) python -m sinchai_api.seed; fi
 
-demo: ## Play the scripted demo (missed call, booking, 13:40 cloud, fault fix, receipts) in the terminal
+demo: ## Play the scripted demo (missed call, booking, the cloud, fault fix, receipts) in the terminal
 	$(UV) python -W ignore -m sinchai_api.demo_script
 
-soak: ## Run the cloud-at-13:40 scenario 10 times and check it is identical and correct each time
+soak: ## Run the day with the cloud 10 times and check it is identical and correct each time
 	$(UV) python -W ignore -m sinchai_api.demo_script --soak 10
 
 ingest: ## Re-download NASA POWER and Open-Meteo snapshots

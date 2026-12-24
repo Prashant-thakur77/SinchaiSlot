@@ -27,9 +27,8 @@ inter-season trough at least 0.15 below the lower peak.
 - Season classes, not species: paddy vs kharif maize, and wheat vs rabi maize, mustard, potato or
   lentil, cannot be told apart by NDVI timing alone.
 - Fallow and built-up are one class.
-- Monsoon cloud leaves 5 clear looks in the kharif peak window; a short-lived peak can be missed.
+- Monsoon cloud leaves 7 clear looks in the kharif peak window; a short-lived peak can be missed.
 - Not validated against field labels. AgriFieldNet or a field visit would be needed for accuracy
   numbers.
-- The configured site point is Samastipur town, so the current AOI is mostly urban (11.5 %
-  cropland). The crop mix should be re-derived for the confirmed pilot cluster before it replaces
-  the village assumption.
+- Until 24 December 2026 the square lay on Samastipur town and only 11.5 % of it was cropland. It now lies on farmland about 4 km
+  east of Pusa (`map_lat`, `map_lon`), where 73 % carries two crops a year. The village in the simulation keeps its own crop shares.

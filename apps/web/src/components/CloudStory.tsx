@@ -3,16 +3,15 @@
 import { useState } from "react";
 import { Btn } from "@/components/ui";
 import { getJSON, postJSON } from "@/lib/api";
+import { CLOUD, RAMESH } from "@/lib/day";
 import type { Snapshot } from "@/lib/types";
 
-const RAMESH = "H01";
-
-/** After the 13:40 cloud: who was called and what they were told. With an empty afternoon it offers the day with a farmer in it. */
+/** After the cloud: who was called and what they were told. When nobody had paid it offers the day with a farmer in it. */
 export function CloudStory({ snap, reload }: { snap: Snapshot | null; reload: () => unknown }) {
   const [step, setStep] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   if (!snap?.cloud_applied && !step) return null;
-  const calls = (snap?.callbacks ?? []).filter((c) => c.at >= "13:40" && ["moved", "dropped", "added", "less"].includes(c.change.kind));
+  const calls = (snap?.callbacks ?? []).filter((c) => c.at >= CLOUD.at && ["moved", "dropped", "added", "less"].includes(c.change.kind));
 
   const replay = async () => {
     setFailed(null);
@@ -25,8 +24,8 @@ export function CloudStory({ snap, reload }: { snap: Snapshot | null; reload: ()
       const { bookings } = await getJSON<{ bookings: { id: string }[] }>(`/api/farmers/${RAMESH}`);
       setStep("Ramesh pays and gets the code for the pump.");
       await postJSON("/api/tools/record_payment", { args: { booking_id: bookings[0].id, method: "upi", farmer_id: RAMESH }, confirm: true });
-      setStep("The day runs to 13:45…");
-      await postJSON("/api/demo/run_to", { hhmm: "13:45" });
+      setStep(`The day runs to ${CLOUD.until}…`);
+      await postJSON("/api/demo/run_to", { hhmm: CLOUD.until });
     } catch (e) {
       setFailed(e instanceof Error ? e.message : "The day could not be played. Please try again.");
     } finally {
@@ -41,7 +40,7 @@ export function CloudStory({ snap, reload }: { snap: Snapshot | null; reload: ()
         <p className="text-[17px] text-ink">{step}</p>
       ) : calls.length > 0 ? (
         <>
-          <h2 className="text-[18px] font-semibold text-ink">13:40, a cloud. The plan was made again and Saathi called {calls.map((c) => c.name).join(" and ")}.</h2>
+          <h2 className="text-[18px] font-semibold text-ink">{CLOUD.at}, a cloud. The plan was made again and Saathi called {calls.map((c) => c.name).join(" and ")}.</h2>
           {calls.map((c, i) => (
             <div key={i} className="mt-3 grid gap-x-8 gap-y-1 md:grid-cols-2">
               <p lang={c.language} className="deva text-[16px] leading-relaxed text-ink">{c.text}</p>
@@ -51,7 +50,7 @@ export function CloudStory({ snap, reload }: { snap: Snapshot | null; reload: ()
         </>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="max-w-[62ch] text-[16px] leading-relaxed text-ink">13:40, a cloud. It took sun from the machines, not from a farmer: nobody had paid for this afternoon, so nobody was called.</p>
+          <p className="max-w-[62ch] text-[16px] leading-relaxed text-ink">{CLOUD.at}, a cloud. It took sun from the machines and not from a farmer. Nobody had paid for these hours, so nobody was called.</p>
           <Btn tone="water" onClick={replay}>Play the day with Ramesh in it</Btn>
         </div>
       )}

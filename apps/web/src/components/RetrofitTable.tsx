@@ -4,10 +4,10 @@ import { Panel } from "@/components/ui";
 import { useApi } from "@/lib/api";
 
 /** What SinchaiSlot can do on an Altivar Solar drive, and on another vendor's controller through the Edge kit. */
-export function RetrofitTable({ id = "retrofit" }: { id?: string }) {
+export function RetrofitTable({ id = "retrofit", fold = false }: { id?: string; fold?: boolean }) {
   const { data } = useApi<{ rows: { what: string; altivar: string; kit: string }[] }>("/api/retrofit");
   return (
-    <Panel id={id} title="Does it work on my existing pump?">
+    <Panel id={id} fold={fold} title="Does it work on my existing pump?" right={fold ? "Yes, with less control" : undefined}>
       <p className="max-w-3xl text-[15px] leading-relaxed text-fog">
         Yes, with less control. Most installed pumps run on other vendors&apos; controllers with no data port. The Edge kit treats that
         controller as a closed box: a relay on its remote-stop input runs it, an energy meter sees it, and an optional flow meter counts the

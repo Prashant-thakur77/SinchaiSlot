@@ -9,8 +9,12 @@ needed: faults and dry-run are injected through the platform API, which holds th
 or by writing to the simulator-only control register block described below.
 
 Simulator-only control registers (NOT Altivar registers; outside the documented map, 60000+):
-  60000 inject fault: write the LFT numeric value of a documented fault
+  60000 inject fault: write an LFT number; one that is not documented gives a fault without a name
   60001 dry run: 1 = well dry, 0 = water back
+  60002 emergency stop (the drive's STO input): 1 = pressed, 0 = released
+  60003 water meter, read only: pulses of 100 litres so far (16 bits), with an error of up to 3%
+  60010 and 60011 clock chip, high and low half of its time; set by a write to 60011. 0 = there is none
+A request to these is not a sign of life for the drive's own communication timer.
 """
 
 from __future__ import annotations
@@ -21,6 +25,7 @@ import json
 import math
 from collections.abc import Callable
 from pathlib import Path
+from typing import Protocol
 
 import numpy as np
 from pymodbus.server import StartAsyncTcpServer
@@ -29,9 +34,21 @@ from pymodbus.simulator import DataType, SimData, SimDevice
 from . import altivar_map as M
 from .altivar_model import AltivarModel
 from .demo_clock import DAY_S, DemoClock
+from .flow_meter import FlowMeter, SimFlowMeter
 
 SIM_CTRL_FAULT = 60000
 SIM_CTRL_DRY = 60001
+SIM_CTRL_STO = 60002
+SIM_METER = 60003
+SIM_CHIP = 60010
+
+
+class ClockChip(Protocol):
+    def read(self) -> int:
+        """Local time in seconds; 0 = no chip."""
+        ...
+
+    def write(self, t: int) -> None: ...
 
 
 def pv_profile(kind: str, peak_kw: float = 4.2, start: float = 0.0) -> Callable[[float], float]:
@@ -46,14 +63,21 @@ def pv_profile(kind: str, peak_kw: float = 4.2, start: float = 0.0) -> Callable[
     return lambda now: max(0.0, math.sin(math.pi * ((now - start) / 3600 % 12) / 12)) * peak_kw
 
 
-def build_device(model: AltivarModel, device_id: int = 1) -> SimDevice:
+def build_device(model: AltivarModel, device_id: int = 1, flow_meter: FlowMeter | None = None,
+                 clock_chip: ClockChip | None = None) -> SimDevice:
+    """`clock_chip`: the test bench for the firmware keeps its clock chip here."""
+    flow_meter = flow_meter or SimFlowMeter(lambda: model.water_m3)
     addrs = sorted({a for a in model.regs} | {r.address for r in M.registers().values()
                                                if r.verified and r.address is not None})
     blocks = [SimData(address=a, values=[model.regs.get(a, 0)], datatype=DataType.REGISTERS) for a in addrs]
-    blocks.append(SimData(address=SIM_CTRL_FAULT, values=[0, 0], datatype=DataType.REGISTERS))
+    blocks.append(SimData(address=SIM_CTRL_FAULT, values=[0] * 4, datatype=DataType.REGISTERS))
+
+    blocks.append(SimData(address=SIM_CHIP, values=[0, 0], datatype=DataType.REGISTERS))
+    half = [0]
 
     async def action(fc, start_address, address, count, registers, set_values):
-        model.comm_seen()
+        if address < SIM_CTRL_FAULT:
+            model.comm_seen()
         if set_values:
             for i, v in enumerate(set_values):
                 a = address + i
@@ -61,8 +85,16 @@ def build_device(model: AltivarModel, device_id: int = 1) -> SimDevice:
                     f = M.fault_by_lft(int(v))
                     if f:
                         model.inject_fault(f.mnemonic)
+                    else:
+                        model.inject_unlisted(int(v))
                 elif a == SIM_CTRL_DRY:
                     model.set_dry_run(bool(v))
+                elif a == SIM_CTRL_STO:
+                    model.set_sto(bool(v))
+                elif a == SIM_CHIP:
+                    half[0] = int(v)
+                elif a == SIM_CHIP + 1 and clock_chip:
+                    clock_chip.write(half[0] << 16 | int(v))
                 else:
                     model.write(a, int(v))
         model.tick()
@@ -70,6 +102,12 @@ def build_device(model: AltivarModel, device_id: int = 1) -> SimDevice:
             off = a - start_address
             if 0 <= off < len(registers):
                 registers[off] = v
+        if 0 <= SIM_METER - start_address < len(registers):
+            registers[SIM_METER - start_address] = flow_meter.pulses() & 0xFFFF
+        at = SIM_CHIP - start_address
+        if 0 <= at < len(registers) - 1:
+            t = clock_chip.read() if clock_chip else 0
+            registers[at:at + 2] = [t >> 16, t & 0xFFFF]
         return None
 
     return SimDevice(id=device_id, simdata=blocks, action=action)

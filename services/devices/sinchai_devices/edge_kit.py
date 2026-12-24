@@ -87,6 +87,9 @@ class EdgeKitAdapter:
             return None
         return self.read_telemetry().power_kw > self.pump.p_cutoff_kw and q < 0.5
 
+    def commission(self) -> None:
+        pass  # nothing to set
+
     def start(self, freq_ref_hz: float = 50.0) -> None:
         self.relay.set(True)  # the controller picks its own speed
 
@@ -168,8 +171,9 @@ CAPABILITIES = [
     # (what, Altivar Solar native, Edge kit on another controller)
     ("Start and stop on the plan, unlock codes, budget cut-off", "Yes, over Modbus (CMD)",
      "Yes, relay on the controller's remote-stop or float input"),
-    ("Slow the pump when a cloud comes", "Yes, speed reference (LFR)", "No: the controller keeps its own MPPT"),
-    ("Water metering for receipts", "Drive-as-meter from frequency and power; flow meter only to calibrate",
+    ("Slow the pump when a cloud comes", "Yes: the drive follows the panels by itself (its own MPPT); the platform only starts and stops it",
+     "Yes, when the controller follows the panels by itself, as solar pump controllers do; the platform only starts and stops it"),
+    ("Water metering for receipts", "Water meter with a pulse output; the drive's estimate stands in when it is silent",
      "Energy meter and pump curve; a pulse flow meter is recommended"),
     ("Dry-run cut-off", "Drive underload trip (ULF) plus the Edge", "Only with the flow meter (or the controller's own sensor)"),
     ("Fault codes explained to the operator", "Yes: LFT and the last 8 faults", "No codes: only 'told to run, drawing nothing'"),

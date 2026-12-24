@@ -7,9 +7,11 @@ Each test runs the compiled firmware in the ESP32 emulator, talking Modbus RTU t
 
 from __future__ import annotations
 
+import calendar
 import hashlib
 import json
 import os
+import random
 import subprocess
 import sys
 import time
@@ -17,13 +19,14 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
-from firmware_bench import BUILD, SCALE, Bench, available
+from firmware_bench import BUILD, SCALE, SECRET, Bench, available
+from sinchai_devices import altivar_map as M
 from sinchai_devices.adapter import InProcessAltivar
 from sinchai_devices.altivar_model import AltivarModel
 from sinchai_devices.changeover import Changeover, SimContactors
 from sinchai_edge.controller import EdgeController, MemoryUplink, unlock_code
+from sinchai_edge.signing import sign_command, sign_plan
 
-SECRET = "test-secret"
 T0 = datetime(2024, 12, 10, 10, 0)
 RESULTS: list[dict] = []
 SEQUENCE = ["stop", "zero", "open", "select", "interlock", "close", "start", "running"]
@@ -54,13 +57,15 @@ class PythonEdge:
         drive = InProcessAltivar(model)
         self.k = SimContactors()
         self.ec = EdgeController("P1", drive, SECRET.encode(), MemoryUplink(), output=Changeover(drive, self.k) if contactors else None)
-        self.ec.receive_plan(json.loads(json.dumps(p)))
+        self.ec.receive_plan(json.loads(json.dumps(sign_plan(SECRET.encode(), p))))
 
     def run(self, minutes: float) -> PythonEdge:
         end = self.t + timedelta(minutes=minutes)
         while self.t < end:
             self.t += timedelta(seconds=1 if self.ec.switching else 10)
             self.ec.step(self.t)
+            if self.ec.waiting_ready:
+                self.ec.press_ready(self.t)
         return self
 
     def events(self, type_: str) -> list[dict]:
@@ -71,7 +76,8 @@ class PythonEdge:
 def bench():
     with Bench() as b:
         b.power_on()
-        b.ask("provisioned", type="provision", secret=SECRET)
+        # somebody at the mill presses the ready button at once, and there is no water meter
+        b.ask("provisioned", type="provision", secret=SECRET, helper=True, litres=0)
         b.set_clock(T0)
         yield b
         assert not b.crashes(), "the board started again by itself"
@@ -79,8 +85,14 @@ def bench():
 
 def accept(b: Bench, p: dict) -> None:
     n = b.count("plan_accepted")
-    b.send("plan", p)
+    b.send("plan", sign_plan(SECRET.encode(), p))
     b.wait(lambda: b.count("plan_accepted") > n, 10, "plan_accepted")
+
+
+def reset(b: Bench) -> None:
+    n = b.count("acknowledged")
+    b.reset()
+    b.wait(lambda: b.count("acknowledged") > n, 10, "acknowledged")
 
 
 def begin_day(b: Bench, p: dict) -> None:
@@ -168,6 +180,7 @@ def test_no_emulator_is_left_behind():
 def test_no_clock_no_pumping():
     with Bench() as b:
         b.power_on()
+        b.ask("provisioned", type="provision", secret=SECRET)
         accept(b, plan(slots=[slot(paid=True)], battery=5.0))
         time.sleep(4)
         assert not running(b) and b.count("slot_started") == 0
@@ -288,7 +301,9 @@ def test_day_plan_versions_and_payments(bench):
     code = unlock_code(SECRET.encode(), "P1", day[9]["booking_id"], 9.5, 0)
     bench.cmd(type="unlock", booking_id=day[9]["booking_id"], code=code)
     bench.wait(lambda: bench.count("unlocked") == 1, 10, "unlocked")
-    bench.send("plan", plan(version=2, slots=[slot(b="OLD", paid=True)]))  # stale
+    bench.send("plan", sign_plan(SECRET.encode(), plan(version=2, slots=[slot(b="OLD", paid=True)])))  # stale
+    bench.wait(lambda: bench.count("plan_refused") == 1, 10, "the stale plan refused")
+    bench.send("plan", sign_plan(SECRET.encode(), full))  # the broker sends its last plan again on every connection
     newer = plan(version=4, slots=[slot(b=day[9]["booking_id"], m3=6.0)])  # re-planned to 10:00, not marked paid
     accept(bench, newer)
     assert [e["version"] for e in bench.events("plan_accepted")] == [3, 4]
@@ -432,12 +447,12 @@ def test_stuck_contactor_stops_everything_until_someone_looks(bench):
     assert not running(bench) and len(bench.contactor_moves()) == moves, "nothing is switched any more"
     assert all(w & 0x0F != 0x0F for w, _ in bench.commands[asked:]), "and nothing is started"
 
-    bench.ask("acknowledged", type="reset_fault")  # reset, but the contactor still sticks
+    reset(bench)  # reset, but the contactor still sticks
     bench.wait(lambda: bench.count("changeover_failed") == 2, 20, "the same failure again")
     assert len(bench.contactor_moves()) == moves and not running(bench)
 
     bench.ask("contactor_set", type="contactor")  # freed by the operator, then acknowledged
-    bench.ask("acknowledged", type="reset_fault")
+    reset(bench)
     bench.wait(lambda: bench.telemetry()[-1]["load"] == "mill", 20, "mill running")
     assert bench.closed() == {"K2"} and bench.events("acknowledged")[-1]["fault"] == "changeover"
 
@@ -485,8 +500,34 @@ def test_a_drive_that_does_not_run_is_tried_again(bench):
     py.run(1)
     for kind in ("start_failed", "restart"):
         assert set(bench.events(kind)[0]) == set(py.events(kind)[0])
-    record("A drive that does not start, or stops by itself, is started again every 30 seconds",
+    record("A pump that does not start, or stops by itself, is started again every 30 seconds",
            failed_starts=bench.count("start_failed"), restarts=1)
+
+
+def test_a_board_that_no_longer_hears_the_drive_is_silent(bench):
+    begin_day(bench, plan(slots=[slot(m3=500.0, paid=True, minutes=600)], budget=900.0))
+    # some readings of the running pump, so that the start is over: a start that gets no answer sends a stop of its own
+    bench.wait(lambda: all(t["load"] == "water" and t["freq_hz"] > 40 for t in bench.telemetry()[-3:]), 30, "pumping")
+    asked, commands, cut = len(bench.asked), len(bench.commands), time.monotonic()
+    bench.mute = True
+    bench.wait(lambda: not running(bench), 30, "the drive stopped by its own timer or by the last stop")
+    stopped_after = time.monotonic() - cut
+    bench.wait(lambda: bench.count("drive_silent") == 1 and not bench.closed(), 40, "the contactor opening")
+    opened_after = time.monotonic() - cut
+    assert bench.model.freq_hz == 0 and bench.model.fault is None and bench.count("slot_completed") == 1
+    assert sum(w & 0x0F == 0x07 for w, _ in bench.commands[commands:]) == 1, "one last stop"
+    bench.wait(lambda: bench.asked[-1] - bench.asked[-2] > 25, 40, "one question now and then")
+    assert stopped_after < 10 + 5 + 2 * bench.slow() + 4 and opened_after > 25 and len(bench.asked) > asked
+    assert bench.telemetry()[-1]["drive_ok"] is False and not running(bench)
+
+    bench.model.write(7010, 1)  # the drive lost its power in the meantime and has its factory setting again
+    bench.mute = False
+    bench.wait(lambda: bench.count("drive_answers") == 1, 40, "the drive answers again")
+    bench.wait(lambda: running(bench), 30, "pumping again")
+    assert bench.model.regs[7010] == 2, "commissioned again before the pump starts"
+    assert bench.events("changeover")[-1]["from"] is None, "and all contactors were checked again"
+    record("A board that no longer hears the drive sends one stop and is silent, so that the drive stops itself; it goes on only from a stopped drive",
+           stopped_after_s=round(stopped_after, 1), contactor_open_after_s=round(opened_after, 1))
 
 
 def test_a_stop_command_holds(bench):
@@ -501,7 +542,7 @@ def test_a_stop_command_holds(bench):
     time.sleep(simulated(3))
     assert not running(bench) and bench.count("stopped") == 1, "not for the next farmer either: somebody may have a hand in it"
     accept(bench, plan(version=3, slots=[slot(m3=6.0, paid=True)], mill=8.0))
-    bench.cmd(type="reset_fault")
+    bench.reset()
     bench.wait(lambda: bench.count("slot_completed") == 2, 40, "the rest of the booking")
     assert bench.events("slot_completed")[1]["m3"] == pytest.approx(6.0, abs=0.3 + one_step(bench, 30))
 
@@ -517,9 +558,94 @@ def test_a_stop_command_holds(bench):
     bench.set_clock(T0 + timedelta(minutes=90))
     time.sleep(simulated(3))
     assert not running(bench) and bench.telemetry()[-1]["held"] is True, "a power cut does not end the stop"
-    bench.cmd(type="reset_fault")
+    bench.reset()
     bench.wait(lambda: running(bench), 60, "the mill after somebody let it go")
     record("A stop command stops the machine and keeps it off until reset_fault: for the next farmer, in the middle of a changeover and after a power cut")
+
+
+def test_a_machine_fed_by_hand_waits_for_the_ready_button_and_the_horn(bench):
+    def waits(kind: str) -> None:
+        bench.wait(lambda: bench.telemetry()[-1]["waiting_ready"] == kind, 30, f"{kind} waiting for the button")
+        time.sleep(simulated(3))
+        assert not running(bench) and bench.telemetry()[-1]["load"] is None
+
+    bench.ask("provisioned", type="provision", secret=SECRET)  # nobody stands there
+    begin_day(bench, plan(slots=[machine("mill")], mill=20.0, chaff=20.0))
+    waits("mill")
+    assert not bench.contactor_moves(), "not even a contactor moves"
+    bench.ask("ready_pressed", type="ready")
+    bench.wait(lambda: bench.telemetry()[-1]["load"] == "mill" and running(bench), 30, "the mill")
+    assert bench.model.regs[M.addr("SLL")] == M.SLL_PER_STT, "the mill's settings, too, stop on the ramp when the board goes silent"
+    said = [x for x in bench.log if x.startswith(("horn", "coil K2 on")) or " stop: " in x]
+    assert [x.split()[0] + x.split()[-1] if x.startswith("horn") else x[:4] for x in said] == ["hornon", "hornoff", "chan", "coil"], said
+
+    accept(bench, plan(version=2, slots=[machine("chaff")], mill=20.0, chaff=20.0))
+    waits("chaff")
+    bench.ask("ready_pressed", type="ready")
+    bench.wait(lambda: bench.telemetry()[-1]["load"] == "chaff" and running(bench), 30, "the cutter")
+    bench.cmd(type="stop")
+    bench.wait(lambda: not running(bench), 10, "stopped")
+    bench.cmd(type="ready")  # does not count before the reset
+    reset(bench)
+    waits("chaff")
+    assert bench.count("ready_pressed") == 2
+
+    accept(bench, plan(version=3, slots=[machine("idle")], mill=20.0))
+    bench.ask("ready_pressed", type="ready")
+    time.sleep(simulated(16) * 1.05)
+    accept(bench, plan(version=4, slots=[machine("mill")], mill=20.0))
+    waits("mill")
+
+    py = PythonEdge(plan(slots=[machine("mill")], mill=8.0), contactors=True).run(3)
+    for kind in ("ready_pressed", "horn"):
+        assert set(bench.events(kind)[0]) == set(py.events(kind)[0])
+    record("Mill and cutter start only after somebody at the machine pressed the ready button and the horn sounded for 5 seconds; a press is good for one run and for 15 minutes",
+           presses=bench.count("ready_pressed"), starts=bench.count("slot_started"))
+
+
+def test_the_emergency_stop_holds_after_it_is_released(bench):
+    begin_day(bench, plan(slots=[machine("chaff")], chaff=8.0))
+    bench.wait(lambda: bench.model.freq_hz > 40, 30, "the cutter at speed")
+    bench.model.set_sto(True)
+    bench.wait(lambda: bench.count("stopped") == 1, 10, "stopped")
+    bench.reset()
+    bench.wait(lambda: bench.count("reset_refused") == 1, 10, "reset_refused")
+    bench.model.set_sto(False)
+    asked = len(bench.commands)
+    time.sleep(simulated(5))
+    assert not running(bench) and bench.model.freq_hz == 0 and bench.count("restart") == 0, "letting the button go starts nothing"
+    assert all(w & 0x0F != 0x0F for w, _ in bench.commands[asked:]) and bench.telemetry()[-1]["held"] is True
+    reset(bench)
+    bench.wait(lambda: bench.telemetry()[-1]["load"] == "chaff" and bench.model.freq_hz > 40, 30, "the cutter after somebody let it go")
+
+    bench.model.state = "switched_on"  # now it stops and nobody knows why
+    bench.wait(lambda: bench.count("stopped") == 2, 10, "held")
+    time.sleep(simulated(3))
+    assert not running(bench) and bench.count("restart") == 0
+    assert [e["by"] for e in bench.events("stopped")] == ["wire", "machine"]
+
+    py = PythonEdge(plan(slots=[machine("chaff")], chaff=8.0), contactors=True).run(3)
+    py.ec.drive.model.set_sto(True)
+    py.run(1)
+    py.ec.acknowledge(py.t)
+    for kind in ("stopped", "reset_refused"):
+        assert set(bench.events(kind)[0]) == set(py.events(kind)[0])
+    record("After the emergency stop is released nothing starts until somebody resets it, and a machine that stops by itself is held too",
+           held_by=["wire", "machine"], restarts=0)
+
+
+def test_a_fault_with_an_unknown_number_holds_until_the_reset(bench):
+    begin_day(bench, plan(slots=[slot(m3=50.0, paid=True)]))
+    for n, lft in enumerate((0, 250), start=1):  # what LFT shows for a fault that our list does not have
+        bench.wait(lambda: running(bench), 30, "running")
+        time.sleep(simulated(1))
+        bench.model.inject_unlisted(lft)
+        bench.wait(lambda n=n: bench.count("drive_fault") == n, 10, "drive_fault")
+        time.sleep(simulated(2))
+        assert not running(bench) and bench.count("restart") == 0 and bench.events("drive_fault")[-1]["lft"] == lft
+        reset(bench)
+    bench.wait(lambda: running(bench), 30, "running after the reset")
+    record("A fault whose number is not in our list stops the pump and is cleared by a reset like any other", numbers=[0, 250])
 
 
 def test_charger_runs_only_when_the_drive_does_not_search(bench):
@@ -529,18 +655,166 @@ def test_charger_runs_only_when_the_drive_does_not_search(bench):
     time.sleep(simulated(4))
     n = len(bench.telemetry())
     bench.pv_kw = 4.8
-    bench.wait(lambda: any(t["charger_on"] and t["freq_hz"] >= 49.5 for t in bench.telemetry()[n:]), 10, "charging at full speed")
+    bench.wait(lambda: any(t["charger_on"] for t in bench.telemetry()[n:]), 20, "charging at full speed")
+    tel = bench.telemetry()
+    full = next(t for t in tel[n:] if t["freq_hz"] >= 49.5)
+    on = next(t for t in tel[n:] if t["charger_on"])
+    assert not any(t["charger_on"] for t in tel[:n]) and on["freq_hz"] >= 49.5
+    assert minutes_between(full, on) >= 4.5, "five minutes of spare sun first"
+
+    # a small cloud: the drive searches at 47 Hz for a few minutes, and the charger stays on
+    for kw in (3.3, 4.8):
+        bench.pv_kw = kw
+        time.sleep(simulated(2.5))
+    cloud = bench.telemetry()[len(tel):]
+    assert any(45 < t["freq_hz"] < 49 for t in cloud) and min(t["freq_hz"] for t in cloud) > 45 and all(t["charger_on"] for t in cloud)
+
+    bench.pv_kw = 1.8  # the drive really gets too little
+    k = len(bench.telemetry())
+    bench.wait(lambda: not bench.telemetry()[-1]["charger_on"], 10, "the drive's sun comes first")
+    off = next(t for t in bench.telemetry()[k:] if not t["charger_on"])
+    full = [t for t in bench.telemetry() if t["freq_hz"] >= 45 and t["ts"] < off["ts"]][-1]
+    # one step here is 12 to 25 s, so the minute is only good to a step or two; the exact one is in tests/test_edge_loads.py
+    assert minutes_between(on, off) < 10 and 0.7 <= minutes_between(full, off) <= 2.5, "after a minute, and not only after ten"
+
     accept(bench, plan(version=2, slots=[machine("idle")], battery=2.0))
-    n = len(bench.telemetry())
-    bench.wait(lambda: any(t["charger_on"] and t["freq_hz"] == 0 and t["load"] is None for t in bench.telemetry()[n:]), 20,
-               "charging with the drive stopped")
-    seen = bench.telemetry()
-    assert not [t for t in seen if t["charger_on"] and 0 < t["freq_hz"] < 49.5], "two trackers must never work on one string"
+    bench.wait(lambda: any(t["charger_on"] and t["load"] is None for t in bench.telemetry()[k:] if t["ts"] > off["ts"]), 40, "charging with the drive stopped")
+    again = next(t for t in bench.telemetry() if t["ts"] > off["ts"] and t["charger_on"])
+    assert again["freq_hz"] == 0 and minutes_between(off, again) >= 9.5, "ten minutes off first"
     accept(bench, plan(version=3, slots=[machine("idle")], battery=0.0))
     bench.wait(lambda: not bench.telemetry()[-1]["charger_on"], 10, "no battery in the plan, no charging")
     assert bench.count("load_completed") == 0, "no charger meter, so no battery figure is made up"
-    record("The battery charger is enabled only at full speed or with the drive stopped and nothing to run",
-           readings=len(seen), charging=sum(t["charger_on"] for t in seen), while_searching=0)
+    seen = [t["charger_on"] for t in bench.telemetry()]
+    record("The battery charger goes on after 5 minutes of spare sun and stays on or off for 10 minutes, unless the drive falls below 45 Hz for a minute",
+           minutes=round(minutes_between(bench.telemetry()[0], bench.telemetry()[-1])), switches=sum(a != b for a, b in zip(seen, seen[1:], strict=False)))
+
+
+def minutes_between(a: dict, b: dict) -> float:
+    return (datetime.fromisoformat(b["ts"]) - datetime.fromisoformat(a["ts"])).total_seconds() / 60
+
+
+# ---------------------------------------------------------------- days without a network
+def test_the_clock_chip_starts_the_day_without_a_network(bench):
+    bench.chip.fitted = True
+    accept(bench, plan(slots=[slot(m3=3.0, paid=True)]))
+    before = time.monotonic()
+    bench.set_clock(T0)
+    after = time.monotonic()
+    bench.power_cut()
+    time.sleep(3)
+    bench.power_on()
+    assert [b["clock"] for b in bench.events("boot")] == [None, "chip"], "the board had no time at its first start"
+    bench.wait(lambda: running(bench), 30, "water, though nobody told the time")
+    since, now = (datetime.fromisoformat(bench.telemetry()[-1]["ts"]) - T0).total_seconds(), time.monotonic()
+    assert (now - after - 1) * SCALE <= since <= (now - before + 1) * SCALE, "the chip went on while the board had no power"
+    bench.wait(lambda: bench.count("slot_completed") == 1, 30, "the receipt")
+    assert bench.events("slot_completed")[0]["ts"].startswith("2024-12-10T1")
+    record("With a clock chip the board knows the time after a power cut and runs the plan without a network", starts=2)
+
+
+def test_a_code_typed_on_the_keypad_opens_the_booking_it_was_made_for(bench):
+    p = plan(slots=[slot("B1", 9.0, minutes=30), slot("B2", 4.0, start=T0 + timedelta(minutes=30)), slot("B3", 4.0, paid=True, start=T0 + timedelta(hours=5))])
+    begin_day(bench, p)
+
+    def types(keys: str, event: str) -> dict:
+        bench.ask(event, type="keys", keys=keys)
+        return bench.events(event)[-1]
+
+    code = unlock_code(SECRET.encode(), "P1", "B2", 4.0, 0)
+    assert types("123456789#", "unlock_rejected")["booking_id"] is None
+    assert types(code + "7#", "unlock_rejected")["booking_id"] is None, "ten digits are no code"
+    assert types("55*" + code + "#", "unlocked")["booking_id"] == "B2", "* begins again"
+    assert types(code + "#", "unlock_rejected")["booking_id"] is None, "good once"
+    typed = unlock_code(SECRET.encode(), "P1", "B1", 9.0, 1)
+    bench.ask("unlocked", type="unlock", code=typed)  # the same without a booking from outside
+    bench.wait(lambda: running(bench), 30, "B1's water")
+    py = PythonEdge(p)
+    assert py.ec.enter_code_any("123456789") is None and py.ec.enter_code_any(code) == "B2" and py.ec.enter_code_any(typed) == "B1"
+
+    bench.cmd(type="stop")
+    bench.wait(lambda: bench.telemetry()[-1]["held"], 10, "stopped")
+    bench.model.set_sto(True)
+    bench.wait(lambda: bench.model.regs[3240] == 30, 5, "the red button is in")
+    types("0#", "reset_refused")
+    bench.model.set_sto(False)
+    time.sleep(simulated(1))
+    types("0#", "acknowledged")
+    bench.wait(lambda: running(bench), 60, "B1's water again")
+    record("A 9-digit code typed on the keypad without a booking opens the one it was made for, once; 0 and # is the reset at the machine, refused while the red button is in",
+           typed=6, opened=2)
+
+
+def test_readings_of_days_without_a_network_wait_in_flash(bench):
+    begin_day(bench, plan(slots=[machine("idle")]))
+    stored = lambda n: [t for k, t in bench.messages[n:] if k == "telemetry" and t.get("stored")]  # noqa: E731
+    waiting = lambda: int([x for x in bench.log if x.startswith("readings waiting: ")][-1].split()[-1])  # noqa: E731
+    assert waiting() == 0
+    bench.power_cut()
+    first = T0 - timedelta(minutes=9000)  # more than there is room for
+    bench.fill_readings(calendar.timegm(first.timetuple()), 9000)
+    bench.power_on()
+    kept = waiting()
+    assert 3 * 24 * 60 < 8064 <= kept <= 8192
+    bench.offline()
+    bench.set_clock_quietly(T0)
+    time.sleep(simulated(4))  # and some that the board takes itself
+    bench.power_cut()
+    n = len(bench.messages)
+    left = kept - len(stored(0))  # some went out before the link was cut
+    bench.power_on()
+    assert 2 <= waiting() - left <= 4 * bench.slow() + 3, "one a minute"
+    bench.set_clock(T0 + timedelta(hours=8))
+    bench.wait(lambda: len(stored(n)) >= 200, 60, "stored readings")
+    ts = [t["ts"] for t in stored(0)]
+    assert ts[0] == (T0 - timedelta(minutes=kept)).isoformat(), "the oldest have made room"
+    assert ts == sorted(ts) and len(set(ts)) == len(ts)
+    live = [t for k, t in bench.messages[n:] if k == "telemetry" and not t.get("stored")]
+    assert live and set(live[0]) - {"active_booking"} == set(stored(n)[0]) - {"stored"}, "what happens now does not wait"
+
+    bench.power_cut()  # what was sent is marked, so it is not sent again
+    sent, m = stored(0)[-1]["ts"], len(bench.messages)
+    bench.power_on()
+    bench.wait(lambda: stored(m), 30, "the next ones")
+    assert sent <= stored(m)[0]["ts"] <= (datetime.fromisoformat(sent) + timedelta(minutes=5)).isoformat()
+    record("Without a network one reading a minute waits in flash, through power cuts, for more than five days; the oldest goes first",
+           kept=kept, days=round(kept / 1440, 1))
+
+
+# ---------------------------------------------------------------- the water meter
+def test_the_water_meter_decides_what_is_billed(bench):
+    bench.ask("provisioned", type="provision", secret=SECRET, helper=True, litres=100)
+    begin_day(bench, plan(slots=[slot("B1", 6.0, True), slot("B2", 90.0, True, start=T0 + timedelta(hours=4))], budget=500.0))
+    bench.wait(lambda: bench.count("slot_completed") == 1, 60, "B1")
+    done = bench.events("slot_completed")[0]
+    came = bench.model.water_m3
+    assert done["method"] == "meter" and 6.0 - 0.01 <= done["m3"] <= 6.1 + one_step(bench, 32)
+    assert abs(done["m3"] - came) <= 0.03 * came + 0.2 + one_step(bench, 32)
+    assert abs(done["drive_m3"] - came) <= 0.1 * came + one_step(bench, 32) and bench.count("meter_silent") == 0
+
+    bench.set_clock(T0 + timedelta(hours=4))
+    bench.wait(lambda: bench.model.water_m3 > came + 2, 60, "B2's water")
+    bench.flow_meter.break_wire()
+    bench.wait(lambda: bench.count("meter_silent") == 1, 30, "meter_silent")
+    silent = bench.events("meter_silent")[0]
+    assert silent["booking_id"] == "B2" and 180 <= silent["since_s"] < 260
+    time.sleep(simulated(5))
+    bench.flow_meter.mend()  # all the missed pulses at once: they are billed already
+    time.sleep(simulated(5))
+    accept(bench, plan(version=2, slots=[machine("idle")], budget=500.0))
+    bench.wait(lambda: bench.count("slot_completed") == 2, 20, "B2's receipt")
+    second = bench.events("slot_completed")[1]
+    came = bench.model.water_m3 - came
+    assert second["method"] == "drive-estimate" and abs(second["m3"] - came) <= 0.06 * came + 0.3 + one_step(bench, 32)
+    assert bench.count("meter_mismatch") == 0
+
+    bench.ask("provisioned", type="provision", secret=SECRET, helper=True, litres=60)  # the meter shows 40% less than the drive
+    accept(bench, plan(version=3, slots=[slot("B3", 3.0, True, start=T0 + timedelta(hours=6))], budget=500.0))
+    bench.set_clock(T0 + timedelta(hours=6))
+    bench.wait(lambda: bench.count("slot_completed") == 3, 60, "B3")
+    odd, third = bench.events("meter_mismatch")[0], bench.events("slot_completed")[2]
+    assert odd["booking_id"] == "B3" and 0.5 < odd["meter_m3"] / odd["drive_m3"] < 0.72 and third["method"] == "meter"
+    record("The water meter decides what is billed; when it is silent for 3 minutes the drive's estimate takes over, and a difference of more than 20% is reported",
+           metered_m3=done["m3"], estimated_m3=second["m3"], mismatch_percent=round(100 * (1 - odd["meter_m3"] / odd["drive_m3"])))
 
 
 def test_a_pump_without_contactors_only_pumps(bench):
@@ -557,17 +831,73 @@ def test_a_pump_without_contactors_only_pumps(bench):
 def broken_plans() -> list[object]:
     good = plan(version=9, slots=[slot(b="EVIL", paid=True)], mill=1.0)
     wrong: dict[str, list] = {
-        "pump_id": [7, "P2", None], "version": ["9", 9.5, None, [], 1e30], "budget_remaining_m3": ["100", None, {}],
+        "pump_id": [7, "", None, "P1|1"], "version": ["9", 9.5, None, [], 1e30], "budget_remaining_m3": ["100", None, {}],
         "slots": ["none", 5, None, {}, [5], ["x"], [None], [[]]], "load_kwh": ["8", [], {"mill": "8"}, {"battery": [1]}]}
     wrong_slot: dict[str, list] = {
         "start": [10, None, "", "now", "2024-12-10", "10:00", "2024-12-10T1O:00"], "end": [None, {}, "later"],
-        "kind": [None, 3, "", "x" * 100], "booking_id": [5, [], "B" * 400], "m3": ["10", []], "paid": ["yes", 1]}
+        "kind": [None, 3, "", "x" * 100, "mill|"], "booking_id": [5, [], "B" * 400, "B1\n"], "m3": ["10", []], "paid": ["yes", 1]}
     out: list[object] = [[], 5, "plan", None, True, {}]
     out += [{k: v for k, v in good.items() if k != key} for key in ("pump_id", "version", "budget_remaining_m3", "slots")]
     out += [{**good, key: v} for key, vs in wrong.items() for v in vs if not (key == "load_kwh" and v is None)]
     out += [{**good, "slots": [{k: v for k, v in good["slots"][0].items() if k != key}]} for key in ("start", "end", "kind")]
     out += [{**good, "slots": [{**good["slots"][0], key: v}]} for key, vs in wrong_slot.items() for v in vs]
     return out
+
+
+def test_only_signed_messages_start_anything(bench):
+    key = SECRET.encode()
+    begin_day(bench, plan(slots=[machine("idle")]))
+    paid = plan(version=9, slots=[slot(m3=500.0, paid=True)], mill=8.0)
+    good = sign_plan(key, paid)
+    wrong = [paid, {**good, "mac": "0" * 64}, {**good, "mac": 5}, {**good, "version": 10}, {**good, "budget_remaining_m3": 9999},
+             {**good, "load_kwh": {"mill": 80.0}}, {**good, "slots": [{**good["slots"][0], "m3": 900.0}]},
+             {**sign_plan(key, plan(version=9, slots=[slot(m3=500.0)], mill=8.0)), "slots": good["slots"]}, sign_plan(b"other", paid)]
+    others = [("pump_id", sign_plan(key, {**paid, "pump_id": "P2"})), ("version", sign_plan(key, plan(version=0)))]
+    for why, p in [("signature", p) for p in wrong] + others:
+        n = bench.count("plan_refused")
+        bench.send("plan", p)
+        bench.wait(lambda n=n: bench.count("plan_refused") > n, 10, "plan_refused")
+        assert bench.events("plan_refused")[-1]["why"] == why
+    time.sleep(simulated(3))
+    assert not running(bench) and bench.count("plan_accepted") == 1
+
+    # numbers of every kind: Python and the board have to make the same text from them
+    rnd = random.Random(7)
+    for version in range(20, 40):
+        slots = [slot(f"BK-{rnd.randrange(10**6)}", rnd.choice([rnd.uniform(0, 60), round(rnd.uniform(0, 60), 1), 10.25, 0.0005, 12, 1e-9]),
+                      rnd.random() < 0.5, start=T0 + timedelta(hours=8, minutes=30 * k)) for k in range(6)]
+        accept(bench, plan(version, rnd.uniform(0, 20_000), slots, mill=rnd.uniform(0, 20), chaff=rnd.random(), battery=3))
+
+    accept(bench, plan(version=50, slots=[slot(m3=10.25)]))
+    bench.ask("unlocked", type="unlock", booking_id="B1", code=unlock_code(key, "P1", "B1", 10.25, 0))
+    bench.wait(lambda: running(bench), 20, "the farmer's water")
+    bench.cmd(type="stop")
+    bench.wait(lambda: not running(bench) and bench.telemetry()[-1]["held"], 10, "a stop needs no signature")
+    right = sign_command(key, "P1", "reset_fault", bench.telemetry()[-1]["stop_n"])
+    commands = [({"type": "reset_fault"}, "signature"), ({**right, "stop_n": right["stop_n"] + 1}, "signature"),
+                (sign_command(b"other", "P1", "reset_fault", right["stop_n"]), "signature"),
+                (sign_command(key, "P1", "reset_fault", right["stop_n"] - 1), "old"),
+                ({"type": "time", "local_epoch": 1733824800}, "signature"), (sign_command(key, "P1", "time", 1733800000), "old")]
+    for msg, why in commands:
+        bench.ask("command_refused", **msg)
+        assert bench.events("command_refused")[-1]["why"] == why, msg
+    assert bench.telemetry()[-1]["held"] and not running(bench)
+    bench.ask("acknowledged", **right)
+    bench.ask("command_refused", **right)
+    bench.cmd(type="stop")
+    bench.wait(lambda: bench.count("stopped") == 2, 10, "stopped again")
+    bench.power_cut()  # the count is in flash
+    bench.power_on()
+    bench.ask("command_refused", **right)
+    assert bench.events("command_refused")[-1]["why"] == "old" and bench.count("acknowledged") == 1
+
+    py = PythonEdge(plan(slots=[slot()]))
+    py.ec.receive_plan(paid)
+    py.ec.command({"type": "reset_fault"}, py.t)
+    for kind in ("plan_refused", "command_refused"):
+        assert set(bench.events(kind)[0]) - {"ts"} == set(py.events(kind)[0]) - {"ts"}
+    record("Plans, resets and the time are taken only with the right signature, for this pump and not an old one again; a stop needs none",
+           refused=len(wrong) + len(others) + len(commands) + 2, signed_plans_accepted=bench.count("plan_accepted"))
 
 
 def test_bad_messages_change_nothing_and_never_restart_the_board(bench):

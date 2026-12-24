@@ -30,6 +30,14 @@ def season_of(d: date) -> str:
     return "kharif"
 
 
+def season_start(d: date) -> date:
+    """The first day of the season that `d` is in."""
+    s = season_of(d)
+    if s == "rabi":
+        return date(d.year if d.month >= 11 else d.year - 1, 11, 1)
+    return date(d.year, 3 if s == "zaid" else 7, 1)
+
+
 @dataclass
 class Alert:
     day: date
@@ -51,7 +59,7 @@ class WaterBudget:
     @classmethod
     def for_cluster(cls, command_area_ha: float | None = None, category: str | None = None,
                     depth_mm: float | None = None) -> WaterBudget:
-        area = command_area_ha if command_area_ha is not None else C.get("command_area_acres") * 0.404686
+        area = command_area_ha if command_area_ha is not None else C.get("command_area_ha")
         depth = depth_mm if depth_mm is not None else C.get("seasonal_budget_mm")
         cat = category or C.get("samastipur_block_category")
         return cls(annual_m3=depth * area * 10.0 * CATEGORY_FACTOR[cat])

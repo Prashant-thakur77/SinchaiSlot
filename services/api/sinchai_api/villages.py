@@ -1,13 +1,14 @@
 """A private village for every visitor of the hosted demo.
 
-Everyone used to share one simulated day: one visitor's "Jump to 13:45" moved the clock under everybody else. Now a
+Everyone used to share one simulated day: one visitor moving the clock moved it under everybody else. Now a
 visitor's requests carry a village code (cookie, `X-Village` header or `?village=`), and the first one opens a copy
 of the seeded village: its own SQLite file, clock, pump, plan, receipts and agent sessions. Two devices that carry
 the same code share a village, which is how a phone joins the screen on the wall.
 
 Requests with no code (curl, the MCP server, scripts, tests) use the base village, as before. Private villages are
-disposable: when MAX_VILLAGES is reached, the one nobody has used for longest makes room. A village that is answering
-a request right now is never dropped; if all of them are, the newcomer is asked to try again.
+disposable: when MAX_VILLAGES is reached, the one nobody has used for longest makes room, but one address that opens
+many loses its own first. A village that is answering a request right now is never dropped; if all of them are, the
+newcomer is asked to try again.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ import time
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from http.cookies import SimpleCookie
 from pathlib import Path
@@ -31,7 +33,7 @@ from weakref import WeakValueDictionary
 from sqlalchemy import create_engine, event, insert, select
 from sqlalchemy.orm import sessionmaker
 
-from . import db
+from . import db, resume
 from .guard import Busy, trim
 from .settings import settings
 
@@ -41,6 +43,7 @@ if TYPE_CHECKING:
 log = logging.getLogger("sinchai.villages")
 CODE = re.compile(r"^[a-z0-9]{6,12}\Z")
 CLOSED = "village_closed"  # last event of a stream
+IN_USE_S = 30 * 60  # a village used this recently is given up last
 KEEP_OFFERS = 30  # price offers held per village; each one holds a whole plan
 SKIP_TABLES = {"telemetry", "agent_runs", "tool_calls"}  # other people's typing and the live edge's log stay out
 
@@ -53,11 +56,13 @@ class Village:
     make_session: Any
     state: VillageState | None = None
     phones: Any = None  # this village's phone simulators (main.py)
+    who: str = ""  # the address that opened it
     opened: float = field(default_factory=time.time)
     used: float = field(default_factory=time.monotonic)
 
 
 _open: dict[str, Village] = {}
+_who: ContextVar[str] = ContextVar("who", default="")  # the address of the request that is being answered
 _lock = threading.RLock()
 _active: Counter[str] = Counter()  # requests being answered, by village code
 _clocks: WeakValueDictionary[str | None, Any] = WeakValueDictionary()
@@ -95,7 +100,7 @@ def prepare() -> None:
             for t in db.Base.metadata.sorted_tables:
                 if t.name in SKIP_TABLES:
                     continue
-                rows = [dict(r) for r in src.execute(select(t)).mappings()]
+                rows = [dict(r) for r in src.execute(select(t)).mappings() if r.get("key") not in (resume.CLOCK, resume.ROWS)]
                 for i in range(0, len(rows), 500):
                     dst.execute(insert(t), rows[i:i + 500])
         eng.dispose()
@@ -163,18 +168,22 @@ def get(code: str) -> Village:
 def _create(code: str) -> Village:
     from . import state
 
+    who = _who.get()
+
     if _dir is None or _template is None:
         raise Busy("the demo is starting; please try again in a moment")
     while len(_open) >= settings().max_villages:
         idle = [x for x in _open.values() if not _active[x.code]]
         if not idle:
             raise Busy("too many people are using the demo right now; please try again in a moment")
-        close(min(idle, key=lambda x: x.used).code)
+        # Somebody who opens many villages loses their own first, never one that another visitor used a moment ago.
+        now = time.monotonic()
+        close(min(idle, key=lambda x: (x.who != who and now - x.used < IN_USE_S, x.used)).code)
     path = _dir / f"{code}-{time.time_ns()}.db"
     try:
         shutil.copyfile(_template, path)
         eng = _engine(path)
-        v = _open[code] = Village(code, path, eng, sessionmaker(bind=eng, expire_on_commit=False))
+        v = _open[code] = Village(code, path, eng, sessionmaker(bind=eng, expire_on_commit=False), who=who)
         with _as(code):
             v.state = state.build_state(from_initial=True)
     except BaseException as e:  # never leave half a village behind: the next request starts clean
@@ -285,10 +294,13 @@ class VillageMiddleware:
         counted = code is not None and scope["path"] != "/api/events"  # an open screen alone does not hold a village
         if counted:
             _active[code] += 1
+        who = _who.set((scope.get("client") or ("",))[0]) if code is not None else None
         try:
             with _as(code):
                 await self.app(scope, receive, send)
         finally:
+            if who is not None:
+                _who.reset(who)
             if counted:
                 _active[code] -= 1
                 if _active[code] <= 0:

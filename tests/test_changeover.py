@@ -9,6 +9,7 @@ from sinchai_devices.altivar_model import AltivarModel
 from sinchai_devices.changeover import LOADS, Changeover, SimContactors, changeovers
 from sinchai_devices.edge_kit import CAPABILITIES, EdgeKitAdapter, SimThirdPartyController
 from sinchai_edge.controller import EdgeController, MemoryUplink, unlock_code
+from sinchai_edge.signing import sign_plan
 
 
 def running_drive(pv=4.5):
@@ -118,8 +119,8 @@ def test_edge_kit_runs_a_paid_booking_on_another_controller():
     a, ctl, clk = kit()
     secret = b"s"
     ec = EdgeController("P9", a, secret, MemoryUplink())
-    ec.receive_plan({"pump_id": "P9", "version": 1, "budget_remaining_m3": 100, "slots": [
-        {"start": "2024-12-10T10:00", "end": "2024-12-10T11:00", "kind": "water", "booking_id": "B1", "m3": 8.0}]})
+    ec.receive_plan(sign_plan(secret, {"pump_id": "P9", "version": 1, "budget_remaining_m3": 100, "slots": [
+        {"start": "2024-12-10T10:00", "end": "2024-12-10T11:00", "kind": "water", "booking_id": "B1", "m3": 8.0}]}))
     assert ec.enter_code("B1", unlock_code(secret, "P9", "B1", 8.0, 0))
     for _ in range(360):
         clk["t"] += timedelta(seconds=10)

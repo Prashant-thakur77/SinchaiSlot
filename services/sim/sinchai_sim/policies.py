@@ -14,11 +14,20 @@ Ablations
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
+from sinchai_planner import nowcast
 from sinchai_planner.optimizer import Loads, PlanInput, Request, Scenario, solve
-from sinchai_planner.promise import Field, promises
+from sinchai_planner.promise import SURE, Field, promises
 
 from .engine import SLOT_HOURS, DayInputs, Policy, State
+
+
+def day_water_m3(pump, pv_kw: np.ndarray, slots: list[int]) -> float:
+    """Water this sun could lift in the hours somebody is at the pump, m3."""
+    flow = pump.flow_for_power(np.minimum(pv_kw, pump.rated_kw))
+    return float(sum(flow[t] for t in slots))
 
 
 def _fifo(st: State, owner_first: bool = False) -> list[str]:
@@ -49,6 +58,21 @@ class Chakhaji(Policy):
             return "idle", []
         q = _fifo(st, owner_first=True)
         return ("water", q) if q else ("idle", [])
+
+
+class ChakhajiPlusLoads(Chakhaji):
+    """The owner sells water by the hour as today, and runs the same mill and cutter when nobody asks for water."""
+
+    name = "B_plus_loads"
+    loads = frozenset({"mill", "chaff", "battery"})
+
+    def slot_plan(self, st, di, t):
+        action, q = super().slot_plan(st, di, t)
+        if action == "water" and di.pv[t] > st.pump.p_cutoff_kw:
+            return action, q
+        if t not in st.cfg.operator_slots:
+            return "idle", []
+        return ("mill", []) if st.mill_queue else ("chaff", []) if st.chaff_left_h > 0 else ("idle", [])
 
 
 class MeteredQueue(Policy):
@@ -85,14 +109,12 @@ class SinchaiSlot(Policy):
     loads = frozenset({"mill", "chaff", "battery"})
     tariff_attr = "tariff_d"
     forecast = "model"  # "model" | "persistence" | "oracle" | "noisy"
-    replan_threshold = 0.35
-    max_replans = 3
     # sure: the share of the expected water that is promised; None promises everybody everything (the ablation).
     # finish_first: a promised field that has been started gets the pump until it is full, whatever the plan says next.
     # Both were chosen on 2022-23 weather (sinchai_sim.tuning), not on the years that are compared.
 
     def __init__(self, forecast: str | None = None, noise_sd: float = 0.35, seed: int = 0,
-                 loads: frozenset[str] | None = None, sure: float | None = 0.8, finish_first: bool = True):
+                 loads: frozenset[str] | None = None, sure: float | None = SURE, finish_first: bool = True):
         if loads is not None:
             self.loads = loads
         self.sure = sure
@@ -190,8 +212,7 @@ class SinchaiSlot(Policy):
     @staticmethod
     def _water(st: State, pv_kw: np.ndarray) -> float:
         """What the pump can lift in the working hours of a day with this sun, m3."""
-        flow = st.pump.flow_for_power(np.minimum(pv_kw, st.pump.rated_kw))
-        return float(sum(flow[t] for t in st.cfg.operator_slots))
+        return day_water_m3(st.pump, pv_kw, st.cfg.operator_slots)
 
     def _promise(self, st, di) -> None:
         """Say yes only to fields that can be finished in time. The owner's own field always gets a yes."""
@@ -210,7 +231,8 @@ class SinchaiSlot(Policy):
         self.promised = promises(
             [Field(p.req.id, p.remaining, max((p.req.deadline - di.day).days, 0),
                    promised=p.req.owner or p.req.id in self.promised, left_out_before=p.req.household in self.left_out)
-             for p in st.pending.values() if p.remaining > 1e-6], [self.sure * today, self.sure * later])
+             for p in st.pending.values() if p.remaining > 1e-6], [self.sure * today, self.sure * later],
+            st.budget.remaining(di.day) if st.budget is not None else math.inf)
         st.promised |= self.promised
 
     def slot_plan(self, st, di, t):
@@ -231,22 +253,15 @@ class SinchaiSlot(Policy):
         return a, []
 
     def after_slot(self, st, di, t):
-        """Nowcast check: if this hour's sun departed from P50, rescale the rest of the day and re-plan."""
-        if self.forecast == "oracle" or t + 1 >= len(SLOT_HOURS) or self.replans_today >= self.max_replans:
+        """When this hour's sun left the forecast, expect less (or more) of the next hours and plan again."""
+        if self.forecast == "oracle" or t + 1 >= len(SLOT_HOURS) or self.replans_today >= nowcast.MOST_A_DAY:
             return
-        p50 = next((s for s in self.scen if s.name == "P50"), self.scen[0]).pv_kw
-        f, a = float(p50[t]), float(di.pv[t])
-        if f < 0.5 and a < 0.5:
+        expected = float(next((s for s in self.scen if s.name == "P50"), self.scen[0]).pv_kw[t])
+        measured = float(di.pv[t])
+        if not nowcast.left_forecast(measured, expected):
             return
-        ratio = (a + 0.1) / (f + 0.1)
-        if abs(ratio - 1) <= self.replan_threshold:
-            return
-        # Blend the observed ratio into the next hours, fading back to the forecast.
-        w = np.zeros(len(SLOT_HOURS))
-        for k in range(t + 1, len(SLOT_HOURS)):
-            w[k] = 0.6 ** (k - t)
-        mult = 1 + (np.clip(ratio, 0.1, 3.0) - 1) * w
-        self.scen = [Scenario(s.name, s.prob, np.minimum(s.pv_kw * mult, st.cfg.pv_kwp)) for s in self.scen]
+        r = nowcast.ratio(measured, expected)
+        self.scen = [Scenario(s.name, s.prob, nowcast.scaled(s.pv_kw, t, r, 1.0, st.cfg.pv_kwp)) for s in self.scen]
         frozen_next = {}
         if t + 1 < len(SLOT_HOURS):
             nxt = self.plan_actions.get(t + 1)

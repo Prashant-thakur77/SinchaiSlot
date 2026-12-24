@@ -96,7 +96,8 @@ class State:
     chaff_left_h: float = 0.0
     battery_left_kwh: float = 0.0
     daily: list[dict] = field(default_factory=list)
-    slot_log: list[dict] = field(default_factory=list)
+    slot_log: list[dict] = field(default_factory=list)  # water: who, how much, and which part of the hour
+    machine_log: list[dict] = field(default_factory=list)  # the same for the mill, the cutter and the battery charger
     replans: int = 0
     solve_times: list[float] = field(default_factory=list)
     lost_mill_kg: float = 0.0
@@ -176,8 +177,9 @@ def _serve_water(st: State, pol: Policy, di: DayInputs, t: int, order: list[str]
         acc["water_m3"] += pumped
         acc["useful_m3"] += useful
         acc["pump_kwh"] += p_pump * used_time
+        st.slot_log.append({"day": di.day, "slot": t, "req": rid, "m3": pumped, "kwh": p_pump * used_time,
+                            "at": 1.0 - time_left, "h": used_time})
         time_left -= used_time
-        st.slot_log.append({"day": di.day, "slot": t, "req": rid, "m3": pumped, "kwh": p_pump * used_time})
         if pdg.remaining <= 1e-6:
             pdg.finished = di.day
             st.done.append(st.pending.pop(rid))
@@ -200,6 +202,7 @@ def _run_mill(st: State, pv_kw: float, frac: float, acc: dict) -> float:
         left -= take
     st.mill_queue = [i for i in st.mill_queue if i[0] > 1e-9]
     acc["mill_kwh"] += e
+    acc["mill_h"] += e / min(pv_kw, st.cfg.mill_max_kw)
     acc["mill_kg"] += kg
     return e
 
@@ -214,11 +217,12 @@ def _run_chaff(st: State, pv_kw: float, frac: float, acc: dict) -> float:
     return st.cfg.chaff_kw * h
 
 
-def _charge(st: State, kwh_avail: float, acc: dict) -> None:
-    e = min(kwh_avail, st.cfg.battery_max_kw, st.battery_left_kwh)
+def _charge(st: State, kwh_avail: float, acc: dict) -> float:
+    e = max(min(kwh_avail, st.cfg.battery_max_kw, st.battery_left_kwh), 0.0)
     if e > 0:
         st.battery_left_kwh -= e
         acc["battery_kwh"] += e
+    return e
 
 
 def run_day(st: State, pol: Policy, di: DayInputs, new_reqs: list[IrrRequest], down: bool = False) -> dict:
@@ -254,13 +258,21 @@ def run_day(st: State, pol: Policy, di: DayInputs, new_reqs: list[IrrRequest], d
             busy = _serve_water(st, pol, di, t, order, acc)
             used = min(pv, st.pump.rated_kw) * busy
         free = 1.0 - busy
+
+        def ran(kind: str, kwh: float, at: float, h: float, t: int = t) -> float:
+            if kwh > 0:
+                st.machine_log.append({"day": di.day, "slot": t, "kind": kind, "kwh": kwh, "at": at, "h": h})
+            return kwh
+
         if action == "mill" or (action == "water" and "mill" in pol.loads and free > 0):
             # A booking that finishes mid-hour hands the rest of the hour to the mill.
-            used += _run_mill(st, pv, free, acc)
+            e = _run_mill(st, pv, free, acc)
+            used += ran("mill", e, busy, e / max(min(pv, cfg.mill_max_kw), 1e-9))
         elif action == "chaff":
-            used += _run_chaff(st, pv, free, acc)
+            e = _run_chaff(st, pv, free, acc)
+            used += ran("chaff", e, busy, e / cfg.chaff_kw)
         if "battery" in pol.loads:
-            _charge(st, max(pv - used, 0.0), acc)
+            ran("battery", _charge(st, max(pv - used, 0.0), acc), 0.0, 1.0)
         pol.after_slot(st, di, t)
 
     # Deadlines: unmet need is bought from a diesel seller.

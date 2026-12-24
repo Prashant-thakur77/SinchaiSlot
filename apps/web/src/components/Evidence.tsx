@@ -1,30 +1,42 @@
 import { fmt, type Canon } from "@/lib/api";
 import type { Proof } from "@/lib/types";
 
+type Row = { label: string; note: string };
+type Cells = Record<string, { value: number; text: string }>;
+
 /** The one table every page shows: the same pump, run three ways. */
 export function CompareTable({ canon, big = false }: { canon: Canon; big?: boolean }) {
-  const ways = ["A", "B", "D"] as const;
+  return <WaysTable ways={canon.ways} order={["A", "B", "D"]} rows={canon.compare} caption="One pump in one year, run in three ways" big={big} id="compare" />;
+}
+
+/** The harder question: give every way of selling the same pump, mill and cutter. What is left is the way of selling. */
+export function SameMachines({ canon }: { canon: Canon }) {
+  const { ways, rows } = canon.same_machines;
+  return <WaysTable ways={ways} order={["B+loads", "C+loads", "D"]} rows={rows} caption="The same pump, mill and cutter, sold in three ways" id="same-machines" />;
+}
+
+function WaysTable({ ways, order, rows, caption, id, big = false }: { ways: Record<string, string>; order: string[]; rows: Row[]; caption: string; id: string; big?: boolean }) {
   const row = "grid grid-cols-3 md:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]";
   return (
-    <table className="block w-full" role="table" data-testid="compare">
-      <caption className="sr-only">One pump in one year, run in three ways</caption>
+    <table className="block w-full" role="table" data-testid={id}>
+      <caption className="sr-only">{caption}</caption>
       <thead className="block" role="rowgroup">
         <tr className={`${row} text-[13px] leading-tight md:text-[15px]`} role="row">
           <td className="hidden md:block" role="cell" />
-          {ways.map((w) => (
-            <th key={w} role="columnheader" scope="col" className={`px-2 py-3 text-left align-bottom font-semibold md:px-4 ${w === "D" ? "rounded-t-[14px] bg-sun/35 text-ink" : "text-fog"}`}>{canon.ways[w]}</th>
+          {order.map((w) => (
+            <th key={w} role="columnheader" scope="col" className={`px-2 py-3 text-left align-bottom font-semibold md:px-4 ${w === "D" ? "rounded-t-[14px] bg-sun/35 text-ink" : "text-fog"}`}>{ways[w]}</th>
           ))}
         </tr>
       </thead>
       <tbody className="block" role="rowgroup">
-        {canon.compare.map((r, i) => (
+        {rows.map((r, i) => (
           <tr key={r.label} className={`${row} items-stretch border-t border-soil`} role="row">
             <th role="rowheader" scope="row" className="col-span-3 pt-3 text-left font-normal md:col-span-1 md:py-4 md:pr-4">
               <span className={`block font-semibold leading-snug ${big ? "text-[17px] md:text-[19px]" : "text-[16px]"}`}>{r.label}</span>
               <span className="mt-0.5 block text-[13px] leading-snug text-mist">{r.note}</span>
             </th>
-            {ways.map((w) => (
-              <td key={w} role="cell" className={`num flex items-center px-2 py-2.5 md:px-4 ${big ? "text-[20px] md:text-[30px]" : "text-[18px] md:text-[22px]"} ${w === "D" ? `bg-sun/20 font-semibold text-ink md:bg-sun/35 ${i === canon.compare.length - 1 ? "rounded-b-[14px]" : ""}` : "text-mist"}`}>{r[w].text}</td>
+            {order.map((w) => (
+              <td key={w} role="cell" className={`num flex items-center px-2 py-2.5 md:px-4 ${big ? "text-[20px] md:text-[30px]" : "text-[18px] md:text-[22px]"} ${w === "D" ? `bg-sun/20 font-semibold text-ink md:bg-sun/35 ${i === rows.length - 1 ? "rounded-b-[14px]" : ""}` : "text-mist"}`}>{(r as unknown as Cells)[w].text}</td>
             ))}
           </tr>
         ))}
@@ -51,7 +63,7 @@ export function RealPumps({ p }: { p: Proof }) {
         ))}
       </ul>
       <figcaption className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[14px] text-fog">
-        <span><span className="mr-2 inline-block h-3 w-3 rounded-sm bg-leaf-deep align-[-1px]" aria-hidden />hours sold, from the seller&apos;s log, April 2017 to March 2018</span>
+        <span><span className="mr-2 inline-block h-3 w-3 rounded-sm bg-leaf-deep align-[-1px]" aria-hidden />hours sold, from the seller&apos;s log, 2017-18</span>
         <span><span className="mr-2 inline-block h-3 w-3 rounded-sm bg-sun align-[-1px]" aria-hidden />hours sold, our simulation on the same sun and rain</span>
       </figcaption>
     </figure>
@@ -91,28 +103,32 @@ export function Served({ p, rows }: { p: Proof; rows: [string, string][] }) {
   );
 }
 
-/** One assumption changed at a time: what the owner keeps, and how many fields are finished. */
+const WORST = 8;
+/** One assumption changed at a time: what the owner keeps, and how many fields are finished. The worst first. */
 export function WhatIf({ p }: { p: Proof }) {
   const base = p.headline.owner_cash_D;
   const rows = [...p.what_if].sort((a, b) => a.owner_cash_rs - b.owner_cash_rs);
   const max = Math.max(base, ...rows.map((r) => r.owner_cash_rs)) * 1.02;
   const rs = (v: number) => `₹${fmt.n(Math.round(v / 1000) * 1000)}`;
+  const show = (r: (typeof rows)[number]) => (
+    <li key={r.group + r.point} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-t border-soil py-2.5 md:grid-cols-[minmax(0,290px)_minmax(0,1fr)_80px_110px]">
+      <span className="text-[14px] leading-snug"><b className="font-semibold">{r.group}:</b> <span className="text-fog">{r.point}</span></span>
+      <span className="relative order-3 col-span-2 h-4 rounded-sm bg-night-3/70 md:order-none md:col-span-1" aria-hidden>
+        <span className="absolute inset-y-0 left-0 rounded-sm" style={{ width: `${Math.max(0, r.owner_cash_rs / max) * 100}%`, background: r.owner_cash_rs < base ? "var(--rose)" : "var(--leaf)" }} />
+        <span className="absolute inset-y-[-4px] w-[2px] bg-ink" style={{ left: `${(base / max) * 100}%` }} />
+      </span>
+      <span className="num text-right text-[15px] font-medium">{rs(r.owner_cash_rs)}</span>
+      <span className="num hidden text-right text-[13px] text-mist md:block">{r.full_service_share === undefined ? "" : `${fmt.pct(r.full_service_share)} finished`}</span>
+    </li>
+  );
   return (
     <div>
       <p className="mb-3 text-[15px] text-fog">The dark line is the published case: the owner keeps about {rs(base)} a year and {fmt.pct(p.headline.finished_D)} of fields are finished.</p>
-      <ul className="flex flex-col" role="list">
-        {rows.map((r) => (
-          <li key={r.group + r.point} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-t border-soil py-2.5 md:grid-cols-[minmax(0,290px)_minmax(0,1fr)_80px_110px]">
-            <span className="text-[14px] leading-snug"><b className="font-semibold">{r.group}:</b> <span className="text-fog">{r.point}</span></span>
-            <span className="relative order-3 col-span-2 h-4 rounded-sm bg-night-3/70 md:order-none md:col-span-1" aria-hidden>
-              <span className="absolute inset-y-0 left-0 rounded-sm" style={{ width: `${Math.max(0, r.owner_cash_rs / max) * 100}%`, background: r.owner_cash_rs < base ? "var(--rose)" : "var(--leaf)" }} />
-              <span className="absolute inset-y-[-4px] w-[2px] bg-ink" style={{ left: `${(base / max) * 100}%` }} />
-            </span>
-            <span className="num text-right text-[15px] font-medium">{rs(r.owner_cash_rs)}</span>
-            <span className="num hidden text-right text-[13px] text-mist md:block">{r.full_service_share === undefined ? "" : `${fmt.pct(r.full_service_share)} finished`}</span>
-          </li>
-        ))}
-      </ul>
+      <ul className="flex flex-col" role="list">{rows.slice(0, WORST).map(show)}</ul>
+      <details className="border-t border-soil">
+        <summary className="flex min-h-12 cursor-pointer items-center text-[15px] text-fog underline underline-offset-4">The other {rows.length - WORST}, up to the best case</summary>
+        <ul className="flex flex-col" role="list">{rows.slice(WORST).map(show)}</ul>
+      </details>
     </div>
   );
 }

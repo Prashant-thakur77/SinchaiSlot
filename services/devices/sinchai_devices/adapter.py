@@ -42,8 +42,16 @@ class DriveTelemetry(BaseModel):
     fault_name: str | None
     source: str
 
+    @property
+    def sto(self) -> bool:
+        """The emergency stop is pressed: it cuts the motor's torque by wire (Safe Torque Off)."""
+        return self.hmis == M.HMIS["STO"]
+
 
 class DriveAdapter(Protocol):
+    """Every method raises OSError (TimeoutError is one) when the drive does not answer."""
+
+    def commission(self) -> None: ...
     def read_telemetry(self) -> DriveTelemetry: ...
     def start(self, freq_ref_hz: float = 50.0) -> None: ...
     def stop(self) -> None: ...
@@ -74,7 +82,9 @@ def _decode(regs: dict[int, int], motor_kw: tuple[float, ...], source: str) -> D
     aph_scale = {0: 0.001, 1: 1.0, 2: 1000.0}.get(unt & 0b11, 1.0)
     rth_scale = {0: 1 / 3600, 1: 1 / 60, 2: 1.0}.get((unt >> 4) & 0b11, 1.0)
     lft = regs.get(A("LFT"), 0)
-    f = M.fault_by_lft(lft)
+    # The status word says that there is a fault; LFT only names the last one, and not every number is in our list.
+    faulty = bool(eta & M.ETA_FAULT_BIT)
+    f = M.fault_by_lft(lft) if faulty else None
     opr = regs.get(A("OPR"), 0)
     opr = opr - 0x10000 if opr & 0x8000 else opr
     return DriveTelemetry(
@@ -84,7 +94,8 @@ def _decode(regs: dict[int, int], motor_kw: tuple[float, ...], source: str) -> D
         current_a=regs.get(A("LCR"), 0) / 10.0, power_pct=float(opr), power_kw=round(opr / 100 * rated_kw, 3),
         motor_v=float(regs.get(A("UOP"), 0)), thermal_pct=float(regs.get(A("THD"), 0)),
         energy_kwh=regs.get(A("APH"), 0) * aph_scale, run_hours=regs.get(A("RTH"), 0) * rth_scale,
-        fault=f.mnemonic if f else None, fault_lft=lft, fault_name=f.name if f else None, source=source,
+        fault=f.mnemonic if f else f"LFT {lft}" if faulty else None, fault_lft=lft,
+        fault_name=f.name if f else "Fault not in our list" if faulty else None, source=source,
     )
 
 
@@ -105,6 +116,11 @@ class InProcessAltivar:
 
     def _w(self, mn: str, v: int) -> None:
         self.model.write(M.addr(mn), v | self.cfg_bits if mn == "CMD" else v)
+
+    def commission(self) -> None:
+        if self.model.state != "operation_enabled":
+            self._w("TTO", COMM_TIMEOUT_DS)
+            self._w("SLL", M.SLL_PER_STT)
 
     def start(self, freq_ref_hz: float = 50.0) -> None:
         self._w("CMD", M.CMD_SHUTDOWN)
@@ -143,30 +159,43 @@ class AltivarModbusAdapter:
     def __init__(self, host: str | None = None, port: int = 502, unit: int = 1, rated_kw: float = 3.7,
                  serial_port: str | None = None, baudrate: int = 19200, timeout_s: float = 2.0):
         from pymodbus.client import ModbusSerialClient, ModbusTcpClient
+        from pymodbus.exceptions import ModbusException
 
+        self.no_answer = ModbusException
         self.unit = unit
         self.motor_kw = (rated_kw, *MOTOR_KW[1:])
         self.cfg_bits = 0
         if serial_port:
             self.client = ModbusSerialClient(port=serial_port, baudrate=baudrate, parity="E", stopbits=1,
-                                             bytesize=8, timeout=timeout_s)
+                                             bytesize=8, timeout=timeout_s, retries=0)
             self.source = f"Altivar RTU {serial_port}"
         else:
-            self.client = ModbusTcpClient(host or "127.0.0.1", port=port, timeout=timeout_s)
+            # No retries in the library: the controller asks again at its next step, and has to notice silence in time.
+            self.client = ModbusTcpClient(host or "127.0.0.1", port=port, timeout=timeout_s, retries=0)
             self.source = f"Altivar TCP {host}:{port}"
         if not self.client.connect():
             raise ConnectionError(f"cannot connect to drive ({self.source})")
 
     def _read(self, address: int, count: int) -> list[int]:
-        rr = self.client.read_holding_registers(address, count=count, device_id=self.unit)
+        try:
+            rr = self.client.read_holding_registers(address, count=count, device_id=self.unit)
+        except self.no_answer as e:
+            raise OSError(f"Modbus read {address} x{count}: {e}") from e
         if rr.isError():
             raise OSError(f"Modbus read {address} x{count} failed: {rr}")
         return list(rr.registers)
 
+    def read_register(self, address: int) -> int:
+        """One register of whatever else is on this cable; OSError when it does not answer."""
+        return self._read(address, 1)[0]
+
     def _write(self, mn: str, value: int) -> None:
         if mn == "CMD":
             value |= self.cfg_bits  # configuration-select bits are live inputs: keep them on every command
-        rr = self.client.write_register(M.addr(mn), value & 0xFFFF, device_id=self.unit)
+        try:
+            rr = self.client.write_register(M.addr(mn), value & 0xFFFF, device_id=self.unit)
+        except self.no_answer as e:
+            raise OSError(f"Modbus write {mn}: {e}") from e
         if rr.isError():
             raise OSError(f"Modbus write {mn} failed: {rr}")
 
@@ -193,8 +222,9 @@ class AltivarModbusAdapter:
         raise TimeoutError(f"drive did not reach {want}")
 
     def commission(self) -> None:
-        """Settings the drive needs once, while stopped: if this controller goes silent, stop on the ramp without a
-        fault, so a booked slot can resume (factory setting: freewheel to an SLF1 fault that needs a reset)."""
+        """Settings the drive needs while stopped, again after it may have lost its power: if this controller goes silent,
+        stop on the ramp without a fault, so a booked slot can resume (factory setting: freewheel to an SLF1 fault that needs
+        a reset)."""
         if M.decode_state(self._read(M.addr("ETA"), 1)[0]) == "operation_enabled":
             return
         self._write("TTO", COMM_TIMEOUT_DS)

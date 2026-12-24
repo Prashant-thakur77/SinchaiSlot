@@ -1,13 +1,15 @@
 """What the first pump should show in its first season, written down before anybody goes there.
 
 From the same simulated village-years as the proof: 1 March to 31 May, the busiest months for a seller of solar water. For
-each number the low and high tenth of all village-years become the band. A reading outside its band means
-that the simulation is wrong about this village, and the plan says in advance what we do then.
+each number the low and high tenth of all village-years make a first band. It is then made wider for two things the years do not
+hold: in the first season half of the households may not come yet (the same years are run again without them), and amounts are
+off by as much as the simulation was off at the seven real pumps. A reading outside its band means that the simulation is wrong
+about this village, and the plan says in advance what we do then.
 
 The second question is how many pumps it takes to show that planning helps, rather than a good village or a sunny spring.
 Two designs are tried on the simulated pumps, each with an exact permutation test on the share of waterings finished in time:
 half of the pumps planned and half selling by the hour, or every pump changing between the two each fortnight, so that it is
-compared with itself.
+compared with itself. The second design is also tried against a queue that has the same mill and cutter: that is the planning alone.
 
     python -m sinchai_sim.pilot      # writes reports/pilot.json, a few minutes
 """
@@ -30,6 +32,8 @@ OUT = data.REPORTS / "pilot.json"
 START, END = (3, 1), (5, 31)  # month, day
 LABEL = "1 March to 31 May"
 SETTLE_DAYS = 3  # after a pump changes sides, waterings asked for in these days are left out: old habits, half-finished fields
+FIRST_SEASON_WITHOUT = 0.5  # of the households, for the low end: nobody knows how fast a village starts to call
+SHARES = ("finished", "promises_kept")
 SHOWN = {
     "pump_h": "Hours the pump runs", "m3": "Water pumped, m³", "requests": "Waterings asked for by farmers", "finished": "Of these, finished in time with solar water",
     "promises_kept": "Promises kept", "mill_kg": "Flour ground, kg", "chaff_h": "Hours of the chaff cutter", "paid_rs": "Farmers pay for water",
@@ -102,20 +106,32 @@ def chance_with_itself(pairs: list[tuple[dict, dict]], pumps: int, draws: int = 
     return seen / draws
 
 
-def report(rows: list[dict]) -> dict:
-    """`rows` are the main runs of the proof, each with its `season`."""
+def widen(full: dict, slow: dict, error: float) -> dict:
+    """The band of a full village and of one where half the households do not come yet, and the model's own error on amounts."""
+    out = {}
+    for k, b in full.items():
+        off = 0.0 if k in SHARES else error
+        out[k] = {"low": round(min(b["low"], slow[k]["low"]) * (1 - off), 3), "middle": b["middle"],
+                  "high": round(max(b["high"], slow[k]["high"]) * (1 + off), 3)}
+    return out
+
+
+def report(rows: list[dict], slow: list[dict], error: float) -> dict:
+    """`rows` are the main runs of the proof, each with its `season`; `slow` the same years of ours with half of the households."""
     of = lambda key: [r["season"] for r in rows if r["key"] == key and "season" in r]  # noqa: E731
     ours, hourly = of("D"), of("B")
     keys = [*SHOWN, *(f"pump_h_{m}" for m in range(START[0], END[0] + 1))]
     bands = lambda runs: {k: band([r[k] for r in runs if r[k] is not None]) for k in keys if any(r[k] is not None for r in runs)}  # noqa: E731
     f = lambda runs: np.array([r["finished"] for r in runs])  # noqa: E731
     by = {(r["key"], r["seed"], r["year"]): r["season"]["fortnights"] for r in rows if "season" in r}
-    pairs = [(by["D", s, y], by["B", s, y]) for k, s, y in by if k == "D" and ("B", s, y) in by]
+    against = lambda other: [(by["D", s, y], by[other, s, y]) for k, s, y in by if k == "D" and (other, s, y) in by]  # noqa: E731
     return {
         "generated_by": "make pilot (services/sim/sinchai_sim/pilot.py)", "season": LABEL, "village_years": len(ours),
-        "expected": bands(ours), "sold_by_the_hour": bands(hourly),
+        "expected": widen(bands(ours), bands([r["season"] for r in slow]), error), "sold_by_the_hour": bands(hourly),
+        "band_made_wider_by": {"households_that_do_not_come_yet": FIRST_SEASON_WITHOUT, "error_at_the_seven_real_pumps": round(error, 3)},
         "chance_to_see_the_difference": {str(2 * n): round(chance_to_see(f(ours), f(hourly), n), 2) for n in (3, 4, 5, 6, 8, 10)},
-        "chance_when_each_pump_changes_sides": {str(n): round(chance_with_itself(pairs, n), 2) for n in (5, 6, 8, 10, 12)},
+        "chance_when_each_pump_changes_sides": {str(n): round(chance_with_itself(against("B"), n), 2) for n in (5, 6, 8, 10, 12)},
+        "chance_for_the_planning_alone": {str(n): round(chance_with_itself(against("C+loads"), n), 2) for n in (6, 8, 10, 12, 16)},
         "days_left_out_after_a_change": SETTLE_DAYS,
         "test": "one-sided exact permutation test at 5%, on the share of waterings finished in time",
     }
@@ -128,14 +144,17 @@ def main() -> None:
     ap.add_argument("--villages", type=int, default=14)
     ap.add_argument("--workers", type=int, default=max((os.cpu_count() or 2) - 4, 1))
     a = ap.parse_args()
-    tasks = [{"seed": s, "year": y, "policy": k, "season": True} for s in range(a.villages) for y in R.YEARS for k in ("B", "D")]
-    rows = R._pool_map(tasks, a.workers)
+    tasks = [{"seed": s, "year": y, "policy": k, "season": True} for s in range(a.villages) for y in R.YEARS for k in ("B", "C+loads", "D")]
+    slowly = [{**t, "lost": FIRST_SEASON_WITHOUT} for t in tasks if t["policy"] == "D"]
+    done = R._pool_map([*tasks, *slowly], a.workers)
+    rows, slow = done[: len(tasks)], done[len(tasks) :]
     saved = {(r["key"], r["seed"], r["year"]): r for r in json.loads((data.REPORTS / "runs.json").read_text())["rows"][: 14 * len(R.YEARS) * len(R.POLICY_KEYS)]}
     for r in rows:  # the pilot must speak about the very years the proof is made of
         same = saved[(r["key"], r["seed"], r["year"])]
         if abs(same["solar_m3"] - r["solar_m3"]) > 0.5:
             raise SystemExit(f"{r['key']} {r['seed']} {r['year']} differs from reports/runs.json: run `make proof` first")
-    out = report(rows)
+    error = json.loads((data.REPORTS / "proof.json").read_text())["field_check"]["predicted"]["mean_error_per_pump"]
+    out = report(rows, slow, error)
     OUT.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
     print(json.dumps(out, indent=1, ensure_ascii=False))
 

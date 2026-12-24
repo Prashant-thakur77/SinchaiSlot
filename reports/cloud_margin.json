@@ -1,0 +1,18 @@
+{
+ "generated_by": "python -m sinchai_sim.cloud_margin",
+ "years": [
+  2022,
+  2023
+ ],
+ "days_with_a_cloud": 70,
+ "cases": 143,
+ "left_m3": [
+  12,
+  24,
+  36
+ ],
+ "water_ran_past_the_time_told": {
+  "dim forecast": 0.315,
+  "and half an hour more": 0.175
+ }
+}

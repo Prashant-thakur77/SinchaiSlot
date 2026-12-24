@@ -11,7 +11,7 @@ import type { AgentReply } from "@/lib/types";
 
 type Turn = { who: "farmer" | "saathi" | "system"; text: string; en?: string | null; dtmf?: string | null };
 type Ring = { at: string; name: string; text: string; text_en?: string | null; language: string };
-type Booked = { id: string; farmer_id: string; slot_start: string | null; slot_end: string | null; m3: number; price_rs: number; paid: boolean; status: string };
+type Booked = { id: string; farmer_id: string; slot_start: string | null; slot_end: string | null; m3: number; price_rs: number; paid: boolean; status: string; finish_by: string | null };
 type Farmer = { id: string; name: string; tenant: boolean; language: string };
 const LANG: Record<string, string> = { mai: "Maithili", hi: "Hindi", bho: "Bhojpuri", en: "English" };
 
@@ -122,7 +122,7 @@ export default function PhonePage() {
     listen((t) => answer(t), (err) => setHearing(err === "not-allowed" ? "The browser blocked the microphone." : err ? "Did not catch that. Try again or type." : null));
   };
   return (
-    <Shell title="Farmer phone (Saathi)">
+    <Shell title="Farmer phone">
       <div className="mb-4 flex flex-wrap items-center gap-3 text-[13px]">
         <label className="flex items-center gap-2">
           Farmer
@@ -187,8 +187,9 @@ export default function PhonePage() {
             <div className="mt-3 rounded-[16px] border border-soil bg-paper p-3" aria-live="polite">
               <div className="flex items-baseline justify-between gap-2 text-[14px]">
                 <span className="font-semibold">Booking {mine.id}</span>
-                <span className="num text-water-ink">{mine.slot_start ? `${mine.slot_start}–${mine.slot_end}` : "first sun tomorrow"}</span>
+                <span className="num text-water-ink">{mine.slot_start ? `${mine.slot_start}–${mine.slot_end}` : "no time today"}</span>
               </div>
+              {mine.finish_by && <p className="mt-0.5 text-[14px] text-fog">The whole field by {new Date(mine.finish_by).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}.</p>}
               {mine.paid ? (
                 <p className="num mt-1 text-[14px] text-leaf-ink">
                   Paid ₹{mine.price_rs.toFixed(0)}. {codes[mine.id] ? <>Unlock code <b className="text-ink">{codes[mine.id]}</b></> : "The pump runs at this time."}
@@ -274,7 +275,7 @@ export default function PhonePage() {
             </p>
           </Panel>
           <Panel title="Plan-change calls" right={<span className="text-[13px] text-mist">sent when the planner moves a slot</span>}>
-            {allCalls.length === 0 && <p className="text-sm text-mist">None yet. Use “Cloud at 13:45” in the top bar: the cloud moves slots and Saathi calls each affected farmer.</p>}
+            {allCalls.length === 0 && <p className="text-sm text-mist">None yet. Press “Go to the cloud” at the top: times move, and Saathi calls every farmer who has paid.</p>}
             <ul className="deva flex flex-col gap-2 text-[13px]">
               {allCalls.map((c, i) => (
                 <li key={i} className="rounded-md border border-soil p-2.5">

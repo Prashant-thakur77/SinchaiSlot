@@ -47,6 +47,19 @@ def compare_table(canon: dict) -> str:
     return "\n".join(out)
 
 
+def machines_table(canon: dict) -> str:
+    w = canon["same_machines"]["ways"]
+    out = [f"| Same pump, same mill, same cutter | {w['B+loads']} | {w['C+loads']} | **{w['D']}** |", "|---|---|---|---|"]
+    out += [f"| {r['label']}<br><sub>{r['note']}</sub> | {r['B+loads']['text']} | {r['C+loads']['text']} | **{r['D']['text']}** |"
+            for r in canon["same_machines"]["rows"]]
+    return "\n".join(out)
+
+
+def payback_table(canon: dict) -> str:
+    rows = "\n".join(f"| {r['what']} | {inr(round(r['rs'], -3))} | {inr(round(r['cash_rs'], -3))} | {r['years']:.1f} years |" for r in canon["numbers"]["payback"]["rows"])
+    return "| What is bought | Price | Cash a year | Paid back in |\n|---|---|---|---|\n" + rows
+
+
 def pump_table(p: dict) -> str:
     rows = "\n".join(f"| {x['pump']} | {x['logged_h']:,.0f} | {x['simulated_h']:,.0f} | {(x['simulated_h'] / x['logged_h'] - 1) * 100:+.0f}% |"
                      for x in p["field_check"]["pumps"])
@@ -67,6 +80,11 @@ def what_if_table(p: dict) -> str:
     return "\n".join(out)
 
 
+# The rules the README shows first; the others are behind a click.
+FIRST_RULES = ("With the link down", "When the board loses power", "Water, flour mill and chaff cutter", "Mill and cutter start only",
+               "After the emergency stop", "A board that no longer hears", "The water meter decides", "Plans, resets and the time")
+
+
 def render_readme(canon: dict, p: dict, ev: dict, fw: dict) -> str:
     n = canon["numbers"]
     t = lambda k: n[k]["text"]  # noqa: E731
@@ -74,7 +92,9 @@ def render_readme(canon: dict, p: dict, ev: dict, fw: dict) -> str:
     n_assumed = sum(c.kind == "assumption" for c in C.all_constants().values())
     limits = "\n".join(f"- {x}" for x in canon["limits"])
     passed = [f"- {r['rule']}." for r in fw.get("results", []) if r["passed"]]
-    rules = "\n".join(passed[:6]) + f"\n\n<details><summary>All {len(passed)} rules it passed</summary>\n\n" + "\n".join(passed[6:]) + "\n\n</details>"
+    shown = [r for start in FIRST_RULES for r in passed if r.startswith(f"- {start}")]
+    rest = [r for r in passed if r not in shown]
+    rules = "\n".join(shown) + f"\n\n<details><summary>The other {len(rest)} of the {len(passed)} rules it passed</summary>\n\n" + "\n".join(rest) + "\n\n</details>"
     agent = ev.get("agent", {})
     sky = sky_test()
     now = ev.get("consent", {}).get("now", {})
@@ -86,7 +106,7 @@ def render_readme(canon: dict, p: dict, ev: dict, fw: dict) -> str:
 
 SinchaiSlot is ride-sharing for solar pumps: water rides first, and the empty seats go to the flour mill. Neighbours book
 water with a missed call. The planner says yes only to fields the sun can finish. A Schneider Electric Altivar Solar drive runs the
-pump and measures the water. Every run leaves a receipt.
+pump and checks the water meter. Every run leaves a receipt.
 
 | | |
 |---|---|
@@ -96,40 +116,59 @@ pump and measures the water. Every run leaves a receipt.
 | Where we would start | Pusa block, Samastipur district, Bihar |
 | Entry | Schneider Electric Yuva Yodha Energy Tech Hackathon 2026, Challenge 1: Sustainable Agriculture |
 
-![One day at the pump, from the running app: the morning plan, a missed call, the new plan, the drive, the 13:40 cloud, the receipt](docs/img/one-day.gif)
+![One day at the pump, from the running app: the morning plan, a missed call, the new plan, the drive, the cloud, the receipt](docs/img/one-day.gif)
 
 ## The problem
 - {pct(C.get('bihar_farmers_buying_irrigation'))} of Bihar's farmers buy water from somebody else's pump ([survey of 2019]({src('bihar_farmers_buying_irrigation')})).
 - Diesel water cost ₹{C.get('diesel_water_rs_per_hour')} an hour in Chakhaji, Samastipur ([field paper]({src('diesel_water_rs_per_hour')})).
-- Solar pumps given out one to a farmer run {t('hours_today')}. The same pump runs {C.get('shared_pump_hours_low'):,} to
-  {C.get('shared_pump_hours_high'):,} hours when its owner sells water ([India Forum]({src('bihar_owner_pump_hours_low')})).
-- Where owners do sell, they sell by the hour. The farmer pays the same under cloud, for less water: {t('price_hourly_seller')}.
+- Solar pumps given out one to a farmer, small ones of 2 to 3 kW, run {t('hours_today')}. Bigger ones of 5 to 6 HP, whose owners laid pipe
+  and sell water to their neighbours, run {C.get('shared_pump_hours_low'):,} to {C.get('shared_pump_hours_high'):,} hours ([India Forum]({src('bihar_owner_pump_hours_low')})).
+- Those owners mostly sell by the hour. The farmer pays the same under cloud, for less water: {t('price_hourly_seller')}. Nobody says beforehand
+  whether the field will be finished.
 
 ## What changes
 {compare_table(canon)}
 
 The middle of {n['sim_scale']['value']} simulated years for each way of running the pump. The villages are built from the logs of seven
-real pumps in Samastipur, and run on the real weather of {' and '.join(map(str, p['setup']['years']))}. Diesel per pump: {t('diesel_avoided')},
-{n['diesel_avoided']['range_text']}; {t('co2_avoided')}.
+real pumps in Samastipur, and run on the real weather of {' and '.join(map(str, p['setup']['years']))}. Diesel not burned: {t('diesel_avoided')},
+{n['diesel_avoided']['range_text']}, which is {t('co2_avoided')}. Of this, {t('diesel_net')}.
+
+**Is it the planning, or only the mill?** We gave the other sellers the same mill and cutter:
+
+{machines_table(canon)}
+
+An hourly seller with a mill earns the most. With us that money stays with the farmers: {t('family_saves')}, against
+{n['family_saves']['baseline_text']}. And more of them get the water they were promised.
+
+**So this is who we would start with:** pumps that belong to a group (a farmer producer company, a women's group, a state programme), and owners
+whose pump waters only their own land today.
 
 ## How a day works
 1. **Missed call.** The farmer rings and hangs up; it costs nothing. Saathi calls back in Hindi, Maithili, Bhojpuri or English, works out the
-   water the crop needs (FAO-56) and offers a time and a price.
-2. **A promise that can be kept.** The planner offers a time only if the sun can finish the field. {t('promises_kept')}.
-3. **The drive runs and measures.** The Altivar Solar drive starts the pump. Its speed and power give the cubic metres. When a cloud
-   comes the day is planned again, and every farmer whose time moves gets a call.
-4. **Spare sun works.** The same drive switches to the flour mill and the chaff cutter, one motor at a time.
+   water the crop needs (FAO-56) and offers a time and a price for the field, in kattha.
+2. **A promise that can be kept, or a clear no.** A field gets a yes only if the sun can finish it before the crop needs the water, inside the
+   groundwater cap. Everyone else hears no at once, with the price of the nearest diesel pump, and gets a call when a place becomes free.
+   {t('promises_kept')[:1].upper() + t('promises_kept')[1:]}.
+3. **The drive runs, the water is counted.** The Altivar Solar drive starts the pump and a meter on the pipe counts the cubic metres. The
+   drive's speed gives the same figure a second time, and stands in when the meter is silent. When a cloud comes the day is planned again, and every farmer whose time moves gets a call.
+4. **Spare sun works.** The same drive switches to the flour mill, or to the chaff cutter when the sun is too weak for the mill, one motor at a time.
 5. **A receipt for every run.** Water, energy, price and diesel saved, chained so that a changed receipt shows.
 
 ![The software plans, the controller at the pump decides: people, server, and the controller with the Altivar Solar drive](docs/architecture.png)
 
 ## Can you trust the numbers?
-**We tested the simulation on real pumps first.** Seven sellers in one Samastipur village logged their hours from April 2017 to March 2018.
+**We tested the simulation on real pumps first.** Seven sellers in one Samastipur village logged their hours in 2017-18.
 We gave the simulation their land, their buyers and that year's sun and rain. One number was fitted, to the total only.
 
 {pump_table(p)}
 
-Correlation {n['field_check']['value']:.2f}, average error {pct(p['field_check']['predicted']['mean_error_per_pump'])}. A second check was not fitted at all: {t('hours_check')}.
+Correlation {n['field_check']['value']:.2f}, average error {pct(p['field_check']['predicted']['mean_error_per_pump'])}. But {t('land_rule')}. So this
+table shows that the simulation is not far off, and no more. A second check: a pump that waters only its owner's land runs {p['policies']['A']['pump_h']['p50']:.0f} hours in the
+simulation, and {C.get('bihar_owner_pump_hours_low')} to {C.get('bihar_owner_pump_hours_high')} in the published figures, to which nothing was fitted. The real test is the first season, and
+[what it should show](docs/pilot.md) is written down already.
+
+**The app runs the rule we tested.** The yes or no on the phone, the cloud rule and the price come from the code of the comparison. The village in the app
+is smaller than the seven real ones: 50 households at each of three pumps.
 
 **We compared with what people do today,** not with nothing: the owner's land only, and water sold by the hour.
 
@@ -157,17 +196,22 @@ On {sky['days']} days of 2026, none of them used for the fit, the sun gave at le
 | | |
 |---|---|
 | Kit for a pump that already stands there | {t('kit')}, [part by part](docs/schneider/design-pack.md) |
+| Flour mill and chaff cutter | {t('machines')} |
+| Buried pipe to the fields, 300 m | {t('pipe')} |
 | Water | {t('price_solar')}; {t('price_cheaper')}, {n['price_cheaper']['range_text']} |
 | The owner keeps | {t('owner_income')}; {n['owner_income']['baseline_text']} |
-| The kit is paid back in | {t('payback')} |
 | Without a mill or a cutter | {t('without_machines')} |
 | If a group hires an operator | {t('hired_operator')} |
 | Our fee | {t('platform_fee')} |
 
-Farmers save {t('farmers_save')}. {t('break_even').capitalize()}, so an owner who already sells water gains little and the farmers gain most.
+{payback_table(canon)}
+
+These years count every buyer from the first day and no loan. Farmers save {t('farmers_save')}. {t('break_even').capitalize()}, if neither
+has a mill.
 
 ## Water and carbon
-Cheaper water can empty a well, so the cap comes first. {t('groundwater').capitalize()}. Two of the district's 20 blocks are critical and four
+Cheaper water can empty a well, so the cap comes first. {t('groundwater')[:1].upper() + t('groundwater')[1:]}. {n['groundwater']['how'].split('. ')[1]}.
+Two of the district's 20 blocks are critical and four
 semi-critical ([CGWB, 2025]({src('samastipur_stressed_blocks')})); there the cap is cut and the planner refuses bookings above it. No field gets
 more than its crop needs. CO₂ counts only the diesel that was not burned.
 
@@ -175,7 +219,7 @@ more than its crop needs. CO₂ counts only the diesel that was not burned.
 | The drive | What SinchaiSlot does with it |
 |---|---|
 | Finds the best working point of the panels by itself | The pump gives water from early morning, without a battery |
-| Reports speed and power over Modbus | The meter: both give the flow through the pump curve |
+| Reports speed and power over Modbus | A second water meter: both give the flow through the pump curve, which checks the meter on the pipe and stands in for it |
 | Holds settings for several motors | One drive for the pump, the mill and the cutter, changed over at standstill through interlocked contactors |
 | Reports fault codes | The Copilot tells the operator what to check, from the drive's manual |
 | Stops by itself when the controller goes silent | No pump runs away when the network or the board fails |
@@ -243,7 +287,11 @@ copied from `reports/numbers.json` (proof of {canon['proof_generated_at'][:16]})
 | 94% of the sun used | {t('solar_used')}; {n['solar_used']['baseline_text']} |
 | Diesel avoided, one exact figure | {t('diesel_avoided')}, {n['diesel_avoided']['range_text']} |
 | Cap held in 100% of runs against 0% | Drop it. {t('groundwater')} |
-| Owner or FPO income, payback of the ₹6 lakh unit | The owner keeps {t('owner_income')}; the kit is {t('kit')}, paid back in {t('payback')} |
+| ₹3.50 per m³, 42% cheaper than diesel | {t('price_solar')}; {t('price_cheaper')} ({n['price_cheaper']['range_text']}) |
+| Owner or FPO income, payback of the ₹6 lakh unit, or 3.1 years for the kit | The owner keeps {t('owner_income')}. The kit is {t('kit')}, mill and cutter {t('machines')}, pipe {t('pipe')}. {t('payback')} |
+| "The same pump runs 1,000 to 1,500 hours when its owner sells" | Not the same pump: small ones of 2 to 3 kW against 5 to 6 HP pumps with buried pipe |
+| The cloud at 13:40 on 2 March 2024 | The replay is now 24 February 2024, the cloud comes at 11:30 |
+| 154 m³ or half an acre for Ramesh | Six kattha of wheat, ₹284 for the whole field |
 | Income from battery packs | None is counted |
 | Platform share of revenue | {t('platform_fee')} |
 | 10 synthetic villages, 50 households | {t('sim_scale')}; about {p['setup']['households']} buyer households and {p['setup']['area_ha']:.0f} ha in the middle village |
@@ -258,9 +306,10 @@ copied from `reports/numbers.json` (proof of {canon['proof_generated_at'][:16]})
 
 ## What the prototype does, key features built
 - Missed call, callback in Hindi, Maithili, Bhojpuri or English, water sized to the crop, booking only on a clear yes ({t('consent')}).
-- Promises only what the sun can finish: {t('promises_kept')}.
+- Promises only what the sun can finish, and says a clear no to everyone else, with the price of a diesel pump: {t('promises_kept')}. The app and the
+  yearly comparison use the same rule.
 - Plans the day from a solar forecast and plans again when a cloud comes; calls every farmer whose time moves.
-- Runs and meters the pump through the Altivar Solar ATV320 register map; switches one drive between pump, mill and cutter.
+- Runs the pump through the Altivar Solar ATV320 register map and puts the drive's own count of the water beside the meter's on every receipt; switches one drive between pump, mill and cutter.
 - Receipt for every run, chained; accounts in plain questions; groundwater cap for each block.
 - Works through a network cut; controller rules shown on the real firmware:
 {rules}
@@ -290,7 +339,7 @@ copied from `reports/numbers.json` (proof of {canon['proof_generated_at'][:16]})
 - Live {LIVE} · Code {REPO} · Film {FILM} · Deck `submission/deck/deck.pdf` · Screenshots `submission/screenshots.zip`
 
 ## The problem today, with numbers
-- Subsidised solar pumps run {t('hours_today')}; the same pump runs {C.get('shared_pump_hours_low'):,} to {C.get('shared_pump_hours_high'):,} when water is sold: {src('bihar_owner_pump_hours_low')}
+- Subsidised solar pumps run {t('hours_today')}; bigger pumps with buried pipe run {C.get('shared_pump_hours_low'):,} to {C.get('shared_pump_hours_high'):,} when water is sold: {src('bihar_owner_pump_hours_low')}
 - {pct(C.get('bihar_farmers_buying_irrigation'), 1)} of Bihar's farmers buy irrigation (2019 survey): {src('bihar_farmers_buying_irrigation')}
 - Diesel water ₹{C.get('diesel_water_rs_per_hour')} an hour, solar ₹{C.get('solar_water_rs_per_hour')} an hour in Chakhaji: {src('diesel_water_rs_per_hour')}
 - By the hour the farmer pays for clouds: {t('price_hourly_seller')}.
@@ -301,7 +350,9 @@ copied from `reports/numbers.json` (proof of {canon['proof_generated_at'][:16]})
 - Method: {t('sim_scale')}. {t('field_check').capitalize()}.
 - Second check: {t('hours_check')}.
 - {t('diesel_per_ha')}; {t('co2_avoided')}.
+- Same mill and cutter for everybody: {"; ".join(f"{r['label'].lower()} {r['B+loads']['text']} by the hour, {r['C+loads']['text']} per m³ in a queue, {r['D']['text']} with us" for r in canon['same_machines']['rows'])}.
 - Planner alone: {t('planner_vs_queue')}; {t('half_watered')}.
+- {t('diesel_net')}.
 - Forecast: {t('forecast_skill')}.
 - On the real sky of 2026, {sky['days']} days: at least the dim-day water on {pct(sky['at_least_low'])}; the middle figure off by {sky['off_by_m3']:.0f} m³ a day, "same as
   yesterday" by {sky['yesterday_off_by_m3']:.0f} m³. The home page shows today and the last 30 days.
@@ -309,22 +360,24 @@ copied from `reports/numbers.json` (proof of {canon['proof_generated_at'][:16]})
 {limits}
 
 ## Key success metric
-- Per hectare a year, against a pump that waters only its owner's land: {t('diesel_per_ha')}; farmers save {t('farmers_save')}.
+- Farmers' fields finished in time: {t('finished')}.
+- Diesel: {t('diesel_per_ha')}; {t('diesel_net')}. {t('family_saves')}.
 
 ## Cost to build and to scale
 - Build: software only, no hardware bought. [Exact rupees: from the team's bills.]
-- Kit on an existing pump: {t('kit')}. {n['kit']['how']}.
+- Kit on an existing pump: {t('kit')}. {n['kit']['how']}. Mill and cutter {t('machines')}; pipe {t('pipe')}.
 - Running: ₹{C.get('om_fixed_rs_per_year'):,} a year and ₹{C.get('om_rs_per_hour')} an hour of pumping for upkeep; our fee {t('platform_fee')}.
 
 ## Business model
 - Farmers pay {t('price_solar')}. The mill takes ₹{C.get('mill_rs_per_kg'):.0f} a kg, the cutter ₹{C.get('chaff_cutter_rs_per_hour')} an hour.
-- The owner keeps {t('owner_income')} ({n['owner_income']['baseline_text']}). Payback of the kit: {t('payback')}.
+- The owner keeps {t('owner_income')} ({n['owner_income']['baseline_text']}). Payback: {t('payback')}; {n['payback']['together_text']}.
+- First customers: pumps owned by groups, and owners whose pump waters only their own land. An hourly seller with the same mill earns more than with us.
 - {t('break_even').capitalize()}. Without machines: {t('without_machines')}.
 - With a hired operator: {t('hired_operator')}.
 - We earn {t('platform_fee')}. Buyers of the kit: owners of subsidised pumps, FPOs, women's groups, state programmes.
 
 ## Next steps
-- Two pumps first, one watering season: measure flow against the drive's reading, count buyers, log every refused request.
+- One pump first, one watering season: measure flow against the drive's reading, count buyers, log every refused request.
 - Go where there is no farm power line yet: a neighbour with electric power sells at ₹80 to {C.get('electric_water_rs_per_hour_2021')} an hour.
 - Then ten pumps through an FPO, then state programmes.
 - Before the first pump: vendor quote, changeover on a real drive, native-speaker check, NBPDCL's list of connections.

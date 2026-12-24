@@ -11,6 +11,8 @@ What is modelled
   * dry run: an injected dry-well event drops the hydraulic load; after ULT seconds below LUL the
     drive trips ULF (process underload, PKR47019 p.119-120)
   * fault injection of any documented fault; LFT (7121) and DP1..DP8 history
+  * the STO input (Safe Torque Off): while it is open the motor has no torque and no command starts it. The drive goes
+    to "switch on disabled", as it does for the freewheel stop (NVE41308 p.47), and HMIS reads 30
   * multimotor mode (CHM, NVE41295 p.290-294): configuration 0 = pump, 1 = flour mill, 2 = chaff cutter,
     selected by Modbus control-word bits 12/13 (CNF1 = C112, CNF2 = C113). The switch happens only at
     standstill; a request made while running waits for the next stop. CNFS (8020) reads 0 while it changes.
@@ -47,6 +49,7 @@ class AltivarModel:
     pump: PumpModel = field(default_factory=default_pump)
     pv_kw: Callable[[float], float] = lambda t: 4.0
     clock: Callable[[], float] = time.monotonic
+    comm_clock: Callable[[], float] = time.monotonic  # the drive's Modbus timer: real seconds, however fast the demo day runs
     regs: dict[int, int] = field(default_factory=dict)
     state: str = "switch_on_disabled"
     freq_hz: float = 0.0
@@ -55,18 +58,22 @@ class AltivarModel:
     run_s: float = 0.0
     power_kw: float = 0.0
     flow_m3h: float = 0.0
+    water_m3: float = 0.0  # all the water that ever came, for the simulated water meter
     thermal_pct: float = 30.0
     dry_run: bool = False
     _underload_s: float = 0.0
     _last: float | None = None
     fault: str | None = None
+    other_lft: int = 0  # what LFT shows for a fault whose number is not in our list
+    sto: bool = False  # the emergency stop is pressed
     history: list[str] = field(default_factory=list)
     low_light: bool = False
     config: int = 0
     config_req: int = 0
+    _sll: dict[int, int] = field(default_factory=dict)
     config_kw: tuple[float, ...] = (0.0, 3.7, 1.5)  # rated kW of motor 1 (mill) and motor 2 (chaff); motor 0 is the pump
     _cnf_changing: bool = False
-    _comm_last: float | None = None  # real seconds of the last Modbus request; None = no serial link to watch
+    _comm_last: float | None = None  # when the last Modbus request came; None = no serial link to watch
 
     def __post_init__(self) -> None:
         A = M.addr
@@ -106,16 +113,28 @@ class AltivarModel:
         self.freq_hz = 0.0
         self._publish()
 
+    def inject_unlisted(self, lft: int) -> None:
+        """A fault with a number that the manuals we have do not list."""
+        self.other_lft = lft
+        self.inject_fault("TSF")
+
     def set_dry_run(self, on: bool) -> None:
         self.dry_run = on
+
+    def set_sto(self, pressed: bool) -> None:
+        self.sto = pressed
+        if pressed and self.state != "fault":
+            self.state = "switch_on_disabled"
+            self.freq_hz = self.power_kw = self.flow_m3h = 0.0
+        self._publish()
 
     # ---------------- communication watchdog (NVE41308 p.33, p.66) ----------------
     def comm_seen(self) -> None:
         """A Modbus request arrived. Called by the Modbus server, not by the in-process adapter."""
-        self._comm_last = time.monotonic()
+        self._comm_last = self.comm_clock()
 
     def _check_comm(self) -> None:
-        if self._comm_last is None or time.monotonic() - self._comm_last < self.regs.get(M.addr("TTO"), 100) / 10:
+        if self._comm_last is None or self.comm_clock() - self._comm_last < self.regs.get(M.addr("TTO"), 100) / 10:
             return
         self._comm_last = None
         if self.state != "operation_enabled":
@@ -147,8 +166,10 @@ class AltivarModel:
                 # Faults clear only once the cause is gone; dry run must have recovered.
                 if self.fault == "ULF" and self.dry_run:
                     return
-                self.fault = None
+                self.fault, self.other_lft = None, 0
                 self.state = "switch_on_disabled"
+            return
+        if self.sto:
             return
         # CiA402 command decoding on bits 0-3 (NVE41308 p.46, p.51-52).
         b0, b1, b2, b3 = (cmd >> 0) & 1, (cmd >> 1) & 1, (cmd >> 2) & 1, (cmd >> 3) & 1
@@ -184,7 +205,10 @@ class AltivarModel:
         # Configuration switching: only at standstill, one tick "in progress" (CNFS = 0), then active.
         if self.config_req != self.config and self.state != "operation_enabled" and self.freq_hz == 0.0:
             if self._cnf_changing:
+                # Each configuration has its own fault settings, SLL among them, and starts from the factory's (NVE41295 p.290).
+                self._sll[self.config] = self.regs[M.addr("SLL")]
                 self.config, self._cnf_changing = self.config_req, False
+                self.regs[M.addr("SLL")] = self._sll.get(self.config, M.SLL_FREEWHEEL_FAULT)
             else:
                 self._cnf_changing = True
         if self.state == "operation_enabled" and self.config == 0:
@@ -211,6 +235,7 @@ class AltivarModel:
             q = 0.0
         self.power_kw = min(p, pv) if self.state == "operation_enabled" else 0.0
         self.flow_m3h = q if self.state == "operation_enabled" else 0.0
+        self.water_m3 += self.flow_m3h * dt / 3600
         self.energy_wh += self.power_kw * 1000 * dt / 3600
         if self.freq_hz > 0:
             self.run_s += dt
@@ -248,6 +273,8 @@ class AltivarModel:
     def _hmis(self) -> int:
         if self.state == "fault":
             return M.HMIS["FLT"]
+        if self.sto:
+            return M.HMIS["STO"]
         if self.state != "operation_enabled":
             return M.HMIS["RDY"] if self.state in ("ready_to_switch_on", "switched_on") else M.HMIS["NST"]
         target = min(self.ref_hz, 50)
@@ -258,7 +285,7 @@ class AltivarModel:
     def _publish(self) -> None:
         A = M.addr
         f = self.fault
-        lft = M.faults()[f].lft_value if f and M.faults()[f].lft_value is not None else 0
+        lft = (M.faults()[f].lft_value or self.other_lft) if f else 0
         img = {
             A("ETA"): self._eta(),
             A("HMIS"): self._hmis(),

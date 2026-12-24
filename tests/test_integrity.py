@@ -57,7 +57,7 @@ ROWS, HEAD = ledger()
 OTHER = {"receipt_id": "R000099", "kind": "mill", "booking_id": "B999", "pump_id": "P3x", "plot_id": "plotX", "farmer_ref": "H99",
          "tenant": None, "start": "2024-01-05T03:00", "end": "2024-01-05T23:00", "kwh": 0.5, "m3": 999.5, "amount_rs": 1.0,
          "diesel_l_avoided": 88.0, "co2_kg_avoided": 77.0, "prev_hash": "ab" * 32, "method": "guess", "quantity": 12.5, "tariff_rs": 9.0,
-         "m3_meter": 5.0}
+         "m3_meter": 5.0, "m3_drive": 6.0}
 
 
 @pytest.fixture
@@ -123,6 +123,15 @@ def test_a_receipt_with_no_neighbour_left_is_explained_by_itself_or_by_the_const
         for r in alone[:at] + alone[at + 1:]:
             r["payload"]["start"] = "1999-01-01T00:00"
         assert (f"R{at + 1:06d}", "m3", 999.5, right) in found(alone, head)
+
+
+def test_a_value_halfway_between_two_roundings_is_not_skipped():
+    from sinchai_rasid.integrity import _around
+
+    assert 21.013 in _around([100.86 / 4.8], 3, 1)
+    for k in range(2000):
+        got = sorted(_around([k / 2000 + 7], 3, 2))
+        assert len(got) == 5 and all(b - a < 0.0011 for a, b in zip(got, got[1:], strict=False)), "no gap"
 
 
 def test_a_value_that_cannot_be_worked_out_is_still_found(rows):

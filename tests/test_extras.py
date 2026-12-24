@@ -94,7 +94,7 @@ def test_vistaar_topic_classifier():
 def client(seeded):
     from sinchai_api.main import app
 
-    with TestClient(app) as c:
+    with TestClient(app, headers={"Authorization": "Bearer dev-operator-token"}) as c:
         c.post("/api/demo/reset")
         yield c
         c.post("/api/demo/reset")
@@ -141,7 +141,7 @@ def test_transfer_needs_confirmation_and_moves_booking(client):
 
 
 def test_transfer_refuses_unreachable_pump(client):
-    r = client.post("/api/tools/transfer_booking", json={"args": {"booking_id": "B0302P2001", "to_pump": "P3"},
+    r = client.post("/api/tools/transfer_booking", json={"args": {"booking_id": "B0224P2001", "to_pump": "P3"},
                                                          "confirm": True}, headers=OP)
     assert r.status_code == 400
 
@@ -163,8 +163,12 @@ def test_harvest_payment_through_saathi(client):
     assert r["pending"] and r["pending"]["tool"] == "pay_after_harvest"
     r = client.post("/api/channels/ivr/say", json={"session_id": r["session_id"], "dtmf": "1"}).json()
     assert any(c["tool"] == "pay_after_harvest" and c["confirmed"] for c in r["tool_calls"])
-    bs = client.get("/api/farmers/H01").json()["bookings"]
-    assert bs[-1]["paid"]
+    b = next(b for b in client.get("/api/bookings").json() if b["farmer_id"] == "H01")
+    assert b["terms"] == "harvest" and not b["paid"], "the farmer asks; the person at the pump agrees"
+    done = client.post("/api/tools/record_payment", json={"args": {"booking_id": b["id"]}, "confirm": True}, headers=OP).json()
+    assert len(done["unlock_code"]) == 9
+    owed = client.post("/api/tools/get_balance", json={"args": {"farmer_id": "H01"}}).json()
+    assert owed["after_harvest_rs"] > 0 and owed["after_harvest_due"] > "2024-02-24", owed
     client.post("/api/demo/reset")
 
 

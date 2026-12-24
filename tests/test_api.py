@@ -3,13 +3,15 @@
 import pytest
 from fastapi.testclient import TestClient
 
+OP = {"Authorization": "Bearer dev-operator-token"}  # the shared pump and its day are the operator's
+
 
 @pytest.fixture(scope="module")
 def client(seeded):
     from sinchai_api.main import app
 
     with TestClient(app) as c:
-        c.post("/api/demo/reset")
+        c.post("/api/demo/reset", headers=OP)
         yield c
 
 
@@ -40,7 +42,7 @@ def test_decline_books_nothing(client):
     r2 = client.post("/api/channels/ivr/say", json={"session_id": r["session_id"], "text": "नहीं"}).json()
     assert r2["intent"] == "no"
     assert client.get("/api/farmers/H07").json()["bookings"] == [] or all(
-        b["status"] != "confirmed" or b["id"].startswith("B0302") for b in client.get("/api/farmers/H07").json()["bookings"])
+        b["status"] != "confirmed" or b["id"].startswith("B0224") for b in client.get("/api/farmers/H07").json()["bookings"])
 
 
 def test_tool_confirm_gate_over_http(client):
@@ -97,7 +99,7 @@ def test_hisaab_sql_guard(client):
 
 
 def test_copilot_guided_fault_fix(client):
-    client.post("/api/drive/fault", json={"fault": "OHF"})
+    client.post("/api/drive/fault", json={"fault": "OHF"}, headers=OP)
     assert client.get("/api/drive").json()["fault"] == "OHF"
     r = client.post("/api/agents/copilot", json={"text": "drive par OHF fault", "session_id": "cp"}).json()
     assert r["diagnosis"]["fault"] == "OHF" and r["diagnosis"]["step"] == 0
@@ -112,9 +114,9 @@ def test_copilot_guided_fault_fix(client):
 
 
 def test_cloud_scenario_replans_and_calls_back(client):
-    client.post("/api/demo/reset")
+    client.post("/api/demo/reset", headers=OP)
     s0 = client.get("/api/state").json()
-    s = client.post("/api/demo/run_to", json={"hhmm": "14:10"}).json()
+    s = client.post("/api/demo/run_to", json={"hhmm": "14:10"}, headers=OP).json()
     assert s["cloud_applied"]
     assert s["plan_version"] > s0["plan_version"]
     assert any(d["reason"].startswith("cloud") for d in s["diffs"])
@@ -129,13 +131,13 @@ def test_every_spoken_line_carries_its_english(client):
     from sinchai_api.agents import i18n
 
     assert not [key for key, table in i18n.T.items() if "en" not in table]
-    client.post("/api/demo/reset")
+    client.post("/api/demo/reset", headers=OP)
     call = client.post("/api/channels/ivr/missed_call", json={"farmer_id": "H01"}).json()
     said = call["transcript"][-1]
     assert said["text"] == call["reply"] and "गहूम" in said["text"]
     assert said["en"].startswith("Hello Ramesh") and "wheat" in said["en"] and "गहूम" not in said["en"]
     client.post("/api/channels/ivr/say", json={"session_id": call["session_id"], "dtmf": "2"})
-    client.post("/api/demo/reset")
+    client.post("/api/demo/reset", headers=OP)
 
 
 def _day_receipts(client):
@@ -149,8 +151,8 @@ def test_receipts_of_the_day_add_up(client):
     """Each receipt carries its own water, energy and time: not running totals, not guessed start times."""
     from sinchai_api import state
 
-    client.post("/api/demo/reset")
-    client.post("/api/demo/run_to", json={"hhmm": "17:30"})
+    client.post("/api/demo/reset", headers=OP)
+    client.post("/api/demo/run_to", json={"hhmm": "17:30"}, headers=OP)
     rows = sorted(_day_receipts(client), key=lambda r: r["start"])
     st = state.get_state()
     assert rows
@@ -169,8 +171,8 @@ def test_api_restart_begins_a_clean_day(client):
     from sinchai_api import state
     from sinchai_api.main import app
 
-    client.post("/api/demo/reset")
-    client.post("/api/demo/run_to", json={"hhmm": "12:00"})
+    client.post("/api/demo/reset", headers=OP)
+    client.post("/api/demo/run_to", json={"hhmm": "12:00"}, headers=OP)
     assert _day_receipts(client)
     state._STATE = None  # what a redeploy does: memory gone, database kept
     with TC(app) as fresh:
@@ -201,11 +203,11 @@ def test_canonical_numbers_and_changeover_endpoints(client):
     assert [s["key"] for s in co["steps"]][:3] == ["stop", "zero", "open"]
     assert "battery" not in co["loads"] and "battery" in co["dc_side"]
     assert co["today"]["changeovers"] >= 0
-    run = client.post("/api/drive/changeover", json={"start": "pump", "to": "mill"}).json()
+    run = client.post("/api/drive/changeover", json={"start": "pump", "to": "mill"}, headers=OP).json()
     assert run["ok"] and run["config"] == 1 and run["contactors"] == {"K1": False, "K2": True, "K3": False}
-    bad = client.post("/api/drive/changeover", json={"start": "mill", "to": "chaff", "fault": "stuck_closed"}).json()
+    bad = client.post("/api/drive/changeover", json={"start": "mill", "to": "chaff", "fault": "stuck_closed"}, headers=OP).json()
     assert not bad["ok"] and "FCF1" in bad["log"][-1]["detail"]
-    assert client.post("/api/drive/changeover", json={"start": "pump", "to": "battery"}).status_code == 400
+    assert client.post("/api/drive/changeover", json={"start": "pump", "to": "battery"}, headers=OP).status_code == 400
     assert len(client.get("/api/retrofit").json()["rows"]) >= 8
 
 
@@ -252,7 +254,7 @@ def _in(code):
 
 def test_two_visitors_do_not_move_each_others_clock(client):
     a, b = _in("visitora"), _in("visitorb")
-    client.post("/api/demo/reset")
+    client.post("/api/demo/reset", headers=OP)
     client.post("/api/demo/run_to", json={"hhmm": "14:00"}, headers=a)
     assert client.get("/api/state", headers=a).json()["clock"] == "14:00"
     assert client.get("/api/state", headers=b).json()["clock"] == "06:00"
@@ -329,7 +331,7 @@ def test_phones_join_book_pay_and_get_water(client):
     again = client.post("/api/village/join", json={"device": "phoneaaa"}, headers=h).json()
     assert again["farmer_id"] == a["farmer_id"] and again["phones"] == 2
     call = client.post("/api/channels/ivr/missed_call", json={"farmer_id": a["farmer_id"]}, headers=h).json()
-    assert "m3" in call["reply"] or "cubic" in call["reply"]
+    assert "kattha" in call["reply"] and "m3" not in call["reply"], "in the farmer's own measure"
     client.post("/api/channels/ivr/say", json={"session_id": call["session_id"], "dtmf": "1"}, headers=h)
     mine = client.get(f"/api/farmers/{a['farmer_id']}", headers=h).json()["bookings"][0]
     pay = {"args": {"booking_id": mine["id"], "method": "upi", "farmer_id": a["farmer_id"]}, "confirm": True}
@@ -340,7 +342,7 @@ def test_phones_join_book_pay_and_get_water(client):
     rows = client.get("/api/ledger", params={"kind": "water", "limit": 20}, headers=h).json()["rows"]
     got = sum(r["m3"] for r in rows if r["booking_id"] == mine["id"])
     assert got > 0.6 * mine["m3"], f"{got} of {mine['m3']} m3"
-    everyone = [client.post("/api/village/join", json={"device": f"phone00{k}"}, headers=_in("visitori")) for k in range(8)]
+    everyone = [client.post("/api/village/join", json={"device": f"phone00{k}"}, headers=_in("visitori")) for k in range(20)]
     assert [r.status_code for r in everyone].count(200) >= 5 and everyone[-1].status_code == 409
 
 

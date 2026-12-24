@@ -35,7 +35,7 @@ export function SingleLine({ closed, active, running, batteryOn = false, fault =
   closed: Record<string, boolean>; active: Load | null; running: boolean; batteryOn?: boolean; fault?: boolean; compact?: boolean;
 }) {
   const ys: Record<Load, number> = { pump: 50, mill: 120, chaff: 190 };
-  const names: Record<Load, [string, string]> = { pump: ["Pump", "config 0 · 3.7 kW"], mill: ["Flour mill", "config 1 · 3.7 kW"], chaff: ["Chaff cutter", "config 2 · 1.5 kW"] };
+  const names: Record<Load, [string, string]> = { pump: ["Pump", "setup 0, 3.7 kW"], mill: ["Flour mill", "setup 1, 3.7 kW"], chaff: ["Chaff cutter", "setup 2, 1.5 kW"] };
   const wire = (d: string, live: boolean, color: string) => (
     <g>
       <path d={d} fill="none" stroke="var(--soil)" strokeWidth="5" strokeLinecap="round" />
@@ -50,39 +50,39 @@ export function SingleLine({ closed, active, running, batteryOn = false, fault =
       <g transform="translate(20,150)">
         <rect width="120" height="70" rx="8" fill="var(--night-3)" stroke="var(--sun)" strokeOpacity=".8" />
         {[0, 1, 2, 3].map((i) => <line key={i} x1={14 + i * 26} x2={14 + i * 26} y1="12" y2="40" stroke="var(--sun)" strokeOpacity=".55" />)}
-        <text x="60" y="60" textAnchor="middle" fontSize="13" fill="var(--mist)">PV array 5 kWp</text>
+        <text x="60" y="60" textAnchor="middle" fontSize="14" fill="var(--mist)">Panels, 5 kWp</text>
       </g>
       {wire("M140 185 L 190 185", running || batteryOn, "var(--sun)")}
       {/* DC isolator */}
       <g>
         <line x1="190" y1="185" x2="222" y2="185" stroke="var(--ink)" strokeWidth="2" />
         <circle cx="190" cy="185" r="3" fill="var(--ink)" /><circle cx="222" cy="185" r="3" fill="var(--ink)" />
-        {!compact && <text x="206" y="210" textAnchor="middle" fontSize="12" fill="var(--mist)">DC isolator</text>}
+        {!compact && <text x="206" y="210" textAnchor="middle" fontSize="14" fill="var(--mist)">DC isolator</text>}
       </g>
       {wire("M222 185 L 250 185", running || batteryOn, "var(--sun)")}
       <circle cx="250" cy="185" r="5" fill="var(--ink)" />
-      {!compact && <text x="250" y="172" textAnchor="end" fontSize="12" fill="var(--mist)" dx="-8">DC bus</text>}
+      {!compact && <text x="250" y="172" textAnchor="end" fontSize="14" fill="var(--mist)" dx="-8">DC bus</text>}
       {wire("M250 185 L 250 105 L 300 105", running, "var(--sun)")}
-      {wire("M250 185 L 250 285 L 300 285", batteryOn, "var(--se)")}
+      {wire("M250 185 L 250 285 L 300 285", batteryOn, "var(--sun)")}
       {/* Drive */}
       <g transform="translate(300,60)">
         <rect width="130" height="90" rx="8" fill="var(--night-3)" stroke={fault ? "var(--fault)" : "var(--se)"} strokeWidth="2" />
-        <text x="65" y="26" textAnchor="middle" fontSize="12" fill="var(--se-ink)">Schneider</text>
+        <text x="65" y="26" textAnchor="middle" fontSize="14" fill="var(--se-ink)">Schneider</text>
         <text x="65" y="46" textAnchor="middle" fontSize="15" fill="var(--ink)">Altivar Solar</text>
-        <text x="65" y="66" textAnchor="middle" fontSize="12" fill="var(--mist)">DC in · 3-phase out</text>
-        <text x="65" y="82" textAnchor="middle" fontSize="11" fill="var(--mist)">3 motor configurations</text>
+        <text x="65" y="66" textAnchor="middle" fontSize="14" fill="var(--mist)">DC in, 3-phase out</text>
+        <text x="65" y="82" textAnchor="middle" fontSize="14" fill="var(--mist)">3 motor setups</text>
       </g>
       {/* DC charger and battery bay */}
       <g transform="translate(300,255)">
-        <rect width="130" height="60" rx="8" fill="var(--night-3)" stroke="var(--se)" strokeOpacity=".7" />
+        <rect width="130" height="60" rx="8" fill="var(--night-3)" stroke="var(--mist)" />
         <text x="65" y="25" textAnchor="middle" fontSize="13" fill="var(--ink)">DC MPPT charger</text>
-        <text x="65" y="44" textAnchor="middle" fontSize="11" fill="var(--mist)">spare sun only</text>
+        <text x="65" y="44" textAnchor="middle" fontSize="14" fill="var(--mist)">spare sun only</text>
       </g>
-      {wire("M430 285 L 480 285", batteryOn, "var(--se)")}
+      {wire("M430 285 L 480 285", batteryOn, "var(--sun)")}
       <g transform="translate(480,255)">
-        <rect width="130" height="60" rx="8" fill="var(--night-3)" stroke="var(--se)" strokeOpacity=".7" />
+        <rect width="130" height="60" rx="8" fill="var(--night-3)" stroke="var(--mist)" />
         <text x="65" y="25" textAnchor="middle" fontSize="13" fill="var(--ink)">Battery packs</text>
-        <text x="65" y="44" textAnchor="middle" fontSize="11" fill="var(--mist)">1 kWh, swapped by hand</text>
+        <text x="65" y="44" textAnchor="middle" fontSize="14" fill="var(--mist)">1 kWh each</text>
       </g>
       {/* AC side: drive output bus and three contactor branches */}
       {wire("M430 105 L 480 105", running && anyClosed, "var(--water)")}
@@ -99,17 +99,17 @@ export function SingleLine({ closed, active, running, batteryOn = false, fault =
             <circle cx="540" cy={y} r="3" fill="var(--ink)" /><circle cx="580" cy={y} r="3" fill="var(--ink)" />
             <line x1="540" y1={y} x2={on ? 580 : 574} y2={on ? y : y - 15} stroke={on ? color : "var(--ink)"} strokeWidth="2.5"
               className="motion-safe:transition-all motion-safe:duration-300" />
-            <text x="560" y={y - 12} textAnchor="middle" fontSize="12" fill={on ? "var(--ink)" : "var(--mist)"} dy={on ? 0 : -6}>{k}</text>
+            <text x="530" y={y - 10} textAnchor="end" fontSize="14" fill={on ? "var(--ink)" : "var(--mist)"}>{k}</text>
             {wire(`M580 ${y} L 640 ${y}`, live, color)}
             <circle cx="664" cy={y} r="22" fill="var(--night-3)" stroke={on ? color : "var(--soil)"} strokeWidth="2" />
             <text x="664" y={y + 5} textAnchor="middle" fontSize="14" fill="var(--ink)">M</text>
             <text x="698" y={y - 2} fontSize="15" fill="var(--ink)">{names[l][0]}</text>
-            <text x="698" y={y + 15} fontSize="12" fill="var(--mist)">{names[l][1]}</text>
+            <text x="698" y={y + 15} fontSize="14" fill="var(--mist)">{names[l][1]}</text>
           </g>
         );
       })}
       <line x1="560" x2="560" y1="58" y2="182" stroke="var(--mist)" strokeDasharray="3 4" />
-      {!compact && <text x="560" y="222" textAnchor="middle" fontSize="12" fill="var(--mist)">K1 to K3 interlocked</text>}
+      {!compact && <text x="560" y="222" textAnchor="middle" fontSize="14" fill="var(--mist)">K1 to K3 interlocked</text>}
     </svg>
   );
 }
@@ -136,11 +136,11 @@ function SingleLineTall({ closed, active, running }: { closed: Record<string, bo
       aria-label={`Single-line diagram. Panels feed the Altivar Solar drive and a battery charger. The drive feeds the pump, the mill or the chaff cutter through interlocked contactors. Closed now: ${Object.entries(closed).filter(([, v]) => v).map(([k]) => k).join(", ") || "none"}.`}>
       {wire("M180 64 L180 104", true, "var(--sun)")}
       {wire("M180 104 L112 104 L112 140", running, "var(--sun)")}
-      {wire("M180 104 L282 104 L282 140", true, "var(--se)")}
+      {wire("M180 104 L282 104 L282 140", true, "var(--sun)")}
       <circle cx="180" cy="104" r="5" fill="var(--ink)" />
       {box(180, 6, 150, "Panels 5 kWp", "DC isolator", "var(--sun)")}
       {box(112, 140, 184, "Altivar Solar", "3 motor configurations", "var(--se)")}
-      {box(282, 140, 128, "DC charger", "battery packs", "var(--se)")}
+      {box(282, 140, 128, "DC charger", "battery packs", "var(--mist)")}
       {wire("M112 198 L112 236", running && Object.values(closed).some(Boolean), "var(--water)")}
       <line x1="62" x2="298" y1="236" y2="236" stroke="var(--soil)" strokeWidth="5" strokeLinecap="round" />
       {ORDER.map((l) => {
@@ -215,9 +215,35 @@ export function Changeover() {
 
   return (
     <Panel id="changeover" title="One drive, three machines: how the switch is made"
-      right={<span className="flex items-center gap-2 text-[13px] text-mist"><span className="hidden md:inline">as designed, run on the simulated drive</span> <SourceTag kind="simulated" /></span>}>
-      <div className="md:hidden"><SingleLineTall closed={closed} active={active} running={runningNow} /></div>
-      <div className="hidden md:block">
+      right={<span className="flex items-center gap-2 text-[13px] text-mist"><span className="hidden md:inline">a rehearsal on a second simulated drive</span> <SourceTag kind="simulated" /></span>}>
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+        <span className="text-[15px] text-fog">On the drive now: <b className="font-semibold text-ink">{spec?.loads[at]?.label ?? at}</b></span>
+        {ORDER.filter((l) => l !== at).map((l) => (
+          <Btn key={l} tone="sun" disabled={busy} onClick={() => go(l)}>Switch to {spec?.loads[l]?.label.toLowerCase() ?? l}</Btn>
+        ))}
+        <label className="text-[13px] text-mist">
+          Test a fault{" "}
+          <select value={fault} onChange={(e) => setFault(e.target.value as typeof fault)} disabled={busy}
+            className="ml-1 rounded border border-soil bg-night px-2 py-1 text-fog">
+            <option value="">none</option>
+            <option value="stuck_closed">contactor stuck closed</option>
+            <option value="fails_to_close">contactor will not close</option>
+          </select>
+        </label>
+      </div>
+      {failed ? (
+        <p className="mb-4 rounded-lg border border-fault/50 bg-fault/5 px-3 py-2 text-[15px] text-fault" role="alert">
+          Stopped at t = {failed.t.toFixed(1)} s: {failed.detail}. Nothing restarts until the operator checks the contactor.
+        </p>
+      ) : (
+        <p className="mb-4 min-h-6 text-[15px] text-fog">
+          {busy && last ? <><b className="font-semibold text-ink">{spec?.steps.find((x) => x.key === last)?.label ?? last}.</b> {done.get(last)?.detail}</>
+            : run?.ok ? <>Switched in {Math.round(run.seconds)} seconds, in eight steps. Each one is checked before the next.</>
+            : "Eight steps, each one checked before the next. Try it, or let a contactor fail."}
+        </p>
+      )}
+      <div className="xl:hidden"><SingleLineTall closed={closed} active={active} running={runningNow} /></div>
+      <div className="hidden xl:block">
         <div className="mx-auto max-w-[1040px]"><SingleLine closed={closed} active={active} running={runningNow} batteryOn fault={!!failed} /></div>
       </div>
       <div className="mt-5 grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
@@ -228,34 +254,15 @@ export function Changeover() {
             motors can never be on the output together. The battery packs are not on the drive at all: a DC charger on the PV bus takes
             only sun the drive leaves unused.
           </p>
+          <p className="mt-2 text-[15px] leading-relaxed text-fog">
+            At a real pump the mill and the cutter do not start by themselves: somebody beside the machine presses a button, and a horn sounds for
+            five seconds. After an emergency stop nothing starts until a person has reset it.
+          </p>
+          <p className="mt-2 text-[15px] leading-relaxed text-fog">You can switch it here as often as you like. The village pump at the top of the page keeps to its own plan.</p>
           {spec && (
             <p className="mt-2 text-[14px] text-mist">
               Today&apos;s plan switches the output <span className="num text-ink">{spec.today.changeovers}</span> time{spec.today.changeovers === 1 ? "" : "s"}
               {run?.ok ? <>; each switch stops the motors for about <span className="num text-ink">{Math.round(run.seconds)}</span> s</> : null}.
-            </p>
-          )}
-          <div className="mt-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[13px] text-mist">On the drive now: <span className="text-ink">{spec?.loads[at]?.label ?? at}</span>.</span>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {ORDER.filter((l) => l !== at).map((l) => (
-              <Btn key={l} tone="sun" disabled={busy} onClick={() => go(l)}>Switch to {spec?.loads[l]?.label.toLowerCase() ?? l}</Btn>
-            ))}
-            <label className="text-[13px] text-mist">
-              Test a fault{" "}
-              <select value={fault} onChange={(e) => setFault(e.target.value as typeof fault)} disabled={busy}
-                className="ml-1 rounded border border-soil bg-night px-2 py-1 text-fog">
-                <option value="">none</option>
-                <option value="stuck_closed">contactor stuck closed</option>
-                <option value="fails_to_close">contactor will not close</option>
-              </select>
-            </label>
-          </div>
-          </div>
-          {failed && (
-            <p className="mt-3 rounded-lg border border-fault/50 bg-fault/5 px-3 py-2 text-[14px] text-fault" role="alert">
-              Stopped at t = {failed.t.toFixed(1)} s: {failed.detail}. Nothing restarts until the operator checks the contactor.
             </p>
           )}
           <details className="mt-4 text-[13px]">
@@ -281,7 +288,7 @@ export function Changeover() {
               const now = busy && last === s.key;
               return (
                 <li key={s.key} className={`relative py-1.5 pl-5 ${r ? "text-ink" : "text-mist"}`}>
-                  <span className={`absolute -left-[5px] top-[12px] h-[9px] w-[9px] rounded-full ${now ? "bg-sun" : r ? "bg-se" : "bg-soil"}`} aria-hidden />
+                  <span className={`absolute -left-[5px] top-[12px] h-[9px] w-[9px] rounded-full ${now ? "bg-sun" : r ? "bg-leaf" : "bg-soil"}`} aria-hidden />
                   <div className="flex flex-wrap items-baseline gap-x-2">
                     <span className="num text-[13px] text-mist">{i + 1}</span>
                     <span className="font-medium">{s.label}</span>

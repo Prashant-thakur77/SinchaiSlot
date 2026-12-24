@@ -10,33 +10,45 @@ from sinchai_devices.altivar_model import AltivarModel
 from sinchai_devices.changeover import Changeover, SimContactors
 from sinchai_devices.charger import SimCharger
 from sinchai_edge.controller import EdgeController, MemoryUplink, MqttUplink
+from sinchai_edge.signing import sign_plan
 
 DAY = "2024-12-10"
+SECRET = b"test-secret"
 
 
 class Rig:
-    def __init__(self, slots, pv=lambda t: 4.4, load_kwh=None, state_dir=None):
+    step_s = 10
+    helper = True  # somebody at the mill and the cutter presses the ready button when it is their time
+
+    def __init__(self, slots, pv=lambda t: 4.4, load_kwh=None, state_dir=None, meter=None):
         self.t = datetime(2024, 12, 10, 10, 0)
         self.pv = pv
         self.model = AltivarModel(pv_kw=lambda t: self.pv(self.t), clock=lambda: (self.t - datetime(2024, 1, 1)).total_seconds())
         self.contactors = SimContactors()
         drive = InProcessAltivar(self.model)
         self.edge = EdgeController(
-            "P1", drive, b"test-secret", MemoryUplink(), state_dir=state_dir, output=Changeover(drive, self.contactors),
-            charger=SimCharger(spare_kw=lambda: self.pv(self.t) - self.model.power_kw, clock=self.model.clock))
+            "P1", drive, SECRET, MemoryUplink(), state_dir=state_dir, output=Changeover(drive, self.contactors),
+            charger=SimCharger(spare_kw=lambda: self.pv(self.t) - self.model.power_kw, clock=self.model.clock),
+            flow_meter=meter and meter(self.model))
         self.slots = slots
         self.load_kwh = load_kwh or {"mill": 8.0, "chaff": 3.0, "battery": 0.0}
         self.send(1)
 
     def send(self, version, slots=None):
-        self.edge.receive_plan({"pump_id": "P1", "version": version, "budget_remaining_m3": 500.0,
-                                "load_kwh": self.load_kwh, "slots": slots or self.slots})
+        self.edge.receive_plan(sign_plan(SECRET, {"pump_id": "P1", "version": version, "budget_remaining_m3": 500.0,
+                                                  "load_kwh": self.load_kwh, "slots": slots or self.slots}))
 
     def run(self, minutes):
         end = self.t + timedelta(minutes=minutes)
         while self.t < end:
-            self.t += timedelta(seconds=1 if self.edge.switching else 10)
-            self.edge.step(self.t)
+            self.step(1 if self.edge.switching else self.step_s)
+
+    def step(self, seconds):
+        self.t += timedelta(seconds=seconds)
+        t = self.edge.step(self.t)
+        if self.helper and self.edge.waiting_ready:
+            self.edge.press_ready(self.t)
+        return t
 
     def events(self, typ):
         return [e for e in self.edge.events if e.get("type") == typ]
@@ -62,8 +74,7 @@ def test_two_contactors_are_never_closed_together():
     r = Rig([slot("10:00", "10:20", "mill"), slot("10:20", "10:40", "chaff"), slot("10:40", "11:00", "water", "B1", 50.0)])
     end = r.t + timedelta(minutes=61)
     while r.t < end:
-        r.t += timedelta(seconds=1)
-        r.edge.step(r.t)
+        r.step(1)
         assert sum(r.contactors.closed.values()) <= 1
     assert [s["to"] for s in r.edge.switches] == ["mill", "chaff", "pump"]
 
@@ -97,14 +108,39 @@ def test_batteries_take_only_sun_the_drive_cannot_use():
             pv=lambda t: 3.0 if t.hour == 10 and t.minute < 30 else 4.8, load_kwh={"battery": 1.0})
     end = r.t + timedelta(minutes=120)
     while r.t < end:
-        r.t += timedelta(seconds=10)
-        t = r.edge.step(r.t)
+        t = r.step(10)
         seen.append((r.t, r.edge.charger.on, t.freq_hz, t.state))
     tracking = [s for s in seen if s[1] and 0 < s[2] < 49.4]
-    assert not tracking, "two trackers must never work on one string of panels"
-    assert any(s[1] for s in seen), "spare sun at full speed charges the packs"
+    assert not tracking, "two trackers must not work on one string of panels"
+    on = [s[0] for s in seen if s[1]]
+    assert datetime(2024, 12, 10, 10, 34, 30) <= on[0] <= datetime(2024, 12, 10, 10, 37), "after five minutes of spare sun at full speed"
     battery = [e for e in r.events("load_completed") if e["load"] == "battery"]
     assert len(battery) == 1 and battery[0]["kwh"] == pytest.approx(1.0, abs=0.05)
+
+
+def switches(r, minutes):
+    """[(minute, on)] each time the charger was switched, and how fast the drive ran."""
+    out, was, start, hz = [], r.edge.charger.on, r.t, []
+    while r.t < start + timedelta(minutes=minutes):
+        hz.append(r.step(1 if r.edge.switching else 10).freq_hz)
+        if r.edge.charger.on != was:
+            was = r.edge.charger.on
+            out.append(((r.t - start).total_seconds() / 60, was))
+    return out, hz
+
+
+def test_the_charger_is_not_switched_with_every_cloud():
+    """A cloud every ten minutes for an hour: before, the charger went on and off with each of them."""
+    r = Rig([slot("10:00", "12:00", "water", "B1", 200.0)], pv=lambda t: 4.8 if t.minute % 10 < 8 else 3.1, load_kwh={"battery": 5.0})
+    seen, hz = switches(r, 60)
+    assert min(hz[60:]) > 45 and 1 <= len(seen) <= 5, seen
+    assert all(b[0] - a[0] >= 9.9 for a, b in zip(seen, seen[1:], strict=False)), "ten minutes in each state"
+
+
+def test_the_charger_lets_go_when_the_drive_gets_too_little():
+    r = Rig([slot("10:00", "12:00", "water", "B1", 200.0)], pv=lambda t: 4.8 if t < datetime(2024, 12, 10, 10, 8) else 1.8, load_kwh={"battery": 5.0})
+    seen, _ = switches(r, 40)
+    assert [on for _, on in seen] == [True, False] and 8.8 <= seen[1][0] <= 9.6, "off a minute after the sun has gone"
 
 
 def test_stuck_contactor_stops_everything_until_someone_looks():
@@ -143,7 +179,7 @@ def test_stop_holds_until_somebody_lets_it_go(kind, tmp_path):
     r.run(30)
     assert r.model.state != "operation_enabled" and r.edge.active is None
     assert len(r.events("stopped")) == 1 and r.edge.status()["held"] is True
-    r.edge = EdgeController("P1", r.edge.drive, b"test-secret", MemoryUplink(), state_dir=tmp_path, output=r.edge.output)
+    r.edge = EdgeController("P1", r.edge.drive, SECRET, MemoryUplink(), state_dir=tmp_path, output=r.edge.output)
     r.edge.load_cached_plan()  # a power cut in between
     r.run(30)
     assert r.model.state != "operation_enabled", "not for the next farmer and not after a power cut either"

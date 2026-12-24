@@ -2,10 +2,13 @@
 MQTT messages. The broker here is a list in memory; everything on both sides of it is the real code."""
 
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
+from sinchai_api.state import load_proof
+from sinchai_edge.signing import sign_plan
 
+DAY = load_proof()["demo_day"]["date"]
 SPEED, STEP = 60.0, 0.5  # as in docker-compose.yml: one demo minute a second, a control step every half second
 
 
@@ -66,7 +69,7 @@ def world(seeded, tmp_path, monkeypatch):
         def receipts(self):
             with db.session() as s:
                 return [(r.receipt_id, r.booking_id, r.m3, r.kwh, r.start, r.end) for r in
-                        s.query(db.LedgerRow).filter(db.LedgerRow.pump_id == "P2", db.LedgerRow.start.like("2024-03-02%"))
+                        s.query(db.LedgerRow).filter(db.LedgerRow.pump_id == "P2", db.LedgerRow.start.like(f"{DAY}%"))
                         .order_by(db.LedgerRow.seq)]
 
         def verify(self):
@@ -95,7 +98,7 @@ def test_one_demo_day_pumps_paid_bookings_and_writes_true_receipts(world):
 
     world.run(24)
     got = world.receipts()
-    assert len(got) >= 3 and sum(r[2] for r in got) > 40, "P2 hardly pumped"
+    assert len(got) >= 2 and sum(r[2] for r in got) > 100, "P2 hardly pumped"
     paid = {s.booking_id for s in world.edge.plan.slots if s.paid}
     assert {r[1] for r in got} <= paid, "nobody is watered before paying"
     with db.session() as s:
@@ -107,7 +110,7 @@ def test_one_demo_day_pumps_paid_bookings_and_writes_true_receipts(world):
             assert b.status == ("completed" if m3 >= b.m3_requested - 0.3 else "paid")
     v = world.verify()
     assert v["ok"] and v["n_implausible"] == 0, (v["problems"], v["implausible"])
-    assert all("2024-03-02T06:00" <= r[4] < r[5] <= "2024-03-02T18:30" for r in got), got
+    assert all(f"{DAY}T06:00" <= r[4] < r[5] <= f"{DAY}T18:30" for r in got), got
 
 
 def test_the_same_day_with_the_mill_and_the_cutter_on_the_drive(world):
@@ -118,7 +121,8 @@ def test_the_same_day_with_the_mill_and_the_cutter_on_the_drive(world):
     first, second = [s for s in plan["slots"] if s["start"][11:] >= "10:00"][:2]
     for s, kind in ((first, "mill"), (second, "chaff")):
         s.update(kind=kind, booking_id=None, m3=0.0)
-    world.edge.receive_plan({**plan, "version": plan["version"] + 1, "load_kwh": {"mill": 2.0, "chaff": 1.0}})
+    world.edge.receive_plan(sign_plan(b"dev-only-secret", {**plan, "version": plan["version"] + 1,
+                                                           "load_kwh": {"mill": 2.0, "chaff": 1.0}}))
     world.run(24)
     kinds = {"mill", "chaff"}
     said = [json.loads(raw) for topic, raw in world.broker.log if topic.endswith("/event")]
@@ -127,7 +131,7 @@ def test_the_same_day_with_the_mill_and_the_cutter_on_the_drive(world):
     water = world.receipts()
     with db.session() as s:
         loads = s.query(db.LedgerRow).filter(db.LedgerRow.pump_id == "P2", db.LedgerRow.kind.in_(kinds),
-                                             db.LedgerRow.start.like("2024-03-02%")).all()
+                                             db.LedgerRow.start.like(f"{DAY}%")).all()
         assert {r.kind for r in loads} == kinds
     assert len(water) > 3 and world.verify()["ok"] and world.verify()["n_implausible"] == 0
 
@@ -182,13 +186,13 @@ def test_odd_messages_change_nothing_and_stop_nothing(world):
     with db.session() as s:
         p1 = s.query(db.Booking).filter(db.Booking.pump_id == "P1").first().id
     ok = {"type": "slot_completed", "pump_id": "P2", "booking_id": p2, "m3": 5.0, "kwh": 0.6,
-          "start": "2024-03-02T10:00:00", "ts": "2024-03-02T10:30:00"}
+          "start": f"{DAY}T10:00:00", "ts": f"{DAY}T10:30:00"}
     bad = [b"", b"{", b"null", b"[]", b"7", b'"x"', b"\xff\xfe", b"[" * 50_000, b'{"type": "slot_completed"}',
            *(json.dumps({**ok, **c}).encode() for c in (
                {"booking_id": "NOPE"}, {"booking_id": None}, {"booking_id": ["x"]}, {"booking_id": p1}, {"pump_id": "P1"},
                {"m3": -1}, {"m3": 0}, {"m3": 1e9}, {"m3": "5"}, {"m3": None}, {"m3": True}, {"m3": float("nan")}, {"m3": float("inf")},
                {"kwh": -1}, {"kwh": 1e6}, {"kwh": "x"}, {"start": "soon"}, {"start": 5}, {"ts": None},
-               {"start": "2024-03-02T11:00:00"}, {"start": "2023-03-02T10:00:00"}, {"ts": "2026-01-01T10:00:00"},
+               {"start": f"{DAY}T11:00:00"}, {"start": "2023-02-24T10:00:00"}, {"ts": "2026-01-01T10:00:00"},
                {"type": "load_completed", "load": "water", "kwh": 2}, {"type": "load_completed", "load": "gold", "kwh": 2},
                {"type": "load_completed", "load": "mill", "kwh": 1e5}, {"type": "x" * 1000}, {"type": None}, {"type": {}}))]
     for raw in bad:
@@ -222,8 +226,8 @@ def test_a_busy_database_only_delays_a_receipt(world, monkeypatch):
     monkeypatch.setattr(bridge, "WAIT_S", 0.01)
     n = world.verify()["checked"]
     bridge.handle("sinchai/P2/event", json.dumps({
-        "type": "slot_completed", "booking_id": p2, "m3": 5.0, "kwh": 0.6, "start": "2024-03-02T10:00:00",
-        "ts": "2024-03-02T10:30:00"}).encode())
+        "type": "slot_completed", "booking_id": p2, "m3": 5.0, "kwh": 0.6, "start": f"{DAY}T10:00:00",
+        "ts": f"{DAY}T10:30:00"}).encode())
     assert len(tries) == 3 and world.verify()["checked"] == n + 1
 
 
@@ -244,6 +248,63 @@ def test_telemetry_does_not_fill_the_disk(world, monkeypatch):
         s.commit()
 
 
+def test_readings_from_the_days_without_a_network_are_kept_under_their_own_time(world, monkeypatch):
+    from sinchai_api import bridge, db
+
+    def rows():
+        with db.session() as s:
+            return s.query(db.Telemetry).filter(db.Telemetry.pump_id == "P2").order_by(db.Telemetry.ts).all()
+
+    with db.session() as s:
+        s.query(db.Telemetry).delete()
+        s.commit()
+    monkeypatch.setattr(bridge, "_stored", {})
+    now = datetime.now(bridge.IST).replace(tzinfo=None, microsecond=0)
+    taken = [now - timedelta(minutes=k) for k in (4000, 3999, 3998, 60 * 24 * 40)] + [datetime(2024, 3, 2, 10)]
+    for _ in range(2):  # the edge may send them again after a power cut
+        for t in taken:
+            bridge.handle("sinchai/P2/telemetry", json.dumps({"ts": t.isoformat(), "power_kw": 1.0, "stored": True}).encode())
+    bridge.handle("sinchai/P2/telemetry", json.dumps({"ts": now.isoformat(), "power_kw": 2.0}).encode())
+    got = rows()
+    assert [r.data["power_kw"] for r in got] == [1.0, 1.0, 1.0, 2.0], "the readings of 40 days ago and of the demo day are not"
+    assert got[0].ts == datetime.fromisoformat(got[0].data["ts"]) - timedelta(hours=5, minutes=30)
+    with db.session() as s:
+        s.query(db.Telemetry).delete()
+        s.commit()
+
+
+def test_the_receipt_says_what_measured_the_water(world):
+    from sinchai_api import bridge, db
+
+    ids = [b for b in dict.fromkeys(s.booking_id for s in world.edge.plan.slots) if b][:2]
+    assert len(ids) == 2
+    for k, (bid, method) in enumerate(zip(ids, ("meter", "drive-estimate"), strict=True)):
+        bridge.handle("sinchai/P2/event", json.dumps({
+            "type": "slot_completed", "booking_id": bid, "m3": 5.04, "drive_m3": 4.9, "kwh": 0.6, "method": method,
+            "start": f"{DAY}T1{k}:00:00", "ts": f"{DAY}T1{k}:30:00"}).encode())
+    with db.session() as s:
+        got = [s.query(db.LedgerRow).filter(db.LedgerRow.booking_id == b).one().payload for b in ids]
+    assert [(p["method"], p["m3"], p["m3_meter"], p["m3_drive"]) for p in got] == [
+        ("flow-meter", 5.04, 5.04, 4.9), ("drive-estimate", 5.04, None, 4.9)]
+
+
+def test_a_closed_valve_shows_on_the_receipts(world):
+    """The drive says the pump moved twice the water the meter counted: the farmer pays the meter's figure and the check of
+    the receipts names the run. An unreadable count from the drive costs nobody a receipt."""
+    from sinchai_api import bridge, db, ledger_service
+    from sinchai_rasid.audit import rules
+
+    ids = [b for b in dict.fromkeys(s.booking_id for s in world.edge.plan.slots) if b][:2]
+    for bid, h, m3, drive in ((ids[0], 10, 3.0, 6.1), (ids[0], 11, 5.0, 8.2), (ids[1], 12, 4.0, "?")):
+        bridge.handle("sinchai/P2/event", json.dumps({
+            "type": "slot_completed", "booking_id": bid, "m3": m3, "drive_m3": drive, "kwh": m3 / 8, "method": "meter",
+            "start": f"{DAY}T{h}:00:00", "ts": f"{DAY}T{h}:40:00"}).encode())
+    with db.session() as s:
+        got = [r for r in ledger_service.receipts(s) if r.booking_id in ids]
+    assert [(r.m3, r.m3_drive) for r in got] == [(3.0, 6.1), (2.0, pytest.approx(2.1)), (4.0, None)], "totals become runs"
+    assert [f.receipt_id for f in rules(got) if f.rule == "R4"] == [got[0].receipt_id]
+
+
 def test_a_plan_sent_after_a_restart_is_newer_than_the_one_the_edge_kept(world):
     """The API counts its plans from 1 again after a restart; the edge ignores anything that is not newer."""
     from sinchai_api import bridge
@@ -256,16 +317,44 @@ def test_a_plan_sent_after_a_restart_is_newer_than_the_one_the_edge_kept(world):
     assert held < 2**31, "the firmware keeps it in 32 bits"
 
 
+def test_a_person_at_the_platform_can_stop_the_pump_and_let_it_go_on_once(world, monkeypatch):
+    from sinchai_api import bridge, db
+
+    sent = []
+
+    class Client:
+        def publish(self, topic, payload, qos=0, retain=False):
+            assert topic == "sinchai/P2/cmd" and not retain
+            sent.append(json.loads(payload))
+            world.edge.command(sent[-1], world.day.now())
+
+    monkeypatch.setattr(bridge, "_client", Client())
+    monkeypatch.setattr(bridge, "STORE_EVERY_S", 0.0)
+    with db.session() as s:
+        s.query(db.Telemetry).delete()
+        s.commit()
+    with pytest.raises(bridge.Odd):
+        bridge.send_command("P2", "reset_fault")
+    bridge.send_command("P2", "stop")
+    assert world.edge.held
+    world.run(0.1)
+    bridge.send_command("P2", "reset_fault")
+    assert not world.edge.held and "mac" not in sent[0] and sent[1]["stop_n"] == 1
+    bridge.send_command("P2", "stop")
+    world.edge.command(sent[1], world.day.now())
+    assert world.edge.held, "the first reset does not end the second stop"
+
+
 def test_the_edge_and_the_simulated_sun_read_the_same_time():
     from sinchai_devices.demo_clock import DemoClock
     from sinchai_devices.sim_server import pv_profile
 
     c = DemoClock(60.0, lambda: 1_700_000_123.25)
-    lap, now = c.read(date(2024, 3, 2))
+    lap, now = c.read(date.fromisoformat(DAY))
     secs = now.hour * 3600 + now.minute * 60 + now.second + now.microsecond / 1e6
     assert secs == pytest.approx(c.seconds() % 86400, abs=0.01) and lap == int(c.seconds() // 86400)
     sun = pv_profile("demo")
     at = [sun(h * 3600.0) for h in range(24)]
-    assert max(at) == at[11] > 3 and at[0] == at[5] == at[20] == 0.0, "brightest before noon on this day, dark at night"
+    assert max(at) == at[10] > 2 and at[0] == at[5] == at[20] == 0.0, "brightest at ten, before the cloud, and dark at night"
     bell = pv_profile("clear", start=5_000.0)
     assert bell(5_000.0) == pytest.approx(0) and bell(5_000.0 + 6 * 3600) == pytest.approx(4.2)

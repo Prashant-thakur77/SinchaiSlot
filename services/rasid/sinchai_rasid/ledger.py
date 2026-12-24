@@ -42,8 +42,9 @@ class Receipt:
     start: str
     end: str
     kwh: float
-    m3: float  # drive-estimated
-    m3_meter: float | None = None  # optional flow meter reading
+    m3: float  # what is paid for: from the water meter, or estimated from the drive (see method)
+    m3_meter: float | None = None  # the water meter's reading, when it counted this water
+    m3_drive: float | None = None  # the drive's own count of the same water, from its speed
     quantity: float | None = None  # kg milled, hours cut, packs charged
     tariff_rs: float = 0.0
     amount_rs: float = 0.0
@@ -65,12 +66,13 @@ class Receipt:
 
 def make_water_receipt(receipt_id: str, booking_id: str, pump_id: str, plot_id: str, farmer_ref: str,
                        tenant: bool, start: str, end: str, kwh: float, m3: float, tariff_rs_per_m3: float,
-                       m3_meter: float | None = None) -> Receipt:
+                       m3_meter: float | None = None, m3_drive: float | None = None) -> Receipt:
     dl = diesel_avoided_l(m3)
     return Receipt(
         receipt_id=receipt_id, kind="water", booking_id=booking_id, pump_id=pump_id, plot_id=plot_id,
         farmer_ref=farmer_ref, tenant=tenant, start=start, end=end, kwh=round(kwh, 4), m3=round(m3, 3),
-        m3_meter=m3_meter, tariff_rs=tariff_rs_per_m3, amount_rs=round(m3 * tariff_rs_per_m3, 2),
+        m3_meter=None if m3_meter is None else round(m3_meter, 3), m3_drive=None if m3_drive is None else round(m3_drive, 3),
+        tariff_rs=tariff_rs_per_m3, amount_rs=round(m3 * tariff_rs_per_m3, 2),
         diesel_l_avoided=round(dl, 4), co2_kg_avoided=round(co2_avoided_kg(dl), 4),
         method="flow-meter" if m3_meter is not None else "drive-estimate",
     )

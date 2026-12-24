@@ -9,6 +9,7 @@ import { CropLegend, type PlotFeature, PlotMosaic } from "@/components/PlotMosai
 import { Shell } from "@/components/Shell";
 import { Btn, ErrorNote, Readout, Roll, SourceTag } from "@/components/ui";
 import { fmt, getJSON, postJSON, type ServerEvent, useApi, useEvents } from "@/lib/api";
+import { CLOUD } from "@/lib/day";
 import type { Snapshot, Telemetry } from "@/lib/types";
 
 type Village = {
@@ -123,13 +124,13 @@ export default function TwinPage() {
   const zaidUsed = snap?.budget.used_m3?.zaid ?? 0;
   const zaidCap = snap ? snap.budget.annual_m3 * 0.4 : 1;
 
-  // The clock can jump (Cloud at 13:45, a click on the day bar): refetch the ledger with it.
+  // The clock can jump (the cloud button, a click on the day bar): refetch the ledger with it.
   const clock = snap?.clock;
   useEffect(() => {
     if (clock) refreshLedger();
   }, [clock, refreshLedger]);
 
-  // "See today live" opens on a working pump: the morning is played through once, then the clock runs on.
+  // "Open the village" opens on a working pump: the morning is played through once, then the clock runs on.
   const [starting, setStarting] = useState(false);
   const asked = useRef(false);
   const start = useCallback(async () => {
@@ -180,7 +181,7 @@ export default function TwinPage() {
             <div className="relative mx-auto mt-2 w-full max-w-[540px]">
               {village ? (
                 <PlotMosaic features={village.plots.features} pump={village.pumps[0]} sellers={village.sellers} activeFarmer={activeFarmerId}
-                  selected={selected?.properties.plot_id} onSelect={setSelected} cloud={!!snap?.cloud_applied && now >= 15 && now <= 20} />
+                  selected={selected?.properties.plot_id} onSelect={setSelected} cloud={!!snap?.cloud_applied && snap.clock >= CLOUD.at && snap.clock < CLOUD.over} />
               ) : (
                 <div className="aspect-square animate-pulse rounded bg-night-3" />
               )}
@@ -216,13 +217,13 @@ export default function TwinPage() {
             <span className="num text-[14px] text-mist">read from the drive</span>
           </div>
           <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-[44px] leading-none text-sun-ink md:text-[56px]"><Roll value={pv.toFixed(2)} /></span>
-            <span className="text-sm text-mist">kW of sun</span>
+            <span className="text-[44px] leading-none text-sun-ink md:text-[56px]">{tel ? <Roll value={pv.toFixed(2)} /> : "–"}</span>
+            <span className="text-sm text-mist">{tel ? "kW of sun" : "no reading from the drive"}</span>
           </div>
           <div className="my-auto py-4">
             <EnergyFlow pvKw={pv} pumpKw={tel?.power_kw ?? 0} flowM3h={tel?.flow_m3h_true ?? 0}
               activeLoad={cur?.action === "mill" ? "mill" : cur?.action === "chaff" ? "chaff" : null}
-              loadKw={loadKw} batteryKw={batKw} driveState={tel?.state ?? "–"} fault={tel?.fault ?? null} />
+              loadKw={loadKw} batteryKw={batKw} driveState={tel?.state ?? "no reading"} fault={tel?.fault ?? null} />
           </div>
           <p className="text-[14px] text-mist">
             One machine on the drive at a time{change ? <>; today&apos;s plan switches it <span className="num text-ink">{change.today.changeovers}</span> times</> : null}.{" "}
@@ -232,16 +233,16 @@ export default function TwinPage() {
 
         {/* Instrument strip */}
         <section aria-label="Today in numbers" className="grid min-w-0 grid-cols-2 divide-soil border-y border-soil sm:grid-cols-3 sm:divide-x lg:grid-cols-4 xl:col-span-2">
-          <Readout label="Water given today" value={fmt.n(today.m3 + runM3, 0)} unit="m³" tone="text-water-ink" sub={runM3 > 0 ? `${fmt.n(today.m3, 0)} m³ on receipts, ${fmt.n(runM3, 0)} m³ in this run` : `${today.n} receipt${today.n === 1 ? "" : "s"}`} />
+          <Readout label="Water given today" value={ledger ? fmt.n(today.m3 + runM3, 0) : "–"} unit="m³" tone="text-water-ink" sub={!ledger ? "receipts not loaded" : runM3 > 0 ? `${fmt.n(today.m3, 0)} m³ on receipts, ${fmt.n(runM3, 0)} m³ in this run` : `${today.n} receipt${today.n === 1 ? "" : "s"}`} />
           <Readout label="Still planned today" value={fmt.n(snap?.summary.water_m3_p50, 0)} unit="m³" sub="if the sun is as forecast" />
-          <Readout label="Diesel not burned today" value={fmt.n(today.diesel + runM3 * litresPerM3, 1)} unit="L" sub="against a 5 HP diesel pump" />
-          <div className="col-span-2 min-w-0 px-4 py-3 sm:col-span-1">
+          <Readout label="Diesel not burned today" value={ledger ? fmt.n(today.diesel + runM3 * litresPerM3, 1) : "–"} unit="L" sub="against a 5 HP diesel pump" />
+          <div className="col-span-2 min-w-0 px-4 py-3 max-sm:px-0 sm:col-span-1">
             <div className="flex items-center gap-2 text-[13px] text-mist">Water limit, summer <SourceTag kind="assumption" /></div>
-            <div className="num mt-1.5 text-[28px] leading-none md:text-[34px]"><Roll value={fmt.pct(zaidUsed / zaidCap, 0)} /><span className="ml-1.5 text-sm text-mist">used</span></div>
+            <div className="num mt-1.5 text-[28px] leading-none md:text-[34px]">{snap ? <Roll value={fmt.pct(zaidUsed / zaidCap, 0)} /> : "–"}<span className="ml-1.5 text-sm text-mist">used</span></div>
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-night-3" role="meter" aria-valuemin={0} aria-valuemax={zaidCap} aria-valuenow={zaidUsed} aria-label="Season budget used">
               <div className="h-full rounded-full bg-water transition-[width] duration-500" style={{ width: `${Math.min(100, (zaidUsed / zaidCap) * 100)}%` }} />
             </div>
-            <div className="num mt-1 text-[13px] text-mist">{fmt.n(zaidUsed, 0)} of {fmt.n(zaidCap, 0)} m³; the pump stops there</div>
+            <div className="num mt-1 text-[13px] text-mist">{snap ? `${fmt.n(zaidUsed, 0)} of ${fmt.n(zaidCap, 0)} m³; the pump stops there` : "not loaded"}</div>
           </div>
         </section>
 
@@ -249,7 +250,7 @@ export default function TwinPage() {
         <details className="min-w-0 xl:col-span-2">
           <summary className="cursor-pointer py-1 text-[18px] font-semibold">What happened today <span className="text-[14px] text-mist">({feed.length})</span></summary>
           <ol className="num flex mt-2 max-h-64 flex-col overflow-y-auto border-l border-soil text-[14px]" aria-live="polite" tabIndex={0}>
-            {feed.length === 0 && <li className="pl-4 text-mist">The day has not started yet.</li>}
+            {feed.length === 0 && <li className="pl-4 text-mist">{snap ? "The day has not started yet." : "Not loaded."}</li>}
             {feed.map((f, i) => (
               <li key={i} className="relative flex gap-3 py-1 pl-4">
                 <span className={`absolute -left-[4px] top-[9px] h-[7px] w-[7px] rounded-full ${f.kind === "nowcast" || f.kind === "callback" ? "bg-water" : f.kind === "receipt" ? "bg-sun" : f.text.startsWith("Drive fault") ? "bg-fault" : "bg-soil"}`} aria-hidden />

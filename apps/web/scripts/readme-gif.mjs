@@ -1,5 +1,5 @@
 // The moving picture at the top of the README, from the running app: node scripts/readme-gif.mjs [base url] [out.gif]
-// One visitor's day, played through the app itself: morning plan, call, running drive, the 13:40 cloud, receipt. Needs ffmpeg.
+// One visitor's day, played through the app itself: morning plan, call, running drive, the cloud, receipt. Needs ffmpeg.
 import { chromium } from "playwright";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -23,17 +23,17 @@ async function open(url, width = 1280, height = 900) {
 const runTo = (page, hhmm) => page.evaluate((t) => fetch("/api/demo/run_to", { method: "POST", headers: { "Content-Type": "application/json", "X-Village": document.cookie.match(/village=([a-z0-9]+)/)[1] }, body: JSON.stringify({ hhmm: t }) }).then((r) => r.ok), hhmm);
 
 /** The picture of `target`, cut to its top `height` pixels when a height is given. */
-async function shot(target, height) {
+async function shot(target, height, room = 0) {
   await target.waitFor();
   await target.scrollIntoViewIfNeeded();
   const b = await target.boundingBox();
-  const clip = height ? { x: b.x, y: b.y, width: b.width, height: Math.min(b.height, height) } : undefined;
+  const clip = height || room ? { x: b.x - room, y: b.y - room, width: b.width + 2 * room, height: Math.min(b.height, height ?? b.height) + 2 * room } : undefined;
   return (await (clip ? target.page().screenshot({ clip }) : target.screenshot())).toString("base64");
 }
 async function gantt() {
   const page = await open("/planner", 660, 1200);
   await page.addStyleTag({ content: "body{background:#fffcf4!important}" });
-  const png = await shot(page.getByRole("heading", { name: "Who gets the sun, half hour by half hour" }).locator(".."));
+  const png = await shot(page.getByRole("heading", { name: "Who gets the sun, half hour by half hour" }).locator(".."), undefined, 10);
   await page.close();
   return png;
 }
@@ -56,7 +56,7 @@ const drive = await open("/drive");
 const running = await shot(drive.locator(".device").first(), 222);
 await drive.close();
 
-await runTo(phone, "13:45");
+await runTo(phone, "11:40");
 const plan = await open("/planner", 900, 1000);
 const cloud = await shot(plan.getByTestId("cloud"));
 await plan.close();
@@ -70,7 +70,7 @@ const steps = [
   ["Ramesh gives a missed call", english, call, 6],
   ["Ramesh takes the empty seats", "One press for yes, then the payment. The machines make room for the field.", shared, 3.6],
   ["The drive runs and measures", "Speed and power of the Altivar Solar drive give the cubic metres.", running, 3],
-  ["13:40, a cloud", "The day is planned again. Who loses water gets a call.", cloud, 5],
+  ["11:30, a cloud", "The day is planned again, and everybody whose time moves gets a call.", cloud, 5],
   ["A receipt for every run", "Change one afterwards and the chain shows it.", receipt, 3.6],
 ];
 const card = await visitor.newPage();

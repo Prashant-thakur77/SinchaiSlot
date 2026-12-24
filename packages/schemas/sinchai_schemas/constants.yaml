@@ -37,6 +37,7 @@ sources:
   vistaar_launch: https://www.tribuneindia.com/news/india/shivraj-chouhan-launches-ai-powered-bharat-vistaar-platform-for-farmers/
   nasa_power: https://power.larc.nasa.gov/
   open_meteo: https://open-meteo.com/
+  earth_search: https://earth-search.aws.element84.com/v1
   frontiers_pumps: https://www.frontiersin.org/journals/environmental-science/articles/10.3389/fenvs.2024.1398822/full
   gorai_pst: https://horizonepublishing.com/journals/index.php/PST/article/download/8818/11072/68541
   cgwb_national_2025: https://www.jalshakti-dowr.gov.in/static/uploads/2025/11/711d8d476bbf498cd90f8038e7371227.pdf
@@ -48,6 +49,10 @@ sources:
   bihar_free_units: https://www.newsonair.gov.in/bihar-cabinet-approves-125-unitsof-free-electricity-for-domestic-consumers
   bihar_farm_tariff: https://patnapress.com/bihar-energy-department-2025-free-power-profits-investment/
   solar_didi_2026: https://yourstory.com/herstory/2026/09/meet-the-solar-didis-turning-sunlight-into-a-source-of-livelihood-in-rural-bihar
+  ifpri_pumps_2024: https://ageconsearch.umn.edu/record/344383
+  ifpri_wheat_2021: https://ageconsearch.umn.edu/record/315022
+  mnre_kusum_2024: https://cdnbbsr.s3waas.gov.in/s3716e1b8c6cd17b771da77391355749f3/uploads/2024/01/20240118413909461.pdf
+  msp_2026: https://www.pib.gov.in/PressReleasePage.aspx?PRID=2173566
   giz_uspc: https://www.giz.de/sites/default/files/media/pkb-document/2026-02/giz2023-en-productive-use-solar-water-pumps-uspc.pdf
 
 constants:
@@ -60,11 +65,12 @@ constants:
     note: Diesel water price in Chakhaji, Samastipur, before the solar pilot (2016 to 2018). An old price, so it favours
       us less than today's would.
   diesel_water_rs_per_hour_2021:
-    value: 160
+    value: 170
     unit: Rs/h
     kind: published
-    source: frontiers_pumps
-    note: One Samastipur farmer, August 2021. Used in the sweep, never in a headline.
+    source: ifpri_pumps_2024
+    note: Mean rent of a diesel pump for wheat in the winter of 2021-22, survey of 1,440 farmers across Bihar (Table 6, Rs 169.9).
+      Shown beside the headline, never in it, because the price of solar water by the hour is only known for 2017-18.
   solar_water_rs_per_hour:
     value: 100
     unit: Rs/h
@@ -150,7 +156,7 @@ constants:
     unit: h/yr
     kind: published
     source: india_forum
-    note: The same size of pump when the owner sells water, in the Samastipur pilot.
+    note: Pumps of 5 to 6 HP with buried pipe whose owners sell water, in the Samastipur pilot. Not the small pumps of the line above.
   shared_pump_hours_high:
     value: 1500
     unit: h/yr
@@ -236,12 +242,23 @@ constants:
     unit: deg N
     kind: config
     source: nasa_power
-    note: Samastipur town, approximate. Confirm the pilot cluster coordinates on the ground.
+    note: Samastipur town, for the sun and the weather. One cell of the weather grid is 50 km wide or more, so the whole district shares it.
   site_lon:
     value: 85.78
     unit: deg E
     kind: config
     source: nasa_power
+  map_lat:
+    value: 25.983
+    unit: deg N
+    kind: config
+    source: earth_search
+    note: Farmland about 4 km east of Pusa, where the made-up pumps and fields are drawn. Not a real pump, and not a choice of site.
+  map_lon:
+    value: 85.712
+    unit: deg E
+    kind: config
+    source: earth_search
   pump_hp:
     value: 5
     unit: HP
@@ -252,11 +269,13 @@ constants:
     unit: kWp
     kind: published
     source: iwmi_shg
-  command_area_acres:
-    value: 20
-    unit: acres
+  command_area_ha:
+    value: 18.0
+    unit: ha
     kind: published
-    source: iwmi_shg
+    source: field_paper
+    note: Mean land watered by the seven logged pumps (the larger of the winter and the summer area). Used for the three
+      pumps of the app; the yearly comparison takes each real pump's own land.
 
   # ---- Modelling assumptions (see docs/decisions/0003-model-assumptions.md) ----
   pump_rated_kw:
@@ -366,11 +385,12 @@ constants:
     kind: assumption
     note: Helper, stones, belts and blades when the owner runs the pump himself.
   sinchaislot_tariff_rs_per_m3:
-    value: 3.5
+    value: 4.0
     unit: Rs/m3
     kind: assumption
-    note: The middle of the published Rs 3-4 a per-m3 operator charges. An owner earns about what selling by the hour earns,
-      and farmers stay below the diesel price in every case of the sweep. See docs/decisions/0011.
+    note: The top of the published Rs 3-4 a per-m3 operator charges. Below 3.70 an owner would earn less than by selling
+      hours; at 4.00 the owner earns a little more and the farmer still pays less than for solar hours or diesel. See
+      docs/decisions/0014.
   application_efficiency:
     value: 0.65
     unit: fraction
@@ -415,7 +435,8 @@ constants:
     value: 50
     unit: households
     kind: assumption
-    note: Mid-point of the 40-60 households a 20-acre command serves at Bihar holding sizes.
+    note: Households at each pump of the app, a third of a hectare each. The seven real pumps have about twice as many
+      buyers on the same land; the yearly comparison uses theirs.
   tenant_share:
     value: 0.35
     unit: fraction of households
@@ -444,10 +465,11 @@ constants:
     kind: assumption
     note: Days a farmer waits for solar water after the crop needs it before buying diesel water.
   queue_tariff_rs_per_m3:
-    value: 3.5
+    value: 4.0
     unit: Rs/m3
     kind: assumption
-    note: Mid-point of the published Rs 3-4/m3 band of a pay-per-use irrigation operator, used for baseline C.
+    note: The per-m3 operator in the comparison. Same price as ours, inside the published Rs 3-4 band, so that the two differ
+      only in how the day is planned.
   unpaid_release_min:
     value: 30
     unit: min
@@ -496,7 +518,7 @@ constants:
       - {winter_ha: 22.5, summer_ha: 12.2, winter_buyers: 124, summer_buyers: 90, hours: 1124.1}
       - {winter_ha: 16.6, summer_ha: 12.9, winter_buyers: 131, summer_buyers: 110, hours: 813.5}
       - {winter_ha: 11.3, summer_ha: 9.7, winter_buyers: 112, summer_buyers: 94, hours: 646.3}
-    unit: ha, buyers, hours of water supplied April 2017 to March 2018
+    unit: ha, buyers, hours of water supplied in 2017-18
     kind: published
     source: field_paper
     note: Table 4. Sellers' logs. Each simulated village in the yearly comparison is one of these seven pumps.
@@ -523,6 +545,13 @@ constants:
     kind: assumption
     note: One hour at 30 m3/h waters 3 kathas (India Forum). That is 55 mm with the 55 kathas to a hectare of the field
       paper and 79 mm with the 79 of the India Forum article; 65 is between them.
+  katha_per_ha:
+    value: 55
+    unit: kathas to a hectare
+    kind: published
+    source: field_paper
+    note: The katha of the village whose pumps we checked against. It differs from place to place (79 in the India Forum
+      article), so it is set for each pump.
   buyer_patience:
     value: 1.2
     unit: x FAO-56 trigger

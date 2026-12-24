@@ -19,7 +19,8 @@ from sinchai_planner.optimizer import Loads, Plan, PlanInput, Request, Scenario,
 from sinchai_schemas import constants as C
 
 from . import db
-from .state import N_SLOTS, SLOT_MIN, VillageState, get_state
+from .promise_live import day_name, outlook
+from .state import N_SLOTS, SLOT_MIN, VillageState, as_request, get_state
 
 # Borewell EC from the starter's probe (SIMULATED readings for the demo cluster).
 BOREWELL_EC_DSM = {"P1": 0.62, "P2": 0.94, "P3": 0.48}
@@ -44,13 +45,8 @@ class Neighbour:
     def requests(self, s, day: str) -> list[Request]:
         out = []
         for b in s.query(db.Booking).filter(db.Booking.day == day, db.Booking.pump_id == self.pump_id,
-                                            db.Booking.status.in_(["confirmed", "paid", "running"])).all():
-            left = max(b.m3_requested - b.m3_delivered, 0.0)
-            if left <= 0.05:
-                continue
-            f = s.get(db.Farmer, b.farmer_id)
-            out.append(Request(b.id, b.farmer_id, left, 1.0 + (0.5 if b.paid else 0.0), due_today=True,
-                               tenant=bool(f and f.tenant)))
+                                            db.Booking.status.in_(db.OPEN)).all():
+            out += as_request(s, b, day)
         return out
 
     def plan_input(self, st: VillageState, s, extra: list[Request] | None = None) -> PlanInput:
@@ -67,7 +63,7 @@ class Neighbour:
             scenarios=solver, requests=self.requests(s, st.day) + list(extra or []),
             loads=Loads(),  # neighbours run water only; the mill and battery packs sit at P1
             budget_remaining_m3=st.budget.remaining(datetime.fromisoformat(st.day).date()),
-            operator_slots=op, time_limit_s=6.0,
+            operator_slots=op, time_limit_s=6.0, expected_times=True,
         )
 
     def solve(self, st: VillageState) -> Plan:
@@ -111,6 +107,13 @@ class Neighbour:
                                                datetime.fromisoformat(st.day).date())})
 
 
+def send_plans() -> None:
+    """Send every external edge its plan again."""
+    st = get_state()
+    for nb in neighbours().values():
+        nb._publish(st)
+
+
 def neighbours() -> dict[str, Neighbour]:
     """The other pumps of this village, planned on first use."""
     st = get_state()
@@ -147,19 +150,19 @@ def health(pump_id: str) -> dict:
         running = bool(st.edge and st.edge.active)
         h = assess(pump_id, now, now, daylight=daylight, scheduled_water=running,
                    power_kw=t.power_kw if t else None, sun_kw=st.pv_now())
-        return {**h.to_dict(), "source": "in-process edge (simulated drive)"}
+        return {**h.to_dict(), "source": "the simulated drive in this app"}
     from .villages import base_village
 
     with base_village(), db.session() as s:  # the external edge reports to the base village
         last = s.query(db.Telemetry).filter(db.Telemetry.pump_id == pump_id).order_by(db.Telemetry.ts.desc()).first()
     if last is not None:
         h = assess(pump_id, last.ts, datetime.utcnow(), daylight=True)
-        return {**h.to_dict(), "source": "MQTT edge telemetry"}
+        return {**h.to_dict(), "source": "its own controller, over MQTT"}
     since = SILENT_SINCE.get(pump_id)
     seen = datetime.fromisoformat(f"{st.day}T{since}") if since and st.clock.strftime("%H:%M") > since else now
     h = assess(pump_id, seen, now, daylight=daylight)
     gone = since and h.status != "live"
-    return {**h.to_dict(), "source": "SIMULATED edge" + (f" · outage scripted from {since}" if gone else "")}
+    return {**h.to_dict(), "source": "a simulated pump" + (f", silent since {since} for this demo" if gone else "")}
 
 
 # ---------------------------------------------------------------- views
@@ -174,10 +177,12 @@ def overview() -> dict:
             plan = st.plan if p.id == st.pump_id else nb[p.id].plan
             bs = s.query(db.Booking).filter(db.Booking.day == st.day, db.Booking.pump_id == p.id,
                                             db.Booking.status != "cancelled").all()
-            open_bs = [b for b in bs if b.status in ("confirmed", "paid", "running")]
-            short = [{"booking_id": b.id, "need_m3": round(b.m3_requested - b.m3_delivered, 1),
-                      "expected_today_m3": _served(plan, b.id)} for b in open_bs
-                     if _served(plan, b.id) < b.m3_requested - b.m3_delivered - 1.0]
+            left = {b.id: b.m3_requested - b.m3_delivered for b in bs if b.status in db.OPEN}
+            waits = {i: d for i, d in outlook(st, s, p.id).items() if _served(plan, i) < left.get(i, 0.0) - 1.0}
+            # Not full today, and the sky no longer allows it in time.
+            short = [{"booking_id": i, "need_m3": round(left[i], 1), "expected_today_m3": _served(plan, i)} for i, d in waits.items() if d is None]
+            later = [{"booking_id": i, "left_m3": round(left[i], 1), "expected_today_m3": _served(plan, i),
+                      "full_by": day_name(max(d, 1), st.day)} for i, d in waits.items() if d is not None]
             n_plots = s.query(db.Plot).filter(db.Plot.pump_id == p.id).count()
             fault = st.edge.drive.read_telemetry().fault if p.id == st.pump_id and st.edge else None
             out.append({
@@ -185,6 +190,7 @@ def overview() -> dict:
                 "plots": n_plots, "bookings_today": len(bs),
                 "water_m3_p50": round(plan.total("water", "P50"), 1) if plan else 0.0,
                 "requested_m3": round(sum(b.m3_requested for b in bs), 1), "short_today": short,
+                "full_later": later, "told_no": sum(s.get(db.Plot, i).pump_id == p.id for i in st.no_place if s.get(db.Plot, i)),
                 "fault": fault if fault and fault != "NOF" else None, "live": p.id == st.pump_id,
                 "health": health(p.id), "water_quality": card(p.id, BOREWELL_EC_DSM.get(p.id, 0.6)).to_dict(),
             })
@@ -277,7 +283,7 @@ def transfer(booking_id: str, to_pump: str) -> dict:
 
 
 def suggest_transfers(pump_id: str | None = None) -> dict:
-    """When a pump is down (fault) or cannot fit a booking today, propose the best reachable neighbour for each."""
+    """When a pump is down (fault) or cannot finish a field in time any more, the best reachable neighbour for each."""
     st = get_state()
     pid = pump_id or st.pump_id
     plan = _plan_of(pid)
@@ -290,7 +296,8 @@ def suggest_transfers(pump_id: str | None = None) -> dict:
         bs = s.query(db.Booking).filter(db.Booking.day == st.day, db.Booking.pump_id == pid,
                                         db.Booking.status.in_(["confirmed", "paid"])).all()
         left = {b.id: b.m3_requested - b.m3_delivered for b in bs}
-        cands = [bid for bid, v in left.items() if v > 0.3 and (fault or _served(plan, bid) < v - 1.0)]
+        ahead = outlook(st, s, pid)
+        cands = [bid for bid, v in left.items() if v > 0.3 and (fault or ahead.get(bid, 0) is None and _served(plan, bid) < v - 1.0)]
     for bid in cands[:8]:
         o = transfer_options(bid)
         here = 0.0 if fault else o["expected_here_m3"]

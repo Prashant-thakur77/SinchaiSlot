@@ -12,7 +12,6 @@ import argparse
 import contextlib
 import os
 import time
-from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
 from queue import Empty, SimpleQueue
@@ -20,8 +19,10 @@ from queue import Empty, SimpleQueue
 from sinchai_devices.adapter import AltivarModbusAdapter
 from sinchai_devices.changeover import Changeover, SimContactors
 from sinchai_devices.demo_clock import DemoClock
+from sinchai_devices.flow_meter import RegisterFlowMeter
+from sinchai_devices.sim_server import SIM_METER
 
-from .controller import EdgeController, MqttUplink
+from .controller import DEAF_S, LISTEN_EVERY_S, EdgeController, MqttUplink
 
 KEEP_EVENTS = 200
 
@@ -35,6 +36,9 @@ class RealDay:
 
     def step(self) -> None:
         self.ec.step(self.now())
+        self.keep_short()
+
+    def keep_short(self) -> None:
         del self.ec.events[:-KEEP_EVENTS]  # they are in the outbox; this list only shows the latest
 
 
@@ -57,17 +61,25 @@ class DemoDay(RealDay):
             self._begin(lap)
         return now
 
+    def step(self) -> None:
+        now = self.now()
+        self.ec.step(now)
+        if self.ec.waiting_ready:  # nobody stands at a simulated mill
+            self.ec.press_ready(now, by="simulated helper")
+        self.keep_short()
+
     def _begin(self, lap: str) -> None:
         ec = self.ec
         if ec._last_ts is not None:
             ec.finish_day(ec._last_ts)
         if ec.tripped:
             ec.acknowledge()
-        for totals in (ec.delivered_m3, ec.kwh_by_booking, ec.run_start, ec.switches):
+        for totals in (ec.delivered_m3, ec.kwh_by_booking, ec.run_start, ec.drive_m3, ec.estimated, ec.switches):
             totals.clear()
         ec.budget_used_m3 = ec._underload_s = ec._low_s = 0.0
         ec._last_ts = ec._saved_at = ec._started_at = None
-        ec._mill_off_until = ""
+        ec._weak_sun_until.clear()
+        ec._forget_ready()
         self.lap = lap
         ec._persist()
         if self.file:
@@ -77,6 +89,7 @@ class DemoDay(RealDay):
 
 def connect_drive(url: str) -> AltivarModbusAdapter:
     host, port = url.removeprefix("tcp://").split(":")
+    since = time.monotonic()
     while True:
         try:
             drive = AltivarModbusAdapter(host, int(port))
@@ -84,7 +97,8 @@ def connect_drive(url: str) -> AltivarModbusAdapter:
             return drive
         except Exception as e:  # noqa: BLE001 - the drive may start later than this computer
             print(f"waiting for drive: {e}", flush=True)
-            time.sleep(2)
+            # A drive that runs and hears us, but whose answers are lost, must be left alone long enough to stop by itself.
+            time.sleep(2 if time.monotonic() - since < DEAF_S else LISTEN_EVERY_S)
 
 
 def serve(inbox: SimpleQueue, seconds: float) -> None:
@@ -102,18 +116,6 @@ def serve(inbox: SimpleQueue, seconds: float) -> None:
             print(f"ignored a message: {type(e).__name__}: {e}", flush=True)
 
 
-def commands(ec: EdgeController, now: Callable[[], datetime]) -> Callable[[dict], None]:
-    def on_cmd(msg: dict) -> None:
-        if msg.get("type") == "unlock":
-            ec.enter_code(msg["booking_id"], msg["code"])
-        elif msg.get("type") == "stop":
-            ec.stop(now())
-        elif msg.get("type") == "reset_fault":
-            ec.acknowledge(now())
-
-    return on_cmd
-
-
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--pump", default=os.getenv("PUMP_ID", "P1"))
@@ -124,21 +126,28 @@ def main() -> None:
     ap.add_argument("--contactors", choices=("none", "simulated"), default=os.getenv("CONTACTORS", "none"),
                     help="simulated: this computer also switches the simulated drive between pump, mill and cutter. On a real "
                          "site the ESP32 firmware does this; here the pump is wired straight to the drive (none)")
+    ap.add_argument("--water-meter", choices=("none", "simulated"), default=os.getenv("WATER_METER", "none"),
+                    help="simulated: read the pulses of the simulated drive's water meter. On a real site the meter is wired to the "
+                         "ESP32; without one the water is estimated from the drive (none)")
     ap.add_argument("--demo-clock", type=float, default=0.0, metavar="SPEED",
                     help="play the plan's day at this many times the real speed (0 = use the real date and time)")
     a = ap.parse_args()
 
     drive = connect_drive(a.drive)
     mh, _, mp = a.mqtt.partition(":")
-    up = MqttUplink(mh, int(mp or 1883), client_id=f"edge-{a.pump}")
+    # The same development defaults as in services/api/sinchai_api/settings.py, so that a fresh copy runs without a .env file.
+    up = MqttUplink(mh, int(mp or 1883), client_id=f"edge-{a.pump}", user=os.getenv("MQTT_USER") or "sinchai",
+                    password=os.getenv("MQTT_PASSWORD") or "dev-only-password")
     secret = (os.getenv("EDGE_SECRET") or "dev-only-secret").encode()
     output = Changeover(drive, SimContactors(), current=None) if a.contactors == "simulated" else None
-    ec = EdgeController(a.pump, drive, secret, up, state_dir=Path(a.state_dir), output=output)
+    meter = RegisterFlowMeter(lambda: drive.read_register(SIM_METER)) if a.water_meter == "simulated" else None
+    ec = EdgeController(a.pump, drive, secret, up, state_dir=Path(a.state_dir), output=output, flow_meter=meter,
+                        bus_clock=time.monotonic)
     with contextlib.suppress(ValueError, KeyError, TypeError):  # a damaged file: the platform sends the plan again
         ec.load_cached_plan()
     day = DemoDay(ec, DemoClock(a.demo_clock)) if a.demo_clock > 0 else RealDay(ec)
     inbox: SimpleQueue = SimpleQueue()
-    for topic, handle in (("plan", ec.receive_plan), ("cmd", commands(ec, day.now))):
+    for topic, handle in (("plan", ec.receive_plan), ("cmd", lambda msg: ec.command(msg, day.now()))):
         up.subscribe(f"sinchai/{a.pump}/{topic}", lambda msg, handle=handle: inbox.put((handle, msg)))
     print(f"edge {a.pump} running", flush=True)
     last = ""

@@ -21,8 +21,10 @@ services:
 
   mqtt:
     image: eclipse-mosquitto:2
-    ports: ["${MQTT_PORT:-1883}:1883"]
-    volumes: [./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro]
+    entrypoint: ["/bin/sh", "/mosquitto/start.sh"]
+    env_file: [{path: .env, required: false}]  # MQTT_USER and MQTT_PASSWORD, the same as for the API and the edge
+    ports: ["127.0.0.1:${MQTT_PORT:-1883}:1883"]  # for a look from this computer; the other services use the compose network
+    volumes: [./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro, ./infra/mosquitto/start.sh:/mosquitto/start.sh:ro]
 
   api:
     build: {context: ., dockerfile: services/Dockerfile}
@@ -50,10 +52,10 @@ services:
   edge:
     build: {context: ., dockerfile: services/Dockerfile}
     command: ["python", "-m", "sinchai_edge.run", "--pump", "P2", "--drive", "tcp://drive-sim:5020", "--mqtt", "mqtt:1883",
-              "--demo-clock", "60", "--period", "0.5"]  # the same speed as drive-sim, so both see the same time of day
+              "--demo-clock", "60", "--period", "0.5", "--water-meter", "simulated"]  # the same speed as drive-sim, so both see the same time of day
     environment:
       EDGE_STATE_DIR: /var/lib/edge
-    env_file: [{path: .env, required: false}]  # EDGE_SECRET must be the API's
+    env_file: [{path: .env, required: false}]  # EDGE_SECRET, MQTT_USER and MQTT_PASSWORD must be the API's
     volumes: [edgestate:/var/lib/edge]
     depends_on: [drive-sim, mqtt]
     restart: unless-stopped

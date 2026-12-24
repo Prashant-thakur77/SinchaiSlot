@@ -70,6 +70,7 @@ class Loads:
     battery_kwh_demand: float = 0.0
     battery_max_kw: float = 2.0
     battery_value_rs_per_kwh: float = 0.0
+    wait_until: dict[str, int] = field(default_factory=dict)  # machine -> first slot it may run again after too little sun
 
 
 @dataclass
@@ -85,6 +86,9 @@ class PlanInput:
     frozen: dict[int, str] | None = None  # slot -> "req:<id>" | "mill" | "chaff" | "idle"
     changeover_rs: float = 0.0  # cost of each time a machine starts: contactor wear and the operator's minutes
     water_early: float = 0.0  # cost per m3 and priority for each slot it waits: the most urgent field gets the surest sun
+    # Keep no half hour for a field beyond what the expected sun needs, and none for a machine the expected sun cannot turn.
+    # Then the times read out to farmers are the expected ones; when the sun turns out weaker, the day is planned again.
+    expected_times: bool = False
     time_limit_s: float = 10.0
     mip_rel_gap: float = 1e-3
 
@@ -163,9 +167,9 @@ def by_rule(inp: PlanInput, pump: PumpModel, why: str, solve_s: float) -> Plan:
             if nxt:
                 waiting.discard(nxt.household)
                 action = f"req:{nxt.id}"
-            elif backlog[mid] > 1e-6 and sun >= L.mill_min_kw:
+            elif backlog[mid] > 1e-6 and sun >= L.mill_min_kw and t >= L.wait_until.get("mill", 0):
                 action = "mill"
-            elif cutter >= dt - 1e-9 and sun >= L.chaff_kw:
+            elif cutter >= dt - 1e-9 and sun >= L.chaff_kw and t >= L.wait_until.get("chaff", 0):
                 action = "chaff"
                 cutter -= dt
         action = action or "idle"
@@ -236,7 +240,7 @@ def solve(inp: PlanInput, pump: PumpModel | None = None) -> Plan:
         out = {}
         for t in range(T):
             fz = frozen.get(t)
-            allowed = ok(t) and t in op
+            allowed = ok(t) and t in op and t >= L.wait_until.get(kind, 0)
             if fz is not None:
                 allowed = fz == kind
             if allowed:
@@ -245,8 +249,9 @@ def solve(inp: PlanInput, pump: PumpModel | None = None) -> Plan:
         return out
 
     mill_on = L.mill_backlog_kg > 0
-    m = _mach("mill", lambda t: mill_on and max(p[t] for p in pv.values()) >= L.mill_min_kw)
-    c = _mach("chaff", lambda t: L.chaff_hours > 0 and max(p[t] for p in pv.values()) >= L.chaff_kw)
+    sun = pv["P50"] if inp.expected_times and "P50" in pv else np.max(np.vstack(list(pv.values())), axis=0)
+    m = _mach("mill", lambda t: mill_on and sun[t] >= L.mill_min_kw)
+    c = _mach("chaff", lambda t: L.chaff_hours > 0 and sun[t] >= L.chaff_kw)
 
     # One machine per slot on the solar bus.
     for t in range(T):
@@ -291,6 +296,7 @@ def solve(inp: PlanInput, pump: PumpModel | None = None) -> Plan:
                 h.addConstr(st >= v - on.get(t - 1, 0))
                 obj = obj - inp.changeover_rs * st
 
+    tight = inp.expected_times and inp.budget_remaining_m3 >= sum(r.remaining_m3 for r in R)
     w: dict[tuple[int, int, str], Any] = {}
     served: dict[tuple[int, str], Any] = {}
     em: dict[tuple[int, str], Any] = {}
@@ -301,6 +307,8 @@ def solve(inp: PlanInput, pump: PumpModel | None = None) -> Plan:
         for (i, t), xv in x.items():
             wv = h.addVariable(lb=0, ub=float(qcap[n][t]))
             h.addConstr(wv <= float(qcap[n][t]) * xv)
+            if tight and n == "P50" and t not in frozen:
+                h.addConstr(wv >= min(0.3 * float(qcap[n][t]), 0.9 * R[i].remaining_m3) * xv)
             w[i, t, n] = wv
             if inp.water_early:
                 obj = obj - s.prob * inp.water_early * R[i].priority * t * wv

@@ -26,6 +26,7 @@ import re
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import tempfile
 import threading
@@ -37,11 +38,14 @@ from pymodbus import FramerType
 from pymodbus.server import ModbusTcpServer
 from sinchai_devices import altivar_map as M
 from sinchai_devices.altivar_model import AltivarModel
+from sinchai_devices.flow_meter import SimFlowMeter
 from sinchai_devices.sim_server import build_device
+from sinchai_edge.signing import sign_command
 
 FW = Path(__file__).resolve().parents[1] / "services" / "edge" / "firmware"
 BUILD = FW / ".pio" / "build" / "emulated"
 SCALE = 60
+SECRET = "test-secret"
 BOOT_S = 2.5  # a boot on an idle host
 REPORT_S = 0.25  # time between telemetry messages on an idle host
 SLOWEST = 20.0
@@ -83,6 +87,22 @@ def flash_image() -> bytes:
     return bytes(img)
 
 
+class Chip:
+    """The clock chip beside the board, with its battery: it goes on while the board has no power. Not fitted at first."""
+
+    fitted = False
+
+    def __init__(self):
+        self._set = (0, 0.0)
+
+    def read(self) -> int:
+        t, at = self._set
+        return int(t + (time.monotonic() - at) * SCALE) if self.fitted and t else 0
+
+    def write(self, t: int) -> None:
+        self._set = (t, time.monotonic())
+
+
 class Bench:
     """Use it as a context manager, so the emulator is stopped whatever happens inside."""
 
@@ -93,7 +113,11 @@ class Bench:
         t0 = time.monotonic()
         self.model = AltivarModel(pv_kw=lambda t: self.pv_kw, clock=lambda: t0 + (time.monotonic() - t0) * SCALE)
         self.model.regs[M.addr("ADD")] = 1
+        self.flow_meter = SimFlowMeter(lambda: self.model.water_m3)
+        self.chip = Chip()
         self.commands: list[tuple[int, float]] = []  # every control word the drive received, with its speed then
+        self.mute = False  # True = the drive hears the board, but its answers do not arrive: a broken receive wire
+        self.asked: list[float] = []  # when the drive received a request, in seconds of the real clock
         self.deaf = False  # True = the drive answers but does not carry out a run command
         self.kwh = [0.0, 0.0, 0.0]  # the drive's own energy counter, split by the motor configuration it was in
         self.log: list[str] = []
@@ -139,12 +163,16 @@ class Bench:
             advance(now, dt)
             self.kwh[config] += (self.model.energy_wh - before) / 1000
         self.model.write, self.model._advance = seen, metered
+        heard = self.model.comm_seen
+        self.model.comm_seen = lambda: (self.asked.append(time.monotonic()), heard())
 
     def _serve(self) -> None:
         asyncio.set_event_loop(self._loop)
 
         async def main() -> None:
-            server = ModbusTcpServer(build_device(self.model), address=("127.0.0.1", self.modbus_port), framer=FramerType.RTU)
+            server = ModbusTcpServer(build_device(self.model, flow_meter=self.flow_meter, clock_chip=self.chip),
+                                     address=("127.0.0.1", self.modbus_port), framer=FramerType.RTU,
+                                     trace_packet=lambda sending, data: b"" if sending and self.mute else data)
             await server.serve_forever(background=True)
             self._stop = asyncio.Event()
             self._up.set()
@@ -250,6 +278,21 @@ class Bench:
                     return s[max(0, i - 8):i + 25]  # with what came before and the registers
         return [f"{len(ours)} starts for {self.boots} times power on"] if len(ours) > self.boots else []
 
+    def fill_readings(self, first: int, n: int) -> None:
+        """With the power off: what the flash holds after the link was down for `n` minutes from `first` (local seconds). Same layout
+        as include/readings.h; as many writes as that would take the emulator minutes."""
+        at = 0x2A0000
+        for k in range(n):
+            if k % 128 == 0:  # the firmware erases a sector before it writes the first place in it
+                os.pwrite(self._flash.fileno(), b"\xff" * 4096, at + k % 8192 * 32)
+            r = struct.pack("<IIHHHHiIBbbB", k, first + 60 * k, 0, 0, 592, 0, 10_000, 0, 1, -1, -1, 0)
+            crc = 0xFFFF
+            for b in r:
+                crc ^= b
+                for _ in range(8):
+                    crc = crc >> 1 ^ 0xA001 if crc & 1 else crc >> 1
+            os.pwrite(self._flash.fileno(), r + struct.pack("<HH", crc, 0xFFFF), at + k % 8192 * 32)
+
     # ------------------------------------------------ messages
     def _answers(self, size: int) -> int:
         """How many messages of exactly this many bytes the board has dealt with."""
@@ -295,7 +338,23 @@ class Bench:
         self.cmd(type="link", up=True)
 
     def set_clock(self, t: datetime) -> None:
-        self.ask("clock_set", type="time", local_epoch=calendar.timegm(t.timetuple()))
+        self.ask("clock_set", **sign_command(SECRET.encode(), "P1", "time", calendar.timegm(t.timetuple())))
+
+    def set_clock_quietly(self, t: datetime) -> None:
+        """With the link down: no answer comes."""
+        self.cmd(**sign_command(SECRET.encode(), "P1", "time", calendar.timegm(t.timetuple())))
+
+    def reset(self) -> None:
+        """Somebody looked at the machine and lets it go on. The number of the stop comes from the telemetry, which may lag behind."""
+        taken = lambda: self.count("acknowledged") + self.count("reset_refused")  # noqa: E731
+        before = taken()
+        for _ in range(5):
+            n = taken() + self.count("command_refused")
+            self.cmd(**sign_command(SECRET.encode(), "P1", "reset_fault", self.telemetry()[-1]["stop_n"]))
+            self.wait(lambda n=n: taken() + self.count("command_refused") > n, 10, "an answer to the reset")
+            if taken() > before:  # a copy that was sent twice is refused, and that is fine
+                return
+        raise AssertionError("the reset was refused")
 
     def events(self, type_: str | None = None) -> list[dict]:
         return [m for k, m in list(self.messages) if k == "event" and (type_ is None or m.get("type") == type_)]

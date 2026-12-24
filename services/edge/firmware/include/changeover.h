@@ -41,6 +41,14 @@ struct Changeover {
     current = target = -1;
   }
 
+  // The drive does not answer any more: end the sequence and leave the contactors as they are, because the motor may still
+  // turn. The caller opens them once it cannot.
+  void giveUp() {
+    state = Step::idle;
+    failed = "";
+    current = target = -1;
+  }
+
   // `wanted` is the motor the plan wants at this moment, -1 for none. The motor is only started if it is still this
   // one: a slot that has ended, a fault or a stop command must not end in a machine that starts by itself.
   void step(const Drive &d, int wanted) {
@@ -74,7 +82,7 @@ struct Changeover {
       case Step::select: {
         uint16_t cnfs;
         if (!readReg(REG_CNFS, cnfs)) break;
-        if (cnfs == k + 1)
+        if (cnfs == k + 1 && commissionDrive())  // each configuration has its own answer to a silent board (SLL)
           go(Step::interlock, "interlock", "CNFS = " + String(cnfs) + ": configuration " + String(k) + " (" + MOTOR[k] + ") active");
         else if (waited > SELECT_TIMEOUT_S)
           fail("configuration " + String(k) + " not confirmed (CNFS " + String(cnfs) + ")");

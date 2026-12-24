@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 INTENTS: dict[str, list[str]] = {
@@ -27,7 +28,7 @@ INTENTS: dict[str, list[str]] = {
     "pay": ["पेमेंट", "भुगतान", "यूपीआई", "upi", "pay", "payment", "bhugtan"],
     "schemes": ["योजना", "सब्सिडी", "अनुदान", "कुसुम", "scheme", "subsidy", "yojana", "anudan", "kusum"],
     "issue": ["खराब", "नहीं आ रहा", "नै आबि रहल", "बंद है", "बंद", "शिकायत", "दिक्कत", "समस्या", "लीक", "problem",
-              "complaint", "kharab", "band", "leak", "not working"],
+              "complaint", "kharab", "band", "leak", "not working", "dikkat", "samasya", "shikayat"],
     "why": ["क्यों", "किएक", "काहे", "बदल", "why", "kyon", "kyu", "kahe", "changed", "badal"],
     "status": ["मेरी बुकिंग", "हमार बुकिंग", "हमर बुकिंग", "स्टेटस", "status", "my booking", "meri booking"],
     "diesel": ["डीजल", "diesel", "दूसरा पंप", "other pump"],
@@ -47,9 +48,9 @@ PRIORITY = ["cancel", "harvest", "quality", "advice", "issue", "why", "schemes",
 
 LANG_MARKERS = {
     "mai": ["अछि", "छी", "छै", "चाही", "कहिया", "किएक", "कतेक", "नै", "हँ", "दिअ", "हमर", "अहाँ", "कखन", "सकैत",
-            "achhi", "chhi", "katek", "kiek", "ahan", "hamar"],
-    "bho": ["बा", "बानी", "चाहीं", "केतना", "काहे", "हमार", "रउआ", "रउरा", "बाटे", "कइसे", "ketna", "kahe", "rauwa",
-            "bani"],
+            "हमरा", "achhi", "chhi", "katek", "kiek", "ahan", "hamar", "hamra", "chahi"],
+    "bho": ["बा", "बानी", "चाहीं", "केतना", "काहे", "हमार", "रउआ", "रउरा", "बाटे", "कइसे", "हमरा", "ketna", "kahe", "rauwa",
+            "bani", "hamar", "hamra", "chahi"],
     "hi": ["है", "हैं", "चाहिए", "कितना", "क्यों", "मेरा", "मेरी", "आप", "कब", "chahiye", "kitna", "kyon", "mera",
            "aap"],
 }
@@ -66,6 +67,7 @@ class Parsed:
     intent: str
     language: str
     m3: float | None = None
+    kattha: float | None = None
     hours: float | None = None
     booking_id: str | None = None
     all_intents: list[str] = field(default_factory=list)
@@ -81,6 +83,7 @@ def clean(text: str, limit: int = 500) -> str:
 
 
 DEVA = "\u0900-\u097F"
+DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 
 def _has(text_l: str, kw: str) -> bool:
@@ -94,23 +97,29 @@ def _has(text_l: str, kw: str) -> bool:
     return re.search(rf"(?<![{DEVA}]){re.escape(kw_l)}{right}", text_l) is not None
 
 
+def has_any(text: str, words: Iterable[str]) -> bool:
+    t = clean(text).lower().translate(DEVANAGARI_DIGITS)
+    return any(_has(t, w) for w in words)
+
+
 def detect_language(text: str, default: str = "hi") -> str:
+    """The language whose words are heard most. Maithili and Bhojpuri share many: when they are level, the farmer's own
+    language decides."""
     tl = text.lower()
-    scores = {lang: sum(1 for m in marks if _has(tl, m)) for lang, marks in LANG_MARKERS.items()}
-    best = max(scores, key=lambda k: scores[k])
-    if scores[best] > 0 and (scores[best] > scores.get("hi", 0) or best == "hi"):
-        return best
+    found = {m for marks in LANG_MARKERS.values() for m in marks if _has(tl, m)}
+    found = {m for m in found if not any(o != m and o.startswith(m) for o in found)}  # "चाहीं" is not also "चाही"
+    scores = {lang: len(found.intersection(marks)) for lang, marks in LANG_MARKERS.items()}
+    best = [lang for lang, n in scores.items() if n == max(scores.values()) > 0]
+    if best and ("hi" not in best or len(best) == 1):
+        return default if default in best else best[0]
     if all(ord(c) < 128 for c in text) and re.search(r"[a-z]", tl):
-        hinglish = sum(1 for w in ("hai", "chahiye", "kitna", "kab", "paani", "pani", "haan", "nahi", "mera", "kal")
-                       if _has(tl, w))
-        return "hi" if hinglish else "en"
+        hinglish = ("hai", "chahiye", "kitna", "kab", "paani", "pani", "haan", "nahi", "mera", "meri", "mere", "kal", "fasal", "baad",
+                    "kyon", "paisa", "ghante", "zameen", "khet")
+        return "hi" if any(_has(tl, w) for w in hinglish) else "en"
     return default
 
 
 MOST_M3 = 100_000.0  # nobody means more than this; the crop's need is the real cap
-
-
-DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 
 def parse(text: str, default_lang: str = "hi") -> Parsed:
@@ -129,10 +138,12 @@ def parse(text: str, default_lang: str = "hi") -> Parsed:
     mm = re.search(r"(\d+(?:\.\d+)?)\s*(m3|m³|घन\s*मीटर|cubic|क्यूबिक|kyubik)", tl)
     if mm:
         m3 = min(float(mm.group(1)), MOST_M3)
+    mk = re.search(r"(\d+(?:\.\d+)?)\s*(कट्ठा|कठ्ठा|कट्ठे|कठा|कट्ठ|kat+h+a)", tl)
     mh = re.search(r"(\d+(?:\.\d+)?)\s*(घंटा|घंटे|घंटा|ghanta|ghante|hour|hours|hr)", tl)
     if mh:
         hours = float(mh.group(1))
     mb = re.search(r"\b(b\d{7})\b", tl)
     return Parsed(intent=intent, language=detect_language(t, default_lang), m3=m3, hours=hours,
+                  kattha=min(max(float(mk.group(1)), 0.1), 2000.0) if mk else None,
                   booking_id=mb.group(1).upper() if mb else None, all_intents=found,
                   injection_flag=bool(INJECTION.search(t)), text=t, other_day=any(_has(tl, w) for w in OTHER_DAY))

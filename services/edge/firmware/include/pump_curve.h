@@ -24,3 +24,19 @@ static inline float powerAtSpeed(float n) {
   float p = pFlow > churn ? pFlow : churn;
   return p * PUMP_RATED_KW / pRatedRaw;
 }
+
+static inline float flowForPower(float kw) {
+  float low = 0, high = 1;
+  for (int i = 0; i < 16; i++) {
+    const float n = (low + high) / 2;
+    if (powerAtSpeed(n) < kw) low = n; else high = n;
+  }
+  return flowAtSpeed(low);
+}
+
+// The drive as a water meter. When speed and power do not belong together the pump is not lifting water normally, so nothing
+// is counted. Same rule as services/devices/sinchai_devices/meter.py.
+static inline float flowEstimate(float hz, float kw) {
+  const float q = flowAtSpeed(hz / 50.0f);
+  return fabsf(flowForPower(kw) - q) <= 0.35f * q ? q : 0;
+}

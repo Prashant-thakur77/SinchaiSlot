@@ -71,6 +71,21 @@ def test_a_cleared_drive_fault_plans_the_day_again(day):
     assert client.get("/api/state", headers=h).json()["diffs"][-1]["reason"].startswith("stood still")
 
 
+def test_nobody_hears_that_it_runs_before_it_has_run_for_a_minute(day):
+    client, h, first = day
+    st = villages.get(h["X-Village"]).state
+    client.post("/api/drive/fault", json={"fault": "OHF"}, headers=h)
+    client.post("/api/demo/run_to", json={"hhmm": later(client.get("/api/state", headers=h).json()["clock"], 40)}, headers=h)
+    st._at_controller(st.edge.acknowledge)
+    st.advance(0.5)
+    assert calls(client, h, "again", "tomorrow") == [] and st.stood_since is not None
+    st.model.inject_fault("OHF")  # the heat was still there: it trips again before the minute is over
+    st.advance(5)
+    assert calls(client, h, "again", "tomorrow") == [] and st.stood_since is not None
+    client.post("/api/drive/reset", headers=h)
+    assert [c["name"] for c in calls(client, h, "again", "tomorrow")].count(first["farmer"]) == 1
+
+
 def test_a_stop_until_the_evening_promises_tomorrow(day):
     client, h, first = day
     client.post("/api/drive/stop", headers=h)

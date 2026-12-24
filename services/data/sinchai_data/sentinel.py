@@ -277,9 +277,9 @@ def _site() -> tuple[float, float]:
     try:
         from sinchai_schemas import constants as C
 
-        return float(C.get("site_lat")), float(C.get("site_lon"))
+        return float(C.get("map_lat")), float(C.get("map_lon"))
     except Exception:
-        return 25.86, 85.78
+        return 25.983, 85.712
 
 
 def aoi_utm() -> tuple[float, float, float, float]:
@@ -657,8 +657,8 @@ def write_shares(codes: np.ndarray, scenes: list[dict], bounds_utm, path: Path =
 def main() -> None:
     ap = argparse.ArgumentParser(description="Sentinel-2 crop-calendar map for the pilot site")
     ap.add_argument("--offline", action="store_true", help="reclassify the committed NDVI stack (no network)")
-    ap.add_argument("--lat", type=float, help="AOI centre latitude (default: site_lat in constants.yaml)")
-    ap.add_argument("--lon", type=float, help="AOI centre longitude (default: site_lon in constants.yaml)")
+    ap.add_argument("--lat", type=float, help="AOI centre latitude (default: map_lat in constants.yaml)")
+    ap.add_argument("--lon", type=float, help="AOI centre longitude (default: map_lon in constants.yaml)")
     args = ap.parse_args()
     if (args.lat is None) != (args.lon is None):
         ap.error("--lat and --lon go together")

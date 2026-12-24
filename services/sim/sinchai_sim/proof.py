@@ -23,6 +23,8 @@ from datetime import date
 import numpy as np
 import pandas as pd
 import yaml
+from sinchai_devices.physics import default_pump
+from sinchai_planner import nowcast
 from sinchai_schemas import constants as C
 
 from . import data, field
@@ -32,7 +34,7 @@ from . import policies as P
 from .numbers import narrate
 
 YEARS = (2024, 2025)
-POLICY_KEYS = ["A", "B", "C", "C+loads", "D", "D-water-only", "D-no-promise", "D-persistence", "D-oracle", "D-noisy"]
+POLICY_KEYS = ["A", "B", "B+loads", "C", "C+loads", "D", "D-water-only", "D-no-promise", "D-persistence", "D-oracle", "D-noisy"]
 SMALL_PUMP = {"winter_ha": C.get("solar_didi_ha_per_pump"), "summer_ha": C.get("solar_didi_ha_per_pump"),
               "winter_buyers": C.get("solar_didi_farmers_per_pump"), "summer_buyers": C.get("solar_didi_farmers_per_pump")}
 
@@ -41,6 +43,7 @@ def make_policy(key: str, seed: int) -> E.Policy:
     return {
         "A": lambda: P.OwnerOnly(),
         "B": lambda: P.Chakhaji(),
+        "B+loads": lambda: P.ChakhajiPlusLoads(),
         "C": lambda: P.MeteredQueue(),
         "C+loads": lambda: P.MeteredQueuePlusLoads(),
         "D": lambda: P.SinchaiSlot(),
@@ -144,9 +147,12 @@ def paired(rows: list[dict], a: str, b: str, key: str, relative: bool = True) ->
 def bill_of_materials() -> dict:
     bom = yaml.safe_load((data.ROOT / "docs" / "schneider" / "bom.yaml").read_text())
     total = lambda kind: sum(p["qty"] * p["rs"] for p in bom["parts"] if p["kind"] in kind)  # noqa: E731
-    net = total(("listed", "allowance"))
+    net, tax = total(("listed", "allowance")), 1 + bom["gst"]
+    beside = {x["item"]: round(x["rs"] * (tax if x["gst"] else 1)) for x in bom["beside_the_kit"]}
+    kit, machines = round(net * tax), beside["mill"] + beside["cutter"]
     return {"parts": bom["parts"], "gst": bom["gst"], "listed_rs": round(total(("listed",))),
-            "allowance_rs": round(total(("allowance",))), "total_rs": round(net * (1 + bom["gst"]))}
+            "allowance_rs": round(total(("allowance",))), "total_rs": kit, "beside_the_kit": bom["beside_the_kit"],
+            "machines_rs": machines, "pipe_rs": beside["pipe"], "everything_rs": kit + machines + beside["pipe"]}
 
 
 def cash_at(r: dict, tariff: float | None = None, mill_rs: float | None = None, machines: bool = True) -> float:
@@ -163,22 +169,30 @@ def money(rows: list[dict], bom: dict) -> dict:
     hourly = med(lambda r: r["owner_cash_rs"], "B")
     hourly_m3 = med(lambda r: r["farmer_rs_per_m3_solar"], "B")
     per_h, lph = C.get("diesel_water_rs_per_hour"), C.get("diesel_l_per_hour_5hp")
-    kit = bom["total_rs"]
+    kit, all_of_it = bom["total_rs"], bom["everything_rs"]
     tariffs = []
     for t in (3.0, 3.5, 4.0):
         cash = med(lambda r, t=t: cash_at(r, t))
         tariffs.append({"tariff": t, "cheaper_than_diesel": round(1 - t / (per_h / C.get("diesel_pump_flow_m3h")), 3),
                         "cheaper_than_hourly_solar": round(1 - t / hourly_m3, 3), "owner_cash_rs": round(cash),
-                        "vs_hourly_seller_rs": round(cash - hourly), "kit_paid_back_years": round(kit / cash, 1)})
+                        "vs_hourly_seller_rs": round(cash - hourly), "everything_paid_back_years": round(all_of_it / cash, 1)})
     same = [t for t in np.arange(2.5, 5.01, 0.05) if med(lambda r, t=t: cash_at(r, t)) >= hourly]
     tariff = C.get("sinchaislot_tariff_rs_per_m3")
     diesel = [{"flow_m3h": q, "rs_per_hour": h, "rs_per_m3": round(h / q, 2), "cheaper": round(1 - tariff / (h / q), 3),
                "litres_avoided": round(med(lambda r, q=q: r["solar_m3"] / q * lph))}
               for q in (15, 20, 25, 30) for h in (per_h, C.get("diesel_water_rs_per_hour_2021"))]
     mill = [{"rs_per_kg": m, "owner_cash_rs": round(med(lambda r, m=m: cash_at(r, mill_rs=m)))} for m in (1.0, 2.0, 2.7)]
-    return {"kit_rs": kit, "tariffs": tariffs, "tariff_that_equals_hourly_selling": round(float(same[0]), 2) if same else None,
+    water_only = med(lambda r: cash_at(r, machines=False))
+    now = next(t["owner_cash_rs"] for t in tariffs if t["tariff"] == tariff)
+    save = med(lambda r: r["farmers_save_rs"])
+    row = lambda what, rs, cash: {"what": what, "rs": rs, "cash_rs": round(cash), "years": round(rs / cash, 1)}  # noqa: E731
+    buy = [row("The kit, a mill and a cutter, where the pipe is already laid", kit + bom["machines_rs"], now),
+           row("The same, and 300 m of buried pipe", all_of_it, now),
+           row("The kit and the pipe, water only", kit + bom["pipe_rs"], water_only),
+           row("The same as the second line, counting what the farmers save as well", all_of_it, now + save)]
+    return {"kit_rs": kit, "payback": buy, "tariffs": tariffs, "tariff_that_equals_hourly_selling": round(float(same[0]), 2) if same else None,
             "hourly_seller_cash_rs": round(hourly), "diesel": diesel, "mill_price": mill,
-            "no_machine_owner_cash_rs": round(med(lambda r: cash_at(r, machines=False)))}
+            "no_machine_owner_cash_rs": round(water_only)}
 
 
 # ---------------------------------------------------------------------------
@@ -255,28 +269,37 @@ def what_if(tasks: list[dict], rows: list[dict], policies: dict, cash: dict) -> 
 
 
 def demo_day() -> dict:
-    """A real held-out day whose afternoon sun fell well below the P50 forecast."""
-    pv = data.pv_actual()
-    fc = data.forecast_pv()
-    best, best_score = None, -1.0
-    for d in pd.date_range("2024-01-15", "2024-03-31", freq="D"):
+    """The held-out day on which a cloud the forecast had missed cost the pump the most water, with no rain to make up
+    for it. "Missed" is the planner's own rule for planning the day again, first met between eleven and two."""
+    pv, fc, rain = data.pv_actual(), data.forecast_pv(), data.daily_weather()["rain_mm"]
+    pump, slots = default_pump(), E.Config().operator_slots
+    best, most = None, 0.0
+    for d in pd.date_range(f"{YEARS[0]}-01-01", f"{YEARS[-1]}-12-31", freq="D"):
         idx = [pd.Timestamp(f"{d.date()} {h:02d}:30", tz="Asia/Kolkata") for h in E.SLOT_HOURS]
-        a = pv.reindex(idx).fillna(0).to_numpy()
-        f = fc.reindex(idx).fillna(0)
-        morning_ok = a[3:7].mean() > 0.8 * f["q50"].to_numpy()[3:7].mean() and a[3:7].mean() > 2.0
-        drop = f["q50"].to_numpy()[7:10].mean() - a[7:10].mean()
-        if morning_ok and drop > best_score:
-            best, best_score = (d, idx, a, f), drop
+        a, f = pv.reindex(idx).fillna(0).to_numpy(), fc.reindex(idx).fillna(0)
+        q = f["q50"].to_numpy()
+        off = [t for t in slots if nowcast.left_forecast(a[t], q[t])]
+        seen_h = E.SLOT_HOURS[off[0]] + 1.5 if off else 0.0  # the end of the first hour that was off
+        if rain[d] > 0.05 or not 11 <= seen_h <= 14 or a[off[0]] > q[off[0]]:
+            continue
+        after = [t for t in slots if t > off[0]]
+        lost = P.day_water_m3(pump, q, after) - P.day_water_m3(pump, a, after)
+        if lost > most:
+            best, most = (d, idx, a, f), lost
+    assert best is not None
     d, idx, a, f = best
+    before = [pv.reindex([i - pd.Timedelta(days=k) for i in idx]).fillna(0).to_numpy() for k in range(7, 0, -1)]
     return {
         "date": d.date().isoformat(),
-        "label": "Held-out 2024 day, real NASA POWER sun vs SinchaiSlot P10/P50/P90 forecast",
+        "label": f"Real sun of a day the forecast was never fitted on. No other dry day of {YEARS[0]} and {YEARS[-1]} lost more water to a "
+                 "cloud the forecast had missed",
         "slots": [i.strftime("%H:%M") for i in idx],
         "pv_actual_kw": [round(float(x), 3) for x in a],
         "pv_q10_kw": [round(float(x), 3) for x in f["q10"]],
         "pv_q50_kw": [round(float(x), 3) for x in f["q50"]],
         "pv_q90_kw": [round(float(x), 3) for x in f["q90"]],
-        "afternoon_shortfall_kw": round(float(best_score), 3),
+        "water_lost_m3": round(most, 1),
+        "recent_days_m3": [round(P.day_water_m3(pump, x, slots), 1) for x in before],
     }
 
 
@@ -407,6 +430,7 @@ def main() -> None:
         "price_D_vs_B": paired(main_rows, "D", "B", "farmer_rs_per_m3_solar"),
         "full_service_D_vs_B": paired(main_rows, "D", "B", "full_service_share", relative=False),
         "full_service_D_vs_C": paired(main_rows, "D", "C", "full_service_share", relative=False),
+        "farmer_paid_D_vs_B": paired(main_rows, "D", "B", "farmer_rs_per_m3_all_sources"),
         "owner_cash_D_vs_B": paired(main_rows, "D", "B", "owner_cash_rs", relative=False),
         "owner_cash_D_vs_A": paired(main_rows, "D", "A", "owner_cash_rs", relative=False),
         "diesel_l_D_vs_B": paired(main_rows, "D", "B", "diesel_l_avoided", relative=False),
@@ -417,6 +441,8 @@ def main() -> None:
             "solar_m3_D_vs_Cloads": paired(main_rows, "D", "C+loads", "solar_m3"),
             "full_service_D_vs_Dpersistence": paired(main_rows, "D", "D-persistence", "full_service_share", relative=False),
             "mill_D_vs_Dpersistence": paired(main_rows, "D", "D-persistence", "mill_kg"),
+            "full_service_D_vs_Bloads": paired(main_rows, "D", "B+loads", "full_service_share", relative=False),
+            "full_service_D_vs_Cloads": paired(main_rows, "D", "C+loads", "full_service_share", relative=False),
             "full_service_Doracle_vs_D": paired(main_rows, "D-oracle", "D", "full_service_share", relative=False),
             "full_service_D_vs_Dnopromise": paired(main_rows, "D", "D-no-promise", "full_service_share", relative=False),
         }

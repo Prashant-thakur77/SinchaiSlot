@@ -1,7 +1,7 @@
 // SinchaiSlot Edge firmware: same protocol and rules as services/edge/sinchai_edge (docs/edge-protocol.md).
 // Holds the plan in flash, runs each slot on the Altivar drive over Modbus RTU, switches the drive between the pump,
-// the flour mill and the chaff cutter, verifies unlock codes offline, meters water and energy from drive telemetry,
-// enforces the budget and the dry-run cut-off, and keeps receipts in flash until the uplink takes them.
+// the flour mill and the chaff cutter, verifies unlock codes offline, meters water with the water meter or from drive
+// telemetry, enforces the budget and the dry-run cut-off, and keeps receipts and readings in flash until the uplink takes them.
 //
 // Uplink: MQTT over Wi-Fi on a real board. The `emulated` build (platformio.ini) carries the same messages as
 // text lines on UART0, because the emulator has no radio; every rule below is the same code in both builds.
@@ -9,25 +9,35 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 #include <esp_task_wdt.h>
-#include <mbedtls/md.h>
+#include <algorithm>
+#include <climits>
 #include <memory>
 #include <nvs_flash.h>
 #include <time.h>
 #ifndef SINCHAI_SERIAL_UPLINK
 #include <PubSubClient.h>
 #include <WiFi.h>
+#include <Wire.h>
 #include <atomic>
+#include <esp_sntp.h>
 #endif
 
 #include "changeover.h"
+#include "charger.h"
+#include "clock_chip.h"
 #include "config.h"
 #include "contactors.h"
 #include "drive.h"
+#include "flow_meter.h"
+#include "keypad.h"
 #include "pump_curve.h"
+#include "readings.h"
+#include "ready.h"
+#include "signing.h"
 
 static const char *const KIND[3] = {"water", "mill", "chaff"};  // the slot kind that each motor of MOTOR serves
 
-// A job is a booking id, or a machine and day such as "mill:2024-03-02". Its totals go on through plan changes,
+// A job is a booking id, or a machine and day such as "mill:2024-02-24". Its totals go on through plan changes,
 // slots and power cuts.
 struct Job {
   int motor = -1;  // -1 = no job
@@ -36,35 +46,44 @@ struct Job {
 
 static Preferences nvs;
 static JsonDocument plan;    // current plan (docs/edge-protocol.md)
-static JsonDocument totals;  // job id -> {m3, kwh, start}; survives a power cut
+static JsonDocument totals;  // job id -> {m3, kwh, start, drive_m3, estimated}; survives a power cut
 static String secret;
 static bool contactorsFitted = true;  // false = the pump is wired straight to the drive and there is no other motor
 static long lastCounter = -1;
 static float budgetUsed = 0;
 static Changeover output;
 static Job active;           // what the drive is running now
-static bool held = false;    // somebody sent "stop": nothing runs until reset_fault, not even after a power cut
+static bool held = false;    // stopped by a person, by the wire or by the machine: nothing runs until reset_fault, not even after a power cut
+static uint32_t stopN = 0;    // counts the stops and faults: a signed reset names the one it ends, so an old one ends nothing
 static String startedJob;    // the job the last run command was for, until it runs
 static float underloadS = 0, lowS = 0;
-static String millOffUntil;  // the end of the slot in which the sun was too weak for the mill
+static bool turned = false;  // the machine that is on now has been seen turning
+static String weakSunUntil[3];  // by motor: the end of the slot in which the sun was too weak for it
 static String tripped = "";  // "", "dry_run", "drive_fault" or "changeover": nothing runs until reset_fault
+static bool ready = false;   // somebody at the machine pressed the button at readyMs, and no run has used it yet
+static uint32_t readyMs = 0;
+static int cleared = -1;     // the motor that may start now: button pressed, horn sounded
+static int waitingFor = -1;  // the mill or cutter that has its time now and waits for the button
+static Water water;
+static SpareSun spareSun;
 static bool chargerOn = false;
+static bool commissioned = false;  // the drive has our settings; asked for again after a silence, because it may have lost its power
+static bool silent = false;        // we keep off the drive's cable since silentSince
+static uint32_t heardAt = 0, silentSince = 0, askedAt = 0;
 static uint32_t lastCheckpoint = 0;
 
 // ---------------------------------------------------------------- outbox
-// Receipts and alarms (events) are written to flash until they are sent. Telemetry is a small ring in RAM: when
-// the link is down for long, old telemetry is dropped, never an event.
-static const int EVENT_MAX = 64, TEL_MAX = 60;
+// Receipts and alarms (events) are written to flash until they are sent. Telemetry is sent at once; when nobody hears it,
+// one reading a minute goes to flash (readings.h).
+static const int EVENT_MAX = 64;
 static int evHead = 0, evCount = 0;
-static String telemetry[TEL_MAX];
-static int telHead = 0, telCount = 0;
 
 static String evKey(int i) { return String("ev") + String(i % EVENT_MAX); }
 static void saveEventIndex() { nvs.putUInt("evQueue", evHead << 8 | evCount); }  // one write: a power cut cannot split it
 
 static bool clockNow(struct tm &out);
 
-static void enqueue(const char *kind, JsonDocument &doc) {
+static void enqueue(JsonDocument &doc) {
   doc["pump_id"] = SINCHAI_PUMP_ID;
   struct tm tmv;
   if (doc["ts"].isNull() && clockNow(tmv)) {  // stamped here, because an event may leave the board hours later
@@ -74,24 +93,20 @@ static void enqueue(const char *kind, JsonDocument &doc) {
   }
   String s;
   serializeJson(doc, s);
-  if (strcmp(kind, "event") == 0) {
-    while (!nvs.putString(evKey(evHead + evCount).c_str(), s)) {  // flash full: the oldest event makes room
-      if (!evCount) return;
-      nvs.remove(evKey(evHead).c_str());
-      evHead = (evHead + 1) % EVENT_MAX;
-      evCount--;
-    }
-    if (evCount < EVENT_MAX) evCount++; else evHead = (evHead + 1) % EVENT_MAX;
-    saveEventIndex();
-  } else {
-    telemetry[(telHead + telCount) % TEL_MAX] = s;
-    if (telCount < TEL_MAX) telCount++; else telHead = (telHead + 1) % TEL_MAX;
+  while (!nvs.putString(evKey(evHead + evCount).c_str(), s)) {  // flash full: the oldest event makes room
+    if (!evCount) return;
+    nvs.remove(evKey(evHead).c_str());
+    evHead = (evHead + 1) % EVENT_MAX;
+    evCount--;
   }
+  if (evCount < EVENT_MAX) evCount++; else evHead = (evHead + 1) % EVENT_MAX;
+  saveEventIndex();
 }
 
 static void onMessage(char *topic, byte *payload, unsigned int len);
 
 #ifdef SINCHAI_SERIAL_UPLINK
+static bool simHelper = false;  // the test bench can put somebody at the machine who presses the button when it waits
 static bool linkUp = true;  // the test bench can cut the link: {"type":"link","up":false}
 static String rx;
 static unsigned rxBytes = 0;  // of this line, also of what did not fit
@@ -129,6 +144,7 @@ static void uplinkLoop() {  // one message for each pass of the loop, like the M
 // `dial` is DIALLING, the main loop otherwise.
 enum { DIAL_IDLE, DIALLING, DIAL_DONE };
 static std::atomic<int> dial{DIAL_IDLE};
+static std::atomic<bool> ntpAnswered{false};
 static WiFiClient net;
 static PubSubClient mqtt(net);
 static String broker;
@@ -147,6 +163,7 @@ static void uplinkBegin() {
   mqtt.setBufferSize(MQTT_BUFFER);  // the library's default of 256 bytes would drop a day plan
   mqtt.setSocketTimeout(2);
   mqtt.setCallback(onMessage);
+  sntp_set_time_sync_notification_cb([](struct timeval *) { ntpAnswered = true; });
   configTime(19800, 0, "pool.ntp.org");  // IST
 }
 static void uplinkLoop() {
@@ -154,7 +171,7 @@ static void uplinkLoop() {
   if (dial == DIAL_DONE) {
     dial = DIAL_IDLE;
     String id = String("edge-") + SINCHAI_PUMP_ID;
-    if (net.connected() && mqtt.connect(id.c_str())) {
+    if (net.connected() && mqtt.connect(id.c_str(), nvs.getString("mquser", "").c_str(), nvs.getString("mqpass", "").c_str())) {
       mqtt.subscribe((String("sinchai/") + SINCHAI_PUMP_ID + "/plan").c_str(), 1);
       mqtt.subscribe((String("sinchai/") + SINCHAI_PUMP_ID + "/cmd").c_str(), 1);
     }
@@ -170,21 +187,30 @@ static void uplinkLoop() {
 
 // One message for each pass of the loop: a long queue after a dead link must not keep the drive waiting, because it
 // stops the motor after 5 s without a request.
+static const String TOPIC = String("sinchai/") + SINCHAI_PUMP_ID + "/";
+static void readingJson(const Reading &r, JsonDocument &tel);
+
 static void flush() {
-  const String base = String("sinchai/") + SINCHAI_PUMP_ID + "/";
   if (!uplinkReady()) return;
   if (evCount > 0) {
     const String ev = nvs.getString(evKey(evHead).c_str(), "");  // empty: sent just before a power cut
-    if (ev.length() && !uplinkPublish(base + "event", ev)) return;
+    if (ev.length() && !uplinkPublish(TOPIC + "event", ev)) return;
     nvs.remove(evKey(evHead).c_str());
     evHead = (evHead + 1) % EVENT_MAX;
     evCount--;
     saveEventIndex();
-  } else if (telCount > 0) {
-    if (!uplinkPublish(base + "telemetry", telemetry[telHead])) return;
-    telHead = (telHead + 1) % TEL_MAX;
-    telCount--;
+    return;
   }
+  static uint32_t lastMs = 0;
+  Reading r;
+  if (millis() - lastMs < 20 || !readingsNext(r)) return;  // days of readings: not faster than a slow line takes them
+  lastMs = millis();
+  JsonDocument tel;
+  readingJson(r, tel);
+  tel["stored"] = true;
+  String s;
+  serializeJson(tel, s);
+  if (uplinkPublish(TOPIC + "telemetry", s)) readingsSent();
 }
 
 static void setBooking(JsonDocument &ev, const String &booking) {
@@ -193,39 +219,53 @@ static void setBooking(JsonDocument &ev, const String &booking) {
 static void event(const char *type) {
   JsonDocument ev;
   ev["type"] = type;
-  enqueue("event", ev);
+  enqueue(ev);
 }
 static void event(const char *type, const String &booking) {
   JsonDocument ev;
   ev["type"] = type;
   setBooking(ev, booking);
-  enqueue("event", ev);
+  enqueue(ev);
 }
 
 // ---------------------------------------------------------------- clock
-// The board has no battery clock. Time comes from NTP or from the operator's phone ({"type":"time"}); with
-// neither, nothing starts. SINCHAI_TIME_SCALE is 1 on a real board; the emulated bench runs faster.
-static time_t clockBase = 0;
+// Time comes from the clock chip at the start and once an hour, and is set by NTP or by the operator's phone
+// ({"type":"time"}); with none of them, nothing starts. SINCHAI_TIME_SCALE is 1 on a real board; the emulated bench runs faster.
+static time_t clockBase = 0;  // 0 = the system's own clock, which NTP sets
 static uint32_t clockBaseMs = 0;
-static bool clockNow(struct tm &out) {
-  time_t now;
-  if (clockBase) {
-    now = clockBase + (time_t)((uint64_t)(millis() - clockBaseMs) * SINCHAI_TIME_SCALE / 1000ULL);
-  } else {
-    now = time(nullptr) + 19800;
-    if (now < 1700000000) return false;
+static time_t localNow() {  // local (IST) seconds; 0 = not known
+  if (clockBase) return clockBase + (time_t)((uint64_t)(millis() - clockBaseMs) * SINCHAI_TIME_SCALE / 1000ULL);
+  const time_t now = time(nullptr) + 19800;
+  return now < 1700000000 ? 0 : now;
+}
+static bool clockFromChip() {
+  const time_t t = chipRead();
+  if (t) { clockBase = t; clockBaseMs = millis(); }
+  return t;
+}
+static void keepClock() {
+#ifndef SINCHAI_SERIAL_UPLINK
+  if (ntpAnswered.exchange(false)) {
+    clockBase = 0;
+    chipWrite(localNow());
   }
-  gmtime_r(&now, &out);  // clockBase and `now` are already local (IST) seconds
-  return true;
+#endif
+  if (!clockBase || millis() - clockBaseMs < 3600000UL / SINCHAI_TIME_SCALE) return;
+  clockBase += 3600;  // also keeps millis() - clockBaseMs from ever running over
+  clockBaseMs += 3600000UL / SINCHAI_TIME_SCALE;
+  clockFromChip();
+}
+static bool clockNow(struct tm &out) {
+  const time_t now = localNow();
+  gmtime_r(&now, &out);
+  return now;
 }
 
 // ---------------------------------------------------------------- codes, flash
 // 9-digit unlock code, identical to sinchai_edge.controller.unlock_code
-static String unlockCode(const String &booking, float m3, long counter) {
-  String msg = String(SINCHAI_PUMP_ID) + "|" + booking + "|" + String((long)lroundf(m3 * 10)) + "|" + String(counter);
+static String unlockCode(const String &booking, JsonVariantConst m3, long counter) {
   uint8_t out[32];
-  mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), (const unsigned char *)secret.c_str(), secret.length(),
-                  (const unsigned char *)msg.c_str(), msg.length(), out);
+  hmacSha256(secret, String(SINCHAI_PUMP_ID) + "|" + booking + "|" + (milli(m3) + 50) / 100 + "|" + counter, out);
   uint64_t v = 0;
   for (int i = 0; i < 8; i++) v = (v << 8) | out[i];
   char buf[10];
@@ -271,21 +311,24 @@ static void forgetOldJobs() {
 // ---------------------------------------------------------------- messages
 // A message comes from outside, so everything the control loop relies on is checked here, once. A message that does
 // not fit is reported and changes nothing.
-static bool isText(JsonVariantConst v, size_t most) {
+static bool isText(JsonVariantConst v, size_t most) {  // | and line breaks divide the signed text, so no part may contain them
   const char *s = v.as<const char *>();
-  return s && *s && strlen(s) <= most;
+  if (!s || !*s || strlen(s) > most) return false;
+  for (; *s; s++)
+    if (*s == '|' || (unsigned char)*s < 32) return false;
+  return true;
 }
 static bool isNumberOrMissing(JsonVariantConst v) { return v.isNull() || v.is<float>(); }
 static bool isMinute(JsonVariantConst v) {  // 2024-12-10T10:00
   const char *s = v.as<const char *>(), *shape = "0000-00-00T00:00";
-  if (!s || strlen(s) < 16 || strlen(s) > 32) return false;
+  if (!isText(v, 32) || strlen(s) < 16) return false;
   for (int i = 0; i < 16; i++)
     if (shape[i] == '0' ? !isdigit((unsigned char)s[i]) : s[i] != shape[i]) return false;
   return true;
 }
 static const char *planProblem(JsonVariantConst p) {
   if (!p.is<JsonObjectConst>()) return "not an object";
-  if (strcmp(p["pump_id"] | "", SINCHAI_PUMP_ID) != 0) return "pump_id";
+  if (!isText(p["pump_id"], 32)) return "pump_id";
   if (!p["version"].is<int>()) return "version";
   if (!p["budget_remaining_m3"].is<float>()) return "budget_remaining_m3";
   JsonVariantConst cap = p["load_kwh"];
@@ -305,12 +348,21 @@ static const char *planProblem(JsonVariantConst p) {
 static void badMessage(const char *why) {
   JsonDocument ev;
   ev["type"] = "bad_message"; ev["why"] = why;
-  enqueue("event", ev);
+  enqueue(ev);
 }
 
 static void onPlan(JsonDocument &doc) {
   if (const char *why = planProblem(doc)) return badMessage(why);
-  if (!plan.isNull() && doc["version"].as<int>() <= plan["version"].as<int>()) return;
+  const int version = doc["version"], held = plan["version"] | INT_MIN;
+  const char *why = !goodSignature(secret, planText(doc), doc["mac"]) ? "signature"
+                    : strcmp(doc["pump_id"] | "", SINCHAI_PUMP_ID) != 0    ? "pump_id"
+                    : version < held                                  ? "version" : nullptr;
+  if (why) {
+    JsonDocument ev;
+    ev["type"] = "plan_refused"; ev["why"] = why; ev["version"] = version;
+    return enqueue(ev);
+  }
+  if (version == held) return;  // the broker keeps the last plan and sends it again on every connection
   for (JsonObject s : doc["slots"].as<JsonArray>()) {  // keep payments already granted on this device
     if (s["booking_id"].isNull()) continue;
     for (JsonObject o : plan["slots"].as<JsonArray>())
@@ -323,14 +375,16 @@ static void onPlan(JsonDocument &doc) {
   saveMeter();
   JsonDocument ev;
   ev["type"] = "plan_accepted"; ev["version"] = plan["version"];
-  enqueue("event", ev);
+  enqueue(ev);
 }
 
-static void onUnlock(const String &booking, const String &code) {
+// Without a booking (from the keypad) the code may be for any one that is not paid yet.
+static void onUnlock(const String &of, const String &code) {
   for (JsonObject s : plan["slots"].as<JsonArray>()) {
-    if (booking != (s["booking_id"] | "")) continue;
+    const String booking = s["booking_id"] | "";
+    if (of.length() ? booking != of : !booking.length() || (s["paid"] | false)) continue;
     for (long c = lastCounter + 1; c < lastCounter + 50; c++) {
-      if (unlockCode(booking, s["m3"] | 0.0f, c) != code) continue;
+      if (!secret.length() || unlockCode(booking, s["m3"], c) != code) continue;
       for (JsonObject o : plan["slots"].as<JsonArray>())
         if (booking == (o["booking_id"] | "")) o["paid"] = true;
       lastCounter = c;
@@ -338,51 +392,135 @@ static void onUnlock(const String &booking, const String &code) {
       return event("unlocked", booking);
     }
   }
-  event("unlock_rejected", booking);
+  event("unlock_rejected", of);
 }
 
-// Whoever sent "stop" may have a hand in the machine, so the hold is kept in flash and only a person ends it.
-static void hold(bool on) {
-  if (held == on) return;
-  held = on;
+// Somebody may have a hand in the machine, so the hold is kept in flash and only a person ends it. `by`: "person"; "wire",
+// the red button, which cuts the drive's torque without this board; "machine", a mill or cutter that stopped turning.
+static void countStop() { nvs.putUInt("stopN", ++stopN); }
+
+static void hold(const char *by) {
+  if (held) return;
+  held = true;
   nvs.putBool("held", held);
-  if (held) event("stopped");
+  countStop();
+  JsonDocument ev;
+  ev["type"] = "stopped"; ev["by"] = by;
+  enqueue(ev);
+}
+
+static void trip(const char *why) {
+  tripped = why;
+  countStop();
+}
+
+static void tripOnFault(const Drive &d) {
+  trip("drive_fault");
+  JsonDocument ev;
+  ev["type"] = "drive_fault"; ev["lft"] = d.lft;
+  enqueue(ev);
+}
+
+static void closeJob();
+
+// Somebody stands at the mill or the cutter, sees that all hands are clear, and lets it start once. A press while one of them
+// runs does nothing: that run may end by itself, and the next one needs somebody who looks again.
+static void pressReady() {
+  static const char *const NOTHING = nullptr;
+  if (held || tripped.length() || active.motor > 0) return;
+  ready = true;
+  readyMs = millis();
+  JsonDocument ev;
+  ev["type"] = "ready_pressed"; ev["load"] = waitingFor > 0 ? KIND[waitingFor] : NOTHING; ev["by"] = "button";
+  enqueue(ev);
+}
+
+static void forgetReady() {
+  sound(false);
+  ready = false;
+  cleared = waitingFor = -1;
 }
 
 // Someone has looked at the machine and fixed the cause: clear the fault or the stop and let the plan go on.
 static void acknowledge() {
-  if (tripped.length() || held || active.motor < 0) { writeCmd(0); writeCmd(CMD_FAULT_RESET); }  // never under a running motor
+  const Drive d = silent ? Drive() : readDrive();
+  if (d.ok && d.sto) {
+    JsonDocument ev;
+    ev["type"] = "reset_refused"; ev["why"] = "the emergency stop is still pressed";
+    enqueue(ev);
+    return;
+  }
+  if (d.ok && d.fault && !tripped.length()) {  // the drive tripped after the last look at it
+    tripOnFault(d);
+    if (active.motor >= 0) closeJob();
+  }
+  // Never under a running motor. A silent drive gets none: its fault shows when it is back.
+  if (!silent && (tripped.length() || held || active.motor < 0)) { writeCmd(0); writeCmd(CMD_FAULT_RESET); }
   if (tripped.length()) {
     JsonDocument ev;
     ev["type"] = "acknowledged"; ev["fault"] = tripped;
-    enqueue("event", ev);
+    enqueue(ev);
   } else if (held) {
     JsonDocument ev;
     ev["type"] = "acknowledged"; ev["fault"] = "stopped";
-    enqueue("event", ev);
+    enqueue(ev);
   }
   tripped = "";
-  hold(false);
+  held = false;
+  nvs.putBool("held", false);
   underloadS = lowS = 0;
 }
 
+static void refuse(const char *command, const char *why) {
+  JsonDocument ev;
+  ev["type"] = "command_refused"; ev["command"] = command; ev["why"] = why;
+  enqueue(ev);
+}
+
+// The keypad on the cabinet: a farmer types the nine digits and #. 0 and # is the reset of somebody who stands at the machine
+// and has no network: the red button has to be out, and mill and cutter still wait for their ready button. * begins again.
+static void onKey(char k) {
+  static String typed;
+  static uint32_t lastMs = 0;
+  if (millis() - lastMs > KEY_WAIT_MS) typed = "";
+  lastMs = millis();
+  if (k == '*') typed = "";
+  else if (isdigit((unsigned char)k)) { if (typed.length() < 10) typed += k; }
+  else if (k == '#') {
+    if (typed == "0") acknowledge(); else if (typed.length()) onUnlock("", typed);
+    typed = "";
+  }
+}
+
+// Stopping is always allowed. What lets a machine run again has to be signed: a code signs itself, and a reset names the stop
+// that it ends.
 static void onCommand(JsonDocument &doc) {
   const String type = doc["type"] | "";
   if (type == "unlock") {
-    if (!isText(doc["booking_id"], 40) || !isText(doc["code"], 16)) return badMessage("unlock");
-    onUnlock(doc["booking_id"].as<String>(), doc["code"].as<String>());
+    if ((!doc["booking_id"].isNull() && !isText(doc["booking_id"], 40)) || !isText(doc["code"], 16)) return badMessage("unlock");
+    onUnlock(doc["booking_id"] | "", doc["code"] | "");
   } else if (type == "stop") {
     driveStop();
-    hold(true);
+    hold("person");
   } else if (type == "reset_fault") {
+    const long long n = doc["stop_n"] | -1LL;
+    if (!goodSignature(secret, commandText("reset_fault", SINCHAI_PUMP_ID, n), doc["mac"])) return refuse("reset_fault", "signature");
+    if (n != stopN || !(held || tripped.length())) return refuse("reset_fault", "old");
     acknowledge();
   } else if (type == "time") {
     const long long t = doc["local_epoch"] | 0LL;
-    if (t < 1700000000LL || t > 2100000000LL) return badMessage("time");
+    if (!plausible(t)) return badMessage("time");
+    if (!goodSignature(secret, commandText("time", SINCHAI_PUMP_ID, t), doc["mac"])) return refuse("time", "signature");
+    if (t < localNow() - 3600) return refuse("time", "old");
     clockBase = (time_t)t;
     clockBaseMs = millis();
+    chipWrite(clockBase);
     event("clock_set");
 #ifdef SINCHAI_SERIAL_UPLINK
+  } else if (type == "ready") {  // the button is at the machine, so on a real board no message can press it
+    pressReady();
+  } else if (type == "keys") {  // and none can type on the keypad
+    for (const char *k = doc["keys"] | ""; *k; k++) onKey(*k);
   } else if (type == "link") {
     linkUp = doc["up"] | true;
   } else if (type == "provision") {  // on a real board this is written once at install time
@@ -390,6 +528,10 @@ static void onCommand(JsonDocument &doc) {
     nvs.putString("secret", secret);
     contactorsFitted = doc["contactors"] | true;
     nvs.putBool("contactors", contactorsFitted);
+    simHelper = doc["helper"] | false;
+    nvs.putBool("helper", simHelper);
+    litresPerPulse = doc["litres"] | 100.0f;
+    nvs.putFloat("litres", litresPerPulse);
     event("provisioned");
 #endif
 #ifdef SINCHAI_SIM_CONTACTORS
@@ -437,8 +579,34 @@ static Job wantedNow(const char *now) {
   if (motor < 0) return want;
   want.id = String(MOTOR[motor]) + ":" + String(slot["start"] | "").substring(0, 10);
   if ((plan["load_kwh"][MOTOR[motor]] | 0.0f) - (totals[want.id]["kwh"] | 0.0f) <= LOAD_LEFT_KWH) return want;
-  if (motor == 1 && strcmp(now, millOffUntil.c_str()) < 0) return want;
+  if (strcmp(now, weakSunUntil[motor].c_str()) < 0) return want;
   want.motor = motor;
+  return want;
+}
+
+// A mill or cutter passes here only after the ready button and then the horn; the pump always.
+static Job onceReady(Job want) {
+  waitingFor = -1;
+  if (want.motor != cleared) cleared = -1;
+  if (want.motor <= 0) { sound(false); return want; }
+  if (cleared == want.motor) return want;
+  const int motor = want.motor;
+  want.motor = -1;
+  if (!ready || secondsSince(readyMs) > READY_S) {
+    sound(false);
+    waitingFor = motor;
+    return want;
+  }
+  if (!hornOn) {
+    sound(true);
+    JsonDocument ev;
+    ev["type"] = "horn"; ev["load"] = KIND[motor]; ev["seconds"] = HORN_S;
+    enqueue(ev);
+  }
+  if (secondsSince(hornMs) < HORN_S) return want;
+  sound(false);
+  ready = false;  // good for one run
+  want.motor = cleared = motor;
   return want;
 }
 
@@ -449,12 +617,14 @@ static void openJob(const Job &want, const char *now) {
   active = want;
   startedJob = "";
   underloadS = lowS = 0;
+  turned = false;
+  water.newRun();
   if (totals[active.id]["start"].isNull()) totals[active.id]["start"] = now;  // kept through a power cut until the receipt
   saveMeter();
   JsonDocument ev;
   ev["type"] = "slot_started"; ev["load"] = KIND[active.motor];
   setBooking(ev, active.booking);
-  enqueue("event", ev);
+  enqueue(ev);
 }
 
 // m3 and kwh are the job's totals so far, so a lost or repeated message never loses or doubles anything.
@@ -464,7 +634,15 @@ static void closeJob() {
   if (active.motor == 0) {
     ev["type"] = "slot_completed"; ev["booking_id"] = active.id;
     ev["m3"] = rounded(totals[active.id]["m3"] | 0.0f, 3);
-    ev["method"] = "drive-estimate";
+    ev["method"] = totals[active.id]["estimated"] | true ? "drive-estimate" : "meter";
+    if (litresPerPulse > 0) ev["drive_m3"] = rounded(totals[active.id]["drive_m3"] | 0.0f, 3);
+    water.tail = true;
+    if (water.differs()) {
+      JsonDocument odd;
+      odd["type"] = "meter_mismatch"; odd["booking_id"] = active.id;
+      odd["meter_m3"] = rounded(water.runMeter, 2); odd["drive_m3"] = rounded(water.runDrive, 2);
+      enqueue(odd);
+    }
   } else {
     ev["type"] = "load_completed"; ev["load"] = MOTOR[active.motor]; ev["day"] = active.id.substring(active.id.indexOf(':') + 1);
   }
@@ -472,30 +650,50 @@ static void closeJob() {
   ev["kwh"] = rounded(totals[active.id]["kwh"] | 0.0f, 4);
   totals[active.id].remove("start");
   saveMeter();
-  enqueue("event", ev);
+  enqueue(ev);
   active = Job();
+  cleared = -1;
+}
+
+static void measureWater(const Drive &d, float dtH) {
+  const float counted = water.counted();
+  if (active.motor != 0) {  // the last water of the farmer before: nobody pays for it, but it came out of the ground
+    if (water.tail) budgetUsed += counted;
+    water.tail = water.tail && (d.running || d.hz > 0);
+    return;
+  }
+  const float drive = d.running ? flowEstimate(d.hz, d.kw) * dtH : 0;
+  bool estimated = totals[active.id]["estimated"] | false, fellSilent;
+  const float m3 = water.bill(drive, counted, d.running ? dtH * 3600 : 0, estimated, fellSilent);
+  totals[active.id]["m3"] = (totals[active.id]["m3"] | 0.0f) + m3;
+  totals[active.id]["drive_m3"] = (totals[active.id]["drive_m3"] | 0.0f) + drive;
+  totals[active.id]["estimated"] = estimated;
+  budgetUsed += m3;
+  if (!fellSilent) return;
+  JsonDocument ev;
+  ev["type"] = "meter_silent"; ev["booking_id"] = active.id; ev["since_s"] = (int)water.noPulseS;
+  enqueue(ev);
 }
 
 // Add what just happened to the running job's totals, and watch for a dry well or a starved mill.
 static void measure(const Drive &d, float dtH) {
+  measureWater(d, dtH);
   if (active.motor < 0 || !d.running) return;
   totals[active.id]["kwh"] = (totals[active.id]["kwh"] | 0.0f) + d.kw * dtH;
-  if (active.motor == 1) {
-    lowS = d.kw < MILL_MIN_KW && !output.switching() ? lowS + dtH * 3600 : 0;
-    if (lowS >= MILL_LOW_S) {
+  if (active.motor > 0) {
+    lowS = d.kw < (active.motor == 1 ? MILL_LOW_KW : CHAFF_LOW_KW) && !output.switching() ? lowS + dtH * 3600 : 0;
+    if (lowS >= LOW_S) {
       lowS = 0;
-      millOffUntil = active.end;
+      weakSunUntil[active.motor] = active.end;
       JsonDocument ev;
-      ev["type"] = "mill_low_sun"; ev["power_kw"] = rounded(d.kw, 3);
-      enqueue("event", ev);
+      ev["type"] = String(MOTOR[active.motor]) + "_low_sun"; ev["power_kw"] = rounded(d.kw, 3);
+      enqueue(ev);
     }
-  } else if (active.motor == 0) {
-    const float m3 = flowAtSpeed(d.hz / 50.0f) * dtH, expected = powerAtSpeed(d.hz / 50.0f);
-    totals[active.id]["m3"] = (totals[active.id]["m3"] | 0.0f) + m3;
-    budgetUsed += m3;
+  } else {
+    const float expected = powerAtSpeed(d.hz / 50.0f);
     underloadS = expected > 0.3f && d.kw < 0.6f * expected ? underloadS + dtH * 3600 : 0;
     if (underloadS >= DRY_RUN_PERSIST_S && !tripped.length()) {
-      tripped = "dry_run";
+      trip("dry_run");
       event("dry_run_cutoff", active.id);
     }
   }
@@ -503,10 +701,10 @@ static void measure(const Drive &d, float dtH) {
 }
 
 static void changeoverFailed() {
-  tripped = "changeover";
+  trip("changeover");
   JsonDocument ev;
   ev["type"] = "changeover_failed"; ev["why"] = output.failed;
-  enqueue("event", ev);
+  enqueue(ev);
 }
 
 static void continueChangeover(const Job &want, Drive &d, const char *now) {
@@ -517,10 +715,11 @@ static void continueChangeover(const Job &want, Drive &d, const char *now) {
   if (output.failed.length()) return changeoverFailed();
   if (output.state == Step::start) startedJob = want.id;
   if (output.switching()) return;
+  if (active.motor < 0) cleared = -1;  // the contactor is in, the motor is off: a mill or cutter needs the button again
   JsonDocument ev;
   ev["type"] = "changeover"; ev["to"] = MOTOR[output.current]; ev["seconds"] = rounded(output.seconds, 2);
   if (from < 0) ev["from"] = nullptr; else ev["from"] = MOTOR[from];
-  enqueue("event", ev);
+  enqueue(ev);
 }
 
 static void begin(const Job &want, Drive &d, const char *now) {
@@ -536,46 +735,55 @@ static void begin(const Job &want, Drive &d, const char *now) {
   driveStart();
 }
 
-// The drive should be running this job; if it is not, start it again.
+// A mill or cutter that should turn and does not. A drive in too little sun waits at 0 Hz and goes on by itself when the
+// cloud has passed, so that counts too.
+static bool standsStill(const Drive &d) {
+  if (active.motor <= 0 || d.fault) return false;
+  turned |= d.hz > 0;
+  return !d.running || (turned && d.hz == 0);
+}
+
+// The drive should be running the pump; if it is not, start it again. A submersible pump has no hand near it. A mill or
+// cutter in this state has been held already.
 static void keepRunning(const Drive &d) {
   if (d.running || startPhase != Start::none || secondsSince(startMs) < RETRY_START_S) return;
   JsonDocument ev;
   ev["type"] = "restart"; ev["state"] = stateName(d.eta);
   setBooking(ev, active.booking);
-  enqueue("event", ev);
+  enqueue(ev);
   driveStart();
 }
 
 // The charger and the drive both search for the panels' best working point, so the charger may only run when the drive
-// does not search: at full speed, or stopped with nothing to run. The charger has no meter, so its energy is not known
-// here: `load_kwh.battery` above zero allows it, and it stops by itself when the packs are full.
+// does not search: at full speed, or stopped with nothing to run; charger.h keeps it from being switched with every cloud. The
+// charger has no meter, so its energy is not known here: `load_kwh.battery` above zero allows it, and it stops by itself when
+// the packs are full.
 static void setCharger(bool on) {
   chargerOn = on;
   digitalWrite(PIN_CHARGER_EN, on ? HIGH : LOW);
 }
-static void charge(const Drive &d, const Job &want) {
+static void charge(const Drive &d, const Job &want, float dtH) {
   const bool fullSpeed = d.running && d.hz >= 49.5f;
   const bool nothingToRun = want.motor < 0 && !output.switching() && startPhase == Start::none && !d.running && d.hz == 0.0f;
-  setCharger((fullSpeed || nothingToRun) && (plan["load_kwh"]["battery"] | 0.0f) > 0.005f);
+  setCharger(spareSun.step(dtH * 3600, fullSpeed || nothingToRun, d.running && d.hz < CHARGER_LOW_HZ,
+                           (plan["load_kwh"]["battery"] | 0.0f) > 0.005f));
 }
 
 static void control(const Drive &reading, bool startFailed, float dtH, const char *now) {
   Drive d = reading;
   measure(d, dtH);
-  if (d.lft != 0 && !tripped.length()) {
-    tripped = "drive_fault";
-    JsonDocument ev;
-    ev["type"] = "drive_fault"; ev["lft"] = d.lft;
-    enqueue("event", ev);
-  }
+  if (d.fault && !tripped.length()) tripOnFault(d);
+  if (d.sto) hold("wire");  // seen at any moment, also while nothing runs: letting the button go must not start anything
+  else if (standsStill(d)) hold("machine");
 
   Job want;
-  if (!tripped.length() && !held && d.lft == 0) want = wantedNow(now);
+  if (tripped.length() || held || d.fault) forgetReady(); else want = onceReady(wantedNow(now));
   if (startFailed && want.motor >= 0 && active.motor < 0) {
     JsonDocument ev;
     ev["type"] = "start_failed"; ev["why"] = String("drive stays in ") + stateName(d.eta);
     setBooking(ev, want.booking);
-    enqueue("event", ev);
+    enqueue(ev);
+    if (want.motor > 0) want.motor = cleared = -1;  // a mill or cutter needs the button again
   }
 
   if (active.motor >= 0) {
@@ -596,31 +804,111 @@ static void control(const Drive &reading, bool startFailed, float dtH, const cha
     driveStop();
     d.running = false;
   }
-  charge(d, want);
+  charge(d, want, dtH);
 }
 
-static void report(const Drive &d, const char *now) {
-  JsonDocument tel;
-  tel["ts"] = now; tel["drive_ok"] = d.ok; tel["eta"] = d.eta; tel["freq_hz"] = d.hz; tel["power_kw"] = rounded(d.kw, 3);
-  tel["lft"] = d.lft; tel["charger_on"] = chargerOn; tel["held"] = held;
-  if (d.ok) tel["state"] = stateName(d.eta); else tel["state"] = nullptr;
-  if (active.booking.length()) tel["active_booking"] = active.booking; else tel["active_booking"] = nullptr;
-  if (active.motor >= 0) tel["load"] = KIND[active.motor]; else tel["load"] = nullptr;
-  if (contactorsFitted) {
-    tel["contactors"]["K1"] = contactClosed(0); tel["contactors"]["K2"] = contactClosed(1); tel["contactors"]["K3"] = contactClosed(2);
+// ---------------------------------------------------------------- the cable to the drive
+static void goSilent() {
+  static const char *const NOTHING = nullptr;
+  const char *load = active.motor >= 0 ? KIND[active.motor] : NOTHING;
+  if (active.motor >= 0) closeJob(); else driveStop();  // one last stop: the drive may still hear us
+  silent = true;
+  commissioned = false;
+  silentSince = askedAt = millis();
+  output.giveUp();
+  startedJob = "";
+  forgetReady();
+  setCharger(spareSun.step(0, false, false, false));  // nobody knows whether the drive is searching for the best working point
+  if (!heardAt) return;  // at sunrise the board is awake before the drive
+  JsonDocument ev;
+  ev["type"] = "drive_silent"; ev["load"] = load;
+  enqueue(ev);
+}
+
+// One reading; not ok when the drive does not answer or we keep silent.
+static Drive listenToDrive() {
+  static uint32_t firstAsked = 0;
+  Drive d;
+  if (silent) {
+    if (contactorsFitted && millis() - silentSince >= RAMP_DOWN_MS) openAll();
+    if (millis() - askedAt < LISTEN_EVERY_MS) return d;
+    askedAt = millis();
   }
-  tel["budget_left_m3"] = rounded((plan["budget_remaining_m3"] | 0.0f) - budgetUsed, 2);
-  enqueue("telemetry", tel);
+  if (!firstAsked) firstAsked = millis();
+  if (!commissioned) commissioned = commissionDrive();
+  if (commissioned) d = readDrive();
+  if (d.ok && silent) {  // it is back; we go on only from a stopped drive
+    if (d.running || d.hz > 0) {
+      driveStop();
+      commissioned = d.ok = false;
+      return d;
+    }
+    silent = false;
+    if (heardAt) {
+      JsonDocument ev;
+      ev["type"] = "drive_answers"; ev["after_s"] = (millis() - silentSince) / 1000;
+      enqueue(ev);
+    }
+  }
+  if (d.ok) heardAt = millis();
+  else if (!silent && millis() - (heardAt ? heardAt : firstAsked) >= DEAF_MS) goSilent();
+  return d;
+}
+
+static void readingJson(const Reading &r, JsonDocument &tel) {
+  static const char *const NOTHING = nullptr;
+  const time_t t = r.t;
+  struct tm tmv;
+  char ts[20];
+  gmtime_r(&t, &tmv);
+  strftime(ts, sizeof(ts), "%Y-%m-%dT%H:%M:%S", &tmv);
+  const bool ok = r.flags & READ_DRIVE_OK;
+  tel["pump_id"] = SINCHAI_PUMP_ID;
+  tel["ts"] = ts; tel["drive_ok"] = ok; tel["eta"] = r.eta; tel["freq_hz"] = r.hz10 / 10.0; tel["power_kw"] = r.watts / 1000.0;
+  tel["lft"] = r.lft; tel["charger_on"] = (r.flags & READ_CHARGER) != 0; tel["held"] = (r.flags & READ_HELD) != 0; tel["stop_n"] = r.stopN;
+  tel["waiting_ready"] = r.waiting > 0 ? KIND[r.waiting] : NOTHING;
+  tel["state"] = ok ? stateName(r.eta) : NOTHING;
+  tel["load"] = r.load >= 0 ? KIND[r.load] : NOTHING;
+  if (contactorsFitted)
+    for (int k = 0; k < 3; k++) tel["contactors"][String("K") + (k + 1)] = (r.flags & READ_K1 << k) != 0;
+  tel["budget_left_m3"] = r.budget100 / 100.0;
+}
+
+static void report(const Drive &d) {
+  static uint32_t minute = 0;
+  Reading r = {};
+  r.t = localNow();
+  r.hz10 = lroundf(d.hz * 10); r.watts = lroundf(d.kw * 1000); r.eta = d.eta; r.lft = d.lft;
+  r.budget100 = lroundf(((plan["budget_remaining_m3"] | 0.0f) - budgetUsed) * 100);
+  r.stopN = stopN;
+  r.flags = (d.ok ? READ_DRIVE_OK : 0) | (chargerOn ? READ_CHARGER : 0) | (held ? READ_HELD : 0);
+  for (int k = 0; contactorsFitted && k < 3; k++) r.flags |= contactClosed(k) ? READ_K1 << k : 0;
+  r.load = active.motor; r.waiting = waitingFor;
+  if (uplinkReady()) {
+    JsonDocument tel;
+    readingJson(r, tel);
+    if (active.booking.length()) tel["active_booking"] = active.booking; else tel["active_booking"] = nullptr;
+    String s;
+    serializeJson(tel, s);
+    if (uplinkPublish(TOPIC + "telemetry", s)) return;
+  }
+  if (r.t / 60 == minute) return;
+  minute = r.t / 60;
+  readingsAdd(r);
 }
 
 void setup() {
   contactorsBegin();  // first of all: every coil off
   pinMode(PIN_CHARGER_EN, OUTPUT);
   setCharger(false);
+  readyBegin();
   Serial.setRxBufferSize(8192);
   Serial.begin(115200);
   Serial.println("SinchaiSlot Edge starts");  // the bench tells by this line whether a restart was ours
   driveBegin();
+#ifndef SINCHAI_SERIAL_UPLINK
+  Wire.begin(PIN_SDA, PIN_SCL);
+#endif
   if (!nvs.begin("sinchai", false, "edge")) {  // unreadable after a flash fault: start empty, like the framework does
     nvs_flash_erase_partition("edge");
     nvs.begin("sinchai", false, "edge");
@@ -628,6 +916,13 @@ void setup() {
   secret = nvs.getString("secret", "");
   contactorsFitted = nvs.getBool("contactors", true);
   held = nvs.getBool("held", false);
+  stopN = nvs.getUInt("stopN", 0);
+  litresPerPulse = nvs.getFloat("litres", 100);
+  flowMeterBegin();
+  readingsBegin();
+#ifdef SINCHAI_SERIAL_UPLINK
+  simHelper = nvs.getBool("helper", false);
+#endif
   lastCounter = nvs.getLong("counter", -1);
   budgetUsed = nvs.getFloat("budgetUsed", 0);
   evHead = (nvs.getUInt("evQueue", 0) >> 8) % EVENT_MAX;
@@ -638,45 +933,43 @@ void setup() {
   const esp_task_wdt_config_t dog = {.timeout_ms = WATCHDOG_S * 1000, .idle_core_mask = 1, .trigger_panic = true};
   if (esp_task_wdt_reconfigure(&dog) != ESP_OK) esp_task_wdt_init(&dog);  // the framework may have started it already
   enableLoopWDT();  // fed by the framework before every loop()
-  JsonDocument ev; ev["type"] = "boot"; ev["plan_version"] = plan["version"]; enqueue("event", ev);
+  JsonDocument ev;
+  ev["type"] = "boot"; ev["plan_version"] = plan["version"];
+  if (clockFromChip()) ev["clock"] = "chip"; else ev["clock"] = nullptr;
+  enqueue(ev);
 }
 
 void loop() {
-  static uint32_t last = 0, lastRead = 0, lastAnswer = 0, lastReport = 0;
-  static bool commissioned = false;
+  static uint32_t last = 0, lastRead = 0, lastReport = 0;
   uplinkLoop();
   flush();
-  const bool busy = output.switching() || startPhase != Start::none;
+  keepClock();
+  if (readyPressed()) pressReady();
+  if (const char k = keyTyped()) onKey(k);
+  const bool busy = output.switching() || startPhase != Start::none || hornOn;
   if (last && millis() - last < (busy ? BUSY_PERIOD_MS : CONTROL_PERIOD_MS)) { delay(1); return; }
   last = millis();
 
-  if (!commissioned) commissioned = commissionDrive();
-  const bool startFailed = commissioned && startPhase != Start::none && driveStartPoll() < 0;
-  Drive d;
+  const bool startFailed = startPhase != Start::none && driveStartPoll() < 0;
   const uint32_t readAt = millis();
-  if (commissioned) d = readDrive();
+  const Drive d = listenToDrive();
 
   struct tm tmv;
-  char now[20], minute[17];
+  char minute[17];
   if (!clockNow(tmv)) { setCharger(false); return; }  // no clock yet: nothing runs
-  strftime(now, sizeof(now), "%Y-%m-%dT%H:%M:%S", &tmv);
   strftime(minute, sizeof(minute), "%Y-%m-%dT%H:%M", &tmv);
 
   if (d.ok) {
     // A reading that was lost on the cable is made up by the next: the drive stops by itself after 5 s of silence.
     const float dtH = lastRead ? (readAt - lastRead) * (float)SINCHAI_TIME_SCALE / 3600000.0f : 0.0f;
     lastRead = readAt;
-    lastAnswer = millis();
     control(d, startFailed, dtH, minute);
-  } else {
-    setCharger(false);
-    if (output.switching() && millis() - lastAnswer > DRIVE_SILENT_MS) {
-      output.fail("the drive does not answer");
-      changeoverFailed();
-    }
+#ifdef SINCHAI_SERIAL_UPLINK
+    if (simHelper && waitingFor > 0) pressReady();
+#endif
   }
   if (last - lastReport >= CONTROL_PERIOD_MS) {
     lastReport = last;
-    report(d, now);
+    report(d);
   }
 }

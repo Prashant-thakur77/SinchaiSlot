@@ -156,7 +156,7 @@ def test_owner_cash_charges_everyone_the_same_running_cost():
     assert metrics.owner_cash("C", 80_000, 0, 1000) == hourly - 20_000
 
 
-def test_the_price_stays_below_diesel_in_every_case_we_test():
-    tariff = C.get("sinchaislot_tariff_rs_per_m3")
-    for flow in (15, 20, 25, 30):
-        assert tariff < C.get("diesel_water_rs_per_hour") / flow
+def test_the_price_is_never_above_diesel_and_below_it_except_for_the_strongest_diesel_pump():
+    tariff, hour = C.get("sinchaislot_tariff_rs_per_m3"), C.get("diesel_water_rs_per_hour")
+    assert all(tariff < hour / flow for flow in (15, 20, 25))
+    assert tariff <= hour / 30

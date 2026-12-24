@@ -68,6 +68,13 @@ def _slots_of(plan: Plan, action: str) -> list[str]:
     return [s.start[11:16] for s in plan.slots if s.action == action]
 
 
+def why_gone(plan: Plan, labels: list[str], sun_changed: bool) -> str:
+    """What a machine lost these half hours to: a field that gets water then, weak sun, or neither."""
+    if any(s.start[11:16] in labels and s.action.startswith("req:") for s in plan.slots):
+        return "water"
+    return "dark" if sun_changed else ""
+
+
 def ranges(labels: list[str], step: int = 30) -> str:
     """['10:00','10:30','11:00','14:00'] -> '10:00-11:30, 14:00-14:30'. `step` is the length of a slot in minutes."""
     if not labels:
@@ -103,12 +110,17 @@ def cause_of(old: Plan, old_scen: list[Scenario], new_scen: list[Scenario], step
 
 
 def say(kind: str, subject: str, who: str, old: list[str], new: list[str], *, cause: tuple[str, str] = ("", ""),
-        done: bool = False, m3: tuple[float, float] | None = None, step: int = 30) -> tuple[str, str]:
-    """One change of the plan as a sentence, in English and Hindi. `done`: this farmer already has all the water."""
+        done: bool = False, why_not: str = "water", m3: tuple[float, float] | None = None, step: int = 30) -> tuple[str, str]:
+    """One change of the plan as a sentence, in English and Hindi. `done`: this farmer already has all the water.
+    `why_not`: a machine lost its time to a field ("water"), to weak sun ("dark") or to neither ("")."""
     was, now = ranges(old, step), ranges(new, step)
     if subject in MACHINES:
         name, naam = MACHINES[subject]
-        if not new:
+        if not new and not why_not:
+            en, hi = f"{name}: no longer at {was}", f"{naam}: अब {was} नहीं"
+        elif not new and why_not == "dark":
+            en, hi = f"{name}: not at {was} today, too little sun to turn it", f"{naam}: आज {was} नहीं, इतनी धूप में नहीं चलेगी"
+        elif not new:
             en, hi = f"{name}: not at {was} today, water goes first", f"{naam}: आज {was} नहीं, पहले पानी"
         elif not old:
             en, hi = f"{name}: runs {now}", f"{naam}: {now} बजे चलेगी"
@@ -148,7 +160,7 @@ def explain_diff(old: Plan, new: Plan, old_scen: list[Scenario], new_scen: list[
         kind = "load_moved" if not booking else "moved" if os_ and ns_ else "added" if ns_ else "dropped"
         who = (names or {}).get(subj) or hh_of.get(a) or subj
         changes.append(Change(kind, subj, hh_of.get(a) if booking else None, os_, ns_,
-                              *say(kind, subj, who, os_, ns_, cause=cause, step=step)))
+                              *say(kind, subj, who, os_, ns_, cause=cause, why_not=why_gone(new, os_, bool(cause[0])), step=step)))
     ob, nb = old.total("battery"), new.total("battery")
     if abs(nb - ob) > 0.2:
         en, hi = f"Battery charging: {nb:.1f} kWh, was {ob:.1f}", f"बैटरी चार्जिंग: {nb:.1f} kWh, पहले {ob:.1f}"
