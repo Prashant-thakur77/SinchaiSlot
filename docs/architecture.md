@@ -1,6 +1,6 @@
 # Architecture
 
-![architecture](architecture.png)
+![The software plans, the controller at the pump decides](architecture.png)
 
 ## Layers (EcoStruxure mapping)
 | Layer | SinchaiSlot | Code |
@@ -33,6 +33,24 @@ the present contactor and check its feedback, select the next configuration with
 12/13 and wait for CNFS, check all three read open, close the next one, restart. Battery packs charge
 from the PV bus through their own DC MPPT charger, on spare sun only, never from the drive output.
 Code: `services/devices/sinchai_devices/changeover.py`; decision record `docs/decisions/0009-changeover-retrofit-numbers.md`.
+
+## When a part fails
+| What fails | What happens | Test |
+|---|---|---|
+| The network | The controller keeps the day plan and the codes, runs what is paid, and sends the receipts later with the time the water ran | `test_link_down_keeps_pumping_and_receipts_arrive_later` |
+| Power to the controller, in the middle of a run | The drive stops by itself. After the restart the plan and the metered volume are read from memory and the farmer gets the rest | `test_power_cut_in_the_middle_of_a_slot` |
+| A contactor that sticks | Everything is switched off and stays off until somebody has looked | `test_stuck_contactor_stops_everything_until_someone_looks` |
+| The drive does not answer | It is asked again every 30 seconds; nothing is counted as pumped meanwhile | `test_a_drive_that_does_not_run_is_tried_again` |
+| The well runs dry | The pump stops | `test_dry_well_and_drive_fault` |
+| The controller's clock is lost | The pump stays off until the time is known | `test_no_clock_no_pumping` |
+| The same message arrives twice, or the day is started again | No water, payment or receipt is counted twice | `test_nothing_doubles_when_messages_repeat_and_the_day_starts_again` |
+| The planner finds no answer in time, or a gap in the forecast | A plain rule makes the day: due fields first, then the machines, inside the same limits | `test_a_village_never_gets_an_empty_day` |
+| The database is busy or the connection drops | Tried again, then a clear "try again" and reading goes on | `test_a_long_lock_is_a_clean_503_and_reading_goes_on` |
+| Somebody edits a receipt in the database | The receipt, the field and the old value are named | `test_the_original_value_is_shown_next_to_the_edit` |
+| Many visitors at once | Served, or asked to wait; no visitor sees another's village | `test_a_crowd_arriving_at_once_is_served_or_asked_to_wait` |
+| Nonsense sent to any route or tool | A plain message says what is wrong; the server goes on | `test_every_route_answers_odd_input_with_a_plain_4xx` |
+
+The first six run on the real ESP32 firmware in an emulator, against the simulated drive.
 
 ## Pumps with other controllers (Edge kit)
 For pumps already installed with another vendor's controller, the Edge kit uses a relay on the

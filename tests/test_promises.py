@@ -138,3 +138,16 @@ def test_three_unclear_answers_go_to_a_person(village):
         out = saathi.handle("s2", "H01", "gehu ka bhav badh gaya", channel="test")
     with db.session() as s:
         assert s.get(db.AgentRun, out["run_id"]).status == "escalated"
+
+
+def test_nobody_is_called_about_a_time_already_past():
+    """At 10:16 the water can start at once; the farmer must not hear 10:00."""
+    from types import SimpleNamespace
+
+    from sinchai_api.agents.saathi import callback_message
+
+    f = SimpleNamespace(language="en", display_name="Ramesh Sahni")
+    c = {"kind": "moved", "cause": "free", "old_slots": ["10:30"], "new_slots": ["10:00", "10:30"], "old_m3": 146, "new_m3": 154}
+    text = callback_message(f, c, "10:16")
+    assert "10:16-11:00" in text and "10:00" not in text
+    assert "10:00-11:00" in callback_message(f, c, "09:50")

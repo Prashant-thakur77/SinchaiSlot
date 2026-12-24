@@ -27,7 +27,7 @@ from sinchai_rasid.reports import to_csv, write_pdf
 from sinchai_schemas import constants as C
 from sinchai_speech.adapters import make_asr, make_tts
 
-from . import db, guard, ledger_service, state, tools, villages
+from . import db, guard, ledger_service, sky, state, tools, villages
 from .agents import hisaab as hisaab_agent
 from .agents import operator, saathi
 from .guard import Id, Number, Text, TimeOfDay
@@ -1045,6 +1045,15 @@ def _ramesh_offer() -> dict | None:
                          "diesel_equivalent_rs")}}
         _STORY[st.day] = offer
     return _STORY[st.day]
+
+
+@app.get("/api/today")
+def today_sky() -> dict:
+    """Today's real sky over Pusa in cubic metres, and the forecasts of the last 30 days against the sun that came."""
+    out = sky.latest()
+    if out is None:
+        raise HTTPException(404, "Today's forecast is not here yet. Please try again in a minute.")
+    return out
 
 
 @app.get("/api/story")

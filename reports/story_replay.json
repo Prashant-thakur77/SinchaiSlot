@@ -3,9 +3,11 @@
  "label": "REPLAY of the scripted demo day (real held-out sun)",
  "changes": [
   {
-   "kind": "moved",
-   "subject": "B0302001",
+   "kind": "less",
+   "subject": "B0302002",
    "old_slots": [
+    "13:30",
+    "14:00",
     "14:30",
     "15:00",
     "15:30",
@@ -13,52 +15,40 @@
     "16:30"
    ],
    "new_slots": [
-    "16:00"
-   ],
-   "reason_en": "less sun now expected 13:30-17:30: B0302001 14:30-17:00 -> 16:00-17:00",
-   "reason_hi": "13:30-17:30 बजे बादल / कम धूप का अनुमान: 14:30-17:00 से 16:00-17:00"
-  },
-  {
-   "kind": "added",
-   "subject": "B0302002",
-   "old_slots": [],
-   "new_slots": [
-    "16:30"
-   ],
-   "reason_en": "less sun now expected 13:30-17:30: water added 16:30-17:30",
-   "reason_hi": "13:30-17:30 बजे बादल / कम धूप का अनुमान: 16:30-17:30 बजे पानी का समय जोड़ा गया"
-  },
-  {
-   "kind": "moved",
-   "subject": "B0302003",
-   "old_slots": [
-    "13:30",
-    "14:00"
-   ],
-   "new_slots": [
     "13:30",
     "14:00",
     "14:30",
     "15:00",
-    "15:30"
+    "15:30",
+    "16:00",
+    "16:30"
    ],
-   "reason_en": "less sun now expected 13:30-17:30: B0302003 13:30-14:30 -> 13:30-16:00",
-   "reason_hi": "13:30-17:30 बजे बादल / कम धूप का अनुमान: 13:30-14:30 से 13:30-16:00"
+   "reason_en": "less sun now expected 13:30-17:30. Ramesh Sahni: same time, about 52 m³ instead of 59",
+   "reason_hi": "13:30-17:30 बजे कम धूप का अनुमान। Ramesh Sahni: समय वही, 59 की जगह लगभग 52 घन मीटर"
   }
  ],
  "callbacks": [
   {
-   "at": "13:40",
-   "farmer_id": "H04",
-   "name": "Kavita Kumari",
+   "at": "10:16",
+   "farmer_id": "H01",
+   "name": "Ramesh Sahni",
    "language": "mai",
    "channel": "ivr_callback",
-   "text": "प्रणाम Kavita जी। मेघक कारण रौद कम अछि। अहाँक पानि आब 16:00-16:30 बजे, आइ करीब 4 घन मीटर भेटत, बाँकी 34 काल्हि भोरे पहिल नम्बर पर।",
+   "text": "प्रणाम Ramesh जी। रौदक एकटा समय खाली भेल अछि। आब अहाँक पानि 10:16-17:00 बजे, आइ करीब 154 घन मीटर।",
+   "text_en": "Hello Ramesh. Some sun has become free. Your water is now 10:16-17:00, about 154 cubic metres today.",
    "change": {
     "kind": "moved",
-    "subject": "B0302001",
-    "household": "H04",
+    "subject": "B0302002",
+    "household": "H01",
     "old_slots": [
+     "10:30",
+     "11:00",
+     "11:30",
+     "12:00",
+     "12:30",
+     "13:00",
+     "13:30",
+     "14:00",
      "14:30",
      "15:00",
      "15:30",
@@ -66,33 +56,27 @@
      "16:30"
     ],
     "new_slots": [
-     "16:00"
-    ],
-    "reason_en": "less sun now expected 13:30-17:30: B0302001 14:30-17:00 -> 16:00-17:00",
-    "reason_hi": "13:30-17:30 बजे बादल / कम धूप का अनुमान: 14:30-17:00 से 16:00-17:00",
-    "old_m3": 39.0,
-    "new_m3": 4.5
-   }
-  },
-  {
-   "at": "13:40",
-   "farmer_id": "H45",
-   "name": "Nirmala Devi",
-   "language": "mai",
-   "channel": "ivr_callback",
-   "text": "प्रणाम Nirmala जी। अहाँक पानिक समय 16:30-17:00 बजे तय भेल अछि।",
-   "change": {
-    "kind": "added",
-    "subject": "B0302002",
-    "household": "H45",
-    "old_slots": [],
-    "new_slots": [
+     "10:00",
+     "10:30",
+     "11:00",
+     "11:30",
+     "12:00",
+     "12:30",
+     "13:00",
+     "13:30",
+     "14:00",
+     "14:30",
+     "15:00",
+     "15:30",
+     "16:00",
      "16:30"
     ],
-    "reason_en": "less sun now expected 13:30-17:30: water added 16:30-17:30",
-    "reason_hi": "13:30-17:30 बजे बादल / कम धूप का अनुमान: 16:30-17:30 बजे पानी का समय जोड़ा गया",
-    "old_m3": 0,
-    "new_m3": 2.8
+    "reason_en": "Ramesh Sahni: now 10:00-17:00, was 10:30-17:00",
+    "reason_hi": "Ramesh Sahni: अब 10:00-17:00, पहले 10:30-17:00",
+    "cause": "bookings",
+    "old_m3": 145.8,
+    "new_m3": 153.8,
+    "rest_m3": 0.0
    }
   },
   {
@@ -101,26 +85,36 @@
    "name": "Ramesh Sahni",
    "language": "mai",
    "channel": "ivr_callback",
-   "text": "प्रणाम Ramesh जी। मेघक कारण अहाँक पानिक समय 13:30-14:30 सँ बदलि क 13:30-16:00 बजे कएल गेल अछि। पानि ओतबे भेटत।",
+   "text": "प्रणाम Ramesh जी। मेघक कारण रौद कम अछि। अहाँक समय ओहिना अछि, 13:30-17:00 बजे, मुदा आइ करीब 52 घन मीटर भेटत। बाँकी 15 काल्हि भोरे पहिल नम्बर पर।",
+   "text_en": "Hello Ramesh. Cloud has cut the sun. Your time stays 13:30-17:00, but you will get about 52 cubic metres today. The remaining 15 come first thing tomorrow.",
    "change": {
-    "kind": "moved",
-    "subject": "B0302003",
+    "kind": "less",
+    "subject": "B0302002",
     "household": "H01",
     "old_slots": [
      "13:30",
-     "14:00"
+     "14:00",
+     "14:30",
+     "15:00",
+     "15:30",
+     "16:00",
+     "16:30"
     ],
     "new_slots": [
      "13:30",
      "14:00",
      "14:30",
      "15:00",
-     "15:30"
+     "15:30",
+     "16:00",
+     "16:30"
     ],
-    "reason_en": "less sun now expected 13:30-17:30: B0302003 13:30-14:30 -> 13:30-16:00",
-    "reason_hi": "13:30-17:30 बजे बादल / कम धूप का अनुमान: 13:30-14:30 से 13:30-16:00",
-    "old_m3": 25.1,
-    "new_m3": 44.5
+    "old_m3": 58.9,
+    "new_m3": 51.9,
+    "cause": "weather",
+    "reason_en": "less sun now expected 13:30-17:30. Ramesh Sahni: same time, about 52 m³ instead of 59",
+    "reason_hi": "13:30-17:30 बजे कम धूप का अनुमान। Ramesh Sahni: समय वही, 59 की जगह लगभग 52 घन मीटर",
+    "rest_m3": 14.6
    }
   }
  ],
@@ -138,32 +132,32 @@
   {
    "start": "07:00",
    "action": "req",
-   "farmer": "Nirmala Devi"
+   "farmer": "Kavita Kumari"
   },
   {
    "start": "07:30",
    "action": "req",
-   "farmer": "Nirmala Devi"
+   "farmer": "Kavita Kumari"
   },
   {
    "start": "08:00",
    "action": "req",
-   "farmer": "Nirmala Devi"
+   "farmer": "Kavita Kumari"
   },
   {
    "start": "08:30",
    "action": "req",
-   "farmer": "Nirmala Devi"
+   "farmer": "Kavita Kumari"
   },
   {
    "start": "09:00",
    "action": "req",
-   "farmer": "Nirmala Devi"
+   "farmer": "Kavita Kumari"
   },
   {
    "start": "09:30",
    "action": "req",
-   "farmer": "Nirmala Devi"
+   "farmer": "Kavita Kumari"
   },
   {
    "start": "10:00",
@@ -213,27 +207,27 @@
   {
    "start": "14:30",
    "action": "req",
-   "farmer": "Kavita Kumari"
+   "farmer": "Ramesh Sahni"
   },
   {
    "start": "15:00",
    "action": "req",
-   "farmer": "Kavita Kumari"
+   "farmer": "Ramesh Sahni"
   },
   {
    "start": "15:30",
    "action": "req",
-   "farmer": "Kavita Kumari"
+   "farmer": "Ramesh Sahni"
   },
   {
    "start": "16:00",
    "action": "req",
-   "farmer": "Kavita Kumari"
+   "farmer": "Ramesh Sahni"
   },
   {
    "start": "16:30",
    "action": "req",
-   "farmer": "Kavita Kumari"
+   "farmer": "Ramesh Sahni"
   },
   {
    "start": "17:00",
@@ -260,32 +254,32 @@
   {
    "start": "07:00",
    "action": "req",
-   "farmer": "Nirmala Devi"
+   "farmer": "Kavita Kumari"
   },
   {
    "start": "07:30",
    "action": "req",
-   "farmer": "Nirmala Devi"
+   "farmer": "Kavita Kumari"
   },
   {
    "start": "08:00",
    "action": "req",
-   "farmer": "Nirmala Devi"
+   "farmer": "Kavita Kumari"
   },
   {
    "start": "08:30",
    "action": "req",
-   "farmer": "Nirmala Devi"
+   "farmer": "Kavita Kumari"
   },
   {
    "start": "09:00",
    "action": "req",
-   "farmer": "Nirmala Devi"
+   "farmer": "Kavita Kumari"
   },
   {
    "start": "09:30",
    "action": "req",
-   "farmer": "Nirmala Devi"
+   "farmer": "Kavita Kumari"
   },
   {
    "start": "10:00",
@@ -350,12 +344,12 @@
   {
    "start": "16:00",
    "action": "req",
-   "farmer": "Kavita Kumari"
+   "farmer": "Ramesh Sahni"
   },
   {
    "start": "16:30",
    "action": "req",
-   "farmer": "Nirmala Devi"
+   "farmer": "Ramesh Sahni"
   },
   {
    "start": "17:00",

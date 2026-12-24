@@ -411,9 +411,9 @@
     },
     "nlu_latency": {
       "label": "Reply time of the assistant",
-      "value": 5.5,
+      "value": 9.1,
       "unit": "ms",
-      "text": "6 ms in the middle case, with no internet, on 204 test conversations",
+      "text": "9 ms in the middle case, with no internet, on 204 test conversations",
       "source": "reports/evals.json",
       "how": ""
     },
@@ -427,9 +427,9 @@
     },
     "firmware": {
       "label": "Controller rules tested",
-      "value": 17,
+      "value": 19,
       "unit": "rules",
-      "text": "17 of 17 controller rules hold on the real firmware in an emulator",
+      "text": "19 of 19 controller rules hold on the real firmware in an emulator",
       "source": "reports/firmware.json",
       "how": "No physical board, drive or contactor. The emulator has no radio, so messages use the serial port instead of Wi-Fi. The contactors are simulated in the emulated build, and at 60x speed a changeover looks longer than it is."
     }

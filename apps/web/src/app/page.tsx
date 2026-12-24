@@ -9,6 +9,7 @@ import type { PlotFeature } from "@/components/PlotMosaic";
 import { CompareTable } from "@/components/Evidence";
 import { Receipt } from "@/components/Receipt";
 import { Mark, NAV } from "@/components/Shell";
+import { TodaySky } from "@/components/TodaySky";
 import { SourceTag } from "@/components/ui";
 import { fmt, getJSON, useCanon } from "@/lib/api";
 import type { LedgerRow, Proof } from "@/lib/types";
@@ -385,6 +386,9 @@ export default function Home() {
           <div className="receipt-slot mx-auto w-full max-w-sm">{story?.receipt && <Receipt r={story.receipt} />}</div>
         </div>
       </section>
+
+      {/* TODAY, FOR REAL */}
+      <TodaySky />
 
       {/* PROOF */}
       <section id="proof" className="relative z-10 mx-auto max-w-[1400px] px-5 py-[14vh] md:px-10" aria-labelledby="t-proof">

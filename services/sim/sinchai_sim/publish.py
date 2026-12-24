@@ -25,6 +25,11 @@ def read(name: str) -> dict:
     return json.loads(f.read_text()) if f.exists() else {}
 
 
+def sky_test() -> dict:
+    """How the day forecast did on real days it was not fitted on (`make sky`)."""
+    return json.loads((ROOT / "services" / "data" / "snapshots" / "day_water_model.json").read_text())["test"]
+
+
 def src(key: str) -> str:
     return C.entry(key).source_url
 
@@ -68,8 +73,10 @@ def render_readme(canon: dict, p: dict, ev: dict, fw: dict) -> str:
     regs, faults = unverified()
     n_assumed = sum(c.kind == "assumption" for c in C.all_constants().values())
     limits = "\n".join(f"- {x}" for x in canon["limits"])
-    rules = "\n".join(f"- {r['rule']}." for r in fw.get("results", []) if r["passed"])
+    passed = [f"- {r['rule']}." for r in fw.get("results", []) if r["passed"]]
+    rules = "\n".join(passed[:6]) + f"\n\n<details><summary>All {len(passed)} rules it passed</summary>\n\n" + "\n".join(passed[6:]) + "\n\n</details>"
     agent = ev.get("agent", {})
+    sky = sky_test()
     now = ev.get("consent", {}).get("now", {})
     yes, real = sum(x["yes_understood"] for x in now.values()), sum(x["real_yes"] for x in now.values())
     asked = f" It understood {yes} of {real} real yeses at once and asked the others again." if real else ""
@@ -86,10 +93,10 @@ pump and measures the water. Every run leaves a receipt.
 | Live demo | {LIVE} |
 | 90-second tour | {LIVE}/judge |
 | Film | {FILM} |
-| Pilot area | Pusa block, Samastipur district, Bihar |
+| Where we would start | Pusa block, Samastipur district, Bihar |
 | Entry | Schneider Electric Yuva Yodha Energy Tech Hackathon 2026, Challenge 1: Sustainable Agriculture |
 
-![How it fits together](docs/architecture.png)
+![One day at the pump, from the running app: the morning plan, a missed call, the new plan, the drive, the 13:40 cloud, the receipt](docs/img/one-day.gif)
 
 ## The problem
 - {pct(C.get('bihar_farmers_buying_irrigation'))} of Bihar's farmers buy water from somebody else's pump ([survey of 2019]({src('bihar_farmers_buying_irrigation')})).
@@ -114,6 +121,8 @@ real pumps in Samastipur, and run on the real weather of {' and '.join(map(str, 
 4. **Spare sun works.** The same drive switches to the flour mill and the chaff cutter, one motor at a time.
 5. **A receipt for every run.** Water, energy, price and diesel saved, chained so that a changed receipt shows.
 
+![The software plans, the controller at the pump decides: people, server, and the controller with the Altivar Solar drive](docs/architecture.png)
+
 ## Can you trust the numbers?
 **We tested the simulation on real pumps first.** Seven sellers in one Samastipur village logged their hours from April 2017 to March 2018.
 We gave the simulation their land, their buyers and that year's sun and rain. One number was fitted, to the total only.
@@ -125,6 +134,10 @@ Correlation {n['field_check']['value']:.2f}, average error {pct(p['field_check']
 **We compared with what people do today,** not with nothing: the owner's land only, and water sold by the hour.
 
 **We opened the comparison years last.** The planner and the forecast were set on 2022 and 2023. The solar forecast has {t('forecast_skill')}, on 2024 and 2025.
+
+**We check it against the real sky, up to yesterday.** Three weather services say each evening what sun to expect; our model turns that into water.
+On {sky['days']} days of 2026, none of them used for the fit, the sun gave at least our dim-day figure on {pct(sky['at_least_low'])}. The middle figure was off by
+{sky['off_by_m3']:.0f} m³ a day; guessing "the same as yesterday" was off by {sky['yesterday_off_by_m3']:.0f} m³. The home page shows today and the last 30 days, misses included (`make sky`).
 
 **We changed the assumptions.** What the owner keeps when one of them is wrong:
 
@@ -199,7 +212,8 @@ More: [architecture](docs/architecture.md), [planner](docs/optimiser.md), [agent
 [messages between controller and platform](docs/edge-protocol.md).
 
 ## Real, simulated, assumed
-- **Real:** sun and weather (NASA POWER, 2016 to 2025), archived forecasts (ECMWF, GFS, ICON), Sentinel-2 images, the seven pumps' logs, prices with a source.
+- **Real:** sun and weather (NASA POWER, 2016 to 2025), archived forecasts (ECMWF, GFS, ICON), today's forecast and the satellite's sunlight
+  (Open-Meteo, refreshed every hour), Sentinel-2 images, the seven pumps' logs, prices with a source.
 - **Simulated:** who asks for water on which day, the pump, the drive, the phone line.
 - **Assumed:** {n_assumed} values we found no source for, each marked with its reason in `packages/schemas/sinchai_schemas/constants.yaml`.
 - **To check before a field trial:** Altivar registers without a published address ({', '.join(regs)}; never read), fault codes without a
@@ -216,6 +230,7 @@ def render_form_notes(canon: dict, p: dict, ev: dict, fw: dict) -> str:
     table = "\n".join(f"- {r['label']} ({r['note']}): own land only {r['A']['text']}; by the hour {r['B']['text']}; SinchaiSlot {r['D']['text']}."
                       for r in canon["compare"])
     rules = "\n".join(f"  - {r['rule']}." for r in fw.get("results", []) if r["passed"])
+    sky = sky_test()
     return f"""# Phase 2 form: facts for each field
 
 Facts only. The team writes the answers in its own words: the competition's terms bar unauthorised AI-generated text. Every number is
@@ -261,7 +276,8 @@ copied from `reports/numbers.json` (proof of {canon['proof_generated_at'][:16]})
 - Target hardware: Schneider Electric Altivar Solar ATV320, TeSys contactors, ESP32-S3 with isolated RS-485.
 
 ## Third-party integrations or APIs
-- NASA POWER, Open-Meteo archived forecasts, Sentinel-2 through Earth Search. All free, no key.
+- NASA POWER, Open-Meteo (archived forecasts; and live, once an hour: today's forecast and the satellite's sunlight), Sentinel-2 through
+  Earth Search. All free, no key.
 - Built but not connected in the demo: WhatsApp Cloud API, a phone-line provider, UPI links (test mode), hosted language model, hosted speech.
 
 ## Data used: source, real, sample or simulated
@@ -287,6 +303,8 @@ copied from `reports/numbers.json` (proof of {canon['proof_generated_at'][:16]})
 - {t('diesel_per_ha')}; {t('co2_avoided')}.
 - Planner alone: {t('planner_vs_queue')}; {t('half_watered')}.
 - Forecast: {t('forecast_skill')}.
+- On the real sky of 2026, {sky['days']} days: at least the dim-day water on {pct(sky['at_least_low'])}; the middle figure off by {sky['off_by_m3']:.0f} m³ a day, "same as
+  yesterday" by {sky['yesterday_off_by_m3']:.0f} m³. The home page shows today and the last 30 days.
 - Limits, in our own published words:
 {limits}
 

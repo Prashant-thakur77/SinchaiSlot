@@ -11,10 +11,10 @@ pump and measures the water. Every run leaves a receipt.
 | Live demo | https://sinchaislot.prashantthakur.dev |
 | 90-second tour | https://sinchaislot.prashantthakur.dev/judge |
 | Film | https://youtu.be/C9O-axQyVFM |
-| Pilot area | Pusa block, Samastipur district, Bihar |
+| Where we would start | Pusa block, Samastipur district, Bihar |
 | Entry | Schneider Electric Yuva Yodha Energy Tech Hackathon 2026, Challenge 1: Sustainable Agriculture |
 
-![How it fits together](docs/architecture.png)
+![One day at the pump, from the running app: the morning plan, a missed call, the new plan, the drive, the 13:40 cloud, the receipt](docs/img/one-day.gif)
 
 ## The problem
 - 72% of Bihar's farmers buy water from somebody else's pump ([survey of 2019](https://www.theindiaforum.in/public-policy/solar-pumps-are-key-bihars-rural-electrification-strategy)).
@@ -47,6 +47,8 @@ real pumps in Samastipur, and run on the real weather of 2024 and 2025. Diesel p
 4. **Spare sun works.** The same drive switches to the flour mill and the chaff cutter, one motor at a time.
 5. **A receipt for every run.** Water, energy, price and diesel saved, chained so that a changed receipt shows.
 
+![The software plans, the controller at the pump decides: people, server, and the controller with the Altivar Solar drive](docs/architecture.png)
+
 ## Can you trust the numbers?
 **We tested the simulation on real pumps first.** Seven sellers in one Samastipur village logged their hours from April 2017 to March 2018.
 We gave the simulation their land, their buyers and that year's sun and rain. One number was fitted, to the total only.
@@ -66,6 +68,10 @@ Correlation 0.90, average error 14%. A second check was not fitted at all: 249 h
 **We compared with what people do today,** not with nothing: the owner's land only, and water sold by the hour.
 
 **We opened the comparison years last.** The planner and the forecast were set on 2022 and 2023. The solar forecast has 35% lower error than using yesterday's sun, on 2024 and 2025.
+
+**We check it against the real sky, up to yesterday.** Three weather services say each evening what sun to expect; our model turns that into water.
+On 206 days of 2026, none of them used for the fit, the sun gave at least our dim-day figure on 88%. The middle figure was off by
+20 m³ a day; guessing "the same as yesterday" was off by 27 m³. The home page shows today and the last 30 days, misses included (`make sky`).
 
 **We changed the assumptions.** What the owner keeps when one of them is wrong:
 
@@ -92,7 +98,7 @@ Correlation 0.90, average error 14%. A second check was not fitted at all: 249 h
 | More demand: every irrigation of every field asked here | 56% | 66% | ₹61,000 |
 | Battery charging: 6 battery packs a day | 81% | 81% | ₹69,000 |
 
-**We tested the yes.** 0 of 303 sentences that were not a yes led to a booking, in four languages, on first contact with the sentences. On 204 full test conversations it got 98.5% right with
+**We tested the yes.** 0 of 303 sentences that were not a yes led to a booking, in four languages, on first contact with the sentences. It understood 92 of 134 real yeses at once and asked the others again. On 204 full test conversations it got 98.5% right with
 0 wrong bookings, after fixes from a first run that is kept in `reports/evals.json`.
 
 **We ran the controller.** The real ESP32 firmware runs in an emulator against the simulated drive (`make firmware-evidence`):
@@ -102,6 +108,9 @@ Correlation 0.90, average error 14%. A second check was not fitted at all: 249 h
 - When the board loses power in mid-slot the drive stops itself; the plan and the metered volume are read from flash and the farmer gets the rest.
 - Slots of the same farmer that follow each other are one run and one receipt.
 - Control: on the drive's factory setting the same power cut leaves an SLF1 fault.
+
+<details><summary>All 19 rules it passed</summary>
+
 - The groundwater budget stops the pump even inside a paid slot.
 - A dry well stops the pump.
 - A full 24-slot day plan is accepted, an older version is ignored, and a payment survives a re-plan.
@@ -109,10 +118,14 @@ Correlation 0.90, average error 14%. A second check was not fitted at all: 249 h
 - A water slot nobody has paid for gives its sun to the mill; when the farmer enters the code the pump takes over.
 - The mill stops at its energy for the day, also with the link down, and for the rest of its slot when the sun is too weak to grind.
 - After a power cut the caps and the day's energy are read from flash, all contactors are open, and the mill gets only the rest.
+- A contactor that sticks or does not close stops everything with all coils off; nothing starts until someone resets it.
 - A drive that does not start, or stops by itself, is started again every 30 seconds.
 - A stop command stops the machine and keeps it off until reset_fault, also in the middle of a changeover.
 - The battery charger is enabled only at full speed or with the drive stopped and nothing to run.
 - A pump wired straight to the drive is run without a changeover, and mill hours are ignored.
+- Bad JSON, missing fields, wrong types, unknown commands and oversized plans are ignored: the pump keeps running and the board does not restart.
+
+</details>
 
 ## What it does not do
 - The planner does not pump more water. A metered pump with the same machines and a simple queue pumps 1.7% more. What planning changes is who can rely on it: 81% of fields finished in time against 76%, more in 28 of 28 village-years, and 3% left half watered against 9%.
@@ -181,7 +194,8 @@ More: [architecture](docs/architecture.md), [planner](docs/optimiser.md), [agent
 [messages between controller and platform](docs/edge-protocol.md).
 
 ## Real, simulated, assumed
-- **Real:** sun and weather (NASA POWER, 2016 to 2025), archived forecasts (ECMWF, GFS, ICON), Sentinel-2 images, the seven pumps' logs, prices with a source.
+- **Real:** sun and weather (NASA POWER, 2016 to 2025), archived forecasts (ECMWF, GFS, ICON), today's forecast and the satellite's sunlight
+  (Open-Meteo, refreshed every hour), Sentinel-2 images, the seven pumps' logs, prices with a source.
 - **Simulated:** who asks for water on which day, the pump, the drive, the phone line.
 - **Assumed:** 51 values we found no source for, each marked with its reason in `packages/schemas/sinchai_schemas/constants.yaml`.
 - **To check before a field trial:** Altivar registers without a published address (SPD, NPR, PVSA, LDCA, LITR, GPPT, GPTT, SLFV, PVLD, PVLT, PVCS, PCQ1-PCQ5, PCP1-PCP5, JAMS, DC_BUS_VOLTAGE, SOLAR_POWER, MPPT_STATE; never read), fault codes without a

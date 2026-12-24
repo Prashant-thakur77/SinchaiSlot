@@ -4,6 +4,8 @@
 |---|---|---|
 | Hourly irradiance, temperature, humidity, wind, rain, Samastipur 2016-2025 | NASA POWER (`services/data/snapshots/nasa_power_hourly.parquet`) | REAL |
 | Archived NWP forecasts (ECMWF IFS 0.25, GFS, ICON), 2022-2025 | Open-Meteo historical forecast API (`open_meteo_forecasts.parquet`) | REAL |
+| Day-ahead forecasts of the same three services and the sunlight then seen by satellite, 2025 to November 2026 | Open-Meteo previous-runs and satellite APIs (`day_ahead_history.parquet`, `make sky`) | REAL |
+| Today's forecast and the last 30 days on the home page | the same APIs, asked once an hour by `services/api/sinchai_api/sky.py`; water from our pump model | REAL sky, MODEL water |
 | Crop coefficients, stage lengths, soil water | FAO-56 tables | PUBLISHED |
 | Prices, emission factor, capex, subsidy rules, context statistics | constants.yaml with source URLs | PUBLISHED |
 | Pump, PV derate, village loads, tariffs, budget depth | constants.yaml `kind: assumption` | ASSUMPTION |
@@ -14,7 +16,8 @@
 | Receipts before the demo day | the planner run on the demo village over the real weather of March 2023 to March 2024 | SIMULATED |
 | Agent eval utterances | written for the eval (dev/test split) | SAMPLE |
 
-Forecast training 2022-2023, held-out testing 2024-2025 (docs/decisions/0002). Field geometry in the
+Forecast training 2022-2023, held-out testing 2024-2025 (docs/decisions/0002). The day forecast on the home page is fitted on 2025 and tested
+on January to November 2026 (`services/data/snapshots/day_water_model.json`). Field geometry in the
 Village Twin is a schematic mosaic, not surveyed boundaries.
 
 ## Sentinel-2 crop-calendar map (REAL imagery, DERIVED classes)

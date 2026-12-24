@@ -16,13 +16,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import lightgbm as lgb
 import numpy as np
 import pandas as pd
 import pvlib
 from sinchai_schemas import constants as C
+
+if TYPE_CHECKING:
+    import lightgbm as lgb
 
 SNAP = Path(__file__).resolve().parents[2] / "data" / "snapshots"
 QUANTILES = (0.1, 0.5, 0.9)
@@ -97,6 +99,8 @@ def source_features(s: str) -> list[str]:
 
 
 def _lgb(alpha: float) -> lgb.LGBMRegressor:
+    import lightgbm as lgb  # here, so that the server can use the sun's geometry without loading it
+
     return lgb.LGBMRegressor(
         objective="quantile",
         alpha=alpha,

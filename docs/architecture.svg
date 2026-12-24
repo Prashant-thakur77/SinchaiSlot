@@ -1,197 +1,123 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1260" font-family="Helvetica, Arial, sans-serif">
-  <defs>
-    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#9FB0A6"/>
-    </marker>
-    <marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#F5B83D"/>
-    </marker>
-  </defs>
-  <rect width="1600" height="1260" fill="#0E1512"/>
-  <text x="60" y="70" font-size="34" font-weight="700" fill="#F5B83D">SinchaiSlot architecture</text>
-  <text x="60" y="104" font-size="17" fill="#9FB0A6">Agents plan, explain and talk. A deterministic optimiser and the edge controller execute. One Altivar Solar drive runs the pump, the mill and the cutter, and meters the water.</text>
-
-  <!-- users -->
-  <g font-size="16">
-    <rect x="60" y="140" width="440" height="96" rx="12" fill="#142019" stroke="#3BA7E5"/>
-    <text x="80" y="174" font-size="19" font-weight="700" fill="#fff">Farmers</text>
-    <text x="80" y="200" fill="#C9D3CD">Missed-call IVR · WhatsApp voice/text · USSD</text>
-    <text x="80" y="222" fill="#9FB0A6">Hindi · Maithili · Bhojpuri · English</text>
-
-    <rect x="580" y="140" width="440" height="96" rx="12" fill="#142019" stroke="#F5B83D"/>
-    <text x="600" y="174" font-size="19" font-weight="700" fill="#fff">Saur Mitra (operator)</text>
-    <text x="600" y="200" fill="#C9D3CD">Offline-first PWA, Hindi-first</text>
-    <text x="600" y="222" fill="#9FB0A6">Cash book · alerts · guided fault fix</text>
-
-    <rect x="1100" y="140" width="440" height="96" rx="12" fill="#142019" stroke="#5BBF6A"/>
-    <text x="1120" y="174" font-size="19" font-weight="700" fill="#fff">FPO · funders · Schneider</text>
-    <text x="1120" y="200" fill="#C9D3CD">Next.js web app: Village Twin · ledger · proof lab</text>
-    <text x="1120" y="222" fill="#9FB0A6">Hisaab (ask the accounts) · MCP clients</text>
-  </g>
-  <g stroke="#9FB0A6" stroke-width="2" marker-end="url(#ah)">
-    <line x1="280" y1="236" x2="280" y2="276"/>
-    <line x1="800" y1="236" x2="800" y2="276"/>
-    <line x1="1320" y1="236" x2="1320" y2="276"/>
-  </g>
-
-  <!-- platform -->
-  <rect x="60" y="280" width="1480" height="400" rx="16" fill="#101a15" stroke="#2A3A30"/>
-  <text x="80" y="314" font-size="15" fill="#9FB0A6">PLATFORM (FastAPI · typed tool layer · agent runtime with trace store · MCP server sinchaislot-mcp · server-sent events)</text>
-  <g font-size="15">
-    <rect x="90" y="335" width="340" height="150" rx="10" fill="#142019" stroke="#3BA7E5"/>
-    <text x="108" y="364" font-size="18" font-weight="700" fill="#3BA7E5">Agents</text>
-    <text x="108" y="390" fill="#C9D3CD">Saathi (farmer): rules-first NLU, offline</text>
-    <text x="108" y="412" fill="#C9D3CD">Copilot (operator) · Surya Planner agent</text>
-    <text x="108" y="434" fill="#C9D3CD">Rasid Auditor · Hisaab (read-only SQL)</text>
-    <text x="108" y="462" fill="#9FB0A6">confirmation gate for money/water/energy</text>
-
-    <rect x="460" y="335" width="380" height="150" rx="10" fill="#142019" stroke="#F5B83D"/>
-    <text x="478" y="364" font-size="18" font-weight="700" fill="#F5B83D">Surya Planner</text>
-    <text x="478" y="390" fill="#C9D3CD">Quantile solar forecast (LightGBM, 3 NWP)</text>
-    <text x="478" y="412" fill="#C9D3CD">FAO-56 crop water need</text>
-    <text x="478" y="434" fill="#C9D3CD">Stochastic MILP (HiGHS) · re-planner</text>
-    <text x="478" y="462" fill="#9FB0A6">water first, then mill · cutter · batteries</text>
-
-    <rect x="870" y="335" width="300" height="150" rx="10" fill="#142019" stroke="#3BA7E5"/>
-    <text x="888" y="364" font-size="18" font-weight="700" fill="#3BA7E5">Jal Prahari</text>
-    <text x="888" y="390" fill="#C9D3CD">Seasonal water budget (hard cap)</text>
-    <text x="888" y="412" fill="#C9D3CD">AWD rules for paddy</text>
-    <text x="888" y="434" fill="#C9D3CD">Dry-run cut-off thresholds</text>
-
-    <rect x="1200" y="335" width="310" height="150" rx="10" fill="#142019" stroke="#3DCD58"/>
-    <text x="1218" y="364" font-size="18" font-weight="700" fill="#3DCD58">Rasid</text>
-    <text x="1218" y="390" fill="#C9D3CD">Receipts · hash-chained ledger</text>
-    <text x="1218" y="412" fill="#C9D3CD">Anomaly audit · Merkle root</text>
-    <text x="1218" y="434" fill="#C9D3CD">Funder PDF · Anudan claim packs</text>
-
-    <rect x="90" y="510" width="560" height="140" rx="10" fill="#142019" stroke="#2A3A30"/>
-    <text x="108" y="540" font-size="18" font-weight="700" fill="#fff">Channels and speech (adapters + local simulators)</text>
-    <text x="108" y="568" fill="#C9D3CD">IVR callback · WhatsApp Cloud API · USSD · UPI (test mode)</text>
-    <text x="108" y="592" fill="#C9D3CD">ASR / TTS: offline text, or a hosted Indic speech endpoint</text>
-    <text x="108" y="616" fill="#C9D3CD">LLM: offline rules provider, or an optional hosted LLM</text>
-
-    <rect x="680" y="510" width="400" height="140" rx="10" fill="#142019" stroke="#F5B83D"/>
-    <text x="698" y="540" font-size="18" font-weight="700" fill="#fff">Prayogshala (proof lab)</text>
-    <text x="698" y="568" fill="#C9D3CD">Village digital twin, policies A-D</text>
-    <text x="698" y="592" fill="#C9D3CD">Monte Carlo · sensitivity · ablations</text>
-    <text x="698" y="616" fill="#C9D3CD">make proof -&gt; reports/proof.json, numbers.json</text>
-
-    <rect x="1110" y="510" width="400" height="140" rx="10" fill="#142019" stroke="#2A3A30"/>
-    <text x="1128" y="540" font-size="18" font-weight="700" fill="#fff">Storage and messaging</text>
-    <text x="1128" y="568" fill="#C9D3CD">Postgres 16 + TimescaleDB (telemetry)</text>
-    <text x="1128" y="592" fill="#C9D3CD">PostGIS (plots) · Redis · Mosquitto MQTT</text>
-    <text x="1128" y="616" fill="#C9D3CD">SQLite for offline runs and tests</text>
-  </g>
-
-  <!-- platform <-> field -->
-  <line x1="350" y1="684" x2="350" y2="726" stroke="#9FB0A6" stroke-width="2" marker-start="url(#ah)" marker-end="url(#ah)"/>
-  <text x="364" y="711" font-size="14" fill="#9FB0A6">MQTT: plans down, telemetry and receipts up</text>
-  <line x1="1375" y1="726" x2="1375" y2="684" stroke="#9FB0A6" stroke-width="2" marker-end="url(#ah)"/>
-
-  <!-- field -->
-  <rect x="60" y="730" width="1120" height="490" rx="16" fill="#101a15" stroke="#2A3A30"/>
-  <text x="80" y="760" font-size="15" fill="#9FB0A6">FIELD (works offline) · single line, one pump site</text>
-  <g font-size="15">
-    <!-- PV and DC side -->
-    <rect x="90" y="790" width="150" height="76" rx="10" fill="#142019" stroke="#F5B83D"/>
-    <text x="108" y="820" font-size="17" font-weight="700" fill="#F5B83D">PV array</text>
-    <text x="108" y="845" fill="#C9D3CD">5 kWp</text>
-    <line x1="240" y1="828" x2="268" y2="828" stroke="#F5B83D" stroke-width="3"/>
-    <rect x="268" y="806" width="112" height="44" rx="8" fill="#142019" stroke="#2A3A30"/>
-    <text x="284" y="833" fill="#C9D3CD">DC isolator</text>
-    <line x1="380" y1="828" x2="410" y2="828" stroke="#F5B83D" stroke-width="3"/>
-    <line x1="410" y1="800" x2="410" y2="990" stroke="#F5B83D" stroke-width="5"/>
-    <text x="388" y="790" font-size="13" fill="#F5B83D">DC bus</text>
-    <line x1="410" y1="850" x2="440" y2="850" stroke="#F5B83D" stroke-width="3"/>
-
-    <!-- charger and batteries on the DC side -->
-    <line x1="410" y1="980" x2="397" y2="980" stroke="#F5B83D" stroke-width="3"/>
-    <rect x="255" y="952" width="142" height="56" rx="8" fill="#142019" stroke="#5BBF6A"/>
-    <text x="268" y="975" fill="#fff" font-weight="700">DC MPPT</text>
-    <text x="268" y="996" fill="#C9D3CD">charger</text>
-    <line x1="255" y1="980" x2="232" y2="980" stroke="#5BBF6A" stroke-width="3" marker-end="url(#ah)"/>
-    <rect x="90" y="952" width="140" height="56" rx="8" fill="#142019" stroke="#5BBF6A"/>
-    <text x="104" y="975" fill="#fff" font-weight="700">Battery packs</text>
-    <text x="104" y="996" fill="#C9D3CD">charging bay</text>
-    <text x="90" y="1030" font-size="13" fill="#9FB0A6">spare sun only · never fed from the drive output</text>
-
-    <!-- drive -->
-    <rect x="440" y="780" width="340" height="170" rx="10" fill="#15241b" stroke="#3DCD58" stroke-width="2.5"/>
-    <text x="458" y="806" font-size="14" fill="#3DCD58">Schneider Electric</text>
-    <text x="458" y="832" font-size="20" font-weight="700" fill="#fff">Altivar Solar ATV320</text>
-    <text x="458" y="858" fill="#C9D3CD">Actuator: CMD 8501, LFR 8502</text>
-    <text x="458" y="880" fill="#C9D3CD">Meter: RFR 3202, OPR 3211, APH 3230</text>
-    <text x="458" y="902" fill="#C9D3CD">Multimotor (CHM): config 0/1/2</text>
-    <text x="458" y="924" fill="#C9D3CD">Output contactor control · faults -&gt; Copilot</text>
-    <text x="458" y="942" font-size="13" fill="#9FB0A6">confirms the motor on CNFS 8020</text>
-
-    <!-- output bus and contactors -->
-    <line x1="780" y1="865" x2="812" y2="865" stroke="#3DCD58" stroke-width="3"/>
-    <line x1="812" y1="800" x2="812" y2="930" stroke="#3DCD58" stroke-width="3"/>
-    <g>
-      <line x1="812" y1="800" x2="840" y2="800" stroke="#3DCD58" stroke-width="3"/>
-      <rect x="840" y="784" width="44" height="32" rx="6" fill="#142019" stroke="#3BA7E5"/>
-      <text x="850" y="806" font-weight="700" fill="#fff">K1</text>
-      <line x1="884" y1="800" x2="904" y2="800" stroke="#3BA7E5" stroke-width="3"/>
-      <circle cx="912" cy="800" r="7" fill="#3BA7E5"/>
-      <text x="928" y="805" fill="#fff">Pump motor 3.7 kW · config 0</text>
-
-      <line x1="812" y1="865" x2="840" y2="865" stroke="#3DCD58" stroke-width="3"/>
-      <rect x="840" y="849" width="44" height="32" rx="6" fill="#142019" stroke="#F5B83D"/>
-      <text x="850" y="871" font-weight="700" fill="#fff">K2</text>
-      <line x1="884" y1="865" x2="904" y2="865" stroke="#F5B83D" stroke-width="3"/>
-      <circle cx="912" cy="865" r="7" fill="#F5B83D"/>
-      <text x="928" y="870" fill="#fff">Flour mill 3.7 kW · config 1</text>
-
-      <line x1="812" y1="930" x2="840" y2="930" stroke="#3DCD58" stroke-width="3"/>
-      <rect x="840" y="914" width="44" height="32" rx="6" fill="#142019" stroke="#5BBF6A"/>
-      <text x="850" y="936" font-weight="700" fill="#fff">K3</text>
-      <line x1="884" y1="930" x2="904" y2="930" stroke="#5BBF6A" stroke-width="3"/>
-      <circle cx="912" cy="930" r="7" fill="#5BBF6A"/>
-      <text x="928" y="935" fill="#fff">Chaff cutter 1.5 kW · config 2</text>
-    </g>
-    <line x1="862" y1="818" x2="862" y2="847" stroke="#C9D3CD" stroke-width="1.5" stroke-dasharray="4 4"/>
-    <line x1="862" y1="883" x2="862" y2="912" stroke="#C9D3CD" stroke-width="1.5" stroke-dasharray="4 4"/>
-    <text x="840" y="972" font-size="13" fill="#9FB0A6">K1-K3 interlocked: one motor on the drive at a time;</text>
-    <text x="840" y="990" font-size="13" fill="#9FB0A6">switched only at 0 Hz, each feedback checked</text>
-
-    <!-- edge controller -->
-    <line x1="610" y1="1046" x2="610" y2="954" stroke="#9FB0A6" stroke-width="2" marker-start="url(#ah)" marker-end="url(#ah)"/>
-    <text x="620" y="1006" font-size="13" fill="#9FB0A6">Modbus RTU (ESP32) / TCP</text>
-    <rect x="90" y="1050" width="560" height="150" rx="10" fill="#142019" stroke="#F5B83D"/>
-    <text x="108" y="1078" font-size="18" font-weight="700" fill="#F5B83D">SinchaiSlot Edge</text>
-    <text x="108" y="1104" fill="#C9D3CD">ESP32 or Linux · holds the day's plan, works offline</text>
-    <text x="108" y="1126" fill="#C9D3CD">Unlock codes checked offline (HMAC) · budget · dry-run cut-off</text>
-    <text x="108" y="1148" fill="#C9D3CD">Runs the changeover: stop · 0 Hz · open · select · close · start</text>
-    <text x="108" y="1170" fill="#C9D3CD">Drive-as-meter: speed and power -&gt; m³ via the pump curve</text>
-    <text x="108" y="1190" font-size="13" fill="#9FB0A6">MQTT up to the platform when the network is there</text>
-
-    <!-- edge kit -->
-    <rect x="680" y="1050" width="470" height="150" rx="10" fill="#142019" stroke="#C9D3CD" stroke-dasharray="7 5"/>
-    <text x="698" y="1078" font-size="18" font-weight="700" fill="#fff">Edge kit · pumps with other controllers</text>
-    <text x="698" y="1104" fill="#C9D3CD">Relay on the remote-stop / float input</text>
-    <text x="698" y="1126" fill="#C9D3CD">Energy meter or CT clamp · optional pulse flow meter</text>
-    <text x="698" y="1148" fill="#C9D3CD">Same booking, unlock codes, cap and receipts</text>
-    <text x="698" y="1170" fill="#9FB0A6">No speed control, no fault codes, no mill;</text>
-    <text x="698" y="1190" fill="#9FB0A6">dry-run detection needs the flow meter</text>
-  </g>
-
-  <!-- real data -->
-  <rect x="1210" y="730" width="330" height="490" rx="16" fill="#101a15" stroke="#2A3A30"/>
-  <text x="1230" y="760" font-size="15" fill="#9FB0A6">REAL DATA</text>
-  <g font-size="15" fill="#C9D3CD">
-    <text x="1230" y="796">NASA POWER hourly,</text>
-    <text x="1230" y="818">Samastipur 2016-2025</text>
-    <text x="1230" y="852">Open-Meteo archived forecasts</text>
-    <text x="1230" y="874">(ECMWF IFS, GFS, ICON) 2022-2025</text>
-    <text x="1230" y="908">Sentinel-2 L2A (Earth Search STAC)</text>
-    <text x="1230" y="942">FAO-56 crop coefficients</text>
-    <text x="1230" y="976">Published prices and factors</text>
-    <text x="1230" y="998">(Chakhaji study, CEEW, IWMI)</text>
-    <text x="1230" y="1032">Altivar manuals (register map,</text>
-    <text x="1230" y="1054">multimotor, contactor control)</text>
-    <text x="1230" y="1100" fill="#9FB0A6">Village, households and the</text>
-    <text x="1230" y="1122" fill="#9FB0A6">drive are simulated and</text>
-    <text x="1230" y="1144" fill="#9FB0A6">labelled as such in the app.</text>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1240" width="1600" height="1240" role="img" aria-label="How SinchaiSlot fits together: people, software on a server, and a controller with an Altivar Solar drive at the pump that keeps working without the network">
+<defs><marker id="am" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6a6149"/></marker><marker id="aw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1d6478"/></marker><marker id="as" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8f5200"/></marker></defs>
+<rect width="1600" height="1240" fill="#fbf5e7"/><rect width="10" height="1240" fill="#eba63a"/>
+<text x="60" y="76" font-family="'Yatra One',serif" font-size="44" font-weight="400" fill="#2b2a1b" text-anchor="start">The software plans. The controller at the pump decides.</text>
+<text x="60" y="114" font-family="Mukta,system-ui,sans-serif" font-size="24" font-weight="400" fill="#443d2b" text-anchor="start">If the network drops, paid water still runs, stops at the booked volume and writes its receipt.</text>
+<text x="60" y="166" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#6a6149" text-anchor="start">People</text>
+<rect x="60" y="180" width="480" height="112" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="60" y="196" width="6" height="80" rx="3" fill="#68aebf"/>
+<text x="84" y="218" font-family="'Yatra One',serif" font-size="25" font-weight="400" fill="#2b2a1b" text-anchor="start">Farmer</text>
+<text x="84" y="250" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Missed call, WhatsApp or USSD. No smartphone needed.</text>
+<text x="84" y="276" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Hindi, Maithili, Bhojpuri or English.</text>
+<rect x="560" y="180" width="480" height="112" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="560" y="196" width="6" height="80" rx="3" fill="#eba63a"/>
+<text x="584" y="218" font-family="'Yatra One',serif" font-size="25" font-weight="400" fill="#2b2a1b" text-anchor="start">Saur Mitra, who runs the pump</text>
+<text x="584" y="250" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Phone page that opens without signal:</text>
+<text x="584" y="276" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">today&#x27;s list, codes, cash, what to check on a fault.</text>
+<rect x="1060" y="180" width="480" height="112" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="1060" y="196" width="6" height="80" rx="3" fill="#7fa65a"/>
+<text x="1084" y="218" font-family="'Yatra One',serif" font-size="25" font-weight="400" fill="#2b2a1b" text-anchor="start">Owner, farmer group, lender</text>
+<text x="1084" y="250" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Web pages: day plan, receipts, accounts,</text>
+<text x="1084" y="276" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">and the pump&#x27;s record of earnings.</text>
+<polyline points="300.0,300 300.0,338" fill="none" stroke="#1d6478" stroke-width="3" stroke-linejoin="round" marker-end="url(#aw)" marker-start="url(#aw)"/>
+<polyline points="800.0,300 800.0,338" fill="none" stroke="#8f5200" stroke-width="3" stroke-linejoin="round" marker-end="url(#as)" marker-start="url(#as)"/>
+<polyline points="1300.0,300 1300.0,338" fill="none" stroke="#6a6149" stroke-width="3" stroke-linejoin="round" marker-end="url(#am)" marker-start="url(#am)"/>
+<rect x="40" y="342" width="1520" height="252" rx="20" fill="#f3e9d2" stroke="#d9caa8" stroke-width="1.5"/>
+<text x="60" y="376" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#2b2a1b" text-anchor="start">On a server: apps and analytics</text>
+<text x="1540" y="376" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="400" fill="#6a6149" text-anchor="end">A language model may choose words. It cannot start a motor or take money.</text>
+<rect x="60" y="394" width="355.0" height="180" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="60" y="410" width="6" height="148" rx="3" fill="#68aebf"/>
+<text x="84" y="432" font-family="'Yatra One',serif" font-size="25" font-weight="400" fill="#2b2a1b" text-anchor="start">Saathi answers</text>
+<text x="84" y="464" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Works out the water the crop</text>
+<text x="84" y="490" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">needs (FAO-56), offers a time</text>
+<text x="84" y="516" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">and a price, and books only</text>
+<text x="84" y="542" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">on a clear yes.</text>
+<rect x="435.0" y="394" width="355.0" height="180" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="435.0" y="410" width="6" height="148" rx="3" fill="#eba63a"/>
+<text x="459.0" y="432" font-family="'Yatra One',serif" font-size="25" font-weight="400" fill="#2b2a1b" text-anchor="start">Surya Planner</text>
+<text x="459.0" y="464" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Solar forecast from three weather</text>
+<text x="459.0" y="490" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">models: a low, middle and high day.</text>
+<text x="459.0" y="516" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">The optimiser (HiGHS) orders the day</text>
+<text x="459.0" y="542" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">and plans again under cloud.</text>
+<rect x="810.0" y="394" width="355.0" height="180" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="810.0" y="410" width="6" height="148" rx="3" fill="#1d6478"/>
+<text x="834.0" y="432" font-family="'Yatra One',serif" font-size="25" font-weight="400" fill="#2b2a1b" text-anchor="start">Jal Prahari</text>
+<text x="834.0" y="464" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Groundwater cap for the season,</text>
+<text x="834.0" y="490" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">from the block&#x27;s own figures.</text>
+<text x="834.0" y="516" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Nothing can be booked</text>
+<text x="834.0" y="542" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">above it.</text>
+<rect x="1185.0" y="394" width="355.0" height="180" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="1185.0" y="410" width="6" height="148" rx="3" fill="#7fa65a"/>
+<text x="1209.0" y="432" font-family="'Yatra One',serif" font-size="25" font-weight="400" fill="#2b2a1b" text-anchor="start">Rasid</text>
+<text x="1209.0" y="464" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">One receipt for every run,</text>
+<text x="1209.0" y="490" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">chained, so a changed receipt</text>
+<text x="1209.0" y="516" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">shows. Audit, funder report,</text>
+<text x="1209.0" y="542" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">pump passport.</text>
+<polyline points="420,600 420,660" fill="none" stroke="#8f5200" stroke-width="4" stroke-linejoin="round" marker-end="url(#as)"/>
+<text x="440" y="638" font-family="Mukta,system-ui,sans-serif" font-size="21" font-weight="600" fill="#8f5200" text-anchor="start">Day plan and signed codes</text>
+<polyline points="1010,660 1010,600" fill="none" stroke="#1d6478" stroke-width="4" stroke-linejoin="round" marker-end="url(#aw)"/>
+<text x="1030" y="638" font-family="Mukta,system-ui,sans-serif" font-size="21" font-weight="600" fill="#1d6478" text-anchor="start">Readings and receipts</text>
+<text x="725" y="638" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#6a6149" text-anchor="start">MQTT over 4G</text>
+<rect x="40" y="666" width="1520" height="474" rx="20" fill="#fffcf4" stroke="#eba63a" stroke-width="3"/>
+<text x="60" y="702" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#2b2a1b" text-anchor="start">At the pump: edge control and connected products</text>
+<text x="1540" y="702" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#8f5200" text-anchor="end">Everything in this frame works without the network</text>
+<rect x="60" y="722" width="560" height="184" rx="14" fill="#fbf5e7" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="60" y="738" width="6" height="152" rx="3" fill="#eba63a"/>
+<text x="84" y="760" font-family="'Yatra One',serif" font-size="25" font-weight="400" fill="#2b2a1b" text-anchor="start">SinchaiSlot controller (ESP32)</text>
+<text x="84" y="794" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Keeps the day plan in its own memory, also after a power cut.</text>
+<text x="84" y="821" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Checks the farmer&#x27;s code. No payment, no water.</text>
+<text x="84" y="848" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Stops at the booked volume, the groundwater cap or a dry well.</text>
+<text x="84" y="875" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Changes from pump to mill to cutter, one motor at a time.</text>
+<rect x="880" y="722" width="340" height="204" rx="14" fill="#fbf5e7" stroke="#3dcd58" stroke-width="4"/>
+<text x="904" y="754" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="600" fill="#17702c" text-anchor="start">Schneider Electric</text>
+<text x="904" y="788" font-family="'Yatra One',serif" font-size="27" font-weight="400" fill="#2b2a1b" text-anchor="start">Altivar Solar ATV320</text>
+<text x="904" y="820" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Finds the best working point</text>
+<text x="904" y="846" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">of the panels by itself.</text>
+<text x="904" y="872" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Its speed and power meter the water.</text>
+<text x="904" y="898" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Stops if the controller goes silent.</text>
+<polyline points="626,814 872,814" fill="none" stroke="#6a6149" stroke-width="3" stroke-linejoin="round" marker-end="url(#am)" marker-start="url(#am)"/>
+<text x="750.0" y="798" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="600" fill="#443d2b" text-anchor="middle">Modbus RTU</text>
+<text x="750.0" y="844" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#6a6149" text-anchor="middle">start, stop, which motor</text>
+<text x="750.0" y="868" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#6a6149" text-anchor="middle">speed, power, faults</text>
+<polyline points="1220,818 1262,818" fill="none" stroke="#3dcd58" stroke-width="5" stroke-linejoin="round"/>
+<polyline points="1262,748 1262,888" fill="none" stroke="#3dcd58" stroke-width="5" stroke-linejoin="round"/>
+<polyline points="1262,748 1290,748" fill="none" stroke="#3dcd58" stroke-width="5" stroke-linejoin="round"/>
+<rect x="1290" y="727" width="52" height="42" rx="8" fill="#fffcf4" stroke="#2b2a1b" stroke-width="2"/>
+<text x="1316" y="755" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="600" fill="#2b2a1b" text-anchor="middle">K1</text>
+<circle cx="1364" cy="748" r="9" fill="#68aebf"/>
+<text x="1384" y="745" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#2b2a1b" text-anchor="start">Pump</text>
+<text x="1384" y="768" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="400" fill="#6a6149" text-anchor="start">3.7 kW, water first</text>
+<polyline points="1262,818 1290,818" fill="none" stroke="#3dcd58" stroke-width="5" stroke-linejoin="round"/>
+<rect x="1290" y="797" width="52" height="42" rx="8" fill="#fffcf4" stroke="#2b2a1b" stroke-width="2"/>
+<text x="1316" y="825" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="600" fill="#2b2a1b" text-anchor="middle">K2</text>
+<circle cx="1364" cy="818" r="9" fill="#eba63a"/>
+<text x="1384" y="815" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#2b2a1b" text-anchor="start">Flour mill</text>
+<text x="1384" y="838" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="400" fill="#6a6149" text-anchor="start">3.7 kW, on spare sun</text>
+<polyline points="1262,888 1290,888" fill="none" stroke="#3dcd58" stroke-width="5" stroke-linejoin="round"/>
+<rect x="1290" y="867" width="52" height="42" rx="8" fill="#fffcf4" stroke="#2b2a1b" stroke-width="2"/>
+<text x="1316" y="895" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="600" fill="#2b2a1b" text-anchor="middle">K3</text>
+<circle cx="1364" cy="888" r="9" fill="#b98350"/>
+<text x="1384" y="885" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#2b2a1b" text-anchor="start">Chaff cutter</text>
+<text x="1384" y="908" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="400" fill="#6a6149" text-anchor="start">1.5 kW, on spare sun</text>
+<text x="1290" y="944" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="600" fill="#443d2b" text-anchor="start">Interlocked: never two closed</text>
+<rect x="60" y="984" width="250" height="84" rx="14" fill="#fbf5e7" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="60" y="998" width="6" height="56" rx="3" fill="#eba63a"/>
+<text x="82" y="1019" font-family="'Yatra One',serif" font-size="22" font-weight="400" fill="#2b2a1b" text-anchor="start">Panels, 5 kWp</text>
+<text x="82" y="1047" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#443d2b" text-anchor="start">15 in one string</text>
+<rect x="370" y="984" width="330" height="84" rx="14" fill="#fbf5e7" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="370" y="998" width="6" height="56" rx="3" fill="#cf6a43"/>
+<text x="392" y="1019" font-family="'Yatra One',serif" font-size="22" font-weight="400" fill="#2b2a1b" text-anchor="start">Isolator, fuses, surge</text>
+<text x="392" y="1047" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#443d2b" text-anchor="start">753 V on the coldest morning</text>
+<polyline points="310,1026 364,1026" fill="none" stroke="#8f5200" stroke-width="4" stroke-linejoin="round" marker-end="url(#as)"/>
+<polyline points="700,1026 990,1026 990,934" fill="none" stroke="#8f5200" stroke-width="4" stroke-linejoin="round" marker-end="url(#as)"/>
+<rect x="1130" y="984" width="350" height="84" rx="14" fill="#fbf5e7" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="1130" y="998" width="6" height="56" rx="3" fill="#7fa65a"/>
+<text x="1152" y="1019" font-family="'Yatra One',serif" font-size="22" font-weight="400" fill="#2b2a1b" text-anchor="start">Battery charger</text>
+<text x="1152" y="1047" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#443d2b" text-anchor="start">on the panel side, spare sun only</text>
+<polyline points="990,1026 1124,1026" fill="none" stroke="#8f5200" stroke-width="4" stroke-linejoin="round" marker-end="url(#as)"/>
+<text x="60" y="1108" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Emergency stop goes straight to the drive&#x27;s STO input, with no software in between.</text>
+<text x="60" y="1182" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#3d6a2c" text-anchor="start">Running today:</text>
+<text x="206" y="1182" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="400" fill="#443d2b" text-anchor="start">everything on the server, on real sun data, and the controller&#x27;s own firmware in an ESP32 emulator.</text>
+<text x="60" y="1212" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#cf6a43" text-anchor="start">Simulated:</text>
+<text x="206" y="1212" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="400" fill="#443d2b" text-anchor="start">the drive, the motors, the phone line and the village&#x27;s farmers. Nothing has been fitted in a village yet.</text>
 </svg>

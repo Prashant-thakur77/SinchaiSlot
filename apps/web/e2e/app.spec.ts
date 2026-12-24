@@ -75,7 +75,7 @@ test("cloud at 13:40 re-plans with reasons and callbacks", async ({ page, reques
   await expect(story).toContainText("nobody was called");
   await story.getByRole("button", { name: "Play the day with Ramesh in it" }).click();
   await expect(story).toContainText("Saathi called Ramesh Sahni", { timeout: 40_000 });
-  await expect(story).toContainText(/about \d+ m³/);
+  await expect(story).toContainText(/about \d+ cubic metres/);
   const cbs = await (await request.get("/api/channels/callbacks")).json();
   expect(cbs.length).toBeGreaterThan(0);
 });
@@ -228,4 +228,14 @@ test.describe("reduced motion", () => {
     await expect(page.getByRole("heading", { name: "Ride-sharing for solar pumps." })).toBeVisible();
     await expect(page.getByRole("img", { name: /Solar power on the demo day/ })).toBeAttached({ timeout: 15_000 });
   });
+});
+
+test("the home page shows today's real sky, and does without it when it is missing @mobile", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("today")).toContainText(/\d+ of the last \d+ days/, { timeout: 20_000 });
+  await page.route("**/api/today", (r) => r.fulfill({ status: 404, json: { detail: "not here yet" } }));
+  await page.reload();
+  await expect(page.locator("#t-proof")).toBeVisible();
+  await expect(page.getByTestId("today")).toHaveCount(0);
+  await expect(page.getByText(/saved copy|cannot be reached/i)).toHaveCount(0);
 });

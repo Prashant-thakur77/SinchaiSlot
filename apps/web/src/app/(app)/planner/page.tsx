@@ -64,6 +64,8 @@ export default function PlannerPage() {
   const at = (i: number) => `calc(${PAD.l}px + (100% - ${PAD.l + PAD.r}px) * ${Math.max(0, Math.min(23, i)) / 23})`;
   const wide = `calc((100% - ${PAD.l + PAD.r}px) * ${Math.max(0, Math.min(23, toI) - Math.max(0, fromI)) / 23})`;
 
+  const spare = (snap?.summary.mill_kwh_p50 ?? 0) + (snap?.summary.chaff_kwh_p50 ?? 0) + (snap?.summary.battery_kwh_p50 ?? 0);
+
   return (
     <Shell title="Day planner (Surya)">
       <ErrorNote error={error} />
@@ -74,7 +76,9 @@ export default function PlannerPage() {
             <div>
               <div className="flex items-center gap-2 text-[14px] text-mist">Plan {snap?.plan_version ?? "–"} of the day, checked against a dim, a middle and a bright sun <SourceTag kind="model" /></div>
               <h2 className="mt-1 text-[clamp(1.5rem,2.3vw,2rem)] font-semibold leading-tight">
-                Water first: <span className="text-water-ink"><Roll value={fmt.n(snap?.summary.water_m3_p50, 0)} /> m³</span> planned, then <span className="text-sun-ink"><Roll value={fmt.n((snap?.summary.mill_kwh_p50 ?? 0) + (snap?.summary.chaff_kwh_p50 ?? 0) + (snap?.summary.battery_kwh_p50 ?? 0), 1)} /> kWh</span> for the mill and batteries.
+                Water first: <span className="text-water-ink"><Roll value={fmt.n(snap?.summary.water_m3_p50, 0)} /> m³</span> planned{!snap ? "." : spare >= 1
+                  ? <>, then <span className="text-sun-ink"><Roll value={fmt.n(spare, 1)} /> kWh</span> for the mill, the cutter and the batteries.</>
+                  : <>. It takes all the sun today, so the machines wait.</>}
               </h2>
             </div>
             <span className="num text-[14px] text-mist">Even on a dim day: {fmt.n(snap?.summary.water_m3_p10, 0)} m³</span>

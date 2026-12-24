@@ -32,7 +32,7 @@ def _farmer(fid: str) -> db.Farmer:
         return f
 
 
-def callback_message(f: db.Farmer, change: dict) -> i18n.Line:
+def callback_message(f: db.Farmer, change: dict, now: str = "") -> i18n.Line:
     lang = f.language if f.language in ("hi", "mai", "bho", "en") else "hi"
     old = fmt_range(change.get("old_slots") or [])
     new = fmt_range(change.get("new_slots") or [])
@@ -44,6 +44,8 @@ def callback_message(f: db.Farmer, change: dict) -> i18n.Line:
         key = "callback_moved_partial"
     elif key == "callback_moved" and (short < -2 or change.get("cause") != "weather"):
         key = "callback_more"
+    if key != "callback_less" and new and new[:5] < now:
+        new = now + new[5:]  # the half hour has begun: the water can start at once, not in the past
     return i18n.say(key, lang, name=f.display_name.split()[0], old=old, new=new,
                     today=round(change.get("new_m3", 0)), rest=round(change.get("rest_m3", max(short, 0))))
 

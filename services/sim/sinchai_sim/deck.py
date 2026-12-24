@@ -79,8 +79,8 @@ td.d{color:var(--sun-ink);font-weight:700;white-space:nowrap}
 .box{border:2px solid var(--line);background:var(--card);border-radius:18px;padding:24px 28px;display:flex;flex-direction:column}
 .box h3{font-size:34px} .box p{font-size:26px;line-height:1.36}
 .box.se{border-color:var(--se)} .arrow{align-self:center;font-size:44px;color:var(--mist)}
-.wi{display:grid;grid-template-columns:560px 1fr 130px 210px;gap:12px 24px;align-items:center;font-size:24px;color:var(--fog);margin-top:30px}
-.wi em{display:block;position:relative;height:28px;background:var(--sand);border-radius:6px} .wi i{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
+.wi{display:grid;grid-template-columns:560px 1fr 130px 210px;gap:24px 24px;align-items:center;font-size:26px;color:var(--fog);margin-top:44px}
+.wi em{display:block;position:relative;height:34px;background:var(--sand);border-radius:6px} .wi i{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
 .wi u{position:absolute;top:-6px;bottom:-6px;width:3px;background:var(--ink)} .wi b{text-align:right;font-variant-numeric:tabular-nums}
 .pumps{display:grid;grid-template-columns:repeat(7,1fr);gap:26px;height:420px}
 .pumps div{display:flex;flex-direction:column} .pumps span{flex:1;display:flex;align-items:flex-end;gap:8px}
@@ -123,7 +123,7 @@ def _doubts(p: dict, most: int = 9) -> str:
 def _schneider(design: dict) -> tuple[float, str]:
     """Rupees of Schneider parts on one pump, at the listed prices, and what they are."""
     mine = [b for b in design["bom"] if b.get("make") == "Schneider Electric" and b["kind"] == "listed"]
-    return sum(b["rs"] * b["qty"] for b in mine), ", ".join(b["part"].split(" 4 kW")[0].split(" 12 A")[0].lower() for b in mine)
+    return sum(b["rs"] * b["qty"] for b in mine), ", ".join(b["part"].split(" 4 kW")[0].split(" 12 A")[0].removesuffix(" 1NO+1NC") for b in mine).lower().replace("24 v ", "24 V ")
 
 
 def lakh(rs: float) -> str:
@@ -135,6 +135,7 @@ def build_deck(canon: dict, p: dict, out_dir: Path) -> Path:
     t = lambda k: n[k]["text"]  # noqa: E731
     cap = lambda s: s[:1].upper() + s[1:]  # noqa: E731
     design = json.loads((ROOT / "reports" / "design.json").read_text())
+    sky = json.loads((ROOT / "services" / "data" / "snapshots" / "day_water_model.json").read_text())["test"]
     c = C.get
     slides: list[str] = []
     missing: list[str] = []
@@ -202,9 +203,10 @@ Everyone else is told at once, while they can still hire a pump. When a cloud co
     s(f"""<h2>Before we claimed anything, the simulation had to match seven real pumps.</h2>
 <div class="row" style="margin-top:auto;margin-bottom:auto;gap:70px;align-items:center"><div style="flex:0 0 1060px"><div class="pumps">{_bars(p)}</div>
 <p class="small" style="margin-top:18px"><b style="color:var(--leaf-ink)">Green</b>: hours sold, from the sellers' logs, April 2017 to March 2018. <b style="color:var(--sun-ink)">Yellow</b>: our simulation of the same year.</p></div>
-<div style="flex:1"><div class="big l">{p['field_check']['predicted']['mean_error_per_pump'] * 100:.0f}%</div><p>average error per pump. One number was fitted, to the total only.</p>
-<div class="big w" style="margin-top:38px">{p['policies']['A']['pump_h']['p50']:.0f} h</div><p>a year for a pump that waters only its owner's land. Published for Bihar: {lo} to {hi}. Nothing was fitted to this.</p></div></div>""",
-      note="Logs: published field study, Chakhaji, Samastipur")
+<div style="flex:1"><div class="big l" style="font-size:84px">{p['field_check']['predicted']['mean_error_per_pump'] * 100:.0f}%</div><p>average error per pump. One number was fitted, to the total only.</p>
+<div class="big w" style="font-size:84px;margin-top:26px">{p['policies']['A']['pump_h']['p50']:.0f} h</div><p>a year for a pump that waters only its owner's land. Published for Bihar: {lo} to {hi}. Nothing was fitted to this.</p>
+<div class="big" style="font-size:84px;margin-top:26px">{pct(sky['at_least_low'])}</div><p>of {sky['days']} real days in 2026 brought at least the water our forecast gives for a dim day.</p></div></div>""",
+      note="Logs: published field study, Chakhaji, Samastipur · 2026: archived forecasts against sunlight seen by satellite")
 
     s(f"""<h2 style="font-size:56px">What if we are wrong? One doubt at a time.</h2>
 <p style="margin-top:14px">The owner's cash in a year. The dark line is our case, about {n['owner_income']['text'].split('about ')[1].split(' a year')[0]}. On the right, how many fields are finished in time.</p>

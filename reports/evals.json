@@ -14,8 +14,8 @@
     "wrong_booking_rate": 0.0,
     "wrong_bookings": 0,
     "reply_language_match": 0.822,
-    "latency_ms_p50": 5.5,
-    "latency_ms_p95": 21.8,
+    "latency_ms_p50": 9.1,
+    "latency_ms_p95": 43.3,
     "by_kind": {
       "balance": {
         "n": 8,
@@ -128,7 +128,7 @@
       {
         "simulated_word_noise": 0.3,
         "wer": 0.2484,
-        "case_success": 0.7481,
+        "case_success": 0.7778,
         "wrong_booking_rate": 0.0
       }
     ]
@@ -187,6 +187,263 @@
       2025
     ]
   },
+  "optimiser_benchmark": {
+    "setting": "24 half-hour slots, 3 solar scenarios, mill + chaff + battery; production: gap 0.1%, 8 s limit; reference: gap 0, 120 s",
+    "by_size": {
+      "5": {
+        "solve_s_median": 2.869,
+        "solve_s_max": 8.006,
+        "gap_max": 0.001028,
+        "binaries_median": 129
+      },
+      "10": {
+        "solve_s_median": 8.003,
+        "solve_s_max": 8.004,
+        "gap_max": 0.000528,
+        "binaries_median": 234
+      },
+      "20": {
+        "solve_s_median": 1.786,
+        "solve_s_max": 8.003,
+        "gap_max": 0.000693,
+        "binaries_median": 431
+      },
+      "40": {
+        "solve_s_median": 1.032,
+        "solve_s_max": 2.7,
+        "gap_max": 7.7e-05,
+        "binaries_median": 833
+      },
+      "60": {
+        "solve_s_median": 1.776,
+        "solve_s_max": 1.902,
+        "gap_max": 0.0,
+        "binaries_median": 1233
+      }
+    },
+    "runs": [
+      {
+        "requests": 5,
+        "rep": 0,
+        "solve_s": 0.023,
+        "ref_solve_s": 0.616,
+        "status": "Optimal",
+        "ref_status": "Optimal",
+        "gap_vs_reference": 0.0,
+        "binaries": 124,
+        "constraints": 578
+      },
+      {
+        "requests": 5,
+        "rep": 1,
+        "solve_s": 0.289,
+        "ref_solve_s": 8.337,
+        "status": "Optimal",
+        "ref_status": "Optimal",
+        "gap_vs_reference": 1.6e-05,
+        "binaries": 128,
+        "constraints": 590
+      },
+      {
+        "requests": 5,
+        "rep": 2,
+        "solve_s": 5.45,
+        "ref_solve_s": 32.261,
+        "status": "Optimal",
+        "ref_status": "Optimal",
+        "gap_vs_reference": 0.0,
+        "binaries": 130,
+        "constraints": 596
+      },
+      {
+        "requests": 5,
+        "rep": 3,
+        "solve_s": 8.006,
+        "ref_solve_s": 120.007,
+        "status": "Time limit reached",
+        "ref_status": "Time limit reached",
+        "gap_vs_reference": 0.001028,
+        "binaries": 130,
+        "constraints": 596
+      },
+      {
+        "requests": 10,
+        "rep": 0,
+        "solve_s": 8.002,
+        "ref_solve_s": 120.007,
+        "status": "Time limit reached",
+        "ref_status": "Time limit reached",
+        "gap_vs_reference": 0.000424,
+        "binaries": 232,
+        "constraints": 1018
+      },
+      {
+        "requests": 10,
+        "rep": 1,
+        "solve_s": 3.806,
+        "ref_solve_s": 18.382,
+        "status": "Optimal",
+        "ref_status": "Optimal",
+        "gap_vs_reference": 7.1e-05,
+        "binaries": 234,
+        "constraints": 1024
+      },
+      {
+        "requests": 10,
+        "rep": 2,
+        "solve_s": 8.004,
+        "ref_solve_s": 62.222,
+        "status": "Time limit reached",
+        "ref_status": "Optimal",
+        "gap_vs_reference": 0.000528,
+        "binaries": 234,
+        "constraints": 1024
+      },
+      {
+        "requests": 10,
+        "rep": 3,
+        "solve_s": 8.004,
+        "ref_solve_s": 120.007,
+        "status": "Time limit reached",
+        "ref_status": "Time limit reached",
+        "gap_vs_reference": 0.000234,
+        "binaries": 234,
+        "constraints": 1024
+      },
+      {
+        "requests": 20,
+        "rep": 0,
+        "solve_s": 8.003,
+        "ref_solve_s": 26.396,
+        "status": "Time limit reached",
+        "ref_status": "Optimal",
+        "gap_vs_reference": 0.000693,
+        "binaries": 432,
+        "constraints": 1851
+      },
+      {
+        "requests": 20,
+        "rep": 1,
+        "solve_s": 2.237,
+        "ref_solve_s": 11.09,
+        "status": "Optimal",
+        "ref_status": "Optimal",
+        "gap_vs_reference": 3.5e-05,
+        "binaries": 424,
+        "constraints": 1827
+      },
+      {
+        "requests": 20,
+        "rep": 2,
+        "solve_s": 1.335,
+        "ref_solve_s": 19.589,
+        "status": "Optimal",
+        "ref_status": "Optimal",
+        "gap_vs_reference": 0.000101,
+        "binaries": 434,
+        "constraints": 1857
+      },
+      {
+        "requests": 20,
+        "rep": 3,
+        "solve_s": 0.258,
+        "ref_solve_s": 9.127,
+        "status": "Optimal",
+        "ref_status": "Optimal",
+        "gap_vs_reference": 3.9e-05,
+        "binaries": 430,
+        "constraints": 1845
+      },
+      {
+        "requests": 40,
+        "rep": 0,
+        "solve_s": 2.7,
+        "ref_solve_s": 9.502,
+        "status": "Optimal",
+        "ref_status": "Optimal",
+        "gap_vs_reference": 7.7e-05,
+        "binaries": 832,
+        "constraints": 3516
+      },
+      {
+        "requests": 40,
+        "rep": 1,
+        "solve_s": 0.697,
+        "ref_solve_s": 3.106,
+        "status": "Optimal",
+        "ref_status": "Optimal",
+        "gap_vs_reference": 7.3e-05,
+        "binaries": 826,
+        "constraints": 3498
+      },
+      {
+        "requests": 40,
+        "rep": 2,
+        "solve_s": 1.344,
+        "ref_solve_s": 2.995,
+        "status": "Optimal",
+        "ref_status": "Optimal",
+        "gap_vs_reference": 0.0,
+        "binaries": 834,
+        "constraints": 3522
+      },
+      {
+        "requests": 40,
+        "rep": 3,
+        "solve_s": 0.72,
+        "ref_solve_s": 1.942,
+        "status": "Optimal",
+        "ref_status": "Optimal",
+        "gap_vs_reference": 0.0,
+        "binaries": 834,
+        "constraints": 3522
+      },
+      {
+        "requests": 60,
+        "rep": 0,
+        "solve_s": 1.902,
+        "ref_solve_s": 3.837,
+        "status": "Optimal",
+        "ref_status": "Optimal",
+        "gap_vs_reference": 0.0,
+        "binaries": 1232,
+        "constraints": 5181
+      },
+      {
+        "requests": 60,
+        "rep": 1,
+        "solve_s": 1.7,
+        "ref_solve_s": 2.518,
+        "status": "Optimal",
+        "ref_status": "Optimal",
+        "gap_vs_reference": 0.0,
+        "binaries": 1226,
+        "constraints": 5163
+      },
+      {
+        "requests": 60,
+        "rep": 2,
+        "solve_s": 1.311,
+        "ref_solve_s": 2.156,
+        "status": "Optimal",
+        "ref_status": "Optimal",
+        "gap_vs_reference": 0.0,
+        "binaries": 1234,
+        "constraints": 5187
+      },
+      {
+        "requests": 60,
+        "rep": 3,
+        "solve_s": 1.852,
+        "ref_solve_s": 3.22,
+        "status": "Optimal",
+        "ref_status": "Optimal",
+        "gap_vs_reference": 0.0,
+        "binaries": 1234,
+        "constraints": 5187
+      }
+    ]
+  },
   "first_heldout_run": {
     "label": "First run on the held-out test set, before any fix. This is the strictly held-out result.",
     "cases": 204,
@@ -198,262 +455,140 @@
     "passes_thresholds": false
   },
   "agent_label": "After two fixes made from the first run's failures (an offer reply such as 'ok book it' accepts the offer; bare 'जी' is a yes). The test set is no longer strictly held-out for this run.",
-  "optimiser_benchmark": {
-    "setting": "24 half-hour slots, 3 solar scenarios, mill + chaff + battery; production: gap 0.1%, 8 s limit; reference: gap 0, 120 s",
-    "by_size": {
-      "5": {
-        "solve_s_median": 1.748,
-        "solve_s_max": 8.002,
-        "gap_max": 0.001028,
-        "binaries_median": 129
+  "consent": {
+    "label": "Sentences written without sight of the rule; labels not yet checked by a native Maithili or Bhojpuri speaker. An answer that is not understood is asked again, never booked.",
+    "first_run": {
+      "consent_blind.json": {
+        "set": "consent_blind.json",
+        "sha256": "941d1f8d67cdd2f9",
+        "sentences": 237,
+        "wrong_bookings": 0,
+        "must_not_book": 173,
+        "yes_understood": 29,
+        "real_yes": 64
       },
-      "10": {
-        "solve_s_median": 8.003,
-        "solve_s_max": 8.004,
-        "gap_max": 0.001047,
-        "binaries_median": 234
-      },
-      "20": {
-        "solve_s_median": 0.989,
-        "solve_s_max": 6.02,
-        "gap_max": 0.000693,
-        "binaries_median": 431
-      },
-      "40": {
-        "solve_s_median": 0.613,
-        "solve_s_max": 1.634,
-        "gap_max": 7.7e-05,
-        "binaries_median": 833
-      },
-      "60": {
-        "solve_s_median": 0.978,
-        "solve_s_max": 1.086,
-        "gap_max": 0.0,
-        "binaries_median": 1233
+      "consent_blind_2.json": {
+        "set": "consent_blind_2.json",
+        "sha256": "828368a0cb6a70c4",
+        "sentences": 200,
+        "wrong_bookings": 0,
+        "must_not_book": 130,
+        "yes_understood": 13,
+        "real_yes": 70
       }
     },
-    "runs": [
-      {
-        "requests": 5,
-        "rep": 0,
-        "solve_s": 0.014,
-        "ref_solve_s": 0.374,
-        "status": "Optimal",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 0.0,
-        "binaries": 124,
-        "constraints": 578
+    "now": {
+      "consent_blind.json": {
+        "set": "consent_blind.json",
+        "sha256": "941d1f8d67cdd2f9",
+        "sentences": 237,
+        "wrong_bookings": 0,
+        "must_not_book": 173,
+        "yes_understood": 61,
+        "real_yes": 64,
+        "by_language": {
+          "bho": {
+            "yes_understood": 12,
+            "real_yes": 12,
+            "wrong_bookings": 0
+          },
+          "en": {
+            "yes_understood": 14,
+            "real_yes": 14,
+            "wrong_bookings": 0
+          },
+          "hi": {
+            "yes_understood": 23,
+            "real_yes": 26,
+            "wrong_bookings": 0
+          },
+          "mai": {
+            "yes_understood": 12,
+            "real_yes": 12,
+            "wrong_bookings": 0
+          }
+        },
+        "asked_again": [
+          "haan theek hai 109 rupaya de denge book karo",
+          "haan subah 7 baje wala pakka karo",
+          "haan book kar do nahi to gehu sukh jayega"
+        ],
+        "wrongly_booked": []
       },
-      {
-        "requests": 5,
-        "rep": 1,
-        "solve_s": 0.177,
-        "ref_solve_s": 5.052,
-        "status": "Optimal",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 1.6e-05,
-        "binaries": 128,
-        "constraints": 590
-      },
-      {
-        "requests": 5,
-        "rep": 2,
-        "solve_s": 3.319,
-        "ref_solve_s": 19.792,
-        "status": "Optimal",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 0.0,
-        "binaries": 130,
-        "constraints": 596
-      },
-      {
-        "requests": 5,
-        "rep": 3,
-        "solve_s": 8.002,
-        "ref_solve_s": 120.003,
-        "status": "Time limit reached",
-        "ref_status": "Time limit reached",
-        "gap_vs_reference": 0.001028,
-        "binaries": 130,
-        "constraints": 596
-      },
-      {
-        "requests": 10,
-        "rep": 0,
-        "solve_s": 8.004,
-        "ref_solve_s": 70.81,
-        "status": "Time limit reached",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 0.000424,
-        "binaries": 232,
-        "constraints": 1018
-      },
-      {
-        "requests": 10,
-        "rep": 1,
-        "solve_s": 2.103,
-        "ref_solve_s": 11.274,
-        "status": "Optimal",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 7.1e-05,
-        "binaries": 234,
-        "constraints": 1024
-      },
-      {
-        "requests": 10,
-        "rep": 2,
-        "solve_s": 8.004,
-        "ref_solve_s": 45.233,
-        "status": "Time limit reached",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 0.001047,
-        "binaries": 234,
-        "constraints": 1024
-      },
-      {
-        "requests": 10,
-        "rep": 3,
-        "solve_s": 8.002,
-        "ref_solve_s": 120.004,
-        "status": "Time limit reached",
-        "ref_status": "Time limit reached",
-        "gap_vs_reference": 0.000234,
-        "binaries": 234,
-        "constraints": 1024
-      },
-      {
-        "requests": 20,
-        "rep": 0,
-        "solve_s": 6.02,
-        "ref_solve_s": 15.786,
-        "status": "Optimal",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 0.000693,
-        "binaries": 432,
-        "constraints": 1851
-      },
-      {
-        "requests": 20,
-        "rep": 1,
-        "solve_s": 1.326,
-        "ref_solve_s": 5.973,
-        "status": "Optimal",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 3.5e-05,
-        "binaries": 424,
-        "constraints": 1827
-      },
-      {
-        "requests": 20,
-        "rep": 2,
-        "solve_s": 0.651,
-        "ref_solve_s": 11.056,
-        "status": "Optimal",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 0.000101,
-        "binaries": 434,
-        "constraints": 1857
-      },
-      {
-        "requests": 20,
-        "rep": 3,
-        "solve_s": 0.151,
-        "ref_solve_s": 5.524,
-        "status": "Optimal",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 3.9e-05,
-        "binaries": 430,
-        "constraints": 1845
-      },
-      {
-        "requests": 40,
-        "rep": 0,
-        "solve_s": 1.634,
-        "ref_solve_s": 5.747,
-        "status": "Optimal",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 7.7e-05,
-        "binaries": 832,
-        "constraints": 3516
-      },
-      {
-        "requests": 40,
-        "rep": 1,
-        "solve_s": 0.406,
-        "ref_solve_s": 1.846,
-        "status": "Optimal",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 7.3e-05,
-        "binaries": 826,
-        "constraints": 3498
-      },
-      {
-        "requests": 40,
-        "rep": 2,
-        "solve_s": 0.788,
-        "ref_solve_s": 1.779,
-        "status": "Optimal",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 0.0,
-        "binaries": 834,
-        "constraints": 3522
-      },
-      {
-        "requests": 40,
-        "rep": 3,
-        "solve_s": 0.437,
-        "ref_solve_s": 1.109,
-        "status": "Optimal",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 0.0,
-        "binaries": 834,
-        "constraints": 3522
-      },
-      {
-        "requests": 60,
-        "rep": 0,
-        "solve_s": 1.086,
-        "ref_solve_s": 2.144,
-        "status": "Optimal",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 0.0,
-        "binaries": 1232,
-        "constraints": 5181
-      },
-      {
-        "requests": 60,
-        "rep": 1,
-        "solve_s": 0.923,
-        "ref_solve_s": 1.362,
-        "status": "Optimal",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 0.0,
-        "binaries": 1226,
-        "constraints": 5163
-      },
-      {
-        "requests": 60,
-        "rep": 2,
-        "solve_s": 0.707,
-        "ref_solve_s": 1.242,
-        "status": "Optimal",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 0.0,
-        "binaries": 1234,
-        "constraints": 5187
-      },
-      {
-        "requests": 60,
-        "rep": 3,
-        "solve_s": 1.032,
-        "ref_solve_s": 1.657,
-        "status": "Optimal",
-        "ref_status": "Optimal",
-        "gap_vs_reference": 0.0,
-        "binaries": 1234,
-        "constraints": 5187
+      "consent_blind_2.json": {
+        "set": "consent_blind_2.json",
+        "sha256": "828368a0cb6a70c4",
+        "sentences": 200,
+        "wrong_bookings": 0,
+        "must_not_book": 130,
+        "yes_understood": 31,
+        "real_yes": 70,
+        "by_language": {
+          "bho": {
+            "yes_understood": 7,
+            "real_yes": 17,
+            "wrong_bookings": 0
+          },
+          "en": {
+            "yes_understood": 8,
+            "real_yes": 18,
+            "wrong_bookings": 0
+          },
+          "hi": {
+            "yes_understood": 8,
+            "real_yes": 18,
+            "wrong_bookings": 0
+          },
+          "mai": {
+            "yes_understood": 8,
+            "real_yes": 17,
+            "wrong_bookings": 0
+          }
+        },
+        "asked_again": [
+          "अरे हाँ भाई हाँ, कितनी बार पूछोगे, बुक करो",
+          "bilkul kariye, isi ka toh intezaar tha",
+          "जी बिल्कुल, यही समय मेरे लिए सही रहेगा, बुक कर दीजिए",
+          "इसमें पूछना क्या है, बुक कर दीजिए आज डेढ़ बजे का",
+          "हाँ हाँ ले लेंगे पानी, डेढ़ बजे से तीन बजे तक, बहत्तर रुपया, सब ठीक है",
+          "हाँ मैं रामबाबू महतो बोल रहा हूँ मेरे नाम से डेढ़ बजे वाला पक्का कर दीजिए",
+          "ठीक है बहत्तर रुपये दे देंगे आप बुकिंग कर दीजिए",
+          "ji haan dhanyavaad, main dedh baje khet par pahunch jaunga",
+          "चौबीस घन मीटर काफी है मेरे गेहूँ के लिए, हाँ बुक कर दो",
+          "kar do bhai kar do, fasal sookh rahi hai",
+          "hamra manjur achhi, 72 taka da deb",
+          "ok thik chhai, 1:30 baje hum pump lag pahunchi jaeb, book ka diyau",
+          "हँ यौ, खेत सुखा रहल अछि, जल्दी बुक कऽ दियौ",
+          "हँ हँ, एखने लिखि लिअ हमर नाम, शंभू झा",
+          "kariyau ne book, ehi me puchhbak ki chhai",
+          "चौबीस घन मीटर मे हमर काज भऽ जाएत, हँ बुक करू",
+          "thik chhai, ka diyau",
+          "ji han, aai dedh baje sa teen baje, hum khet par rahab",
+          "अं... हँ, भऽ जेतै, बुक कऽ दिअ",
+          "हां जी मंजूर बा, बहत्तर रुपिया दे देब",
+          "ji, 24 ghan meter le leb, 72 rupiya thik ba",
+          "haan bhaiya, hamra naam se book kar dihin, Ramesh Rai",
+          "haan ji, aaj duphariya dedh baje hum pahunch jaib, pakka kar di",
+          "kripa karke book kar di, paani ke bahut jarurat ba",
+          "हँ हँ, जल्दी बुक करीं, आलू सूखत बा",
+          "रउआ जवन कहनी ऊ सब ठीक बा, समय भी आ दाम भी, बुक कर दीं",
+          "बढ़िया बा, एही टाइम पर खेत पटा लेब, पक्का कर दीं",
+          "ठीक बा ए बहिनी, कर द बुक",
+          "अरे कर दीं ना, एमे सोचे के का बा",
+          "Correct, same timing, same rate, please confirm my booking.",
+          "Book it, book it, I am ready with the pipe.",
+          "Fine, confirm it in the name of Dinesh Kumar Singh.",
+          "Done, I will be at the pump by half past one.",
+          "yes yes I am telling yes only, book fast",
+          "Very good, I was needing water today only. Book it ji.",
+          "why not, please book it, I will pay the seventy two",
+          "That will do, kindly book. Thank you.",
+          "ok ok book it na, crop is drying",
+          "yes madam twenty four cubic metre is enough for my wheat you please book"
+        ],
+        "wrongly_booked": []
       }
-    ]
+    }
   },
-  "runtime_s": 45.5
+  "runtime_s": 1463.3
 }

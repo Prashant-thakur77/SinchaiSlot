@@ -3,7 +3,7 @@ SHELL := /bin/bash
 UV := env -u VIRTUAL_ENV uv run
 COMPOSE := docker compose
 
-.PHONY: firmware firmware-evidence help dev up down seed demo soak proof proof-quick publish ingest test test-py test-web evals lint fmt web mcp drive-sim api
+.PHONY: firmware firmware-evidence help dev up down seed demo soak proof proof-quick publish tuning sky saved ingest test test-py test-web evals lint fmt web mcp drive-sim api
 
 help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -39,6 +39,10 @@ publish: ## Render README, form notes and the deck from proof.json and evals.jso
 
 tuning: ## How the planner's rules were chosen, on 2022 and 2023 only; writes reports/tuning.json
 	$(UV) python -W ignore -m sinchai_sim.tuning
+
+sky: ## Today's real sky: fit the day forecast on 2025, test it on 2026, keep today's answer as the first copy
+	$(UV) python -W ignore -m sinchai_planner.today
+	$(UV) python -W ignore -m sinchai_api.sky
 
 saved: ## Answers the website shows while the server cannot be reached; writes apps/web/public/saved
 	$(UV) python -W ignore -m sinchai_api.saved

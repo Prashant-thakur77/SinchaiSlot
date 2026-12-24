@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     rate_limit_per_min: int = 120
     demo_speed: float = 1.0
     max_villages: int = 40  # private demo villages kept open at once (about 15 MB of disk each)
+    live_sky: bool = True  # fetch today's real forecast for the site once an hour; off in the tests
     pump_id: str = "P1"
 
     def ledger_secret(self) -> bytes:

@@ -504,7 +504,7 @@ class VillageState:
                 f = s.get(db.Farmer, c["household"])
                 if f is None:
                     continue
-                self._ring(f, callback_message(f, c), c)
+                self._ring(f, callback_message(f, c, self.clock.strftime("%H:%M")), c)
 
     def _call(self, farmer_id: str, key: str, change: dict, **kw: Any) -> None:
         """Phone a farmer with one of the standard messages."""
