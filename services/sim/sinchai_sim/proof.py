@@ -170,7 +170,7 @@ def bill_of_materials() -> dict:
             "machines_rs": machines, "pipe_rs": beside["pipe"], "everything_rs": kit + machines + beside["pipe"],
             "first": {"parts": start["parts"], "total_rs": first, "stays_rs": stays, "listed_rs": round(total(start, "listed")),
                       "allowance_rs": round(total(start, "allowance")),
-                      "meter_rs": round(next(p["rs"] for p in start["parts"] if p["ref"] == "EMF DN80") * tax)},
+                      "notebook_rs": round(sum(p["qty"] * p["rs"] for p in start["notebook"]) * tax)},
             "step_two_rs": kit - stays + machines}
 
 
@@ -225,7 +225,7 @@ def money(rows: list[dict], bom: dict, small: list[dict]) -> dict:
     if small:
         buy.append(row("first_small", f"Step one for a small group, {group}, pipe laid", first, of_small(machines=False)))
     if any(r["key"] == "N" for r in rows):
-        buy.insert(0, row("notebook", "Before any kit: a water meter, a phone and a notebook, pipe laid", bom["first"]["meter_rs"],
+        buy.insert(0, row("notebook", "Before any kit: a water meter, a phone and a notebook, pipe laid", bom["first"]["notebook_rs"],
                           med(lambda r: cash_at(r, machines=False, way="N"), "N")))
     buy += [row("laid", "Both steps at once: full kit, mill and cutter, pipe laid", laid, now),
             row("piped", "The same, and 300 m of buried pipe", all_of_it, now),
@@ -259,6 +259,7 @@ SWEEPS: dict[str, tuple[list[str], list[tuple[str, dict]]]] = {
     "moving": (["B", "C+loads", "N", "D"], [(f"{m} minutes to carry the pipe to the next field", {"cfg": {"moving_min": m}}) for m in (10, 20)]),
     "stressed_block": (["D"], [("semi-critical block, no more than last year", {"block": "Semi-critical"}),
                                ("critical block, where we do not start", {"block": "Critical"})]),
+    "slow_start": (["D"], [("70% of the buyers", {"lost": 0.3}), ("half of the buyers", {"lost": 0.5})]),
     "worse_forecast": (["D"], [(f"forecast error {v}", {"noise_sd": v}) for v in (0.2, 0.6)]),
 }
 SWEEP_KEYS = ["solar_share_used", "solar_m3", "full_service_share", "no_solar_share", "owner_cash_rs", "diesel_l_avoided",
@@ -304,7 +305,7 @@ def what_if(tasks: list[dict], rows: list[dict], policies: dict, cash: dict) -> 
     head = {k: policies["D"][k]["p50"] for k in ("owner_cash_rs", "full_service_share", "solar_share_used")}
     ours = [(t, r) for t, r in zip(tasks, rows, strict=True) if t["policy"] == "D"]
     base = {t["seed"]: r for t, r in ours if t["sweep"] == "base"}
-    points = dict.fromkeys((t["sweep"], t["point"]) for t, _ in ours if t["sweep"] != "base" and not t["sweep"].startswith("small_pump"))
+    points = dict.fromkeys((t["sweep"], t["point"]) for t, _ in ours if t["sweep"] != "base" and not t["sweep"].startswith(("small_pump", "slow_start")))
     out = []
     for sweep, point in points:
         got = [(r, base[t["seed"]]) for t, r in ours if (t["sweep"], t["point"]) == (sweep, point)]
@@ -319,6 +320,22 @@ def what_if(tasks: list[dict], rows: list[dict], policies: dict, cash: dict) -> 
     price += [("Mill price", f"₹{m['rs_per_kg']:.2f} a kg", m["owner_cash_rs"]) for m in cash["mill_price"] if m["rs_per_kg"] != C.get("mill_rs_per_kg")]
     price += [("No machines", "water only", cash["no_machine_owner_cash_rs"])]
     return out + [{"group": g, "point": p, "owner_cash_rs": round(head["owner_cash_rs"] + v - same)} for g, p, v in price]
+
+
+def slow_start(tasks: list[dict], rows: list[dict], cash: dict, first_rs: float) -> list[dict]:
+    """What step one brings while only a part of the buyers has come. As in what_if: the change village by village, applied to the published figure."""
+    got = {(t["sweep"], t["point"], t["seed"]): r for t, r in zip(tasks, rows, strict=True) if t["policy"] == "D" and t["sweep"] in ("base", "slow_start")}
+    whole = {hired: next(r["cash_rs"] for r in cash["payback"] if r["key"] == key) for hired, key in ((False, "first"), (True, "first_hired"))}
+    out = []
+    for point in ("every buyer", *(p for p, _ in SWEEPS["slow_start"][1])):
+        line = {"buyers": point}
+        for hired, key in ((False, "owner"), (True, "hired")):
+            change = [cash_at(r, machines=False, hired=hired) - cash_at(got["base", "as published", s], machines=False, hired=hired)
+                      for (_, p, s), r in got.items() if p == point]
+            rs = whole[hired] + (float(np.median(change)) if change else 0.0)
+            line |= {f"{key}_cash_rs": round(rs), f"{key}_years": round(first_rs / rs, 1) if rs > 0 else None}
+        out.append(line)
+    return out
 
 
 def waits(tasks: list[dict], rows: list[dict]) -> list[dict]:
@@ -551,6 +568,8 @@ def main() -> None:
             "full_service_D_vs_Dnopromise": paired(main_rows, "D", "D-no-promise", "full_service_share", relative=False),
         }
     if "N" in keys:
+        for key in ("finished_ha", "finished_wheat_ha"):
+            gains |= {f"{key}_D_vs_{w}": paired(main_rows, "D", w, key, relative=False) for w in ("B", "C+loads", "N")}
         gains |= {"full_service_D_vs_N": paired(main_rows, "D", "N", "full_service_share", relative=False),
                   "owner_cash_D_vs_Cloads": paired(main_rows, "D", "C+loads", "owner_cash_rs", relative=False)}
     bom = bill_of_materials()
@@ -600,6 +619,8 @@ def main() -> None:
         "forecast_skill_vs_persistence": fc_metrics["skill_vs_persistence"],
     }
     proof["what_if"] = what_if(extra, extra_rows, policies, proof["money"])
+    if extra:
+        proof["money"]["slow_start"] = slow_start(extra, extra_rows, proof["money"], bom["first"]["total_rs"])
     proof["limits"] = narrate(proof)
     out = data.REPORTS / f"{name}.json"
     out.write_text(json.dumps(proof, indent=2, default=str))

@@ -18,3 +18,7 @@ parts:
   - {part: Two fuses for 1000 V DC in holders, ref: "", make: other, qty: 1, rs: 800, kind: allowance, stays: false, source: "", why: "For the voltage input of the energy meter"}
   - {part: Cable glands and earthing, ref: "", make: other, qty: 1, rs: 2500, kind: allowance, stays: false, source: "", why: ""}
   - {part: Fitting and commissioning, ref: "", make: other, qty: 1, rs: 4000, kind: allowance, stays: false, source: "", why: "Two people, one day"}
+# Before any kit: the three rules in a notebook. Its meter is mechanical and needs no power; it is read twice for every field.
+notebook:
+  - {part: "Water meter DN80 mechanical, Woltman type with flanges, class B", ref: FM-02N, make: other, qty: 1, rs: 9801, kind: listed, seen: "shop price", source: "https://pneucons.com/fedrel-3-80mm-woltman-type-water-mater-cold-fm-02n.html", why: "Needs no power. The electromagnetic one above would need the 24 V supply too. Ask for a pulse output: then our controller can read it later"}
+  - {part: Counter flanges, freight and a plumber for half a day, ref: "", make: other, qty: 1, rs: 4000, kind: allowance, source: "", why: ""}

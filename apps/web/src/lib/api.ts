@@ -168,12 +168,12 @@ export const fmt = {
 };
 
 /** One entry of reports/numbers.json: the canonical value, its sentence and where it came from. */
-export type CanonNumber = { label: string; value: number | number[]; unit: string; text: string; source: string; how: string; baseline?: number; baseline_text?: string; range_text?: string; two_text?: string; better_in?: string };
+export type CanonNumber = { label: string; value: number | number[]; unit: string; text: string; source: string; how: string; baseline?: number; baseline_text?: string; range_text?: string; two_text?: string; notebook_text?: string; beside?: number[]; better_in?: string };
 type Cell = { value: number; text: string };
 /** One row of the comparison: the same pump for its owner's land only (A), sold by the hour (B) and on SinchaiSlot (D). */
 export type CompareRow = { label: string; note: string; A: Cell; B: Cell; D: Cell };
 /** The three ways of selling with the same pump, mill and cutter, so only the way of selling differs. */
-export type SameWay = "B+loads" | "C+loads" | "D";
+export type SameWay = "B+loads" | "C+loads" | "N" | "D";
 export type SameRow = { label: string; note: string } & Record<SameWay, Cell>;
 export type Canon = { proof_generated_at: string; ways: Record<"A" | "B" | "D", string>; compare: CompareRow[]; same_machines: { ways: Record<SameWay, string>; rows: SameRow[] }; numbers: Record<string, CanonNumber>; limits: string[] };
 
@@ -181,7 +181,13 @@ export type Canon = { proof_generated_at: string; ways: Record<"A" | "B" | "D", 
 export function useCanon() {
   const [c, setC] = useState<Canon | null>(null);
   useEffect(() => {
-    getJSON<Canon>("/api/numbers").then(setC).catch(() => {});
+    // The copy built with the page is there at once. The server's own figures go on top of it: while a new version goes up
+    // the server can be the older one for some minutes, and must not take a figure away that the page needs.
+    let on = true;
+    const add = (n: Canon) => on && setC((was) => (was ? { ...was, ...n, numbers: { ...was.numbers, ...n.numbers } } : n));
+    fetch("/saved/numbers.json").then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      .then((own: Canon | null) => { if (own) add(own); return getJSON<Canon>("/api/numbers"); }).then(add).catch(() => {});
+    return () => { on = false; };
   }, []);
   return c;
 }

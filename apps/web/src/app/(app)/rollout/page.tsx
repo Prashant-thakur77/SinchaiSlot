@@ -53,6 +53,7 @@ export default function RolloutPage() {
   const r = p && home && d && c ? unitEconomics(p, home, d, i, costs) : null;
   const other = r && p && home && d ? unitEconomics(p, home, d, { ...i, pipeRs: buyPipe ? 0 : p.bom.pipe_rs ?? 0 }, costs) : null;
   const full = p && home && d && demand < 1 ? unitEconomics(p, home, d, { ...i, demand: 1 }, costs) : null;
+  const half = p && home && d && power ? unitEconomics(p, home, d, { ...i, demand: demand / 2 }, costs) : null;
   const slow = p && home && d && demand === 1 ? unitEconomics(p, home, d, { ...i, demand: 0.7 }, costs) : null;
   // One watering as farmers here buy it: a layer of water over the field, losses included.
   const acre = (v("buyer_depth_mm") / 1000) * 4046.86;
@@ -91,7 +92,7 @@ export default function RolloutPage() {
                   <Choice on={both} onClick={() => { setBoth(true); setKit(null); }}>Both steps at once</Choice>
                 </div>
                 <p className="mt-2 text-[14px] text-mist">
-                  {both ? "The Altivar Solar drive in place of the old controller, with a flour mill and a chaff cutter for the spare sun." : `The controller on the wall stays. Our box beside it books the water, counts it and stops a dry pump. No mill yet. Even before that, a water meter and a notebook for ${rs(p.bom.first.meter_rs)} keep the same rules.`}
+                  {both ? "The Altivar Solar drive in place of the old controller, with a flour mill and a chaff cutter for the spare sun." : `The controller on the wall stays. Our box beside it books the water, counts it and stops a dry pump. No mill yet. Even before that, a mechanical water meter and a notebook for ${rs(Math.round(p.bom.first.notebook_rs / 1000) * 1000)} keep the same rules.`}
                 </p>
               </fieldset>
               <Slider key={both ? "both" : "one"} label={both ? "Cost of the kit" : "Cost of step one"} value={i.kit} set={setKit} min={both ? 100000 : 30000} max={both ? 350000 : 120000} step={both ? 5000 : 1000} show={fmt.rs(i.kit)} note={<>Our <a className="underline underline-offset-2" href={`https://github.com/Prashant-thakur77/SinchaiSlot/blob/main/docs/schneider/${both ? "design-pack.md" : "first_kit.yaml"}`} target="_blank" rel="noreferrer">parts list</a>, with tax. No supplier quote yet.</>} />
@@ -132,13 +133,17 @@ export default function RolloutPage() {
           </Panel>
 
           <div className="sticky bottom-0 z-10 -mx-4 -my-2 flex items-baseline justify-between border-y border-soil bg-paper px-4 py-3 xl:hidden" aria-hidden>
-            <span className="text-[14px] text-mist">All of it is paid back in</span><span className="num text-[22px] font-medium">{paybackText(r.payback)}</span>
+            <span className="text-[14px] text-mist">{power ? "With a farm line in reach" : "All of it is paid back in"}</span><span className="num text-[22px] font-medium">{power ? "do not start here" : paybackText(r.payback)}</span>
           </div>
           <div className="flex min-w-0 flex-col gap-5">
             <Panel>
               <div aria-live="polite">
-                <p className="text-[15px] text-mist">{both ? bought(buyMachines && machines, buyPipe) : buyPipe ? "Step one and the pipe are" : "Step one is"} paid back in</p>
-                <p className={`num mt-1 text-[44px] font-medium leading-none md:text-[64px] ${r.payback === null || r.payback > 7 ? "text-fault" : "text-leaf-ink"}`} data-testid="payback">{paybackText(r.payback)}</p>
+                {power && <div className="mb-4 border-b border-soil pb-4">
+                  <p className="num text-[34px] font-medium leading-tight text-fault md:text-[46px]" data-testid="not-here">Do not start here.</p>
+                  <p className="mt-2 max-w-[62ch] text-[16px] leading-relaxed text-fog">Water from an electric pump sold for ₹{v("electric_rent_rs_per_hour_low_2021")} to ₹{v("electric_rent_rs_per_hour_high_2021")} an hour in the same survey, and ours is not cheaper than that. Choose a village without a farm line.{half ? <> If half of the buyers leave for the line, {both ? "the kit" : "step one"} is paid back in <b className="num font-semibold text-ink">{paybackText(half.payback)}</b> and the owner keeps {rs(half.keeps)} a year.</> : null}</p>
+                </div>}
+                <p className="text-[15px] text-mist">{power ? "Without the farm line it would be otherwise. " : ""}{both ? bought(buyMachines && machines, buyPipe) : buyPipe ? "Step one and the pipe are" : "Step one is"} paid back in</p>
+                <p className={`num mt-1 font-medium leading-none ${power ? "text-[24px] md:text-[28px] text-mist" : "text-[44px] md:text-[64px]"} ${power ? "" : r.payback === null || r.payback > 7 ? "text-fault" : "text-leaf-ink"}`} data-testid="payback">{paybackText(r.payback)}</p>
                 <p className="mt-2 max-w-[62ch] text-[16px] leading-relaxed text-fog" data-testid="buyers">
                   {full ? <>Counted with {fmt.pct(demand)} of the buyers in our simulated village, because a new service fills slowly. With all of them, as in Proof: <b className="num font-semibold text-ink">{paybackText(full.payback)}</b>.</> : <>Counted with every buyer of our simulated village from the first day, as in Proof. A new service fills slowly: with 70% of them it is <b className="num font-semibold text-ink">{slow ? paybackText(slow.payback) : "…"}</b>.</>}
                 </p>
@@ -150,7 +155,6 @@ export default function RolloutPage() {
                 </p>
                 {costs.loanYears > 0 && <p className="mt-2 max-w-[62ch] text-[16px] leading-relaxed text-fog">Bought with a loan of {fmt.pct(costs.loanRate)} over {costs.loanYears} years, {r.afterLoan >= 0 ? <><b className="num font-semibold text-ink">{rs(r.afterLoan)}</b> a year is left while it is paid back.</> : <>the owner has to add <b className="num font-semibold text-fault">{rs(-r.afterLoan)}</b> a year until it is paid back.</>}</p>}
                 <p className="mt-2 max-w-[62ch] text-[16px] leading-relaxed text-fog">Farmers around the pump {r.farmersSave >= 0 ? <>save <b className="num font-semibold text-leaf-ink">{rs(r.farmersSave)}</b> a year against hired diesel water.</> : <>would pay {rs(-r.farmersSave)} more than for diesel. Lower the price.</>}</p>
-                {power && <Warn>Water from an electric pump sold for ₹{v("electric_rent_rs_per_hour_low_2021")} to ₹{v("electric_rent_rs_per_hour_high_2021")} an hour in the same survey. SinchaiSlot is not cheaper than that. Choose a village without a farm line, or use the pump for the machines and for the hours when power is off.</Warn>}
                 {both && !machines && <Warn>Without a machine that can be connected, plan on water only.</Warn>}
                 {hired && <Warn>A hired Saur Mitra earns {rs(r.operator)} of this a year, {fmt.pct(v("saur_mitra_revenue_share"))} of all sales.</Warn>}
               </div>

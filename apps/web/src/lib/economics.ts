@@ -31,6 +31,15 @@ function flour(p: Proof, kgPerDay: number): number {
   const base = p.sweeps.base.find((r) => r.policy === "D")!;
   return curve([[0, 0], ...[...swept, at(BASE_KG, base.revenue_mill_rs)].sort((a, b) => a[0] - b[0])] as [number, number][], kgPerDay);
 }
+/** The part of the water that is still sold when only a part of the buyers comes. Those who come get more of the sun, so it falls
+ *  more slowly than the buyers do: with half of them it is more than half. From the runs of the yearly comparison. */
+function sold(p: Proof, buyers: number): number {
+  const all = p.sweeps.base.find((r) => r.policy === "D")!.diesel_l_avoided; // litres follow the water sold
+  const at = (r: { diesel_l_avoided: number }, share: number): [number, number] => [share, r.diesel_l_avoided / all];
+  const gone = p.sweeps.buyers_lost_to_the_grid.filter((r) => r.policy === "D").map((r) => at(r, 1 - Number.parseInt(r.point) / 100));
+  const coming = (p.sweeps.slow_start ?? []).filter((r) => r.point.startsWith("70%")).map((r) => at(r, 0.7));
+  return curve([[0, 0], ...[...gone, ...coming, [1, 1] as [number, number]].sort((a, b) => a[0] - b[0])] as [number, number][], buyers);
+}
 const MILL_RS = 2, BASE_KG = 40; // the price and the grain the published runs were made with (constants.yaml)
 
 /** The cash of the middle village is not exactly the sum of its middle parts (about 1% apart). The difference is carried
@@ -46,12 +55,13 @@ export function unitEconomics(p: Proof, home: District, d: District, i: Inputs, 
   const D = p.policies.D;
   const sunWater = Math.min(1, d.pump_m3_per_year_if_always_on / home.pump_m3_per_year_if_always_on);
   const sunMachines = Math.min(1, d.pv_kwh_per_kwp / home.pv_kwh_per_kwp);
-  const m3 = D.buyers_solar_m3.p50 * sunWater * i.demand;
+  const share = sold(p, i.demand);
+  const m3 = D.buyers_solar_m3.p50 * sunWater * share;
   const water = m3 * i.tariff;
   const mill = i.machines ? sunMachines * flour(p, i.millKg) * i.millRs : 0;
   const chaff = i.machines ? sunMachines * D.revenue_chaff_rs.p50 : 0;
   const sales = water + mill + chaff;
-  const hours = D.pump_h.p50 * ((D.owner_m3.p50 + D.buyers_solar_m3.p50 * i.demand) / (D.owner_m3.p50 + D.buyers_solar_m3.p50));
+  const hours = D.pump_h.p50 * ((D.owner_m3.p50 + D.buyers_solar_m3.p50 * share) / (D.owner_m3.p50 + D.buyers_solar_m3.p50));
   const upkeep = k.upkeep + k.perHour * hours - middle(p, k, i.machines);
   const operator = i.hired ? sales * k.hired : 0;
   const helper = i.hired ? 0 : (mill + chaff) * k.helper; // a hired operator also runs the machines

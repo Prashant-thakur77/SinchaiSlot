@@ -37,3 +37,12 @@ def test_the_published_day_ends_with_one_receipt_for_what_was_told():
 
     day = json.loads((ROOT / "reports" / "story_replay.json").read_text())
     assert day["receipt"]["m3"] == day["ramesh_m3"] and round(day["receipt"]["amount_rs"]) == 284
+
+
+def test_the_evidence_for_the_controller_was_made_from_the_firmware_as_it_is_now():
+    import json
+
+    from firmware_bench import source_sha256
+
+    evidence = json.loads((ROOT / "reports" / "firmware.json").read_text())
+    assert evidence.get("source_sha256") == source_sha256(), "the firmware changed: run `make firmware-evidence`"

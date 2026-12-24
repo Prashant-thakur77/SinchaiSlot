@@ -1,6 +1,6 @@
 # Architecture
 
-![The software plans, the controller at the pump decides](architecture.png)
+![Who pays whom, what the server does, and what stands at the pump in step one and in step two](architecture.png)
 
 ## Layers (EcoStruxure mapping)
 | Layer | SinchaiSlot | Code |

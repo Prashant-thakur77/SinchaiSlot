@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import calendar
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -64,10 +65,21 @@ def find_qemu() -> str | None:
     return None
 
 
+def sources() -> list[Path]:
+    """What the firmware is built from."""
+    return sorted([*(FW / "src").glob("*"), *(FW / "include").glob("*"), FW / "platformio.ini", FW / "partitions.csv"])
+
+
+def source_sha256() -> str:
+    """One number for all of them: the evidence keeps it, so a test can tell when it was made from other code."""
+    return hashlib.sha256(b"".join(f.name.encode() + b"\0" + f.read_bytes() for f in sources())).hexdigest()
+
+
 def available() -> str | None:
-    """Reason the bench cannot run, or None."""
-    if not (BUILD / "firmware.bin").exists():
-        return "firmware not built: cd services/edge/firmware && pio run -e emulated"
+    """Reason the bench cannot run, or None. An image older than the code would test yesterday's firmware."""
+    image = BUILD / "firmware.bin"
+    if not image.exists() or image.stat().st_mtime < max(f.stat().st_mtime for f in sources()):
+        return "firmware not built from the code as it is now: cd services/edge/firmware && pio run -e emulated"
     return None if find_qemu() else "no emulator with an esp32 machine (set ESP32_QEMU)"
 
 

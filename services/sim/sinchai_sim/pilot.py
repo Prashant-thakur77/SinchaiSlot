@@ -1,7 +1,7 @@
 """What the first pump should show in its first season, written down before anybody goes there.
 
-From the same simulated village-years as the proof: 1 March to 31 May, the busiest months for a seller of solar water. For
-each number the low and high tenth of all village-years make a first band. It is then made wider for two things the years do not
+From the same simulated village-years as the proof: 1 March to 31 May, the busiest months for a seller of solar water. The first
+season runs on a notebook, so its numbers come from the runs with the three rules in a notebook. For each number the low and high tenth of all village-years make a first band. It is then made wider for two things the years do not
 hold: in the first season half of the households may not come yet (the same years are run again without them), and amounts are
 off by as much as the simulation was off at the seven real pumps. A reading outside its band means that the simulation is wrong
 about this village, and the plan says in advance what we do then.
@@ -117,9 +117,9 @@ def widen(full: dict, slow: dict, error: float) -> dict:
 
 
 def report(rows: list[dict], slow: list[dict], error: float) -> dict:
-    """`rows` are the main runs of the proof, each with its `season`; `slow` the same years of ours with half of the households."""
+    """`rows` are the main runs of the proof, each with its `season`; `slow` the same years of the notebook with half of the households."""
     of = lambda key: [r["season"] for r in rows if r["key"] == key and "season" in r]  # noqa: E731
-    ours, hourly = of("D"), of("B")
+    ours, notebook, hourly = of("D"), of("N"), of("B")
     keys = [*SHOWN, *(f"pump_h_{m}" for m in range(START[0], END[0] + 1))]
     bands = lambda runs: {k: band([r[k] for r in runs if r[k] is not None]) for k in keys if any(r[k] is not None for r in runs)}  # noqa: E731
     f = lambda runs: np.array([r["finished"] for r in runs])  # noqa: E731
@@ -127,7 +127,7 @@ def report(rows: list[dict], slow: list[dict], error: float) -> dict:
     against = lambda other: [(by["D", s, y], by[other, s, y]) for k, s, y in by if k == "D" and (other, s, y) in by]  # noqa: E731
     return {
         "generated_by": "make pilot (services/sim/sinchai_sim/pilot.py)", "season": LABEL, "village_years": len(ours),
-        "expected": widen(bands(ours), bands([r["season"] for r in slow]), error), "sold_by_the_hour": bands(hourly),
+        "expected": widen(bands(notebook), bands([r["season"] for r in slow]), error), "sold_by_the_hour": bands(hourly),
         "band_made_wider_by": {"households_that_do_not_come_yet": FIRST_SEASON_WITHOUT, "error_at_the_seven_real_pumps": round(error, 3)},
         "chance_to_see_the_difference": {str(2 * n): round(chance_to_see(f(ours), f(hourly), n), 2) for n in (3, 4, 5, 6, 8, 10)},
         "chance_when_each_pump_changes_sides": {str(n): round(chance_with_itself(against("B"), n), 2) for n in (5, 6, 8, 10, 12)},
@@ -144,8 +144,8 @@ def main() -> None:
     ap.add_argument("--villages", type=int, default=14)
     ap.add_argument("--workers", type=int, default=max((os.cpu_count() or 2) - 4, 1))
     a = ap.parse_args()
-    tasks = [{"seed": s, "year": y, "policy": k, "season": True} for s in range(a.villages) for y in R.YEARS for k in ("B", "C+loads", "D")]
-    slowly = [{**t, "lost": FIRST_SEASON_WITHOUT} for t in tasks if t["policy"] == "D"]
+    tasks = [{"seed": s, "year": y, "policy": k, "season": True} for s in range(a.villages) for y in R.YEARS for k in ("B", "C+loads", "N", "D")]
+    slowly = [{**t, "lost": FIRST_SEASON_WITHOUT} for t in tasks if t["policy"] == "N"]
     done = R._pool_map([*tasks, *slowly], a.workers)
     rows, slow = done[: len(tasks)], done[len(tasks) :]
     saved = {(r["key"], r["seed"], r["year"]): r for r in json.loads((data.REPORTS / "runs.json").read_text())["rows"][: 14 * len(R.YEARS) * len(R.POLICY_KEYS)]}

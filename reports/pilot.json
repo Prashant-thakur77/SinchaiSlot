@@ -5,13 +5,13 @@
  "expected": {
   "pump_h": {
    "low": 264.11,
-   "middle": 603.462,
-   "high": 802.421
+   "middle": 607.607,
+   "high": 805.789
   },
   "m3": {
    "low": 5574.614,
-   "middle": 11838.895,
-   "high": 15455.018
+   "middle": 11884.041,
+   "high": 15724.596
   },
   "requests": {
    "low": 46.057,
@@ -19,29 +19,29 @@
    "high": 183.448
   },
   "finished": {
-   "low": 0.694,
-   "middle": 0.918,
+   "low": 0.724,
+   "middle": 0.919,
    "high": 1.0
   },
   "promises_kept": {
-   "low": 0.987,
+   "low": 0.992,
    "middle": 1.0,
    "high": 1.0
   },
   "mill_kg": {
-   "low": 963.744,
-   "middle": 1827.256,
-   "high": 3741.649
+   "low": 940.37,
+   "middle": 1851.113,
+   "high": 3775.571
   },
   "chaff_h": {
-   "low": 29.894,
-   "middle": 52.0,
-   "high": 128.482
+   "low": 27.808,
+   "middle": 56.0,
+   "high": 132.666
   },
   "paid_rs": {
    "low": 15168.788,
-   "middle": 39014.891,
-   "high": 50606.774
+   "middle": 39058.235,
+   "high": 51280.236
   },
   "pump_h_3": {
    "low": 55.732,
@@ -51,12 +51,12 @@
   "pump_h_4": {
    "low": 97.623,
    "middle": 240.339,
-   "high": 314.822
+   "high": 309.083
   },
   "pump_h_5": {
    "low": 61.535,
-   "middle": 190.602,
-   "high": 277.196
+   "middle": 190.421,
+   "high": 279.497
   }
  },
  "sold_by_the_hour": {

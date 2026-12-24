@@ -1,7 +1,7 @@
 {
   "generated_by": "make proof (services/sim/sinchai_sim/proof.py)",
-  "generated_at": "2026-12-25T03:50:29+05:30",
-  "runtime_s": 691.7,
+  "generated_at": "2026-12-25T05:19:06+05:30",
+  "runtime_s": 756.2,
   "labels": {
     "weather": "REAL: NASA POWER hourly, Samastipur, 2016-2025",
     "forecasts": "REAL: Open-Meteo historical forecasts (ECMWF IFS, GFS, ICON), 2022-2025",
@@ -339,6 +339,18 @@
         "n": 28
       },
       "full_service_share": {
+        "p10": 0.0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "n": 28
+      },
+      "finished_ha": {
+        "p10": 0.0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "n": 28
+      },
+      "finished_wheat_ha": {
         "p10": 0.0,
         "p50": 0.0,
         "p90": 0.0,
@@ -734,6 +746,18 @@
         "p10": 0.555,
         "p50": 0.8184,
         "p90": 0.8964,
+        "n": 28
+      },
+      "finished_ha": {
+        "p10": 26.21,
+        "p50": 30.155,
+        "p90": 36.033,
+        "n": 28
+      },
+      "finished_wheat_ha": {
+        "p10": 1.933,
+        "p50": 2.83,
+        "p90": 4.197,
         "n": 28
       },
       "no_solar_share": {
@@ -1146,6 +1170,18 @@
         "p90": 0.8964,
         "n": 28
       },
+      "finished_ha": {
+        "p10": 26.21,
+        "p50": 30.155,
+        "p90": 36.033,
+        "n": 28
+      },
+      "finished_wheat_ha": {
+        "p10": 1.933,
+        "p50": 2.83,
+        "p90": 4.197,
+        "n": 28
+      },
       "no_solar_share": {
         "p10": 0.0518,
         "p50": 0.1139,
@@ -1554,6 +1590,18 @@
         "p10": 0.6298,
         "p50": 0.8713,
         "p90": 0.9529,
+        "n": 28
+      },
+      "finished_ha": {
+        "p10": 28.009,
+        "p50": 33.29,
+        "p90": 39.549,
+        "n": 28
+      },
+      "finished_wheat_ha": {
+        "p10": 2.185,
+        "p50": 3.175,
+        "p90": 4.875,
         "n": 28
       },
       "no_solar_share": {
@@ -1966,6 +2014,18 @@
         "p90": 0.9529,
         "n": 28
       },
+      "finished_ha": {
+        "p10": 28.009,
+        "p50": 33.29,
+        "p90": 39.549,
+        "n": 28
+      },
+      "finished_wheat_ha": {
+        "p10": 2.185,
+        "p50": 3.175,
+        "p90": 4.875,
+        "n": 28
+      },
       "no_solar_share": {
         "p10": 0.023,
         "p50": 0.0703,
@@ -2374,6 +2434,18 @@
         "p10": 0.7154,
         "p50": 0.9266,
         "p90": 0.966,
+        "n": 28
+      },
+      "finished_ha": {
+        "p10": 28.304,
+        "p50": 34.225,
+        "p90": 42.171,
+        "n": 28
+      },
+      "finished_wheat_ha": {
+        "p10": 2.298,
+        "p50": 3.23,
+        "p90": 4.863,
         "n": 28
       },
       "no_solar_share": {
@@ -2822,6 +2894,18 @@
         "p90": 0.9679,
         "n": 28
       },
+      "finished_ha": {
+        "p10": 28.297,
+        "p50": 34.005,
+        "p90": 42.062,
+        "n": 28
+      },
+      "finished_wheat_ha": {
+        "p10": 2.298,
+        "p50": 3.225,
+        "p90": 4.927,
+        "n": 28
+      },
       "no_solar_share": {
         "p10": 0.0249,
         "p50": 0.0644,
@@ -3065,13 +3149,13 @@
       "solve_s_p50": {
         "p10": 0.0043,
         "p50": 0.0044,
-        "p90": 0.0066,
+        "p90": 0.0057,
         "n": 28
       },
       "solve_s_p95": {
-        "p10": 0.0112,
-        "p50": 0.014,
-        "p90": 0.0183,
+        "p10": 0.0097,
+        "p50": 0.0143,
+        "p90": 0.0174,
         "n": 28
       },
       "lost_mill_kg": {
@@ -3278,6 +3362,18 @@
         "p10": 0.7089,
         "p50": 0.9211,
         "p90": 0.9679,
+        "n": 28
+      },
+      "finished_ha": {
+        "p10": 28.297,
+        "p50": 34.005,
+        "p90": 42.062,
+        "n": 28
+      },
+      "finished_wheat_ha": {
+        "p10": 2.298,
+        "p50": 3.225,
+        "p90": 4.927,
         "n": 28
       },
       "no_solar_share": {
@@ -3522,14 +3618,14 @@
       },
       "solve_s_p50": {
         "p10": 0.0001,
-        "p50": 0.0003,
+        "p50": 0.0001,
         "p90": 0.0003,
         "n": 28
       },
       "solve_s_p95": {
-        "p10": 0.0083,
-        "p50": 0.0125,
-        "p90": 0.0206,
+        "p10": 0.0088,
+        "p50": 0.0124,
+        "p90": 0.0171,
         "n": 28
       },
       "lost_mill_kg": {
@@ -3736,6 +3832,18 @@
         "p10": 0.7186,
         "p50": 0.9179,
         "p90": 0.9664,
+        "n": 28
+      },
+      "finished_ha": {
+        "p10": 28.507,
+        "p50": 33.315,
+        "p90": 41.761,
+        "n": 28
+      },
+      "finished_wheat_ha": {
+        "p10": 2.21,
+        "p50": 3.255,
+        "p90": 4.879,
         "n": 28
       },
       "no_solar_share": {
@@ -3969,13 +4077,13 @@
       "solve_s_p50": {
         "p10": 0.0043,
         "p50": 0.0044,
-        "p90": 0.0065,
+        "p90": 0.0047,
         "n": 28
       },
       "solve_s_p95": {
-        "p10": 0.0095,
-        "p50": 0.014,
-        "p90": 0.0186,
+        "p10": 0.0101,
+        "p50": 0.0142,
+        "p90": 0.0184,
         "n": 28
       },
       "lost_mill_kg": {
@@ -4182,6 +4290,18 @@
         "p10": 0.7146,
         "p50": 0.9248,
         "p90": 0.9666,
+        "n": 28
+      },
+      "finished_ha": {
+        "p10": 28.297,
+        "p50": 33.905,
+        "p90": 41.917,
+        "n": 28
+      },
+      "finished_wheat_ha": {
+        "p10": 2.28,
+        "p50": 3.49,
+        "p90": 5.18,
         "n": 28
       },
       "no_solar_share": {
@@ -4431,9 +4551,9 @@
         "n": 28
       },
       "solve_s_p95": {
-        "p10": 0.009,
+        "p10": 0.0091,
         "p50": 0.0107,
-        "p90": 0.0152,
+        "p90": 0.0163,
         "n": 28
       },
       "lost_mill_kg": {
@@ -4640,6 +4760,18 @@
         "p10": 0.7101,
         "p50": 0.9211,
         "p90": 0.9679,
+        "n": 28
+      },
+      "finished_ha": {
+        "p10": 28.289,
+        "p50": 34.04,
+        "p90": 42.215,
+        "n": 28
+      },
+      "finished_wheat_ha": {
+        "p10": 2.298,
+        "p50": 3.405,
+        "p90": 5.038,
         "n": 28
       },
       "no_solar_share": {
@@ -4885,13 +5017,13 @@
       "solve_s_p50": {
         "p10": 0.004,
         "p50": 0.0041,
-        "p90": 0.0062,
+        "p90": 0.0054,
         "n": 28
       },
       "solve_s_p95": {
-        "p10": 0.0129,
-        "p50": 0.0181,
-        "p90": 0.0239,
+        "p10": 0.0131,
+        "p50": 0.0183,
+        "p90": 0.024,
         "n": 28
       },
       "lost_mill_kg": {
@@ -5098,6 +5230,18 @@
         "p10": 0.7191,
         "p50": 0.9229,
         "p90": 0.9679,
+        "n": 28
+      },
+      "finished_ha": {
+        "p10": 28.303,
+        "p50": 34.085,
+        "p90": 42.511,
+        "n": 28
+      },
+      "finished_wheat_ha": {
+        "p10": 2.298,
+        "p50": 3.24,
+        "p90": 4.933,
         "n": 28
       },
       "no_solar_share": {
@@ -5341,15 +5485,15 @@
         "n": 28
       },
       "solve_s_p50": {
-        "p10": 0.0042,
-        "p50": 0.0042,
-        "p90": 0.0044,
+        "p10": 0.0041,
+        "p50": 0.0043,
+        "p90": 0.0066,
         "n": 28
       },
       "solve_s_p95": {
-        "p10": 0.01,
-        "p50": 0.0136,
-        "p90": 0.0175,
+        "p10": 0.0103,
+        "p50": 0.0141,
+        "p90": 0.0191,
         "n": 28
       },
       "lost_mill_kg": {
@@ -5492,6 +5636,48 @@
       "n": 28,
       "better_in": 16
     },
+    "finished_ha_D_vs_B": {
+      "p10": 1.694,
+      "p50": 3.06,
+      "p90": 9.362,
+      "n": 28,
+      "better_in": 28
+    },
+    "finished_ha_D_vs_C+loads": {
+      "p10": -0.07,
+      "p50": 0.49,
+      "p90": 4.072,
+      "n": 28,
+      "better_in": 22
+    },
+    "finished_ha_D_vs_N": {
+      "p10": -0.491,
+      "p50": 0.005,
+      "p90": 0.333,
+      "n": 28,
+      "better_in": 14
+    },
+    "finished_wheat_ha_D_vs_B": {
+      "p10": 0.09,
+      "p50": 0.59,
+      "p90": 1.065,
+      "n": 28,
+      "better_in": 26
+    },
+    "finished_wheat_ha_D_vs_C+loads": {
+      "p10": -0.395,
+      "p50": 0.0,
+      "p90": 0.686,
+      "n": 28,
+      "better_in": 13
+    },
+    "finished_wheat_ha_D_vs_N": {
+      "p10": -0.046,
+      "p50": 0.0,
+      "p90": 0.18,
+      "n": 28,
+      "better_in": 7
+    },
     "full_service_D_vs_N": {
       "p10": -0.0098,
       "p50": 0.0,
@@ -5513,10 +5699,10 @@
       {
         "key": "notebook",
         "what": "Before any kit: a water meter, a phone and a notebook, pipe laid",
-        "rs": 19470,
+        "rs": 16285,
         "cash_rs": 43736,
         "years": 0.4,
-        "after_loan_rs": 39737
+        "after_loan_rs": 40391
       },
       {
         "key": "first",
@@ -5706,7 +5892,30 @@
     "loan": {
       "rate": 0.1,
       "years": 7
-    }
+    },
+    "slow_start": [
+      {
+        "buyers": "every buyer",
+        "owner_cash_rs": 37320,
+        "owner_years": 1.4,
+        "hired_cash_rs": 17621,
+        "hired_years": 3.0
+      },
+      {
+        "buyers": "70% of the buyers",
+        "owner_cash_rs": 27302,
+        "owner_years": 2.0,
+        "hired_cash_rs": 11087,
+        "hired_years": 4.8
+      },
+      {
+        "buyers": "half of the buyers",
+        "owner_cash_rs": 15540,
+        "owner_years": 3.4,
+        "hired_cash_rs": 3482,
+        "hired_years": 15.3
+      }
+    ]
   },
   "bom": {
     "parts": [
@@ -6283,7 +6492,7 @@
       "stays_rs": 36129,
       "listed_rs": 25268,
       "allowance_rs": 19988,
-      "meter_rs": 19470
+      "notebook_rs": 16285
     },
     "step_two_rs": 288391
   },
@@ -7412,6 +7621,42 @@
         "budget_bound_days": 66.0,
         "promises_kept": 0.996,
         "revenue_mill_rs": 21036.0,
+        "revenue_battery_rs": 0.0,
+        "farmer_rs_per_m3_solar": 4.0
+      }
+    ],
+    "slow_start": [
+      {
+        "point": "70% of the buyers",
+        "policy": "D",
+        "solar_share_used": 0.5355,
+        "solar_m3": 18765.5,
+        "full_service_share": 0.9471,
+        "no_solar_share": 0.0287,
+        "owner_cash_rs": 50162.0,
+        "diesel_l_avoided": 733.0,
+        "abstraction_mm": 137.0,
+        "solar_abstraction_mm": 125.3,
+        "budget_bound_days": 0.0,
+        "promises_kept": 0.9909,
+        "revenue_mill_rs": 20978.0,
+        "revenue_battery_rs": 0.0,
+        "farmer_rs_per_m3_solar": 4.0
+      },
+      {
+        "point": "half of the buyers",
+        "policy": "D",
+        "solar_share_used": 0.4887,
+        "solar_m3": 14608.1,
+        "full_service_share": 0.9856,
+        "no_solar_share": 0.0057,
+        "owner_cash_rs": 41683.0,
+        "diesel_l_avoided": 525.2,
+        "abstraction_mm": 102.7,
+        "solar_abstraction_mm": 101.4,
+        "budget_bound_days": 0.0,
+        "promises_kept": 1.0,
+        "revenue_mill_rs": 22573.0,
         "revenue_battery_rs": 0.0,
         "farmer_rs_per_m3_solar": 4.0
       }

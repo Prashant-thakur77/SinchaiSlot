@@ -122,7 +122,7 @@ export default function Home() {
   const dieselRate = c?.diesel_water_rs_per_hour;
   const buy = c?.bihar_farmers_buying_irrigation;
   const pair = (lo: string, hi: string) => (c?.[lo] && c?.[hi] ? [c[lo].value, c[hi].value] : null);
-  const owner = pair("bihar_owner_pump_hours_low", "bihar_owner_pump_hours_high");
+  const idle = c?.group_pump_hours_employee?.value, busiest = nums?.group_pump?.beside?.at(-1);
   const shared = pair("shared_pump_hours_low", "shared_pump_hours_high");
 
   return (
@@ -156,8 +156,8 @@ export default function Home() {
             Ride-sharing for solar pumps.
           </h1>
           <p className="mt-5 max-w-[47ch] text-[18px] leading-relaxed text-fog md:text-[21px]">
-            In Bihar a solar pump given to one farmer runs {owner ? `${owner[0]} to ${owner[1]}` : "a few hundred"} hours a year. The farmer next door hires a
-            diesel pump. With SinchaiSlot both use the sun: water first, booked by missed call, and what is left turns a flour mill.
+            A farmers&apos; group in Bihar had a solar pump. In a whole year it ran {idle ?? "…"} hours; the same pumps around it ran up to {busiest ?? "…"}.
+            SinchaiSlot keeps a shared pump busy: water first, booked by missed call, and what is left turns a flour mill.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
             <Link href="/judge" className="rounded-full bg-ink px-7 py-3.5 text-[17px] font-medium text-paper hover:bg-fog">Take the 90-second tour</Link>

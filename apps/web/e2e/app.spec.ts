@@ -270,12 +270,21 @@ test("rollout matches the published proof and reacts to a site with no machine",
   await expect(page.getByTestId("buyers")).toContainText("with 70% of them it is");
   const buyers = page.getByRole("slider", { name: /Buyers, against the simulated village/ });
   await buyers.fill("0.7");
-  await expect.poll(years).toBeGreaterThan(without);
+  const at = (who: string) => money.slow_start.find((r: { buyers: string }) => r.buyers === who).owner_years as number;
+  await expect.poll(async () => Math.abs((await years()) - at("70% of the buyers"))).toBeLessThan(0.4); // the calculator and the published table say the same
+  expect(at("70% of the buyers")).toBeGreaterThan(without);
   await expect(page.getByTestId("buyers")).toContainText(`With all of them, as in Proof: ${without} years`);
   await buyers.fill("1");
   await page.getByRole("checkbox", { name: /buried pipe/ }).check();
   await expect.poll(async () => Math.abs((await years()) - withPipe)).toBeLessThan(0.06);
   await expect(page.getByText("Where the buried pipe is already there")).toBeVisible();
+  await page.getByRole("checkbox", { name: /buried pipe/ }).uncheck();
+  // Where buyers have a farm line the good news is not the headline any more.
+  await page.getByRole("checkbox", { name: /farm power line/ }).check();
+  await expect(page.getByTestId("not-here")).toHaveText("Do not start here.");
+  await page.getByRole("checkbox", { name: /farm power line/ }).uncheck();
+  await expect(page.getByTestId("not-here")).toHaveCount(0);
+  await page.getByRole("checkbox", { name: /buried pipe/ }).check();
   // The full kit brings the mill, and with it the question whether anybody will use one.
   await expect(page.getByRole("checkbox", { name: /three-phase/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Both steps at once" }).click();
@@ -368,6 +377,8 @@ test("the tour leads through four pages; what it says to press is there @mobile"
   await bar.getByRole("link", { name: "Next: Proof" }).click();
   await expect(page.getByTestId("compare")).toBeVisible();
   await expect(page.getByTestId("same-machines")).toBeVisible();
+  await expect(page.getByTestId("same-machines").getByRole("columnheader")).toHaveText(["Sold by the hour", /whoever asks first/, /in a notebook/, "SinchaiSlot"]);
+  await expect(page.getByTestId("buyers-coming").getByText("never").first()).toBeVisible();
   await bar.getByRole("link", { name: "Done. Five questions" }).click();
   await expect(page.locator("#questions")).toBeInViewport();
   await expect(bar).toHaveCount(0);

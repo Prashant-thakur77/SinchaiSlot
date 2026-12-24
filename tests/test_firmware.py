@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
-from firmware_bench import BUILD, SCALE, SECRET, Bench, available
+from firmware_bench import BUILD, SCALE, SECRET, Bench, available, source_sha256
 from sinchai_devices import altivar_map as M
 from sinchai_devices.adapter import InProcessAltivar
 from sinchai_devices.altivar_model import AltivarModel
@@ -143,7 +143,7 @@ def evidence():
             "what": "ESP32 firmware binary run in the ESP32 emulator, Modbus RTU to the simulated Altivar drive",
             "not_shown": "No physical board, drive or contactor. The emulator has no radio, so messages use the serial port instead "
                          "of Wi-Fi. The contactors are simulated in the emulated build, and at 60x speed a changeover looks longer than it is.",
-            "firmware_sha256": hashlib.sha256((BUILD / "firmware.bin").read_bytes()).hexdigest(),
+            "source_sha256": source_sha256(), "firmware_sha256": hashlib.sha256((BUILD / "firmware.bin").read_bytes()).hexdigest(),
             "firmware_bytes": (BUILD / "firmware.bin").stat().st_size, "time_scale": SCALE,
             "emulator_panics_before_the_firmware_ran": Bench.false_starts, "results": RESULTS}, indent=1) + "\n")
 

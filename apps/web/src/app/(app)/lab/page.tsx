@@ -5,7 +5,7 @@ import { scaleLinear } from "d3-scale";
 import { line } from "d3-shape";
 import type { ReactNode } from "react";
 import { FirmwarePanel } from "@/components/DesignPack";
-import { CompareTable, RealPumps, SameMachines, Served, Sizes, Steps, WhatIf } from "@/components/Evidence";
+import { Buyers, CompareTable, RealPumps, SameMachines, Served, Sizes, Steps, WhatIf } from "@/components/Evidence";
 import { FirstPump } from "@/components/FirstPump";
 import { Shell } from "@/components/Shell";
 import { ErrorNote, Panel, SourceTag } from "@/components/ui";
@@ -52,10 +52,10 @@ export default function LabPage() {
           </section>
 
           {canon.same_machines && <section aria-labelledby="p-same">
-            <Head id="p-same" kicker="A harder question">Now give the other two the same mill and cutter</Head>
+            <Head id="p-same" kicker="A harder question">Now give everyone the same mill, and our rules a notebook</Head>
             <SameMachines canon={canon} />
             <p className="mt-4 max-w-[75ch] text-[16px] leading-relaxed text-fog">
-              An owner who only wants money should sell hours and add the mill. The planner is for pumps that belong to a group, and for owners whose pump waters only their own land today. It finishes more fields than either of the others and leaves fewer half watered. A family saves about as much as with any water meter, and nearly twice as much as when hours are sold.
+              An owner who only wants money should sell hours and add the mill. The three rules finish the most fields, and a notebook keeps them as well as we do, without a fee. What the fee buys is the person who keeps the notebook: {n.fee_buys.text}. {n.fee_buys.how}.
             </p>
           </section>}
 
@@ -88,13 +88,15 @@ export default function LabPage() {
           <section aria-labelledby="p-size">
             <Head id="p-size" kicker="Fields finished in time, by the land in reach">A small group does not need us. A big one does</Head>
             <Sizes rows={p.by_size} />
-            <p className="mt-4 max-w-[75ch] text-[16px] leading-relaxed text-fog">{cap(n.size.text)}. The smallest row is a group as small as the women&apos;s groups in Muzaffarpur today: a plain queue serves it as well, and water alone does not pay for its upkeep.</p>
+            <p className="mt-4 max-w-[75ch] text-[16px] leading-relaxed text-fog">{cap(n.size.text)}. The smallest row has as little land as the women in Muzaffarpur water today, who each run a 5 HP pump of their own: a plain queue serves them as well, and they do not need our box.</p>
           </section>
 
           <section aria-labelledby="p-cost">
             <Head id="p-cost" kicker="What it costs to begin">Start with a notebook, then our box, then the Altivar Solar drive</Head>
             <Steps rows={p.money.payback} />
             <p className="mt-4 max-w-[75ch] text-[14px] text-mist">Where the pipe is laid, with every buyer from the first day and no loan. No supplier quote yet. <Link href="/rollout" className="underline underline-offset-4">Put in your own numbers</Link>.</p>
+            {p.money.slow_start && <><h3 className="mt-10 mb-4 text-[20px] font-semibold leading-snug">Not every buyer comes on the first day. Step one is then paid back in</h3><Buyers rows={p.money.slow_start} /></>}
+            <p className="mt-4 max-w-[75ch] text-[16px] leading-relaxed text-fog">Against the notebook step one is never paid back. It is for a group that has nobody to keep the notebook.</p>
           </section>
 
           <section aria-labelledby="p-if">

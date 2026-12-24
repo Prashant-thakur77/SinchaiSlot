@@ -1,5 +1,5 @@
 import { fmt, type Canon } from "@/lib/api";
-import type { Payback, Proof, SizeRow } from "@/lib/types";
+import type { Payback, Proof, SizeRow, SlowStart } from "@/lib/types";
 
 type Row = { label: string; note: string };
 type Cells = Record<string, { value: number; text: string }>;
@@ -12,7 +12,7 @@ export function CompareTable({ canon, big = false }: { canon: Canon; big?: boole
 /** The harder question: give every way of selling the same pump, mill and cutter. What is left is the way of selling. */
 export function SameMachines({ canon }: { canon: Canon }) {
   const { ways, rows } = canon.same_machines;
-  return <WaysTable ways={ways} order={["B+loads", "C+loads", "D"]} rows={rows} caption="The same pump, mill and cutter, sold in three ways" id="same-machines" />;
+  return <WaysTable ways={ways} order={["B+loads", "C+loads", "N", "D"]} rows={rows} caption="The same pump, mill and cutter, run in four ways" id="same-machines" />;
 }
 
 /** The seven real pumps and one small group: who gains from the planning depends on the land in reach. */
@@ -27,7 +27,7 @@ export function Sizes({ rows }: { rows: SizeRow[] }) {
 /** From a notebook to the full kit: what each step costs, brings and takes to pay back. */
 export function Steps({ rows }: { rows: Payback[] }) {
   const show: [string, string, string][] = [
-    ["notebook", "A water meter, a phone and a notebook", "The three rules, kept by hand"],
+    ["notebook", "A mechanical water meter, a phone and a notebook", "The three rules, kept by hand"],
     ["first", "Step one: our box beside the old controller", "Bookings by phone, receipts, a plan that follows the sky"],
     ["first_hired", "The same, and an operator gets a quarter of the sales", "For a group"],
     ["step_two", "Step two alone: Altivar Solar, mill and cutter", "The spare sun earns; for a pump whose controller has to be replaced"],
@@ -41,8 +41,25 @@ export function Steps({ rows }: { rows: Payback[] }) {
   return <WaysTable ways={{ rs: "Price", cash: "Kept in a year", years: "Paid back in" }} order={["rs", "cash", "years"]} rows={cells as unknown as Row[]} caption="What each step costs and brings" id="steps" />;
 }
 
-function WaysTable({ ways, order, rows, caption, id, big = false }: { ways: Record<string, string>; order: string[]; rows: Row[]; caption: string; id: string; big?: boolean }) {
-  const row = "grid grid-cols-3 md:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]";
+/** Step one again, while the buyers are still coming. */
+export function Buyers({ rows }: { rows: SlowStart[] }) {
+  const back = (y: number | null) => (y === null || y > 30 ? "never" : `${y.toFixed(1)} years`);
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  const k = (x: number) => fmt.rs(Math.round(x / 1000) * 1000);
+  const cells = rows.map((r) => ({
+    label: cap(r.buyers), note: `The owner keeps ${k(r.owner_cash_rs)} a year; ${r.hired_cash_rs > 0 ? k(r.hired_cash_rs) : "nothing"} with an operator`,
+    owner: { text: back(r.owner_years) }, hired: { text: back(r.hired_years) },
+  }));
+  return <WaysTable ways={{ owner: "The owner runs the pump", hired: "An operator gets a quarter of the sales" }} order={["owner", "hired"]} rows={cells as unknown as Row[]} caption="Step one paid back in, by how many buyers come" id="buyers-coming" />;
+}
+
+function WaysTable({ ways, order: wanted, rows, caption, id, big = false }: { ways: Record<string, string>; order: string[]; rows: Row[]; caption: string; id: string; big?: boolean }) {
+  const order = wanted.filter((w) => ways[w]); // a server that is one version older may not know every way of selling yet
+  const [row, across] = {
+    2: ["grid grid-cols-2 md:grid-cols-[minmax(0,1.5fr)_repeat(2,minmax(0,1fr))]", "col-span-2"],
+    3: ["grid grid-cols-3 md:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]", "col-span-3"],
+    4: ["grid grid-cols-4 md:grid-cols-[minmax(0,1.5fr)_repeat(4,minmax(0,1fr))]", "col-span-4"],
+  }[order.length] as [string, string];
   return (
     <table className="block w-full" role="table" data-testid={id}>
       <caption className="sr-only">{caption}</caption>
@@ -57,7 +74,7 @@ function WaysTable({ ways, order, rows, caption, id, big = false }: { ways: Reco
       <tbody className="block" role="rowgroup">
         {rows.map((r, i) => (
           <tr key={r.label} className={`${row} items-stretch border-t border-soil`} role="row">
-            <th role="rowheader" scope="row" className="col-span-3 pt-3 text-left font-normal md:col-span-1 md:py-4 md:pr-4">
+            <th role="rowheader" scope="row" className={`${across} pt-3 text-left font-normal md:col-span-1 md:py-4 md:pr-4`}>
               <span className={`block font-semibold leading-snug ${big ? "text-[17px] md:text-[19px]" : "text-[16px]"}`}>{r.label}</span>
               <span className="mt-0.5 block text-[14px] leading-snug text-mist">{r.note}</span>
             </th>
@@ -70,6 +87,9 @@ function WaysTable({ ways, order, rows, caption, id, big = false }: { ways: Reco
     </table>
   );
 }
+
+// A half goes down, as in the README: 990.5 is 990 in both.
+const hours = (v: number) => fmt.n(Math.ceil(v - 0.5));
 
 /** Hours sold by seven real pumps, next to what the simulation says for the same year. */
 export function RealPumps({ p }: { p: Proof }) {
@@ -84,7 +104,7 @@ export function RealPumps({ p }: { p: Proof }) {
               <span className="flex-1 rounded-t-md bg-leaf-deep" style={{ height: `${(x.logged_h / max) * 100}%` }} />
               <span className="flex-1 rounded-t-md bg-sun" style={{ height: `${(x.simulated_h / max) * 100}%` }} />
             </div>
-            <div className="num mt-2 border-t border-soil pt-1.5 text-center text-[14px] text-mist"><span className="sr-only">Pump </span>{x.pump}<span className="sr-only">: {fmt.n(x.logged_h)} hours logged, {fmt.n(x.simulated_h)} simulated</span></div>
+            <div className="num mt-2 border-t border-soil pt-1.5 text-center text-[14px] text-mist"><span className="sr-only">Pump </span>{x.pump}<span className="sr-only">: {hours(x.logged_h)} hours logged, {hours(x.simulated_h)} simulated</span></div>
           </li>
         ))}
       </ul>
@@ -115,7 +135,7 @@ export function Served({ p, rows }: { p: Proof; rows: [string, string][] }) {
               <div className={`flex items-baseline justify-between gap-3 text-[15px] ${k === "D" ? "font-semibold" : "text-fog"}`}><span>{name}</span><span className="num">{fmt.pct(v[0])} finished</span></div>
               <div className="mt-1.5 flex h-8 gap-[2px] overflow-hidden rounded-md" role="img" aria-label={SERVED.map(([, label], i) => `${fmt.pct(v[i])} ${label}`).join(", ")}>
                 {SERVED.map(([key, , col], i) => (
-                  <span key={key} className="num flex items-center overflow-hidden pl-2 text-[14px] text-ink" style={{ width: `${(v[i] / sum) * 100}%`, background: col }}>{v[i] >= 0.05 ? fmt.pct(v[i]) : ""}</span>
+                  <span key={key} className="num flex items-center overflow-hidden pl-2 text-[14px] text-ink" style={{ width: `${(v[i] / sum) * 100}%`, background: col }}>{v[i] >= 0.05 && <span className={v[i] < 0.09 ? "max-sm:hidden" : ""}>{fmt.pct(v[i])}</span>}</span>
                 ))}
               </div>
             </li>

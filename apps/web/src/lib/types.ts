@@ -2,8 +2,10 @@ export type Band = { p10: number; p50: number; p90: number; n: number };
 export type PolicyBands = Record<string, Band>;
 export type Gain = Band & { better_in: number };
 /** One line of a sweep: what one assumption, changed, does to one way of running the pump. */
-export type SweepRow = { point: string; policy: string; full_service_share: number; solar_share_used: number; owner_cash_rs: number; revenue_mill_rs: number; buyers_solar_m3?: number } & Record<string, number | string>;
+export type SweepRow = { point: string; policy: string; full_service_share: number; solar_share_used: number; owner_cash_rs: number; revenue_mill_rs: number; diesel_l_avoided: number; buyers_solar_m3?: number } & Record<string, number | string>;
 export type Tariff = { tariff: number; cheaper_than_diesel: number; cheaper_than_hourly_solar: number; owner_cash_rs: number; vs_hourly_seller_rs: number; everything_paid_back_years: number };
+/** Step one while only a part of the buyers has come; null years: never paid back. */
+export type SlowStart = { buyers: string; owner_cash_rs: number; owner_years: number | null; hired_cash_rs: number; hired_years: number | null };
 /** What an owner has to buy, and in how many years the pump earns it back. */
 export type Payback = { key: string; what: string; rs: number; cash_rs: number; years: number | null; after_loan_rs: number };
 /** One pump by the land it waters: the share of fields each way of selling finishes there. */
@@ -35,6 +37,7 @@ export type Proof = {
   money: {
     kit_rs: number;
     payback: Payback[];
+    slow_start: SlowStart[];
     tariffs: Tariff[];
     tariff_that_equals_hourly_selling: number;
     hourly_seller_cash_rs: number;
@@ -42,7 +45,7 @@ export type Proof = {
     diesel: { flow_m3h: number; rs_per_hour: number; rs_per_m3: number; cheaper: number; litres_avoided: number }[];
     mill_price: { rs_per_kg: number; owner_cash_rs: number }[];
   };
-  bom: { total_rs: number; machines_rs: number; pipe_rs: number; everything_rs: number; first: { total_rs: number; meter_rs: number; stays_rs: number } };
+  bom: { total_rs: number; machines_rs: number; pipe_rs: number; everything_rs: number; first: { total_rs: number; notebook_rs: number; stays_rs: number } };
   by_size: SizeRow[];
   sweeps: Record<string, SweepRow[]>;
   what_if: { group: string; point: string; owner_cash_rs: number; full_service_share?: number; solar_share_used?: number }[];

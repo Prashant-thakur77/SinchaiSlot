@@ -19,7 +19,7 @@ export default function JudgePage() {
   const pct = (x: number) => `${Math.round(x * 100)}%`;
   const rows: { name: string; claim: string; go: [string, string][]; limit: string }[] = [
     {
-      name: "Problem and idea", claim: `A solar pump given to one farmer in Bihar runs ${t("hours_today")}, while the farmer next door hires a diesel pump. SinchaiSlot lets the neighbours share it: book by missed call, pay for the water you get, hear a clear no when the sun is not enough, and let the mill use what is left.`,
+      name: "Problem and idea", claim: `The solar pump of a farmers' group in Samastipur ran ${(n?.group_pump?.value as number[] | undefined)?.[0] ?? "…"} hours in a year, while the same pumps around it ran up to ${n?.group_pump?.beside?.at(-1) ?? "…"}. SinchaiSlot gives a shared pump what it lacked: book by missed call, pay for the water you get, hear a clear no when the sun is not enough, let the mill use what is left, and let whoever runs the pump earn from it.`,
       go: [["/", "Follow Ramesh's day"], ["/phone", "Give a missed call"]],
       limit: "Ramesh is a made-up farmer. The Maithili and Bhojpuri wording still needs a native speaker.",
     },
@@ -31,12 +31,12 @@ export default function JudgePage() {
     {
       name: "Impact, measured", claim: `Compared with what people do today, not with nothing. The simulation was tested on real logs first: ${t("field_check")}. Then everybody got the same mill and cutter, to see what the planning alone does.`,
       go: [["/lab", "See the comparison and its limits"], ["/lab#first-pump", "What the first real season should show"]],
-      limit: "The planner adds little water; it decides who can rely on it. An owner who sells by the hour and buys a mill earns more than with us, so our first customers are groups and owners who sell nothing yet.",
+      limit: "Our three rules decide who can rely on the water, and a notebook keeps them as well as our software. The software is for groups with nobody to keep it. An owner who sells by the hour and buys a mill earns more than with us, so our first customers are groups and owners who sell nothing yet.",
     },
     {
-      name: "Feasible and affordable", claim: `Nobody has to begin with the big kit. Step one is a box beside the controller that is on the wall already: ${t("first_kit")}. Step two is the Altivar Solar drive with a mill and a cutter: ${t("step_two")}. Payback: ${t("payback")}; ${n?.payback?.two_text ?? "…"}. Try ${sc?.districts.length ?? "several"} districts with their own sun, your prices and your doubts.`,
+      name: "Feasible and affordable", claim: `Nobody has to begin with the big kit. Step one is a box beside the controller that is on the wall already: ${t("first_kit")}. Step two is the Altivar Solar drive with a mill and a cutter: ${t("step_two")}. Even before that, ${n?.payback?.notebook_text ?? "…"}. Payback of step one: ${t("slow_start")}; ${n?.payback?.two_text ?? "…"}. Try ${sc?.districts.length ?? "several"} districts with their own sun, your prices and your doubts.`,
       go: [["/rollout", "Change the costs"], ["/drive#retrofit", "Use another maker's drive"], ["/drive#doctor", "Find a fault early"]],
-      limit: `No supplier quote yet. Where farm power has arrived, electric water is cheaper than ours.${doc ? ` The fault finder (${pct(doc.found)} of slow faults found, against ${pct(doc.portal_found)} for a daily energy alert) is tested on simulated faults only.` : ""}`,
+      limit: `No supplier quote yet, and no pump found yet. Where farm power has arrived, electric water is cheaper than ours.${doc ? ` The fault finder (${pct(doc.found)} of slow faults found, against ${pct(doc.portal_found)} for a daily energy alert) is tested on simulated faults only.` : ""}`,
     },
     {
       name: "Sustainability", claim: `Diesel not burned: ${t("diesel_per_ha")}. Groundwater: ${t("groundwater")}; where groundwater is short the limit is lower, and bookings above it are refused. No field gets more water than its crop needs.`,
