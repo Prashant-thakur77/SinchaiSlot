@@ -15,6 +15,12 @@ CROP = {
     "fallow": {"hi": "खाली खेत", "mai": "परती खेत", "bho": "परती खेत", "en": "fallow field"},
 }
 
+QUALITY = {  # FAO-29 degree of restriction
+    "none": {"hi": "ठीक", "mai": "ठीक", "bho": "ठीक", "en": "safe"},
+    "slight_moderate": {"hi": "थोड़ा खारा", "mai": "कनी खारा", "bho": "तनी खारा", "en": "a little salty"},
+    "severe": {"hi": "खारा, सही नहीं", "mai": "खारा, ठीक नै", "bho": "खारा, ठीक ना", "en": "too salty"},
+}
+
 T: dict[str, dict[str, str]] = {
     "harvest_offer": {
         "hi": "हाँ, हो सकता है। अभी {now} रुपये दें, बाकी {later} रुपये फसल के बाद {due} तक। यह किसान क्रेडिट कार्ड की दर पर है। ठीक है? हाँ के लिए 1, नहीं के लिए 2।",
@@ -150,6 +156,25 @@ T: dict[str, dict[str, str]] = {
         "bho": "{at} बजे बादर के अनुमान आइल, एही से रउरा समय {old} से {new} कइल गइल। पानी ओतने मिली।",
         "en": "At {at} the forecast showed cloud, so your time moved from {old} to {new}. You still get the same water.",
     },
+    "why_less": {
+        "hi": "{at} बजे धूप कम हुई, इसलिए आपका समय {old} से {new} किया गया। आज लगभग {today} घन मीटर मिलेगा, बाकी {rest} कल सुबह पहले।",
+        "mai": "{at} बजे रौद कम भेल, तैं अहाँक समय {old} सँ {new} कएल गेल। आइ करीब {today} घन मीटर भेटत, बाँकी {rest} काल्हि भोरे पहिने।",
+        "bho": "{at} बजे घाम कम भइल, एही से रउरा समय {old} से {new} कइल गइल। आज करीब {today} घन मीटर मिली, बाकी {rest} काल्ह बिहाने पहिले।",
+        "en": "At {at} the sun dropped, so your time moved from {old} to {new}. You get about {today} cubic metres today and the "
+              "remaining {rest} first thing tomorrow.",
+    },
+    "why_free": {
+        "hi": "{at} बजे धूप का एक समय खाली हुआ, इसलिए आपको {new} बजे भी पानी मिला। पहले {old} था।",
+        "mai": "{at} बजे रौदक एकटा समय खाली भेल, तैं अहाँ के {new} बजे पानि भेटत। पहिने {old} छल।",
+        "bho": "{at} बजे घाम के एगो समय खाली भइल, एही से रउरा के {new} बजे पानी मिली। पहिले {old} रहे।",
+        "en": "At {at} some sun became free, so your water is now {new}. Before that it was {old}.",
+    },
+    "why_unpaid": {
+        "hi": "{old} बजे का समय आपके लिए रोका था, पर समय से आधा घंटा पहले तक पैसा नहीं मिला, इसलिए वह अगले को मिला।",
+        "mai": "{old} बजे वला समय अहाँ लेल रोकल छल, मुदा आधा घंटा पहिने धरि पाइ नै भेटल, तैं ओ दोसर के भेटल।",
+        "bho": "{old} बजे वाला समय रउरा खातिर रोकल रहे, बाकिर आधा घंटा पहिले ले पइसा ना मिलल, एह से ऊ दोसरा के मिलल।",
+        "en": "The {old} time was held for you, but it was still unpaid half an hour before it started, so it went to the next in line.",
+    },
     "why_none": {
         "hi": "आपके समय में कोई बदलाव नहीं हुआ है।", "mai": "अहाँक समय मे कोनो बदलाव नै भेल अछि।",
         "bho": "रउरा समय में कवनो बदलाव नइखे भइल।", "en": "Your time has not changed.",
@@ -189,6 +214,54 @@ T: dict[str, dict[str, str]] = {
         "mai": "प्रणाम {name} जी। मेघक कारण आइ {old} बजे वला समय नै भ पाओत। अहाँक बुकिंग काल्हि भोरे पहिल नम्बर पर अछि।",
         "bho": "प्रणाम {name} जी। बादर के चलते आज {old} बजे वाला समय ना हो पाई। रउरा बुकिंग काल्ह बिहान पहिला नंबर पर बा।",
         "en": "Hello {name}. Because of cloud the {old} slot cannot run today. Your booking is first in line tomorrow morning.",
+    },
+    "callback_released": {
+        "hi": "नमस्ते {name} जी। {old} बजे का समय रोका हुआ था, पर पैसा नहीं मिला, इसलिए वह समय अगले को दे दिया। "
+              "जब चाहें पैसा दें, अगली खाली धूप आपकी होगी।",
+        "mai": "प्रणाम {name} जी। {old} बजे वला समय रोकल छल, मुदा पाइ नै भेटल, तैं ओ समय दोसर के द देल गेल। "
+               "जखन चाही पाइ दिअ, अगिला खाली रौद अहाँक।",
+        "bho": "प्रणाम {name} जी। {old} बजे वाला समय रोकल रहे, बाकिर पइसा ना मिलल, एह से ऊ समय दोसरा के दे दिहल गइल। "
+               "जब मन करे पइसा दीं, अगिला खाली घाम रउरा होई।",
+        "en": "Hello {name}. We held the {old} time for you, but no payment came, so it went to the next in line. "
+              "Pay whenever you like and the next free sun is yours.",
+    },
+    "callback_less": {
+        "hi": "नमस्ते {name} जी। बादल की वजह से धूप कम है। आपका समय वही है, {new} बजे, पर आज लगभग {today} घन मीटर ही मिलेगा। बाकी {rest} कल सुबह पहले नंबर पर।",
+        "mai": "प्रणाम {name} जी। मेघक कारण रौद कम अछि। अहाँक समय ओहिना अछि, {new} बजे, मुदा आइ करीब {today} घन मीटर भेटत। बाँकी {rest} काल्हि भोरे पहिल नम्बर पर।",
+        "bho": "प्रणाम {name} जी। बादर के चलते घाम कम बा। रउरा समय उहे बा, {new} बजे, बाकिर आज करीब {today} घन मीटर मिली। बाकी {rest} काल्ह बिहान पहिला नंबर पर।",
+        "en": "Hello {name}. Cloud has cut the sun. Your time stays {new}, but you will get about {today} cubic metres today. The remaining {rest} come first thing tomorrow.",
+    },
+    "callback_more": {
+        "hi": "नमस्ते {name} जी। धूप का एक समय खाली हुआ है। अब आपका पानी {new} बजे, आज लगभग {today} घन मीटर।",
+        "mai": "प्रणाम {name} जी। रौदक एकटा समय खाली भेल अछि। आब अहाँक पानि {new} बजे, आइ करीब {today} घन मीटर।",
+        "bho": "प्रणाम {name} जी। घाम के एगो समय खाली भइल बा। अब रउरा पानी {new} बजे, आज करीब {today} घन मीटर।",
+        "en": "Hello {name}. Some sun has become free. Your water is now {new}, about {today} cubic metres today.",
+    },
+    "ask_again_book": {
+        "hi": "साफ़ हाँ नहीं सुनाई दी, इसलिए कुछ बुक नहीं किया। आज {start} से {end} बजे, {price} रुपये। बुक करने के लिए 1, नहीं के लिए 2।",
+        "mai": "साफ हँ नै सुनलहुँ, तैं किछु बुक नै कएल। आइ {start} सँ {end} बजे, {price} टाका। बुक करबा लेल 1, नै लेल 2।",
+        "bho": "साफ हँ ना सुनाइल, एह से कुछ बुक नइखे भइल। आज {start} से {end} बजे, {price} रुपया। बुक करे खातिर 1, ना खातिर 2।",
+        "en": "I did not hear a clear yes, so nothing is booked. Today {start} to {end}, Rs {price}. Press 1 to book, 2 to leave it.",
+    },
+    "ask_again": {
+        "hi": "हाँ के लिए 1, नहीं के लिए 2 दबाएँ।", "mai": "हँ लेल 1, नै लेल 2 दबाउ।",
+        "bho": "हाँ खातिर 1, ना खातिर 2 दबाईं।", "en": "Press 1 for yes, 2 for no.",
+    },
+    "today_only": {
+        "hi": "मैं आज की धूप ही बुक करता हूँ। कल का समय कल सुबह 6 बजे, मौसम देखकर बनेगा।",
+        "mai": "हम आइयेक रौद बुक करैत छी। काल्हिक समय काल्हि भोरे 6 बजे, मौसम देखि क बनत।",
+        "bho": "हम आजे के घाम बुक करीले। काल्ह के समय काल्ह बिहाने 6 बजे, मौसम देख के बनी।",
+        "en": "I can book today's sun only. Tomorrow's times are made at 6 in the morning, once the sky is known.",
+    },
+    "offer_changed": {
+        "hi": "इस बीच योजना बदल गई है।", "mai": "एहि बीच योजना बदलि गेल अछि।",
+        "bho": "एही बीच योजना बदल गइल बा।", "en": "The plan has changed since I offered that time.",
+    },
+    "quality": {
+        "hi": "इस बोर का पानी {crop} के लिए {verdict} है। नमक की जाँच {ec} dS/m है, 0.7 तक सब फसल के लिए ठीक।",
+        "mai": "एहि बोरिंगक पानि {crop} लेल {verdict} अछि। नोनक जाँच {ec} dS/m अछि, 0.7 धरि सब फसल लेल ठीक।",
+        "bho": "एह बोरिंग के पानी {crop} खातिर {verdict} बा। नमक के जाँच {ec} dS/m बा, 0.7 ले सब फसल खातिर ठीक।",
+        "en": "Water from this borewell is {verdict} for {crop}. Its salt reading is {ec} dS/m; up to 0.7 suits every crop.",
     },
     "callback_added": {
         "hi": "नमस्ते {name} जी। आपका पानी का समय {new} बजे तय हुआ है।",

@@ -262,11 +262,11 @@ def seed(ledger_from: date = date(2023, 3, 1), verbose: bool = True) -> dict:
             n_plots += len(vil.plots)
             s.commit()
 
-            # Demo-day bookings: the FAO-56 requests falling due around the demo day (Ramesh books live).
+            # Demo-day bookings: the FAO-56 requests that have fallen due (Ramesh books live).
             n = 0
             prefix = "" if pid == "P1" else pid
             for r in reqs:
-                if not (day - timedelta(days=1) <= r.day <= day + timedelta(days=2)) or r.household == RAMESH_ID:
+                if not day - timedelta(days=1) <= r.day <= day or r.household == RAMESH_ID:
                     continue
                 n += 1
                 s.add(db.Booking(id=f"B{day:%m%d}{prefix}{n:03d}", farmer_id=r.household, plot_id=r.plot, pump_id=pid,

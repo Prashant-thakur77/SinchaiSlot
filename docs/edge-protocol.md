@@ -5,10 +5,10 @@ One protocol for the Python edge simulator (`services/edge/sinchai_edge`) and th
 
 | Topic | Direction | Retained | Payload |
 |---|---|---|---|
-| `sinchai/<pump>/plan` | cloud → edge | yes | `{pump_id, version, budget_remaining_m3, slots: [{start, end, kind, booking_id, m3, paid}]}` |
+| `sinchai/<pump>/plan` | cloud → edge | yes | `{pump_id, version, budget_remaining_m3, load_kwh: {mill, chaff, battery}, slots: [{start, end, kind, booking_id, m3, paid}]}`; `kind` is `water`, `mill`, `chaff`, `battery` or `idle` |
 | `sinchai/<pump>/cmd` | cloud → edge | no | `{type: "unlock", booking_id, code}` · `{type: "stop"}` · `{type: "reset_fault"}` · `{type: "time", local_epoch}` |
 | `sinchai/<pump>/telemetry` | edge → cloud | no | drive telemetry (state, freq_hz, power_kw, energy_kwh, fault, ...) + `active_booking`, `budget_left_m3` |
-| `sinchai/<pump>/event` | edge → cloud | no | `plan_accepted`, `unlocked`, `unlock_rejected`, `slot_started`, `slot_completed {start, ts, m3, kwh, method}`, `drive_fault {fault, lft}`, `dry_run_cutoff`, `budget_cutoff` |
+| `sinchai/<pump>/event` | edge → cloud | no | `plan_accepted`, `unlocked`, `unlock_rejected`, `slot_started`, `slot_completed {start, ts, m3, kwh, method}`, `load_completed {load, day, start, ts, kwh}`, `changeover {from, to, seconds}`, `changeover_failed {why}`, `mill_low_sun`, `start_failed`, `restart`, `acknowledged`, `drive_fault {fault, lft}`, `dry_run_cutoff`, `budget_cutoff` |
 
 Rules
 - `start`/`end` are local ISO times to the minute; a slot runs only if `kind = water`, `paid = true`
@@ -26,6 +26,21 @@ Rules
   persisted to flash/disk; telemetry and events queue in an outbox and flush in order on reconnect. The firmware
   keeps up to 64 unsent events in flash and the last 60 telemetry readings in memory, and saves the meter every
   minute, so a power cut loses at most a minute of metering.
+
+One drive, several machines
+- For a `mill` or `chaff` slot the edge switches the drive's output to that motor (stop, 0 Hz, open the contactor,
+  check it, load that motor's settings, close the next contactor, check it, start) and runs it until the slot ends
+  or the machine has used its `load_kwh` for the day.
+- A water slot that is still unpaid when it starts is given to the mill, so the sun is not lost. If the farmer pays
+  or enters the code during the slot, the pump takes over.
+- The mill is stopped for the rest of its slot when power stays under 2 kW for 3 minutes.
+- The battery charger is allowed only while the drive runs at full speed or stands still with nothing to run. The
+  drive and the charger both search for the panels' best working point, and two of them on one string disturb each other.
+- `load_completed` carries the machine's energy for the day so far. The platform writes a receipt for the
+  difference from earlier receipts, as it does for water.
+- A contactor that sticks or does not close stops everything (`changeover_failed`). Nothing starts again until
+  somebody sends `reset_fault`.
+- A drive that does not answer, or stops by itself, is started again every 30 seconds.
 
 Unlock codes
 - `code = HMAC-SHA256(secret, "<pump>|<booking>|<m3 x 10>|<counter>")`, first 8 bytes as a big-endian

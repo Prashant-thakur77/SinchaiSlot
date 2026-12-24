@@ -353,6 +353,12 @@ constants:
     unit: Rs/m3
     kind: assumption
     note: Mid-point of the published Oorja Rs 3-4/m3 band, used for baseline C.
+  unpaid_release_min:
+    value: 30
+    unit: min
+    kind: assumption
+    note: A held time that is still unpaid this long before it starts goes to the next farmer or the mill. The farmer
+      can pay later and gets the next free sun.
   operator_start_hour:
     value: 7
     unit: h IST

@@ -223,6 +223,9 @@ def main() -> None:
                               "strictly held-out for this run.")
         if a.skip_bench and "optimiser_benchmark" in first:
             out["optimiser_benchmark"] = first["optimiser_benchmark"]
+    from evals import consent
+
+    out["consent"] = consent.report()
     out["runtime_s"] = round(time.time() - t0, 1)
     name = "evals.json" if a.split == "test" else "evals_dev.json"
     (ROOT / "reports" / name).write_text(json.dumps(out, indent=2, ensure_ascii=False))

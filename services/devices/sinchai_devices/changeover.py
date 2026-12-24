@@ -108,12 +108,16 @@ class Changeover:
     def request(self, load: str, t: float) -> None:
         if load not in LOADS:
             raise KeyError(f"{load} is not on the drive output (batteries charge on the DC side)")
-        if load == self.current and self.state == "idle":
+        if self.ready(load):
             return
         self.target, self.failed, self.log = load, None, []
         self._t0 = t
         self._go("stop", t, f"{LOADS[self.current]['label']} → {LOADS[load]['label']}")
         self.drive.stop()
+
+    def ready(self, load: str) -> bool:
+        """This motor is the one wired to the drive now: a run command is all it needs."""
+        return self.state == "idle" and load == self.current and self.contactors.feedback(LOADS[load]["contactor"])
 
     @property
     def done(self) -> bool:

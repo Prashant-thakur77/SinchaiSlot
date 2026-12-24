@@ -568,8 +568,7 @@ def drive_dry(inp: DryIn) -> dict:
 @app.post("/api/drive/reset")
 def drive_reset() -> dict:
     st = state.get_state()
-    st.edge.drive.reset_fault()
-    st.edge.tripped = None
+    st.edge.acknowledge(st.clock)
     return drive()
 
 

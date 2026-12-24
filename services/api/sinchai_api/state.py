@@ -2,9 +2,12 @@
 
 One pump cluster (P1) on the real held-out demo day from reports/proof.json. The day is planned in
 30-minute slots by Surya Planner on the P10/P50/P90 forecast. A simulated clock drives the edge
-controller, which runs the in-process Altivar drive model on the day's real sun. At 13:40 the
-nowcast replaces the afternoon forecast with what the sky is actually doing; the planner re-flows,
-explains the change, and Saathi calls the farmers whose slots moved.
+controller, which runs the pump, the mill and the battery charger on the day's real sun through the
+in-process Altivar drive model. At 13:40 the nowcast replaces the afternoon forecast with what the sky is
+actually doing; the planner re-flows, explains the change, and Saathi calls the farmers whose slots moved.
+
+Who gets the sun: a time promised to a farmer moves only when the weather changes, never for another
+booking. A held time that is still unpaid half an hour before it starts goes to the next farmer or the mill.
 """
 
 from __future__ import annotations
@@ -23,6 +26,8 @@ from typing import Any
 import numpy as np
 from sinchai_devices.adapter import InProcessAltivar
 from sinchai_devices.altivar_model import AltivarModel
+from sinchai_devices.changeover import Changeover, SimContactors
+from sinchai_devices.charger import SimCharger
 from sinchai_devices.physics import default_pump
 from sinchai_edge.controller import EdgeController, EdgePlan, EdgeSlot, MemoryUplink
 from sinchai_jal.budget import WaterBudget
@@ -136,6 +141,8 @@ class VillageState:
     chaff_hours: float = 2.0
     battery_kwh: float = 6.0
     offers: dict = field(default_factory=dict)
+    released: set[str] = field(default_factory=set)  # unpaid bookings that lost their held time
+    _slot_seen: int = -1
     neighbours: dict = field(default_factory=dict)  # pump id -> cluster.Neighbour
     joined: dict[str, str] = field(default_factory=dict)  # visitor's phone -> the farmer it plays
     autoplay: bool = False
@@ -163,11 +170,12 @@ class VillageState:
                                             db.Booking.status.in_(["confirmed", "paid", "running"])).all():
             f = s.get(db.Farmer, b.farmer_id)
             left = max(b.m3_requested - b.m3_delivered, 0.0)
-            if left <= 0.05:
+            if left <= 0.05 or (not b.paid and b.id in self.released):
                 continue
             p = s.get(db.Plot, b.plot_id)
-            prio = 1.0 + (0.5 if p and p.stage == "mid" else 0.0) + (0.5 if b.paid else 0.0)
-            out.append(Request(b.id, b.farmer_id, left, prio, due_today=True, tenant=bool(f and f.tenant)))
+            # When cloud leaves too little sun, water that is paid for comes before water that is only held.
+            prio = 1.0 + (0.5 if p and p.stage == "mid" else 0.0) + (1.0 if b.paid else 0.0)
+            out.append(Request(b.id, b.farmer_id, left, prio, due_today=b.paid, tenant=bool(f and f.tenant)))
         return out
 
     def scenarios_now(self) -> list[Scenario]:
@@ -181,45 +189,67 @@ class VillageState:
             q90[k0:] = np.minimum(obs[k0:] * 1.12, self.q90[k0:])
         return [Scenario("P10", 0.3, q10), Scenario("P50", 0.4, q50), Scenario("P90", 0.3, q90)]
 
-    def build_input(self, s, freeze_from_now: bool = False, extra: list[Request] | None = None) -> PlanInput:
+    def build_input(self, s, freeze_from_now: bool = False, extra: list[Request] | None = None,
+                    hold: bool = True) -> PlanInput:
         """Plan input from the bookings and the current forecast. Past slots get zero sun in the copy the
-        solver sees; the display and the plan-diff explainer keep the real forecast (self.scenarios)."""
+        solver sees; the display and the plan-diff explainer keep the real forecast (self.scenarios).
+
+        `hold` keeps every time already promised to a farmer: a new booking only gets sun that is still free. Only a
+        change in the weather re-plans without it."""
+        self._sync_meter(s)
         reqs = self._requests(s) + list(extra or [])
         scen = self.scenarios_now()
         solver_scen = [Scenario(x.name, x.prob, x.pv_kw.copy()) for x in scen]
         frozen: dict[int, str] = {}
-        now_k = self.slot_index()
+        now_k = max(self.slot_index(), 0)
+        ids = {r.id for r in reqs}
         if freeze_from_now and self.plan is not None:
             for t in range(min(now_k, N_SLOTS)):
                 frozen[t] = "idle"
                 for sc in solver_scen:
                     sc.pv_kw[t] = 0.0
-            # Freeze the running slot and the next one (60 min) so nobody is moved at the last moment.
-            ids = {r.id for r in reqs}
+            # Freeze the running slot and the next one (60 min) so nobody is moved at the last moment. A slot whose
+            # farmer cancelled or did not pay is free again, and so is the next slot if nothing was planned in it.
             for t in range(now_k, min(now_k + 60 // SLOT_MIN, N_SLOTS)):
                 a = self.plan.slots[t].action
-                if a.startswith("req:") and a[4:] not in ids:
-                    a = "idle"
-                frozen[t] = a
+                if not (a.startswith("req:") and a[4:] not in ids or a == "idle" and t > now_k):
+                    frozen[t] = a
+        if hold and self.plan is not None:
+            for t in range(now_k, N_SLOTS):
+                a = self.plan.slots[t].action
+                if a.startswith("req:") and a[4:] in ids:
+                    frozen[t] = a
         op = [k for k in range(N_SLOTS) if 7 * 60 <= DAY_START_H * 60 + k * SLOT_MIN < 17 * 60]
         self._display_scen = scen
         return PlanInput(
             slot_starts=[f"{self.day}T{self.slot_label(k)}" for k in range(N_SLOTS)], slot_h=SLOT_MIN / 60,
             scenarios=solver_scen, requests=reqs,
-            loads=Loads(mill_backlog_kg=self.mill_backlog_kg, mill_kwh_per_kg=C.get("mill_kwh_per_kg"),
+            loads=Loads(mill_backlog_kg=self.load_left_kwh("mill") / C.get("mill_kwh_per_kg"),
+                        mill_kwh_per_kg=C.get("mill_kwh_per_kg"),
                         mill_max_kw=C.get("mill_rated_kw"),
                         mill_value_rs_per_kwh=C.get("mill_rs_per_kg") / C.get("mill_kwh_per_kg"),
-                        chaff_hours=self.chaff_hours, chaff_kw=C.get("chaff_cutter_kw"),
+                        chaff_hours=self.load_left_kwh("chaff") / C.get("chaff_cutter_kw"), chaff_kw=C.get("chaff_cutter_kw"),
                         chaff_value_rs_per_kwh=C.get("chaff_cutter_rs_per_hour") / C.get("chaff_cutter_kw"),
-                        battery_kwh_demand=self.battery_kwh,
+                        battery_kwh_demand=self.load_left_kwh("battery"),
                         battery_value_rs_per_kwh=C.get("battery_pack_rs_per_charge") / C.get("battery_pack_kwh")),
             budget_remaining_m3=self.budget.remaining(datetime.fromisoformat(self.day).date()),
-            operator_slots=op, frozen=frozen or None, time_limit_s=8.0,
+            operator_slots=op, frozen=frozen or None, time_limit_s=8.0, water_early=1.0,
+            changeover_rs=20.0,
         )
+
+    def load_day_kwh(self) -> dict[str, float]:
+        """The most each machine can use today: grain waiting at the mill, fodder to cut, packs to charge."""
+        return {"mill": self.mill_backlog_kg * C.get("mill_kwh_per_kg"),
+                "chaff": self.chaff_hours * C.get("chaff_cutter_kw"), "battery": self.battery_kwh}
+
+    def load_left_kwh(self, load: str) -> float:
+        done = self.edge.load_kwh(load, self.day) if self.edge else 0.0
+        left = self.load_day_kwh()[load] - done
+        return left if left > 0.02 else 0.0
 
     def _sync_meter(self, s) -> None:
         """Water already pumped for the booking that is running now, so a re-plan only plans what is left."""
-        if self.edge is None or self.edge.active is None:
+        if self.edge is None or self.edge.active is None or self.edge.active.booking_id is None:
             return
         b = s.get(db.Booking, self.edge.active.booking_id)
         if b is not None:
@@ -228,7 +258,7 @@ class VillageState:
 
     def _unreceipted_m3(self) -> float:
         """Water of the running booking that has no receipt yet (the season budget counts receipts)."""
-        if self.edge is None or self.edge.active is None:
+        if self.edge is None or self.edge.active is None or self.edge.active.booking_id is None:
             return 0.0
         from .ledger_service import receipted
 
@@ -236,14 +266,14 @@ class VillageState:
             return max(self.edge.delivered_m3.get(self.edge.active.booking_id, 0.0)
                        - receipted(s, self.edge.active.booking_id)[0], 0.0)
 
-    def solve_plan(self, reason: str = "initial", freeze_from_now: bool = False) -> dict:
+    def solve_plan(self, reason: str = "initial", freeze_from_now: bool = False, weather: bool = False) -> dict:
+        """Plan again. Times already promised stay where they are unless the weather changed."""
         with self.lock, db.session() as s:
-            self._sync_meter(s)
-            inp = self.build_input(s, freeze_from_now)
+            inp = self.build_input(s, freeze_from_now, hold=not weather)
         plan = solve(inp)
-        return self.adopt(plan, inp, reason, self._display_scen)
+        return self.adopt(plan, inp, reason, self._display_scen, weather)
 
-    def adopt(self, plan: Plan, inp: PlanInput, reason: str, display_scen: list[Scenario]) -> dict:
+    def adopt(self, plan: Plan, inp: PlanInput, reason: str, display_scen: list[Scenario], weather: bool = False) -> dict:
         """Make `plan` the current plan: keep past slots as they ran, write slot times to bookings,
         explain the change, push it to the edge and publish it."""
         with self.lock, db.session() as s:
@@ -251,8 +281,7 @@ class VillageState:
             old_plan, old_scen = self.plan, self.scenarios
             if old_plan is not None:
                 for t in range(min(now_k, N_SLOTS)):
-                    plan.slots[t].action = old_plan.slots[t].action
-                    plan.slots[t].household = old_plan.slots[t].household
+                    plan.slots[t] = old_plan.slots[t]
             self.plan, self.plan_input, self.scenarios = plan, inp, display_scen
             self.plan_version += 1
             booking_slots: dict[str, list[int]] = {}
@@ -279,6 +308,7 @@ class VillageState:
 
                 kept = []
                 for c in changes:
+                    c["cause"] = "weather" if weather else "bookings"
                     c["old_slots"] = [x for x in c["old_slots"] if x >= cutoff]
                     c["new_slots"] = [x for x in c["new_slots"] if x >= cutoff]
                     if c["old_slots"] == c["new_slots"]:
@@ -304,6 +334,13 @@ class VillageState:
                         c["reason_en"] = f"{cause_en}: {c['subject']} {ranges(c['old_slots'])} -> {ranges(c['new_slots'])}"
                         c["reason_hi"] = f"{cause_hi}: {ranges(c['old_slots'])} से {ranges(c['new_slots'])}"
                     kept.append(c)
+                if weather:
+                    kept += self._less_water(old_plan, plan, future_m3, {c["subject"] for c in kept})
+                with_rest = {b.id: b.m3_requested - b.m3_delivered for b in s.query(db.Booking).filter(
+                    db.Booking.day == self.day, db.Booking.pump_id == self.pump_id).all()}
+                for c in kept:
+                    if c["subject"] in with_rest:  # what is left for tomorrow after today's new time
+                        c["rest_m3"] = round(max(with_rest[c["subject"]] - c.get("new_m3", 0.0), 0.0), 1)
                 changes = kept
                 self.diffs.append({"version": self.plan_version, "at": self.clock.strftime("%H:%M"), "reason": reason,
                                    "changes": changes})
@@ -313,6 +350,21 @@ class VillageState:
                                                               "changes": changes, "summary": summary})
             return {"version": self.plan_version, "status": plan.status, "solve_s": round(plan.solve_s, 3),
                     "mip_gap": plan.mip_gap, "changes": changes, "summary": summary}
+
+    def _less_water(self, old: Plan, new: Plan, future_m3: Any, already: set[str]) -> list[dict]:
+        """Farmers who keep their time but will get clearly less water in it. They must hear it from us first."""
+        out = []
+        for action in sorted({sp.action for sp in new.slots[self.slot_index():] if sp.action.startswith("req:")}):
+            before, after = future_m3(old, action), future_m3(new, action)
+            if action[4:] in already or before - after < 3:
+                continue
+            ks = [self.slot_label(sp.slot) for sp in new.slots if sp.action == action and sp.slot >= self.slot_index()]
+            hh = next(sp.household for sp in new.slots if sp.action == action)
+            out.append({"kind": "less", "subject": action[4:], "household": hh, "old_slots": ks, "new_slots": ks,
+                        "old_m3": round(before, 1), "new_m3": round(after, 1), "cause": "weather",
+                        "reason_en": f"less sun now expected: about {after:.0f} m3 instead of {before:.0f} in the same time",
+                        "reason_hi": f"कम धूप का अनुमान: उसी समय में {before:.0f} की जगह लगभग {after:.0f} घन मीटर"})
+        return out
 
     def plan_summary(self) -> dict:
         p = self.plan
@@ -341,7 +393,7 @@ class VillageState:
             else:
                 slots.append(EdgeSlot(start, end, sp.action if sp.action != "idle" else "idle"))
         left = self.budget.remaining(datetime.fromisoformat(self.day).date()) - self._unreceipted_m3()
-        ep = EdgePlan(self.pump_id, self.plan_version, slots, left).to_json()
+        ep = EdgePlan(self.pump_id, self.plan_version, slots, left, self.load_day_kwh()).to_json()
         self.edge.receive_plan(ep)
 
     # ---------------- simulation ----------------
@@ -349,7 +401,8 @@ class VillageState:
         """Advance the simulated clock, stepping the edge controller and drive."""
         end = self.clock + timedelta(minutes=minutes)
         while self.clock < end:
-            self.clock = min(self.clock + timedelta(seconds=step_s), end)
+            dt = 1.0 if self.edge is not None and self.edge.switching else step_s  # a changeover is watched closely
+            self.clock = min(self.clock + timedelta(seconds=dt), end)
             self._step()
 
     def _step(self) -> None:
@@ -357,13 +410,18 @@ class VillageState:
             return
         with self.lock:
             hhmm = self.clock.strftime("%H:%M")
+            if self.slot_index() != self._slot_seen:
+                self._slot_seen = self.slot_index()
+                self._release_unpaid(self._slot_seen)
+                if self._slot_seen >= N_SLOTS:
+                    self.edge.finish_day(self.clock)
             if not self.cloud_applied and hhmm >= CLOUD_AT:
                 self.cloud_applied = True
                 self.bus.publish(self.clock.isoformat(), "nowcast", {
                     "message": "Forecast band dropped: afternoon sun now tracking below P10",
                     "slots_affected": [self.slot_label(k) for k in range(self.slot_index(), N_SLOTS)
                                        if self.pv_actual[k] < 0.9 * self.q50[k] and self.q50[k] > 0.3]})
-                res = self.solve_plan(reason=f"cloud band at {CLOUD_AT}", freeze_from_now=True)
+                res = self.solve_plan(reason=f"cloud band at {CLOUD_AT}", freeze_from_now=True, weather=True)
                 self._callbacks_for(res["changes"])
             n_before = len(self.edge.events)
             self.edge.step(self.clock)
@@ -375,18 +433,58 @@ class VillageState:
                 **t.model_dump(), "pv_kw": round(self.pv_now(), 3), **(self.model.ui_extras() if self.model else {}),
                 "active_booking": self.edge.active.booking_id if self.edge.active else None})
 
+    def _release_unpaid(self, k: int) -> None:
+        """A held time that is not paid half an hour before it starts goes to the next farmer or the mill."""
+        if self.plan is None or not 0 <= k < N_SLOTS:
+            return
+        ahead = max(int(C.get("unpaid_release_min")) // SLOT_MIN, 1)
+        soon = {sp.action[4:] for sp in self.plan.slots[k:k + ahead + 1] if sp.action.startswith("req:")}
+        gone = []
+        with db.session() as s:
+            for bid in sorted(soon - self.released):
+                b = s.get(db.Booking, bid)
+                if b is not None and not b.paid:
+                    gone.append((bid, b.farmer_id, b.slot_start))
+        if not gone:
+            return
+        for bid, fid, start in gone:
+            self.released.add(bid)
+            self.bus.publish(self.clock.isoformat(), "released", {"booking_id": bid, "farmer_id": fid, "slot_start": start})
+            self._call(fid, "callback_released", {"kind": "released", "subject": bid}, old=start or "-")
+        res = self.solve_plan(reason=f"{', '.join(g[0] for g in gone)} not paid in time", freeze_from_now=True)
+        self._callbacks_for([c for c in res["changes"] if c.get("subject") not in {g[0] for g in gone}])
+
+    def paid(self, booking_id: str) -> None:
+        """Payment arrived: a booking that had lost its held time gets the next free sun."""
+        with db.session() as s:
+            b = s.get(db.Booking, booking_id)
+            waiting = b is not None and b.day == self.day and b.pump_id == self.pump_id and (
+                booking_id in self.released or b.slot_start is None)
+        self.released.discard(booking_id)
+        if waiting:
+            self.solve_plan(reason=f"{booking_id} paid", freeze_from_now=self.slot_index() > 0)
+        else:
+            self._push_edge_plan()
+
     def _on_edge_event(self, ev: dict) -> None:
-        from .ledger_service import record_water_receipt
+        from .ledger_service import record_load_receipt, record_water_receipt
 
         typ = ev.get("type")
         self.bus.publish(self.clock.isoformat(), "edge", ev)
+        if typ == "load_completed":
+            with db.session() as s:
+                r = record_load_receipt(s, self.pump_id, ev["load"], ev["kwh"], datetime.fromisoformat(ev["start"]),
+                                        datetime.fromisoformat(ev["ts"]))
+                if r is not None:
+                    self.bus.publish(self.clock.isoformat(), "receipt", r)
         if typ == "slot_completed" and ev.get("m3", 0) > 0:
             with db.session() as s:
                 b = s.get(db.Booking, ev["booking_id"])
                 if b is None:
                     return
                 b.m3_delivered = ev["m3"]
-                if b.m3_delivered >= b.m3_requested - 0.3:
+                done = b.m3_delivered >= b.m3_requested - 0.3
+                if done:
                     b.status = "completed"
                 s.commit()
                 r = record_water_receipt(s, b, ev["m3"], ev.get("kwh", 0.0), datetime.fromisoformat(ev["start"]),
@@ -394,22 +492,38 @@ class VillageState:
                 if r is not None:
                     self.budget.record(datetime.fromisoformat(self.day).date(), r["m3"])
                     self.bus.publish(self.clock.isoformat(), "receipt", r)
+            if done and self.plan is not None and any(
+                    sp.action == f"req:{ev['booking_id']}" for sp in self.plan.slots[self.slot_index():]):
+                # Finished ahead of plan: the rest of the held time is free for the next farmer or the mill.
+                res = self.solve_plan(reason=f"{ev['booking_id']} finished early", freeze_from_now=True)
+                self._callbacks_for([c for c in res["changes"] if c.get("subject") != ev["booking_id"]])
 
     def _callbacks_for(self, changes: list[dict]) -> None:
         from .agents.saathi import callback_message
 
         with db.session() as s:
             for c in changes:
-                if c["kind"] not in ("moved", "dropped", "added") or not c.get("household"):
+                if c["kind"] not in ("moved", "dropped", "added", "less") or not c.get("household"):
                     continue
                 f = s.get(db.Farmer, c["household"])
                 if f is None:
                     continue
-                msg = callback_message(f, c)
-                cb = {"at": self.clock.strftime("%H:%M"), "farmer_id": f.id, "name": f.display_name,
-                      "language": f.language, "channel": "ivr_callback", "text": msg, "change": c}
-                self.callbacks.append(cb)
-                self.bus.publish(self.clock.isoformat(), "callback", cb)
+                self._ring(f, callback_message(f, c), c)
+
+    def _call(self, farmer_id: str, key: str, change: dict, **kw: Any) -> None:
+        """Phone a farmer with one of the standard messages."""
+        from .agents import i18n
+
+        with db.session() as s:
+            f = s.get(db.Farmer, farmer_id)
+        if f is not None:
+            self._ring(f, i18n.say(key, f.language, name=f.display_name.split()[0], **kw), change)
+
+    def _ring(self, f: db.Farmer, text: str, change: dict) -> None:
+        cb = {"at": self.clock.strftime("%H:%M"), "farmer_id": f.id, "name": f.display_name,
+              "language": f.language, "channel": "ivr_callback", "text": text, "change": change}
+        self.callbacks.append(cb)
+        self.bus.publish(self.clock.isoformat(), "callback", cb)
 
     def snapshot(self) -> dict[str, Any]:
         p = self.plan
@@ -495,7 +609,10 @@ def build_state(start_hhmm: str = "06:00", from_initial: bool = False) -> Villag
     st.model = AltivarModel(pump=default_pump(), pv_kw=lambda now: st.pv_now(),
                             clock=lambda: (st.clock - datetime.fromisoformat(f"{day}T00:00")).total_seconds())
     _ = t0
-    st.edge = EdgeController(st.pump_id, InProcessAltivar(st.model), settings().edge_secret.encode(), st.uplink)
+    drive = InProcessAltivar(st.model)
+    st.edge = EdgeController(st.pump_id, drive, settings().edge_secret.encode(), st.uplink,
+                             output=Changeover(drive, SimContactors()),
+                             charger=SimCharger(spare_kw=lambda: st.pv_now() - st.model.power_kw, clock=st.model.clock))
     # Budget used so far this season, from the ledger.
     with db.session() as s:
         used = sum(r.m3 for r in s.query(db.LedgerRow).filter(db.LedgerRow.kind == "water", db.LedgerRow.pump_id == st.pump_id,

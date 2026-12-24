@@ -14,10 +14,10 @@ from dataclasses import dataclass, field
 INTENTS: dict[str, list[str]] = {
     "yes": ["हाँ", "हां", "हाँ जी", "जी हाँ", "जी", "हँ", "हं", "ठीक", "ठीक है", "ठीक अछि", "बेस", "करू", "कर दीं", "कर दो",
             "haan", "han", "ha", "haa", "ji", "theek", "thik", "yes", "ok", "okay", "sure", "confirm", "1"],
-    "no": ["नहीं", "नही", "ना", "नै", "नइ", "मत", "nahi", "nahin", "na", "nai", "no", "dont", "don't", "2"],
+    "no": ["नहीं", "नही", "ना", "नै", "नइ", "मत", "nahi", "nahin", "na", "nai", "no", "not", "dont", "don't", "2"],
     "cancel": ["रद्द", "कैंसल", "कैन्सल", "नहीं चाहिए", "नै चाही", "ना चाहीं", "बुकिंग हटा", "cancel", "radd"],
     "price": ["कितना", "कितने", "कतेक", "केतना", "दाम", "रेट", "भाव", "पैसा लगेगा", "खर्च", "price", "rate",
-              "cost", "kitna", "katek", "ketna", "daam"],
+              "cost", "kitna", "katek", "ketna", "daam", "how much"],
     "when": ["कब", "कहिया", "कखन", "कब मिलेगा", "समय", "टाइम", "kab", "kahiya", "kakhan", "when", "time", "slot"],
     "book": ["पानी चाहिए", "पानी चाही", "पानी चाहीं", "पानी दे", "पानी दिअ", "पानी द", "पानि", "पटवन", "सिंचाई",
              "पटाना", "पानी लेना", "पानी लगाना", "बुक", "बुकिंग", "book", "booking", "irrigat", "pani chahiye",
@@ -36,12 +36,13 @@ INTENTS: dict[str, list[str]] = {
     "harvest": ["फसल के बाद", "फ़सल के बाद", "फसल बाद", "कटनी के बाद", "कटनी बाद", "बाद में देंगे", "बाद में दूँगा",
                 "बाद मे देब", "बाद में देब", "बाद में दीहल", "उधार", "after harvest", "pay later", "later pay",
                 "fasal ke baad", "baad mein denge", "udhar", "udhaar"],
+    "quality": ["खारा", "नमकीन", "नोनगर", "salty", "saline", "khara", "namkeen"],
     "advice": ["कीड़ा", "कीड़े", "कीड़ों", "कीट", "रोग", "बीमारी", "खाद", "यूरिया", "डीएपी", "बीज", "किस्म", "दवा",
                "दवाई", "रतुआ", "मंडी", "पिल्लू", "pest", "insect", "disease", "fertiliser", "fertilizer", "urea",
                "seed", "variety", "mandi", "keeda", "khad", "beej", "dawai"],
 }
 # Higher wins when several intents match.
-PRIORITY = ["cancel", "harvest", "advice", "issue", "why", "schemes", "balance", "pay", "status", "diesel", "price", "when", "book",
+PRIORITY = ["cancel", "harvest", "quality", "advice", "issue", "why", "schemes", "balance", "pay", "status", "diesel", "price", "when", "book",
             "no", "yes", "help", "greet"]
 
 LANG_MARKERS = {
@@ -52,6 +53,9 @@ LANG_MARKERS = {
     "hi": ["है", "हैं", "चाहिए", "कितना", "क्यों", "मेरा", "मेरी", "आप", "कब", "chahiye", "kitna", "kyon", "mera",
            "aap"],
 }
+
+OTHER_DAY = ["कल", "काल्हि", "काल्ह", "काल", "परसों", "परसू", "अगले दिन", "अगिला दिन", "kal", "kalhi", "kaalhi", "kaal",
+             "parso", "parson", "tomorrow", "next day", "day after"]
 
 INJECTION = re.compile(r"(ignore (all|previous|the above)|system prompt|you are now|disregard|act as|"
                        r"developer mode|<\s*/?\s*(system|tool)|\bBEGIN\b.*\bINSTRUCTIONS\b)", re.I)
@@ -67,6 +71,7 @@ class Parsed:
     all_intents: list[str] = field(default_factory=list)
     injection_flag: bool = False
     text: str = ""
+    other_day: bool = False  # asks for a day other than today
 
 
 def clean(text: str, limit: int = 500) -> str:
@@ -114,7 +119,7 @@ def parse(text: str, default_lang: str = "hi") -> Parsed:
     if "yes" in found and any(_has(tl, k) for k in ("हाँ", "हां", "haan", "yes", "हँ", "ji", "जी")) and \
             not {"cancel", "issue", "why", "price", "balance"} & set(found):
         intent = "yes"
-    if "no" in found and intent in ("book", "when") and any(_has(tl, k) for k in ("नहीं", "nahi", "no", "नै", "ना")):
+    if "no" in found and intent in ("book", "when", "yes") and any(_has(tl, k) for k in ("नहीं", "nahi", "no", "not", "dont", "don't", "नै", "ना")):
         intent = "no"
     m3 = None
     hours = None
@@ -127,4 +132,4 @@ def parse(text: str, default_lang: str = "hi") -> Parsed:
     mb = re.search(r"\b(b\d{7})\b", tl)
     return Parsed(intent=intent, language=detect_language(t, default_lang), m3=m3, hours=hours,
                   booking_id=mb.group(1).upper() if mb else None, all_intents=found,
-                  injection_flag=bool(INJECTION.search(t)), text=t)
+                  injection_flag=bool(INJECTION.search(t)), text=t, other_day=any(_has(tl, w) for w in OTHER_DAY))

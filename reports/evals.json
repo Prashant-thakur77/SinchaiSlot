@@ -14,8 +14,8 @@
     "wrong_booking_rate": 0.0,
     "wrong_bookings": 0,
     "reply_language_match": 0.822,
-    "latency_ms_p50": 5.0,
-    "latency_ms_p95": 186.6,
+    "latency_ms_p50": 5.5,
+    "latency_ms_p95": 21.8,
     "by_kind": {
       "balance": {
         "n": 8,
@@ -128,7 +128,7 @@
       {
         "simulated_word_noise": 0.3,
         "wer": 0.2484,
-        "case_success": 0.7778,
+        "case_success": 0.7481,
         "wrong_booking_rate": 0.0
       }
     ]
@@ -455,5 +455,5 @@
       }
     ]
   },
-  "runtime_s": 185.2
+  "runtime_s": 45.5
 }

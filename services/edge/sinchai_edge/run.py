@@ -47,8 +47,7 @@ def main() -> None:
         elif msg.get("type") == "stop":
             drive.stop()
         elif msg.get("type") == "reset_fault":
-            drive.reset_fault()
-            ec.tripped = None
+            ec.acknowledge(datetime.now())
 
     up.subscribe(f"sinchai/{a.pump}/cmd", on_cmd)
     print(f"edge {a.pump} running", flush=True)

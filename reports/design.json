@@ -1,0 +1,259 @@
+{
+ "generated_by": "python -m sinchai_devices.design",
+ "panels": {
+  "count": 15,
+  "wp": 335,
+  "kwp": 5.03,
+  "most_in_a_string": 15
+ },
+ "checks": [
+  {
+   "name": "Highest voltage from the panels, coldest morning",
+   "value": "753 V",
+   "limit": "at most 778 V",
+   "ok": true,
+   "source": "PKR47019.03 p.121"
+  },
+  {
+   "name": "Working voltage, hottest noon",
+   "value": "454 V",
+   "limit": "at least 390 V",
+   "ok": true,
+   "source": "PKR47019.03 p.121"
+  },
+  {
+   "name": "Current from the panels in short circuit",
+   "value": "11.8 A",
+   "limit": "below the 25 A gR/gS fuse",
+   "ok": true,
+   "source": "PKR47019.03 p.46"
+  },
+  {
+   "name": "Pump motor current at full load",
+   "value": "8.1 A",
+   "limit": "at most 9.5 A",
+   "ok": true,
+   "source": "PKR47019.03 p.32"
+  },
+  {
+   "name": "Contactor size for that current",
+   "value": "12 A (LC1D12)",
+   "limit": "at least 9.5 A",
+   "ok": true,
+   "source": "Schneider TeSys D, AC-3 rating"
+  },
+  {
+   "name": "Air inside the cabinet on the hottest day",
+   "value": "49.8 °C",
+   "limit": "full current to 50 °C, less above",
+   "ok": true,
+   "source": "PKR47019.03 p.23"
+  },
+  {
+   "name": "Voltage lost in the pump cable",
+   "value": "0.6%",
+   "limit": "at most 3%",
+   "ok": true,
+   "source": "design rule"
+  },
+  {
+   "name": "Longest motor cable",
+   "value": "40 m",
+   "limit": "output filter needed beyond 50 m",
+   "ok": true,
+   "source": "PKR47019.03 p.73"
+  }
+ ],
+ "mnre": [
+  {
+   "asks": "Several outputs, one machine at a time, electrically interlocked",
+   "where": "clause 6, p.10",
+   "met": "yes",
+   "how": "Three contactors, one closed at a time: checked by the controller through the auxiliary contacts, by the wiring, and between pump and mill also by a mechanical interlock"
+  },
+  {
+   "asks": "No changeover by hand",
+   "where": "Annexure II item 2, p.23",
+   "met": "yes",
+   "how": "The controller switches; the farmer or owner never touches a contactor"
+  },
+  {
+   "asks": "Its own settings for each machine",
+   "where": "Annexure II item 3, p.23",
+   "met": "yes",
+   "how": "The drive stores three motor configurations and loads the right one before it starts"
+  },
+  {
+   "asks": "Runs dry: stop and report",
+   "where": "clause 10.3, p.14",
+   "met": "yes",
+   "how": "The drive's underload function (ULF) and a second check in the controller"
+  },
+  {
+   "asks": "Remote monitoring over GSM, hours and litres",
+   "where": "clause 13, p.16",
+   "met": "yes",
+   "how": "Every minute, stored on the controller when the network is down"
+  },
+  {
+   "asks": "150% torque for 30 seconds for mills and cutters",
+   "where": "clause 6, p.10",
+   "met": "partly",
+   "how": "The drive gives 14.3 A for up to 60 seconds, 150% of its rated current (PKR47019.03 p.32); still to be shown with a loaded mill"
+  },
+  {
+   "asks": "Voltage slope of 10 V/µs at most, or a clean sine",
+   "where": "clause 7, p.10",
+   "met": "no",
+   "how": "A drive without a sine filter will probably not meet this. First question for Schneider, below"
+  },
+  {
+   "asks": "Conversion 94%, tracking 97 to 98%",
+   "where": "clauses 5.1 to 5.3, pp.8-9",
+   "met": "partly",
+   "how": "To be read from Schneider's test report"
+  },
+  {
+   "asks": "Two single-phase outputs as well",
+   "where": "Annexure I, p.17",
+   "met": "no",
+   "how": "Our design has three-phase machines only. Clause 6 and Annexure I of the draft do not agree on this"
+  }
+ ],
+ "bom": [
+  {
+   "part": "Solar drive 4 kW 380-500 V",
+   "ref": "ATV320U40N4C412",
+   "make": "Schneider Electric",
+   "qty": 1,
+   "rs": 29963.6,
+   "kind": "listed",
+   "source": "https://electrihub.in/schneider-vfd-atv320u40n4c412",
+   "why": "Runs the pump, the mill and the cutter from the panels, one at a time"
+  },
+  {
+   "part": "Contactor 12 A 3-pole",
+   "ref": "LC1D12",
+   "make": "Schneider Electric",
+   "qty": 3,
+   "rs": 3645,
+   "kind": "listed",
+   "source": "https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf",
+   "why": "One per motor. The drive gives 9.5 A, so the 9 A size is too small"
+  },
+  {
+   "part": "Auxiliary contacts 1NO+1NC",
+   "ref": "LADN11",
+   "make": "Schneider Electric",
+   "qty": 3,
+   "rs": 955,
+   "kind": "listed",
+   "source": "https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf",
+   "why": "Tells the controller which contactor is really closed, and blocks the other two"
+  },
+  {
+   "part": "Mechanical interlock",
+   "ref": "LAD9V2",
+   "make": "Schneider Electric",
+   "qty": 1,
+   "rs": 1430,
+   "kind": "listed",
+   "source": "https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf",
+   "why": "Pump and mill contactors cannot both close, even by hand"
+  },
+  {
+   "part": "24 V supply",
+   "ref": "ABL2REM24020K",
+   "make": "Schneider Electric",
+   "qty": 1,
+   "rs": 3393,
+   "kind": "listed",
+   "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+   "why": "Coils and controller"
+  },
+  {
+   "part": "Emergency stop",
+   "ref": "XB5AS542N",
+   "make": "Schneider Electric",
+   "qty": 1,
+   "rs": 476,
+   "kind": "listed",
+   "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+   "why": "Wired to the drive's STO input, not to software"
+  },
+  {
+   "part": "Water meter DN80 electromagnetic",
+   "ref": "EMF DN80",
+   "make": "other",
+   "qty": 1,
+   "rs": 16500,
+   "kind": "listed",
+   "source": "https://www.indiamart.com/proddetail/electromagnetic-flowmeter-2849911943097.html",
+   "why": "Farmers pay by the cubic metre, so water is measured and not guessed"
+  },
+  {
+   "part": "Edge controller ESP32-S3 with 4G and isolated RS-485",
+   "ref": "gateway board",
+   "make": "other",
+   "qty": 1,
+   "rs": 4500,
+   "kind": "listed",
+   "source": "https://www.indiamart.com/proddetail/vajravolt-ai-iot-gateway-board-4g-lte-gps-based-on-esp32-s3-quectel-ec200u-rs485-ethernet-2855338467555.html",
+   "why": "Runs our firmware: plan, codes, changeover, receipts, also without network"
+  },
+  {
+   "part": "Enclosure IP54 with filter fan",
+   "ref": "",
+   "make": "other",
+   "qty": 1,
+   "rs": 9000,
+   "kind": "allowance",
+   "source": "",
+   "why": "The drive is IP20 and must stay under 50 degC (PKR47019 p.23)"
+  },
+  {
+   "part": "DC isolator 25 A gR/gS fuses and surge protection",
+   "ref": "A9N61690 + fuses",
+   "make": "Schneider Electric",
+   "qty": 1,
+   "rs": 7500,
+   "kind": "allowance",
+   "source": "",
+   "why": "Fuse size PKR47019 p.47, isolator p.48"
+  },
+  {
+   "part": "Output filter for long motor cable",
+   "ref": "",
+   "make": "Schneider Electric",
+   "qty": 1,
+   "rs": 8000,
+   "kind": "allowance",
+   "source": "",
+   "why": "Keeps the voltage slope at the motor inside the MNRE draft; question open with Schneider"
+  },
+  {
+   "part": "Cable glands and earthing",
+   "ref": "",
+   "make": "other",
+   "qty": 1,
+   "rs": 6000,
+   "kind": "allowance",
+   "source": "",
+   "why": ""
+  },
+  {
+   "part": "Fitting and commissioning",
+   "ref": "",
+   "make": "other",
+   "qty": 1,
+   "rs": 8000,
+   "kind": "allowance",
+   "source": "",
+   "why": "Two people, two days"
+  }
+ ],
+ "bom_total_rs": 128104,
+ "bom_listed_rs": 70063,
+ "bom_allowance_rs": 38500,
+ "gst": 0.18
+}

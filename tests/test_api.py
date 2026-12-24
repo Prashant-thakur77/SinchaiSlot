@@ -234,7 +234,7 @@ def test_private_ledger_verifies_and_a_bad_code_falls_back(client):
 def test_open_screens_survive_a_reset(client):
     import asyncio
 
-    from sinchai_api import state, villages
+    from sinchai_api import state, tools, villages
 
     client.get("/api/state", headers=_in("visitorf"))
     with villages.inside("visitorf"):
@@ -242,6 +242,9 @@ def test_open_screens_survive_a_reset(client):
         state.get_state().bus.subscribers.append(screen)
         client.post("/api/demo/reset", headers=_in("visitorf"))
         assert state.get_state().bus.subscribers == [screen]
+        offer = tools.call("find_slots", {"farmer_id": "H01"}, tools.ToolContext())
+        b = tools.call("book_slot", {"farmer_id": "H01", "offer_token": offer["offer_token"]}, tools.ToolContext())
+        tools.call("record_payment", {"booking_id": b["booking_id"]}, tools.ToolContext())
         client.post("/api/demo/run_to", json={"hhmm": "17:30"}, headers=_in("visitorf"))
         recent = client.get("/api/events/recent", headers=_in("visitorf")).json()
     got = [e.kind for e in screen.drain()]

@@ -1,0 +1,19 @@
+# Parts to turn an existing 5 HP solar pump into a shared one: drive, changeover for three motors, meter, controller.
+# Prices in rupees without GST, seen on 24 December 2026.
+#   listed     printed price list or shop page (Schneider list prices are usually above street prices)
+#   allowance  our allowance; no quote yet
+gst: 0.18
+parts:
+  - {part: Solar drive 4 kW 380-500 V, ref: ATV320U40N4C412, make: Schneider Electric, qty: 1, rs: 29963.60, kind: listed, source: "https://electrihub.in/schneider-vfd-atv320u40n4c412", why: "Runs the pump, the mill and the cutter from the panels, one at a time"}
+  - {part: Contactor 12 A 3-pole, ref: LC1D12, make: Schneider Electric, qty: 3, rs: 3645, kind: listed, source: "https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf", why: "One per motor. The drive gives 9.5 A, so the 9 A size is too small"}
+  - {part: Auxiliary contacts 1NO+1NC, ref: LADN11, make: Schneider Electric, qty: 3, rs: 955, kind: listed, source: "https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf", why: "Tells the controller which contactor is really closed, and blocks the other two"}
+  - {part: Mechanical interlock, ref: LAD9V2, make: Schneider Electric, qty: 1, rs: 1430, kind: listed, source: "https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf", why: "Pump and mill contactors cannot both close, even by hand"}
+  - {part: 24 V supply, ref: ABL2REM24020K, make: Schneider Electric, qty: 1, rs: 3393, kind: listed, source: "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf", why: "Coils and controller"}
+  - {part: Emergency stop, ref: XB5AS542N, make: Schneider Electric, qty: 1, rs: 476, kind: listed, source: "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf", why: "Wired to the drive's STO input, not to software"}
+  - {part: Water meter DN80 electromagnetic, ref: EMF DN80, make: other, qty: 1, rs: 16500, kind: listed, source: "https://www.indiamart.com/proddetail/electromagnetic-flowmeter-2849911943097.html", why: "Farmers pay by the cubic metre, so water is measured and not guessed"}
+  - {part: Edge controller ESP32-S3 with 4G and isolated RS-485, ref: gateway board, make: other, qty: 1, rs: 4500, kind: listed, source: "https://www.indiamart.com/proddetail/vajravolt-ai-iot-gateway-board-4g-lte-gps-based-on-esp32-s3-quectel-ec200u-rs485-ethernet-2855338467555.html", why: "Runs our firmware: plan, codes, changeover, receipts, also without network"}
+  - {part: Enclosure IP54 with filter fan, ref: "", make: other, qty: 1, rs: 9000, kind: allowance, source: "", why: "The drive is IP20 and must stay under 50 degC (PKR47019 p.23)"}
+  - {part: DC isolator 25 A gR/gS fuses and surge protection, ref: A9N61690 + fuses, make: Schneider Electric, qty: 1, rs: 7500, kind: allowance, source: "", why: "Fuse size PKR47019 p.47, isolator p.48"}
+  - {part: Output filter for long motor cable, ref: "", make: Schneider Electric, qty: 1, rs: 8000, kind: allowance, source: "", why: "Keeps the voltage slope at the motor inside the MNRE draft; question open with Schneider"}
+  - {part: Cable glands and earthing, ref: "", make: other, qty: 1, rs: 6000, kind: allowance, source: "", why: ""}
+  - {part: Fitting and commissioning, ref: "", make: other, qty: 1, rs: 8000, kind: allowance, source: "", why: "Two people, two days"}

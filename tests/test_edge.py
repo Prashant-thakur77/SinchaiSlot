@@ -127,7 +127,7 @@ def test_restart_in_mid_run_keeps_the_start_time_and_the_energy(tmp_path):
     kwh = ec.kwh_by_booking["B1"]
     ec2 = EdgeController("P1", ec.drive, SECRET, MemoryUplink(), state_dir=tmp_path)
     ec2.load_cached_plan()
-    assert ec2.kwh_by_booking["B1"] == pytest.approx(kwh)
+    assert ec2.kwh_by_booking["B1"] == pytest.approx(kwh, abs=0.04)  # saved every 30 s
     run(ec2, clk, 60)
     done = [e for e in ec2.events if e.get("type") == "slot_completed"]
     assert len(done) == 1 and done[0]["start"][:16] == "2024-12-10T10:00"

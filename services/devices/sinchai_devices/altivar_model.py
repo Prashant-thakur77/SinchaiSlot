@@ -38,6 +38,10 @@ def _u16(v: float) -> int:
     return int(round(v)) & 0xFFFF
 
 
+STEP_S = 5.0  # longest physics step
+MAX_GAP_S = 600.0  # a simulator left alone for longer than this was paused, not running
+
+
 @dataclass
 class AltivarModel:
     pump: PumpModel = field(default_factory=default_pump)
@@ -163,10 +167,17 @@ class AltivarModel:
 
     # ---------------- physics ----------------
     def tick(self, now: float | None = None) -> None:
+        """Advance the drive to `now`. Long gaps are walked in short steps, so ramps, trip timers and the energy
+        counter come out the same however often the drive is read."""
         now = self.clock() if now is None else now
-        dt = 0.0 if self._last is None else max(0.0, min(now - self._last, 5.0))
-        self._last = now
         self._check_comm()
+        gap = 0.0 if self._last is None else min(max(now - self._last, 0.0), MAX_GAP_S)
+        n = max(math.ceil(gap / STEP_S), 1)
+        for i in range(n):
+            self._advance(now - gap + gap * (i + 1) / n, gap / n)
+        self._last = now
+
+    def _advance(self, now: float, dt: float) -> None:
         pv = max(float(self.pv_kw(now)), 0.0)
         target = 0.0
         self.low_light = False

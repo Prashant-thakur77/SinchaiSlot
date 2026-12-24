@@ -13,16 +13,16 @@
    "rule": "With the link down the paid slot still runs, and its receipt is sent on reconnect with the time the water ran",
    "passed": true,
    "booked_m3": 8.0,
-   "firmware_m3": 8.07,
-   "ran": "10:02-10:19",
-   "sent_after": "10:20"
+   "firmware_m3": 8.01,
+   "ran": "10:01-10:18",
+   "sent_after": "10:21"
   },
   {
    "rule": "When the board loses power in mid-slot the drive stops itself; the plan and the metered volume are read from flash and the farmer gets the rest",
    "passed": true,
    "booked_m3": 12.0,
-   "pumped_before_cut_m3": 5.23,
-   "total_m3": 12.09
+   "pumped_before_cut_m3": 5.13,
+   "total_m3": 12.03
   },
   {
    "rule": "Slots of the same farmer that follow each other are one run and one receipt",
@@ -30,28 +30,7 @@
    "slots": 3,
    "receipts": 1,
    "booked_m3": 14.0,
-   "firmware_m3": 14.08
-  },
-  {
-   "rule": "Control: on the drive's factory setting the same power cut leaves an SLF1 fault",
-   "passed": true,
-   "fault": "SLF1"
-  },
-  {
-   "rule": "The groundwater budget stops the pump even inside a paid slot",
-   "passed": true,
-   "budget_m3": 5.0,
-   "pumped_m3": 4.94
-  },
-  {
-   "rule": "A dry well stops the pump",
-   "passed": true,
-   "event": "drive_fault"
-  },
-  {
-   "rule": "A full 24-slot day plan is accepted, an older version is ignored, and a payment survives a re-plan",
-   "passed": true,
-   "plan_bytes": 3066
+   "firmware_m3": 14.09
   }
  ]
 }

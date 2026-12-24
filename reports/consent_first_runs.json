@@ -1,0 +1,162 @@
+{
+  "consent_blind.json": {
+    "set": "consent_blind.json",
+    "sha256": "941d1f8d67cdd2f9",
+    "sentences": 237,
+    "wrong_bookings": 0,
+    "must_not_book": 173,
+    "yes_understood": 29,
+    "real_yes": 64,
+    "by_language": {
+      "bho": {
+        "yes_understood": 3,
+        "real_yes": 12,
+        "wrong_bookings": 0
+      },
+      "en": {
+        "yes_understood": 6,
+        "real_yes": 14,
+        "wrong_bookings": 0
+      },
+      "hi": {
+        "yes_understood": 15,
+        "real_yes": 26,
+        "wrong_bookings": 0
+      },
+      "mai": {
+        "yes_understood": 5,
+        "real_yes": 12,
+        "wrong_bookings": 0
+      }
+    },
+    "asked_again": [
+      "हाँ सात से दस वाला बुक कर दो",
+      "हाँ एक सौ नौ रुपये ठीक है बुक कर दो",
+      "कोई दिक्कत नहीं बुक कर दीजिए",
+      "हाँ मुझे मंजूर है",
+      "हाँ पानी चाहिए बुक कर दीजिए",
+      "देर मत करो बुक कर दो",
+      "haa mera book kr dijie",
+      "haan theek hai 109 rupaya de denge book karo",
+      "haan subah 7 baje wala pakka karo",
+      "haan book kar do nahi to gehu sukh jayega",
+      "han han likh lo mera naam book kar do",
+      "हँ यौ क दिअ",
+      "ठीक अछि बुक कऽ दिअ",
+      "हँ हमरा मंजूर अछि",
+      "हँ पानि चाही बुक क दिअ",
+      "कोनो दिक्कत नै बुक क दिअ",
+      "thik achhi book kay diyau",
+      "han sat baje bala book ka diau",
+      "हँ हमरा मंजूर बा",
+      "हँ पानी चाहीं बुक क दीं",
+      "हाँ जी कर दऽ",
+      "कवनो दिक्कत नइखे बुक कर दीं",
+      "ha bhaiya book kar di",
+      "thik ba kar di book",
+      "han ho kar da",
+      "han saat baje wala thik ba book kar di",
+      "manjoor ba book kar di",
+      "no problem book it",
+      "yeah 7 to 10 is fine please book",
+      "i agree please book it",
+      "yes plese buk it",
+      "यस बुक इट",
+      "यस प्लीज गो अहेड",
+      "ओके बुक इट",
+      "यस कन्फर्म इट"
+    ],
+    "wrongly_booked": []
+  },
+  "consent_blind_2.json": {
+    "set": "consent_blind_2.json",
+    "sha256": "828368a0cb6a70c4",
+    "sentences": 200,
+    "wrong_bookings": 0,
+    "must_not_book": 130,
+    "yes_understood": 13,
+    "real_yes": 70,
+    "by_language": {
+      "bho": {
+        "yes_understood": 3,
+        "real_yes": 17,
+        "wrong_bookings": 0
+      },
+      "en": {
+        "yes_understood": 3,
+        "real_yes": 18,
+        "wrong_bookings": 0
+      },
+      "hi": {
+        "yes_understood": 4,
+        "real_yes": 18,
+        "wrong_bookings": 0
+      },
+      "mai": {
+        "yes_understood": 3,
+        "real_yes": 17,
+        "wrong_bookings": 0
+      }
+    },
+    "asked_again": [
+      "अरे हाँ भाई हाँ, कितनी बार पूछोगे, बुक करो",
+      "bilkul kariye, isi ka toh intezaar tha",
+      "जी बिल्कुल, यही समय मेरे लिए सही रहेगा, बुक कर दीजिए",
+      "ok done, aaj 1:30 se 3 wala slot confirm",
+      "इसमें पूछना क्या है, बुक कर दीजिए आज डेढ़ बजे का",
+      "जी यही वाला चाहिए, कर दीजिए",
+      "हाँ हाँ ले लेंगे पानी, डेढ़ बजे से तीन बजे तक, बहत्तर रुपया, सब ठीक है",
+      "अं... हाँ, चलिए कर दीजिए",
+      "haan dedh se teen theek hai likh lijiye",
+      "हाँ मैं रामबाबू महतो बोल रहा हूँ मेरे नाम से डेढ़ बजे वाला पक्का कर दीजिए",
+      "ठीक है बहत्तर रुपये दे देंगे आप बुकिंग कर दीजिए",
+      "ji haan dhanyavaad, main dedh baje khet par pahunch jaunga",
+      "चौबीस घन मीटर काफी है मेरे गेहूँ के लिए, हाँ बुक कर दो",
+      "kar do bhai kar do, fasal sookh rahi hai",
+      "hamra manjur achhi, 72 taka da deb",
+      "ठीक छै, डेढ़ सँ तीन बजे वला बुक कऽ दियौ",
+      "बड्ड नीक, हमरा इएह समय चाही, पक्का कऽ दिअ",
+      "कृपा कऽ ई वला पक्का कऽ दिअ, डेढ़ बजे सँ तीन बजे धरि",
+      "ok thik chhai, 1:30 baje hum pump lag pahunchi jaeb, book ka diyau",
+      "हँ यौ, खेत सुखा रहल अछि, जल्दी बुक कऽ दियौ",
+      "हँ हँ, एखने लिखि लिअ हमर नाम, शंभू झा",
+      "kariyau ne book, ehi me puchhbak ki chhai",
+      "चौबीस घन मीटर मे हमर काज भऽ जाएत, हँ बुक करू",
+      "thik chhai, ka diyau",
+      "ji han, aai dedh baje sa teen baje, hum khet par rahab",
+      "han didi, book ka dia, dhanyabad",
+      "अं... हँ, भऽ जेतै, बुक कऽ दिअ",
+      "बहत्तरि टका ठीके अछि, बुक कऽ देल जाउ",
+      "हँ भाई हँ, डेढ़ से तीन, चौबीस घन मीटर, बहत्तर रुपिया, पक्का",
+      "ok ba, book karin, dhanyawad",
+      "हां जी मंजूर बा, बहत्तर रुपिया दे देब",
+      "ji, 24 ghan meter le leb, 72 rupiya thik ba",
+      "haan bhaiya, hamra naam se book kar dihin, Ramesh Rai",
+      "haan ji, aaj duphariya dedh baje hum pahunch jaib, pakka kar di",
+      "thik ba, dedh se teen wala book kar di",
+      "e... haan, theek ba, kar dihin",
+      "kripa karke book kar di, paani ke bahut jarurat ba",
+      "हँ हँ, जल्दी बुक करीं, आलू सूखत बा",
+      "रउआ जवन कहनी ऊ सब ठीक बा, समय भी आ दाम भी, बुक कर दीं",
+      "बढ़िया बा, एही टाइम पर खेत पटा लेब, पक्का कर दीं",
+      "ठीक बा ए बहिनी, कर द बुक",
+      "अरे कर दीं ना, एमे सोचे के का बा",
+      "Correct, same timing, same rate, please confirm my booking.",
+      "Book it, book it, I am ready with the pipe.",
+      "Fine, confirm it in the name of Dinesh Kumar Singh.",
+      "Done, I will be at the pump by half past one.",
+      "yes yes I am telling yes only, book fast",
+      "Very good, I was needing water today only. Book it ji.",
+      "ya sure do it",
+      "why not, please book it, I will pay the seventy two",
+      "Okay, 72 rupees no problem, go ahead and book.",
+      "That will do, kindly book. Thank you.",
+      "yes please seventy two rupees half past one to three o clock confirm",
+      "ok ok book it na, crop is drying",
+      "yes madam twenty four cubic metre is enough for my wheat you please book",
+      "umm yes, okay, book it",
+      "yess plz book it"
+    ],
+    "wrongly_booked": []
+  }
+}

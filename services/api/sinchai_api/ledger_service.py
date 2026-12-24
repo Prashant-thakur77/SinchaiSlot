@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from datetime import datetime
 
-from sinchai_rasid.ledger import GENESIS, Receipt, make_water_receipt
+from sinchai_rasid.ledger import GENESIS, Receipt, make_load_receipt, make_water_receipt
 from sinchai_schemas import constants as C
 
 from . import db
@@ -71,12 +71,26 @@ def record_water_receipt(s, b: db.Booking, total_m3: float, total_kwh: float, st
     return row_to_dict(row)
 
 
+def record_load_receipt(s, pump_id: str, load: str, total_kwh: float, start: datetime, end: datetime) -> dict | None:
+    """Receipt for the mill, chaff cutter or battery charger: what the edge metered today and no receipt covers yet."""
+    day = start.date().isoformat()
+    before = sum(r.kwh for r in s.query(db.LedgerRow).filter(
+        db.LedgerRow.kind == load, db.LedgerRow.pump_id == pump_id, db.LedgerRow.start.like(f"{day}%")).all())
+    kwh = total_kwh - before
+    if kwh <= 0.005:
+        return None
+    n = s.query(db.LedgerRow).count() + 1
+    r = make_load_receipt(f"R{n:06d}", load, pump_id, start.isoformat(timespec="minutes"),
+                          end.isoformat(timespec="minutes"), kwh)
+    return row_to_dict(append(s, r))
+
+
 def row_to_dict(r: db.LedgerRow) -> dict:
     return {"seq": r.seq, "receipt_id": r.receipt_id, "kind": r.kind, "booking_id": r.booking_id,
             "pump_id": r.pump_id, "plot_id": r.plot_id, "farmer_ref": r.farmer_ref, "tenant": r.tenant,
             "start": r.start, "end": r.end, "kwh": r.kwh, "m3": r.m3, "amount_rs": r.amount_rs,
             "diesel_l_avoided": r.diesel_l_avoided, "co2_kg_avoided": r.co2_kg_avoided,
-            "method": r.payload.get("method"), "hash": r.hash, "prev_hash": r.prev_hash}
+            "quantity": r.payload.get("quantity"), "method": r.payload.get("method"), "hash": r.hash, "prev_hash": r.prev_hash}
 
 
 def receipts(s, limit: int | None = None) -> list[Receipt]:

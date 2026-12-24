@@ -81,6 +81,8 @@ class PlanInput:
     operator_slots: list[int] | None = None  # slots in Saur Mitra working hours
     fair_m3: dict[str, float] | None = None  # household -> fair volume today
     frozen: dict[int, str] | None = None  # slot -> "req:<id>" | "mill" | "chaff" | "idle"
+    changeover_rs: float = 0.0  # cost of each time a machine starts: contactor wear and the operator's minutes
+    water_early: float = 0.0  # cost per m3 for each slot it waits: morning sun is surer than the afternoon's
     time_limit_s: float = 10.0
     mip_rel_gap: float = 1e-3
 
@@ -208,6 +210,13 @@ def solve(inp: PlanInput, pump: PumpModel | None = None) -> Plan:
             h.addConstr(st >= x[i, t] - (prev if prev is not None else 0))
             obj = obj - START_PENALTY * st
 
+    if inp.changeover_rs:
+        for on in (m, c):
+            for t, v in on.items():
+                st = h.addVariable(lb=0, ub=1)
+                h.addConstr(st >= v - on.get(t - 1, 0))
+                obj = obj - inp.changeover_rs * st
+
     w: dict[tuple[int, int, str], object] = {}
     served: dict[tuple[int, str], object] = {}
     em: dict[tuple[int, str], object] = {}
@@ -219,6 +228,8 @@ def solve(inp: PlanInput, pump: PumpModel | None = None) -> Plan:
             wv = h.addVariable(lb=0, ub=float(qcap[n][t]))
             h.addConstr(wv <= float(qcap[n][t]) * xv)
             w[i, t, n] = wv
+            if inp.water_early:
+                obj = obj - s.prob * inp.water_early * t * wv
         for i, r in enumerate(R):
             terms = [w[i, t, n] for t in range(T) if (i, t, n) in w]
             if not terms:

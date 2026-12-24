@@ -323,9 +323,9 @@ def record_payment(ctx: ToolContext, inp: RecordPaymentIn) -> dict:
         b.unlock_counter = counter
         s.commit()
         code = unlock_code(settings().edge_secret.encode(), b.pump_id, b.id, b.m3_requested, counter)
-    if st.edge:
+    st.paid(inp.booking_id)
+    if st.edge and any(x.booking_id == inp.booking_id for x in st.edge.plan.slots):
         st.edge.enter_code(inp.booking_id, code)
-    st._push_edge_plan()
     return {"paid": True, "booking_id": inp.booking_id, "method": inp.method, "unlock_code": code,
             "sms": f"SinchaiSlot: booking {inp.booking_id} paid. Code {code}"}
 
@@ -418,13 +418,17 @@ def what_if(ctx: ToolContext, inp: WhatIfIn) -> dict:
     st = get_state()
     a = st.slot_index(datetime.fromisoformat(f"{st.day}T{inp.from_hhmm}"))
     b = st.slot_index(datetime.fromisoformat(f"{st.day}T{inp.to_hhmm}"))
+    with db.session() as x, st.lock:
+        base = st.build_input(x, freeze_from_now=st.slot_index() > 0, hold=False)  # weather may move people
     scen = []
-    for s in st.plan_input.scenarios:
+    for s in base.scenarios:
         pv = s.pv_kw.copy()
         pv[a:b] *= inp.cloud_factor
         scen.append(Scenario(s.name, s.prob, pv))
-    plan = solve(replace(st.plan_input, scenarios=scen))
-    diff = explain_diff(st.plan, plan, st.plan_input.scenarios, scen)
+    plan = solve(replace(base, scenarios=scen))
+    for t in range(min(max(st.slot_index(), 0), N_SLOTS)):
+        plan.slots[t] = st.plan.slots[t]
+    diff = explain_diff(st.plan, plan, base.scenarios, scen)
     return {"water_m3_p50_before": round(st.plan.total("water"), 1), "water_m3_p50_after": round(plan.total("water"), 1),
             "mill_kwh_before": round(st.plan.total("mill"), 2), "mill_kwh_after": round(plan.total("mill"), 2),
             "battery_kwh_after": round(plan.total("battery"), 2), "changes": [c.__dict__ for c in diff]}
@@ -512,8 +516,7 @@ def request_part(ctx: ToolContext, inp: PartIn) -> dict:
       confirm=True)
 def reset_fault(ctx: ToolContext, inp: Empty) -> dict:
     st = get_state()
-    st.edge.drive.reset_fault()
-    st.edge.tripped = None
+    st.edge.acknowledge(st.clock)
     t = st.edge.drive.read_telemetry()
     return {"state": t.state, "fault": t.fault}
 

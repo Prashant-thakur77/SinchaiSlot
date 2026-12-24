@@ -2,7 +2,8 @@
 
 Guards
   * never books more than the plot's FAO-56 crop-water cap (enforced in the tools)
-  * reads every booking or cancellation back and runs it only after a clear yes
+  * reads every booking, cancellation or debt back and runs it only after a clear yes (consent.py); a question,
+    a condition or half-heard words never count as one
   * a farmer can only act on their own account (tool layer forces farmer_id)
   * suspicious input (prompt-injection patterns) is never passed to the LLM; the rules path handles it
   * after two turns it cannot understand, it hands over to the Saur Mitra
@@ -11,9 +12,11 @@ Guards
 from __future__ import annotations
 
 from .. import db
+from ..state import get_state
 from ..tools import ToolContext
 from . import i18n, runtime
-from .nlu import parse
+from .consent import consent, end_hours, offer_numbers
+from .nlu import Parsed, parse
 
 FARMER_TOOLS = ["find_slots", "quote_price", "book_slot", "cancel_slot", "my_bookings", "get_balance", "pay_link",
                 "check_schemes", "report_issue", "explain_plan_change", "list_sellers", "budget_status",
@@ -33,13 +36,27 @@ def callback_message(f: db.Farmer, change: dict) -> str:
     lang = f.language if f.language in ("hi", "mai", "bho", "en") else "hi"
     old = fmt_range(change.get("old_slots") or [])
     new = fmt_range(change.get("new_slots") or [])
-    key = {"moved": "callback_moved", "dropped": "callback_dropped", "added": "callback_added"}[change["kind"]]
+    key = {"moved": "callback_moved", "dropped": "callback_dropped", "added": "callback_added",
+           "less": "callback_less"}[change["kind"]]
     short = change.get("old_m3", 0) - change.get("new_m3", 0)
     if key == "callback_moved" and short > 2:
         # Never tell a farmer they get the same water when they do not.
         key = "callback_moved_partial"
+    elif key == "callback_moved" and (short < -2 or change.get("cause") != "weather"):
+        key = "callback_more"
     return i18n.say(key, lang, name=f.display_name.split()[0], old=old, new=new,
-                    today=round(change.get("new_m3", 0)), rest=round(max(short, 0)))
+                    today=round(change.get("new_m3", 0)), rest=round(change.get("rest_m3", max(short, 0))))
+
+
+def why_message(c: dict, at: str, lang: str) -> str:
+    """The true reason a farmer's time changed: cloud, a time that became free, or a payment that did not come."""
+    kw = {"at": at, "old": fmt_range(c.get("old_slots") or []), "new": fmt_range(c.get("new_slots") or []),
+          "today": round(c.get("new_m3", 0)), "rest": round(c.get("rest_m3", 0))}
+    if c["kind"] == "released":
+        return i18n.say("why_unpaid", lang, **kw)
+    if c.get("cause") != "weather":
+        return i18n.say("why_free", lang, **kw)
+    return i18n.say("why_less" if c.get("old_m3", 0) - c.get("new_m3", 0) > 2 else "why", lang, **kw)
 
 
 def _offer_text(lang: str, r: dict, name: str) -> str:
@@ -47,6 +64,42 @@ def _offer_text(lang: str, r: dict, name: str) -> str:
     return i18n.say(key, lang, crop=i18n.crop_name(r["crop"], lang), m3=round(r["need_m3"]), start=r["window_start"],
                     end=r["window_end"], price=int(r["price_rs"]), today=round(r.get("expected_m3_p50", 0)),
                     rest=round(r.get("carry_over_m3", 0)), saving=int(r["diesel_equivalent_rs"] - r["price_rs"]))
+
+
+def _booking_offer(farmer_id: str, r: dict) -> runtime.Pending:
+    return runtime.Pending("book_slot", {"farmer_id": farmer_id, "plot_id": r["plot_id"], "m3": r["need_m3"],
+                                         "offer_token": r["offer_token"]}, r)
+
+
+def _still_offered(pend: runtime.Pending, run: runtime.Run, ctx: ToolContext, farmer_id: str) -> dict | None:
+    """None when what was read out can still be booked; otherwise the offer as it stands now."""
+    st = get_state()
+    o = st.offers.get(pend.args.get("offer_token") or "")
+    if o is None or o["version"] == st.plan_version:
+        return None
+    r = run.call("find_slots", {"farmer_id": farmer_id, "plot_id": pend.args.get("plot_id"), "m3": pend.args.get("m3")}, ctx)
+    if r.get("available") and pend.summary and (r["window_start"], r["window_end"]) == (
+            pend.summary.get("window_start"), pend.summary.get("window_end")):
+        pend.args["offer_token"] = r["offer_token"]
+        return None
+    return r
+
+
+def _ask_again(sess: runtime.Session, p: Parsed, lang: str) -> str | None:
+    """The reply to an unclear answer. None when the farmer asked for something else that has its own answer."""
+    pend = sess.pending
+    if p.m3 is not None or p.intent in ("price", "balance", "issue", "why", "schemes", "status", "pay", "diesel", "advice",
+                                        "quality", "harvest", "help", "cancel"):
+        return None
+    sess.misses += 1
+    if sess.misses >= 3:
+        sess.pending, sess.misses = None, 0
+        return i18n.say("escalate", lang)
+    if pend.tool != "book_slot" or not pend.summary:
+        return i18n.say("ask_again", lang)
+    o = pend.summary
+    text = i18n.say("ask_again_book", lang, start=o["window_start"], end=o["window_end"], price=int(o["price_rs"]))
+    return (i18n.say("today_only", lang) + " " if p.other_day else "") + text
 
 
 def fmt_range(slots: list[str]) -> str:
@@ -72,7 +125,11 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
     ctx = ToolContext(role="farmer", user_ref=farmer_id, channel=channel, language=lang)
     name = f.display_name.split()[0]
 
+    waiting: runtime.Pending | None = None
+
     def done(reply: str, status: str = "ok") -> dict:
+        if waiting is not None and sess.pending is waiting and status == "ok":
+            reply += " " + i18n.say("ask_again", lang)
         runtime.remember(farmer_id, "language", lang)
         runtime.remember(farmer_id, "last_channel", channel)
         out = run.finish(reply, status)
@@ -81,15 +138,33 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
         out["injection_flag"] = p.injection_flag
         return out
 
-    if sess.pending is not None and p.intent == "cancel" and "no" in p.all_intents:
-        p.intent = "no"  # "नहीं चाहिए" while an offer is pending is a decline, not a cancellation
-    if sess.pending is not None and sess.pending.tool == "book_slot" and p.intent == "book" and "no" not in p.all_intents:
-        p.intent = "yes"  # "ठीक है बुक करो" / "ok book it" in reply to a booking offer accepts that offer
     # ---- Confirmation turn: only a clear yes runs a pending action ----
-    if sess.pending is not None and p.intent in ("yes", "no"):
-        pend, sess.pending = sess.pending, None
-        if p.intent == "no":
+    said = "none"
+    if sess.pending is not None:
+        offer = sess.pending.summary
+        said = consent(p.text, sess.pending.tool, offer_numbers(offer), end_hours(offer))
+        if said == "no" and p.intent in ("issue", "price"):
+            said = "unclear"  # "water is not coming", "no, how much is it?"
+        elif said == "unclear" and p.intent == "cancel" and sess.pending.tool == "book_slot":
+            said = "no"  # "leave it, cancel" while an offer is open declines the offer
+        if said == "unclear" and not use_llm:
+            again = _ask_again(sess, p, lang)
+            if again is not None:
+                if sess.pending is None:
+                    run.call("report_issue", {"farmer_id": farmer_id, "kind": "other", "note": f"Saathi handover: {p.text}"}, ctx)
+                return done(again, "escalated" if sess.pending is None else "ok")
+    if said in ("yes", "no"):
+        pend, sess.pending, sess.misses = sess.pending, None, 0
+        if said == "no":
             return done(i18n.say("declined", lang))
+        if pend.tool == "book_slot":
+            fresh = _still_offered(pend, run, ctx, farmer_id)
+            if fresh is not None:  # the plan moved on since the offer was read out: read the new one out first
+                if not fresh.get("available"):
+                    return done(i18n.say("offer_changed", lang) + " " + i18n.say("no_sun", lang))
+                sess.pending = _booking_offer(farmer_id, fresh)
+                run.propose("book_slot", sess.pending.args)
+                return done(i18n.say("offer_changed", lang) + " " + _offer_text(lang, fresh, name))
         r = run.call(pend.tool, pend.args, ctx, confirmed=True)
         if "error" in r:
             return done(i18n.say("escalate", lang), "error")
@@ -108,8 +183,9 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
         if pend.tool == "book_seller":
             return done(f"{r['seller']} - {r['hours']} h, Rs {int(r['price_rs'])}")
         return done("OK")
-    if sess.pending is not None and p.intent not in ("yes", "no"):
-        sess.pending = None  # a new request replaces the unconfirmed one
+    waiting = sess.pending  # still open while a question is answered
+    if use_llm or p.intent in ("book", "when", "cancel", "harvest", "issue"):
+        sess.pending = waiting = None  # a new request replaces the unconfirmed one
 
     # ---- Optional LLM path (never for flagged input) ----
     if use_llm and not opening:
@@ -155,9 +231,10 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
             if r.get("reason") == "crop_need_met":
                 return done(prefix + i18n.say("need_met", lang, crop=i18n.crop_name(r["crop"], lang)))
             return done(prefix + i18n.say("no_sun", lang))
-        sess.pending = runtime.Pending("book_slot", {"farmer_id": farmer_id, "plot_id": r["plot_id"], "m3": r["need_m3"],
-                                                     "offer_token": r["offer_token"]}, r)
+        sess.pending = _booking_offer(farmer_id, r)
         run.propose("book_slot", sess.pending.args)
+        if p.other_day:
+            prefix += i18n.say("today_only", lang) + " "
         return done(prefix + _offer_text(lang, r, name))
     if intent == "price":
         r = run.call("quote_price", {"farmer_id": farmer_id, "m3": p.m3}, ctx)
@@ -209,9 +286,7 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
         c = r.get("change")
         if not c:
             return done(i18n.say("why_none", lang))
-        old = fmt_range(c["old_slots"])
-        new = fmt_range(c["new_slots"])
-        return done(i18n.say("why", lang, at=r["at"], old=old, new=new))
+        return done(why_message(c, r["at"], lang))
     if intent == "status":
         r = run.call("my_bookings", {"farmer_id": farmer_id}, ctx)
         if not r["bookings"]:
@@ -223,6 +298,12 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
         r = run.call("list_sellers", {}, ctx)
         lst = ", ".join(f"{x['name'].split(' (')[0]} Rs {int(x['rate_rs_per_h'])}/h" for x in r["sellers"] if x["available"])
         return done(i18n.say("diesel", lang, list=lst))
+    if intent == "quality":
+        r = run.call("water_quality", {}, ctx)
+        with db.session() as s:
+            plot = s.query(db.Plot).filter(db.Plot.farmer_id == farmer_id).order_by(db.Plot.need_m3.desc()).first()
+        return done(i18n.say("quality", lang, crop=i18n.crop_name(plot.crop if plot else "wheat", lang),
+                             verdict=i18n.QUALITY[r["restriction"]][lang], ec=r["ec_dsm"]))
     if intent == "no":
         return done(i18n.say("declined", lang))
     if intent == "help":

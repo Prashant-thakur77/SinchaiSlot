@@ -73,6 +73,27 @@ def make_water_receipt(receipt_id: str, booking_id: str, pump_id: str, plot_id: 
     )
 
 
+def load_quantity(kind: str, kwh: float) -> tuple[float, float]:
+    """(kg ground, hours of cutting or packs charged; Rs earned) for a machine's energy."""
+    if kind == "mill":
+        kg = kwh / C.get("mill_kwh_per_kg")
+        return kg, kg * C.get("mill_rs_per_kg")
+    if kind == "chaff":
+        h = kwh / C.get("chaff_cutter_kw")
+        return h, h * C.get("chaff_cutter_rs_per_hour")
+    if kind == "battery":
+        packs = kwh / C.get("battery_pack_kwh")
+        return packs, packs * C.get("battery_pack_rs_per_charge")
+    raise KeyError(kind)
+
+
+def make_load_receipt(receipt_id: str, kind: str, pump_id: str, start: str, end: str, kwh: float) -> Receipt:
+    qty, rs = load_quantity(kind, kwh)
+    return Receipt(receipt_id=receipt_id, kind=kind, booking_id=None, pump_id=pump_id, plot_id=None, farmer_ref=None,
+                   tenant=None, start=start, end=end, kwh=round(kwh, 4), m3=0.0, quantity=round(qty, 2),
+                   amount_rs=round(rs, 2), method="drive-energy" if kind != "battery" else "charger-energy")
+
+
 @dataclass
 class Ledger:
     path: Path | None = None
