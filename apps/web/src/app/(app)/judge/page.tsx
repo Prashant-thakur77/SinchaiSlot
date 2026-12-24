@@ -34,7 +34,7 @@ export default function JudgePage() {
       limit: "The planner adds little water; it decides who can rely on it. An owner who sells by the hour and buys a mill earns more than with us, so our first customers are groups and owners who sell nothing yet.",
     },
     {
-      name: "Feasible and affordable", claim: `The kit goes on a pump that already stands there: ${t("kit")}. Paid back in ${t("payback")}. Try ${sc?.districts.length ?? "several"} districts with their own sun, your prices and your doubts.`,
+      name: "Feasible and affordable", claim: `Nobody has to begin with the big kit. Step one is a box beside the controller that is on the wall already: ${t("first_kit")}. Step two is the Altivar Solar drive with a mill and a cutter: ${t("step_two")}. Payback: ${t("payback")}; ${n?.payback?.two_text ?? "…"}. Try ${sc?.districts.length ?? "several"} districts with their own sun, your prices and your doubts.`,
       go: [["/rollout", "Change the costs"], ["/drive#retrofit", "Use another maker's drive"], ["/drive#doctor", "Find a fault early"]],
       limit: `No supplier quote yet. Where farm power has arrived, electric water is cheaper than ours.${doc ? ` The fault finder (${pct(doc.found)} of slow faults found, against ${pct(doc.portal_found)} for a daily energy alert) is tested on simulated faults only.` : ""}`,
     },

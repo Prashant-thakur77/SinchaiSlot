@@ -22,6 +22,7 @@ export default function RolloutPage() {
   const { data: c } = useApi<Consts>("/api/constants");
   const [name, setName] = useState("Samastipur");
   const [today, setToday] = useState<Inputs["today"]>("own_land");
+  const [both, setBoth] = useState(false);
   const [kit, setKit] = useState<number | null>(null);
   const [buyMachines, setBuyMachines] = useState(true);
   const [buyPipe, setBuyPipe] = useState(false);
@@ -38,16 +39,16 @@ export default function RolloutPage() {
 
   const home = sc?.districts.find((d) => d.name === "Samastipur");
   const d = sc?.districts.find((x) => x.name === name);
-  const machines = CHECKS.every(([k]) => checks[k]);
+  const machines = both && CHECKS.every(([k]) => checks[k]);
   const v = (k: string) => c?.[k]?.value ?? 0;
   const i: Inputs = {
-    today, kit: kit ?? Math.round((p?.money.kit_rs ?? 0) / 1000) * 1000, support,
+    today, kit: kit ?? Math.round(((both ? p?.money.kit_rs : p?.bom?.first.total_rs) ?? 0) / 1000) * 1000, support,
     machinesRs: buyMachines && machines ? p?.bom?.machines_rs ?? 0 : 0, pipeRs: buyPipe ? p?.bom?.pipe_rs ?? 0 : 0, tariff: tariff ?? v("sinchaislot_tariff_rs_per_m3"),
     dieselPerHour: dieselPerHour ?? v("diesel_water_rs_per_hour"), demand, millKg, millRs, machines, hired,
   };
   const costs = {
     upkeep: v("om_fixed_rs_per_year"), perHour: v("om_rs_per_hour"), helper: v("machine_cost_share"), fee: v("platform_fee_rs_per_month"), hired: v("saur_mitra_revenue_share"),
-    co2: v("co2_kg_per_l_diesel"), litresPerHour: v("diesel_l_per_hour_5hp"), dieselFlow: v("diesel_pump_flow_m3h"),
+    co2: v("co2_kg_per_l_diesel"), litresPerHour: v("diesel_l_per_hour_5hp"), dieselFlow: v("diesel_pump_flow_m3h"), loanRate: v("loan_rate"), loanYears: v("loan_years"),
   };
   const r = p && home && d && c ? unitEconomics(p, home, d, i, costs) : null;
   const other = r && p && home && d ? unitEconomics(p, home, d, { ...i, pipeRs: buyPipe ? 0 : p.bom.pipe_rs ?? 0 }, costs) : null;
@@ -83,20 +84,30 @@ export default function RolloutPage() {
 
               <Tick on={power} set={setPower}>Many buyers here already have a farm power line</Tick>
 
-              <Slider label="Cost of the kit" value={i.kit} set={setKit} min={60000} max={250000} step={5000} show={fmt.rs(i.kit)} note={<>Our <a className="underline underline-offset-2" href="https://github.com/Prashant-thakur77/SinchaiSlot/blob/main/docs/schneider/design-pack.md" target="_blank" rel="noreferrer">parts list</a>, with tax. No supplier quote yet.</>} />
+              <fieldset>
+                <legend className="text-[14px]">Where do you begin?</legend>
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  <Choice on={!both} onClick={() => { setBoth(false); setKit(null); }}>Step one: our box</Choice>
+                  <Choice on={both} onClick={() => { setBoth(true); setKit(null); }}>Both steps at once</Choice>
+                </div>
+                <p className="mt-2 text-[14px] text-mist">
+                  {both ? "The Altivar Solar drive in place of the old controller, with a flour mill and a chaff cutter for the spare sun." : `The controller on the wall stays. Our box beside it books the water, counts it and stops a dry pump. No mill yet. Even before that, a water meter and a notebook for ${rs(p.bom.first.meter_rs)} keep the same rules.`}
+                </p>
+              </fieldset>
+              <Slider key={both ? "both" : "one"} label={both ? "Cost of the kit" : "Cost of step one"} value={i.kit} set={setKit} min={both ? 100000 : 30000} max={both ? 350000 : 120000} step={both ? 5000 : 1000} show={fmt.rs(i.kit)} note={<>Our <a className="underline underline-offset-2" href={`https://github.com/Prashant-thakur77/SinchaiSlot/blob/main/docs/schneider/${both ? "design-pack.md" : "first_kit.yaml"}`} target="_blank" rel="noreferrer">parts list</a>, with tax. No supplier quote yet.</>} />
               <fieldset>
                 <legend className="text-[14px]">What else has to be bought?</legend>
                 <div className="mt-1 flex flex-col">
-                  <Tick on={buyMachines && machines} set={setBuyMachines} disabled={!machines}>A flour mill and a chaff cutter, {fmt.rs(p.bom.machines_rs)}</Tick>
+                  {both && <Tick on={buyMachines && machines} set={setBuyMachines} disabled={!machines}>A flour mill and a chaff cutter, {fmt.rs(p.bom.machines_rs)}</Tick>}
                   <Tick on={buyPipe} set={setBuyPipe}>300 m of buried pipe, {fmt.rs(p.bom.pipe_rs)}</Tick>
                 </div>
               </fieldset>
               <Slider label="Paid by a grant or subsidy" value={support} set={setSupport} min={0} max={0.9} step={0.05} show={fmt.pct(support)} />
               <Slider label="Water price" value={i.tariff} set={setTariff} min={2} max={6} step={0.1} show={`₹${i.tariff.toFixed(2)} a m³`} note={`Hired diesel water: ₹${r.dieselRs.toFixed(2)} a m³ at ₹${i.dieselPerHour} an hour.`} />
-              <Slider label="Diesel pump for hire" value={i.dieselPerHour} set={setDiesel} min={80} max={240} step={10} show={`₹${i.dieselPerHour} an hour`} note={`₹${v("diesel_water_rs_per_hour")} in Chakhaji before 2018, ₹${v("diesel_water_rs_per_hour_2021")} in a survey of 2021.`} />
+              <Slider label="Diesel pump for hire" value={i.dieselPerHour} set={setDiesel} min={80} max={240} step={10} show={`₹${i.dieselPerHour} an hour`} note={`₹${v("diesel_water_rs_per_hour")} in Chakhaji in 2016 to 2018, ₹${v("diesel_water_rs_per_hour_2021")} across Bihar in 2021-22 (1,440 farmers asked).`} />
               <Slider label="Buyers, against the simulated village" value={demand} set={setDemand} min={0.2} max={1} step={0.05} show={fmt.pct(demand)} note="Slide it down: a new service fills slowly. The figures in Proof are for 100%." />
 
-              <fieldset>
+              {both && <fieldset>
                 <legend className="text-[14px]">Can spare sun be used here?</legend>
                 <p className="mt-0.5 text-[14px] text-mist">
                   In a GIZ survey only {v("uspc_owners_running_other_machines")} of {v("uspc_owners_surveyed")} owners of a multi-machine controller ran anything but the pump.{" "}
@@ -107,9 +118,9 @@ export default function RolloutPage() {
                     <Tick key={key} on={checks[key]} set={(on) => setChecks({ ...checks, [key]: on })}>{label}</Tick>
                   ))}
                 </div>
-              </fieldset>
-              <Slider label="Flour brought to the mill" value={millKg} set={setMillKg} min={0} max={85} step={5} show={`${millKg} kg a day`} disabled={!machines} />
-              <Slider label="Price of milling" value={millRs} set={setMillRs} min={1} max={3} step={0.1} show={`₹${millRs.toFixed(2)} a kg`} disabled={!machines} />
+              </fieldset>}
+              {both && <Slider label="Flour brought to the mill" value={millKg} set={setMillKg} min={0} max={85} step={5} show={`${millKg} kg a day`} disabled={!machines} />}
+              {both && <Slider label="Price of milling" value={millRs} set={setMillRs} min={1} max={3} step={0.1} show={`₹${millRs.toFixed(2)} a kg`} disabled={!machines} />}
               <fieldset>
                 <legend className="text-[14px]">Who runs the pump day to day?</legend>
                 <div className="mt-1.5 grid grid-cols-2 gap-2">
@@ -126,7 +137,7 @@ export default function RolloutPage() {
           <div className="flex min-w-0 flex-col gap-5">
             <Panel>
               <div aria-live="polite">
-                <p className="text-[15px] text-mist">{bought(buyMachines && machines, buyPipe)} paid back in</p>
+                <p className="text-[15px] text-mist">{both ? bought(buyMachines && machines, buyPipe) : buyPipe ? "Step one and the pipe are" : "Step one is"} paid back in</p>
                 <p className={`num mt-1 text-[44px] font-medium leading-none md:text-[64px] ${r.payback === null || r.payback > 7 ? "text-fault" : "text-leaf-ink"}`} data-testid="payback">{paybackText(r.payback)}</p>
                 <p className="mt-2 max-w-[62ch] text-[16px] leading-relaxed text-fog" data-testid="buyers">
                   {full ? <>Counted with {fmt.pct(demand)} of the buyers in our simulated village, because a new service fills slowly. With all of them, as in Proof: <b className="num font-semibold text-ink">{paybackText(full.payback)}</b>.</> : <>Counted with every buyer of our simulated village from the first day, as in Proof. A new service fills slowly: with 70% of them it is <b className="num font-semibold text-ink">{slow ? paybackText(slow.payback) : "…"}</b>.</>}
@@ -137,18 +148,19 @@ export default function RolloutPage() {
                     ? <>Today the pump earns its owner nothing in cash. With SinchaiSlot the owner keeps {rs(r.keeps)} a year, for {rs(r.cost)} spent.</>
                     : <>An owner who sells by the hour keeps about {rs(r.today)} a year. With SinchaiSlot it is {rs(r.keeps)}. {r.gain < 5000 ? "For this owner the gain is small; the farmers gain most." : ""}</>}
                 </p>
+                {costs.loanYears > 0 && <p className="mt-2 max-w-[62ch] text-[16px] leading-relaxed text-fog">Bought with a loan of {fmt.pct(costs.loanRate)} over {costs.loanYears} years, {r.afterLoan >= 0 ? <><b className="num font-semibold text-ink">{rs(r.afterLoan)}</b> a year is left while it is paid back.</> : <>the owner has to add <b className="num font-semibold text-fault">{rs(-r.afterLoan)}</b> a year until it is paid back.</>}</p>}
                 <p className="mt-2 max-w-[62ch] text-[16px] leading-relaxed text-fog">Farmers around the pump {r.farmersSave >= 0 ? <>save <b className="num font-semibold text-leaf-ink">{rs(r.farmersSave)}</b> a year against hired diesel water.</> : <>would pay {rs(-r.farmersSave)} more than for diesel. Lower the price.</>}</p>
-                {power && <Warn>Water from an electric pump sold for about ₹{v("electric_water_rs_per_hour_2021")} an hour in Samastipur in 2021. SinchaiSlot is not cheaper than that. Choose a village without a farm line, or use the pump for the machines and for the hours when power is off.</Warn>}
-                {!machines && <Warn>Without a machine that can be connected, plan on water only.</Warn>}
+                {power && <Warn>Water from an electric pump sold for ₹{v("electric_rent_rs_per_hour_low_2021")} to ₹{v("electric_rent_rs_per_hour_high_2021")} an hour in the same survey. SinchaiSlot is not cheaper than that. Choose a village without a farm line, or use the pump for the machines and for the hours when power is off.</Warn>}
+                {both && !machines && <Warn>Without a machine that can be connected, plan on water only.</Warn>}
                 {hired && <Warn>A hired Saur Mitra earns {rs(r.operator)} of this a year, {fmt.pct(v("saur_mitra_revenue_share"))} of all sales.</Warn>}
               </div>
             </Panel>
 
             <Panel title="Where the money comes from and goes" right={<SourceTag kind="model" />}>
-              <Flow total={r.sales} parts={[["Water", r.water, "var(--water)"], ["Flour mill", r.mill, "var(--sun)"], ["Chaff cutter", r.chaff, "var(--chaff)"]]} head={`${rs(r.sales)} comes in`} />
+              <Flow total={r.sales} parts={([["Water", r.water, "var(--water)"], ["Flour mill", r.mill, "var(--sun)"], ["Chaff cutter", r.chaff, "var(--chaff)"]] as [string, number, string][]).filter((x) => both || x[0] === "Water")} head={`${rs(r.sales)} comes in`} />
               <dl className="mt-5 grid gap-x-6 gap-y-2 text-[15px] sm:grid-cols-2">
                 <Row k="Upkeep of the pump and pipes" v={fmt.rs(r.upkeep)} />
-                {hired ? <Row k="Hired Saur Mitra" v={fmt.rs(r.operator)} /> : <Row k="Helper, stones and blades" v={fmt.rs(r.helper)} />}
+                {hired ? <Row k="Hired Saur Mitra" v={fmt.rs(r.operator)} /> : both && <Row k="Helper, stones and blades" v={fmt.rs(r.helper)} />}
                 <Row k="Our fee" v={fmt.rs(r.fee)} />
                 <Row k="The owner keeps" v={rs(r.keeps)} strong />
               </dl>

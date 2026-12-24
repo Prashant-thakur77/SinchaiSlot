@@ -5,7 +5,7 @@ import { scaleLinear } from "d3-scale";
 import { line } from "d3-shape";
 import type { ReactNode } from "react";
 import { FirmwarePanel } from "@/components/DesignPack";
-import { CompareTable, RealPumps, SameMachines, Served, WhatIf } from "@/components/Evidence";
+import { CompareTable, RealPumps, SameMachines, Served, Sizes, Steps, WhatIf } from "@/components/Evidence";
 import { FirstPump } from "@/components/FirstPump";
 import { Shell } from "@/components/Shell";
 import { ErrorNote, Panel, SourceTag } from "@/components/ui";
@@ -85,6 +85,18 @@ export default function LabPage() {
             </div>
           </section>
 
+          <section aria-labelledby="p-size">
+            <Head id="p-size" kicker="Fields finished in time, by the land in reach">A small group does not need us. A big one does</Head>
+            <Sizes rows={p.by_size} />
+            <p className="mt-4 max-w-[75ch] text-[16px] leading-relaxed text-fog">{cap(n.size.text)}. The smallest row is a group as small as the women&apos;s groups in Muzaffarpur today: a plain queue serves it as well, and water alone does not pay for its upkeep.</p>
+          </section>
+
+          <section aria-labelledby="p-cost">
+            <Head id="p-cost" kicker="What it costs to begin">Start with a notebook, then our box, then the Altivar Solar drive</Head>
+            <Steps rows={p.money.payback} />
+            <p className="mt-4 max-w-[75ch] text-[14px] text-mist">Where the pipe is laid, with every buyer from the first day and no loan. No supplier quote yet. <Link href="/rollout" className="underline underline-offset-4">Put in your own numbers</Link>.</p>
+          </section>
+
           <section aria-labelledby="p-if">
             <Head id="p-if" kicker="If we are wrong about one thing">What the owner keeps then</Head>
             <WhatIf p={p} />
@@ -99,8 +111,14 @@ export default function LabPage() {
           <section aria-labelledby="p-limits" id="limits" className="scroll-mt-24">
             <Head id="p-limits" kicker="From the same results">What it does not do</Head>
             <ul className="flex max-w-[80ch] list-disc flex-col gap-3 pl-5 text-[16px] leading-relaxed text-fog marker:text-terra">
-              {canon.limits.map((t) => <li key={t}>{oneName(t)}</li>)}
+              {canon.limits.slice(0, 6).map((t) => <li key={t}>{oneName(t)}</li>)}
             </ul>
+            <details className="mt-4 max-w-[80ch]">
+              <summary className="inline-flex min-h-11 cursor-pointer items-center text-[16px] font-medium underline underline-offset-4">{canon.limits.length - 6} more things we found out against ourselves</summary>
+              <ul className="mt-3 flex list-disc flex-col gap-3 pl-5 text-[16px] leading-relaxed text-fog marker:text-terra">
+                {canon.limits.slice(6).map((t) => <li key={t}>{oneName(t)}</li>)}
+              </ul>
+            </details>
           </section>
 
           <section aria-labelledby="p-more" className="grid min-w-0 gap-4">

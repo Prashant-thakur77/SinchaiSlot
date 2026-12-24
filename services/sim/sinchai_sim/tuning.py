@@ -1,7 +1,8 @@
 """How the planner's two rules were chosen: on 2022 and 2023, with forecasts from a model that had not seen the year.
 
-The rule kept is the one with the most fields finished in time among those that give the farmer a yes or a no. Without one a few more
-are finished, and four times as many end half watered. The comparison everybody sees (sinchai_sim.proof) uses 2024 and
+Water in the order of the promises finishes the most fields. The share is 80%: with 80, 90 and 100% the finished fields differ by less than
+half a point, and we take the most careful of the three. Without a yes or no one field in a hundred more
+is finished, and twice as many end half watered. The comparison everybody sees (sinchai_sim.proof) uses 2024 and
 2025, which are not looked at here.
 
     python -m sinchai_sim.tuning      # writes reports/tuning.json, about ten minutes

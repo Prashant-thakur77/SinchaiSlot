@@ -156,22 +156,36 @@ def paired(rows: list[dict], a: str, b: str, key: str, relative: bool = True) ->
 # ---------------------------------------------------------------------------
 
 def bill_of_materials() -> dict:
-    bom = yaml.safe_load((data.ROOT / "docs" / "schneider" / "bom.yaml").read_text())
-    total = lambda kind: sum(p["qty"] * p["rs"] for p in bom["parts"] if p["kind"] in kind)  # noqa: E731
-    net, tax = total(("listed", "allowance")), 1 + bom["gst"]
+    """What an owner buys. `first`: step one, beside the controller that is on the wall already; `stays_rs` of it is used again in the
+    full kit, so step two costs that much less."""
+    folder = data.ROOT / "docs" / "schneider"
+    bom, start = (yaml.safe_load((folder / f"{name}.yaml").read_text()) for name in ("bom", "first_kit"))
+    total = lambda b, *kind: sum(p["qty"] * p["rs"] for p in b["parts"] if p["kind"] in kind)  # noqa: E731
+    net, tax = total(bom, "listed", "allowance"), 1 + bom["gst"]
     beside = {x["item"]: round(x["rs"] * (tax if x["gst"] else 1)) for x in bom["beside_the_kit"]}
     kit, machines = round(net * tax), beside["mill"] + beside["cutter"]
-    return {"parts": bom["parts"], "gst": bom["gst"], "listed_rs": round(total(("listed",))),
-            "allowance_rs": round(total(("allowance",))), "total_rs": kit, "beside_the_kit": bom["beside_the_kit"],
-            "machines_rs": machines, "pipe_rs": beside["pipe"], "everything_rs": kit + machines + beside["pipe"]}
+    first, stays = round(total(start, "listed", "allowance") * tax), round(sum(p["qty"] * p["rs"] for p in start["parts"] if p["stays"]) * tax)
+    return {"parts": bom["parts"], "gst": bom["gst"], "listed_rs": round(total(bom, "listed")),
+            "allowance_rs": round(total(bom, "allowance")), "total_rs": kit, "beside_the_kit": bom["beside_the_kit"],
+            "machines_rs": machines, "pipe_rs": beside["pipe"], "everything_rs": kit + machines + beside["pipe"],
+            "first": {"parts": start["parts"], "total_rs": first, "stays_rs": stays, "listed_rs": round(total(start, "listed")),
+                      "allowance_rs": round(total(start, "allowance")),
+                      "meter_rs": round(next(p["rs"] for p in start["parts"] if p["ref"] == "EMF DN80") * tax)},
+            "step_two_rs": kit - stays + machines}
 
 
-def cash_at(r: dict, tariff: float | None = None, mill_rs: float | None = None, machines: bool = True, hired: bool = False) -> float:
-    """The owner's cash in one simulated year at other prices."""
+def loan_a_year(rs: float) -> float:
+    """What a loan for this sum takes from the owner each year."""
+    rate, years = C.get("loan_rate"), C.get("loan_years")
+    return rs * rate / (1 - (1 + rate) ** -years)
+
+
+def cash_at(r: dict, tariff: float | None = None, mill_rs: float | None = None, machines: bool = True, hired: bool = False, way: str = "D") -> float:
+    """The owner's cash in one simulated year at other prices. `way`: only ours pays our fee."""
     cfg = E.Config()
     water = r["buyers_solar_m3"] * (tariff if tariff is not None else cfg.tariff_d)
     mach = r["mill_kg"] * (mill_rs if mill_rs is not None else cfg.mill_rs_per_kg) + r["revenue_chaff_rs"] if machines else 0.0
-    return M.owner_cash("D", water, mach, r["pump_h"], hired)
+    return M.owner_cash(way, water, mach, r["pump_h"], hired)
 
 
 def money(rows: list[dict], bom: dict, small: list[dict]) -> dict:
@@ -197,22 +211,33 @@ def money(rows: list[dict], bom: dict, small: list[dict]) -> dict:
     water_only = med(lambda r: cash_at(r, machines=False))
     now = next(t["owner_cash_rs"] for t in tariffs if t["tariff"] == tariff)
     save = med(lambda r: r["farmers_save_rs"])
-    row = lambda key, what, rs, cash: {"key": key, "what": what, "rs": rs, "cash_rs": round(cash), "years": round(rs / cash, 1)}  # noqa: E731
+    row = lambda key, what, rs, cash: {"key": key, "what": what, "rs": rs, "cash_rs": round(cash),  # noqa: E731
+                                       "years": round(rs / cash, 1) if cash > 0 else None,
+                                       "after_loan_rs": round(cash - loan_a_year(rs))}
     hired = med(lambda r: cash_at(r, hired=True))
+    first, laid = bom["first"]["total_rs"], kit + bom["machines_rs"]
     group = f"{SMALL_PUMP['summer_ha']:g} ha and {SMALL_PUMP['summer_buyers']} farmers"
-    buy = [row("laid", "The kit, a mill and a cutter, where the pipe is already laid", kit + bom["machines_rs"], now),
-           row("piped", "The same, and 300 m of buried pipe", all_of_it, now),
-           row("hired_laid", "The first line, for a group that pays an operator a quarter of the sales", kit + bom["machines_rs"], hired),
-           row("hired", "The same group, with the pipe", all_of_it, hired),
-           row("together", "The same group with the pipe, counting also what its farmers save on water", all_of_it, hired + save),
-           row("water_only", "The kit and the pipe, water only", kit + bom["pipe_rs"], water_only)]
+    of_small = lambda **how: float(np.median([cash_at(r, **how) for r in small]))  # noqa: E731
+    buy = [row("first", "Step one where the pipe is laid, water only", first, water_only),
+           row("first_hired", "The same, for a group that pays an operator a quarter of the sales", first,
+               med(lambda r: cash_at(r, machines=False, hired=True))),
+           row("first_piped", "Step one and 300 m of buried pipe", first + bom["pipe_rs"], water_only)]
     if small:
-        buy.append(row("small", f"The kit, a mill and a cutter for a small group, {group}, pipe laid", kit + bom["machines_rs"],
-                       float(np.median([cash_at(r) for r in small]))))
+        buy.append(row("first_small", f"Step one for a small group, {group}, pipe laid", first, of_small(machines=False)))
+    if any(r["key"] == "N" for r in rows):
+        buy.insert(0, row("notebook", "Before any kit: a water meter, a phone and a notebook, pipe laid", bom["first"]["meter_rs"],
+                          med(lambda r: cash_at(r, machines=False, way="N"), "N")))
+    buy += [row("laid", "Both steps at once: full kit, mill and cutter, pipe laid", laid, now),
+            row("piped", "The same, and 300 m of buried pipe", all_of_it, now),
+            row("hired", "The same with the pipe, for a group that pays an operator", all_of_it, hired),
+            row("together", "The same group, counting also what its farmers save on water", all_of_it, hired + save),
+            row("step_two", "Step two alone: what it costs and brings on top of step one", bom["step_two_rs"], now - water_only)]
+    if small:
+        buy.append(row("small", f"Both steps for a small group, {group}, pipe laid", laid, of_small()))
     return {"kit_rs": kit, "payback": buy, "extra_over_hourly_rs": round(now - hourly), "hourly_with_pipe_years": round(bom["pipe_rs"] / hourly, 1),
             "queue_cash_rs": round(med(lambda r: r["owner_cash_rs"], "C+loads")) if any(r["key"] == "C+loads" for r in rows) else None, "tariffs": tariffs, "tariff_that_equals_hourly_selling": round(float(same[0]), 2) if same else None,
             "hourly_seller_cash_rs": round(hourly), "diesel": diesel, "mill_price": mill,
-            "no_machine_owner_cash_rs": round(water_only)}
+            "no_machine_owner_cash_rs": round(water_only), "loan": {"rate": C.get("loan_rate"), "years": C.get("loan_years")}}
 
 
 # ---------------------------------------------------------------------------
@@ -221,7 +246,7 @@ def money(rows: list[dict], bom: dict, small: list[dict]) -> dict:
 
 SWEEPS: dict[str, tuple[list[str], list[tuple[str, dict]]]] = {
     "grain": (["D"], [(f"{v} kg a day at the mill", {"cfg": {"mill_kg_per_day": v}}) for v in (15, 85)]),
-    "packs": (["D"], [("6 battery packs a day", {"cfg": {"packs_per_day": 6}})]),
+    "packs": (["D"], [("6 battery packs a day, charger and packs not counted", {"cfg": {"packs_per_day": 6}})]),
     "days_out_of_service": (["B", "D"], [(f"works {a:.0%} of days", {"cfg": {"availability": a}}) for a in (0.9, 0.8)]),
     "buyers_lost_to_the_grid": (["B", "D"], [(f"{x:.0%} of buyers gone", {"lost": x}) for x in (0.25, 0.5, 0.75)]),
     "more_demand": (["B", "C+loads", "N", "D"], [("half of all waterings asked for at our pump", {"share": 0.5}),
@@ -267,18 +292,19 @@ def sweep_table(tasks: list[dict], rows: list[dict]) -> dict:
 
 
 GROUPS = {"grain": "Grain", "packs": "Battery charging", "days_out_of_service": "Breakdowns", "buyers_lost_to_the_grid": "Farm power arrives",
-          "wait": "More patience", "more_demand": "More demand", "small_pump": "Smaller group", "small_pump_no_limit": "Smaller group", "stressed_block": "Groundwater under stress",
+          "wait": "More patience", "more_demand": "More demand", "stressed_block": "Groundwater under stress",
           "moving": "Moving the pipe", "worse_forecast": "Worse forecast"}
 
 
 def what_if(tasks: list[dict], rows: list[dict], policies: dict, cash: dict) -> list[dict]:
     """One assumption changed at a time. The change is measured village by village and applied to the published figures,
     so this table and the headline always start from the same place. Rupees and sun are applied as a difference; finished
-    fields as the change in what is left unfinished, so that no row can pass 100%."""
+    fields as the change in what is left unfinished, so that no row can pass 100%. The small group is another place and not
+    another assumption: it stands in `by_size`."""
     head = {k: policies["D"][k]["p50"] for k in ("owner_cash_rs", "full_service_share", "solar_share_used")}
     ours = [(t, r) for t, r in zip(tasks, rows, strict=True) if t["policy"] == "D"]
     base = {t["seed"]: r for t, r in ours if t["sweep"] == "base"}
-    points = dict.fromkeys((t["sweep"], t["point"]) for t, _ in ours if t["sweep"] != "base")
+    points = dict.fromkeys((t["sweep"], t["point"]) for t, _ in ours if t["sweep"] != "base" and not t["sweep"].startswith("small_pump"))
     out = []
     for sweep, point in points:
         got = [(r, base[t["seed"]]) for t, r in ours if (t["sweep"], t["point"]) == (sweep, point)]
@@ -323,9 +349,11 @@ def by_size(rows: list[dict], small: list[dict]) -> list[dict]:
 
     def line(name: str, got: list[dict]) -> dict:
         mid = lambda k, m: round(float(np.median([r[m] for r in got if r["key"] == k])), 4)  # noqa: E731
-        return {"pump": name, "ha": round(mid("D", "area_ha"), 1), "families": round(mid("D", "buyer_households")),
+        return {"pump": name, "ha": round(mid("D", "area_ha"), 1), "families": SMALL_PUMP["summer_buyers"] if got is small else round(mid("D", "buyer_households")),
                 "asked_m3": round(mid("D", "buyers_need_m3")), "finished": {k: mid(k, "full_service_share") for k in ways},
-                "half_watered": {k: mid(k, "half_watered_share") for k in ways}, "years_each": sum(1 for r in got if r["key"] == "D")}
+                "half_watered": {k: mid(k, "half_watered_share") for k in ways}, "years_each": sum(1 for r in got if r["key"] == "D"),
+                "step_one_cash_rs": round(float(np.median([cash_at(r, machines=False) for r in got if r["key"] == "D"]))),
+                "both_steps_cash_rs": round(mid("D", "owner_cash_rs"))}
 
     n = len(field.pumps())
     out = [line("small group", small)] if small else []

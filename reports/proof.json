@@ -1,6 +1,6 @@
 {
   "generated_by": "make proof (services/sim/sinchai_sim/proof.py)",
-  "generated_at": "2026-12-25T03:19:27+05:30",
+  "generated_at": "2026-12-25T03:43:40+05:30",
   "runtime_s": 691.7,
   "labels": {
     "weather": "REAL: NASA POWER hourly, Samastipur, 2016-2025",
@@ -102,6 +102,8 @@
       "revenue_rs_mean": 96663,
       "revenue_rs_field_mean": 96617,
       "own_field_hours_mean": 195,
+      "hours_per_kattha": 1.52,
+      "hours_per_kattha_field": 1.3,
       "buyers_mean": 102,
       "buyers_field_mean_winter": 113
     },
@@ -5509,53 +5511,92 @@
     "kit_rs": 216078,
     "payback": [
       {
+        "key": "notebook",
+        "what": "Before any kit: a water meter, a phone and a notebook, pipe laid",
+        "rs": 19470,
+        "cash_rs": 43736,
+        "years": 0.4,
+        "after_loan_rs": 39737
+      },
+      {
+        "key": "first",
+        "what": "Step one where the pipe is laid, water only",
+        "rs": 53402,
+        "cash_rs": 37320,
+        "years": 1.4,
+        "after_loan_rs": 26351
+      },
+      {
+        "key": "first_hired",
+        "what": "The same, for a group that pays an operator a quarter of the sales",
+        "rs": 53402,
+        "cash_rs": 17621,
+        "years": 3.0,
+        "after_loan_rs": 6652
+      },
+      {
+        "key": "first_piped",
+        "what": "Step one and 300 m of buried pipe",
+        "rs": 173402,
+        "cash_rs": 37320,
+        "years": 4.6,
+        "after_loan_rs": 1703
+      },
+      {
+        "key": "first_small",
+        "what": "Step one for a small group, 3 ha and 17 farmers, pipe laid",
+        "rs": 53402,
+        "cash_rs": -9434,
+        "years": null,
+        "after_loan_rs": -20403
+      },
+      {
         "key": "laid",
-        "what": "The kit, a mill and a cutter, where the pipe is already laid",
+        "what": "Both steps at once: full kit, mill and cutter, pipe laid",
         "rs": 298678,
         "cash_rs": 61508,
-        "years": 4.9
+        "years": 4.9,
+        "after_loan_rs": 158
       },
       {
         "key": "piped",
         "what": "The same, and 300 m of buried pipe",
         "rs": 418678,
         "cash_rs": 61508,
-        "years": 6.8
-      },
-      {
-        "key": "hired_laid",
-        "what": "The first line, for a group that pays an operator a quarter of the sales",
-        "rs": 298678,
-        "cash_rs": 41656,
-        "years": 7.2
+        "years": 6.8,
+        "after_loan_rs": -24491
       },
       {
         "key": "hired",
-        "what": "The same group, with the pipe",
+        "what": "The same with the pipe, for a group that pays an operator",
         "rs": 418678,
         "cash_rs": 41656,
-        "years": 10.1
+        "years": 10.1,
+        "after_loan_rs": -44343
       },
       {
         "key": "together",
-        "what": "The same group with the pipe, counting also what its farmers save on water",
+        "what": "The same group, counting also what its farmers save on water",
         "rs": 418678,
         "cash_rs": 81231,
-        "years": 5.2
+        "years": 5.2,
+        "after_loan_rs": -4768
       },
       {
-        "key": "water_only",
-        "what": "The kit and the pipe, water only",
-        "rs": 336078,
-        "cash_rs": 37320,
-        "years": 9.0
+        "key": "step_two",
+        "what": "Step two alone: what it costs and brings on top of step one",
+        "rs": 262549,
+        "cash_rs": 24188,
+        "years": 10.9,
+        "after_loan_rs": -29741
       },
       {
         "key": "small",
-        "what": "The kit, a mill and a cutter for a small group, 3 ha and 17 farmers, pipe laid",
+        "what": "Both steps for a small group, 3 ha and 17 farmers, pipe laid",
         "rs": 298678,
         "cash_rs": 24683,
-        "years": 12.1
+        "years": 12.1,
+        "after_loan_rs": -36667
       }
     ],
     "extra_over_hourly_rs": 2411,
@@ -5661,7 +5702,11 @@
         "owner_cash_rs": 66139
       }
     ],
-    "no_machine_owner_cash_rs": 37320
+    "no_machine_owner_cash_rs": 37320,
+    "loan": {
+      "rate": 0.1,
+      "years": 7
+    }
   },
   "bom": {
     "parts": [
@@ -6001,7 +6046,192 @@
     ],
     "machines_rs": 82600,
     "pipe_rs": 120000,
-    "everything_rs": 418678
+    "everything_rs": 418678,
+    "first": {
+      "parts": [
+        {
+          "part": "Edge controller ESP32-S3 with 4G and isolated RS-485",
+          "ref": "gateway board",
+          "make": "other",
+          "qty": 1,
+          "rs": 4500,
+          "kind": "listed",
+          "stays": true,
+          "seen": "seller's page",
+          "source": "https://www.indiamart.com/proddetail/vajravolt-ai-iot-gateway-board-4g-lte-gps-based-on-esp32-s3-quectel-ec200u-rs485-ethernet-2855338467555.html",
+          "why": "Runs our firmware: the paid plan, the stop rules, the receipts"
+        },
+        {
+          "part": "Water meter DN80 electromagnetic",
+          "ref": "EMF DN80",
+          "make": "other",
+          "qty": 1,
+          "rs": 16500,
+          "kind": "listed",
+          "stays": true,
+          "seen": "seller's page",
+          "source": "https://www.indiamart.com/proddetail/electromagnetic-flowmeter-2849911943097.html",
+          "why": "Farmers pay by the cubic metre, so water is measured and not guessed"
+        },
+        {
+          "part": "DC energy meter 1000 V with Modbus",
+          "ref": "RISH DC2111 MOD",
+          "make": "other",
+          "qty": 1,
+          "rs": 4688,
+          "kind": "allowance",
+          "stays": false,
+          "source": "",
+          "why": "In the cable from the panels: shows whether the pump really runs, and a dry well. Its maker publishes the registers (DMAN-00IM-1669 p. 8, power at 4X 0x1004) and it takes 24 V (DMAN-00IM-1668 p. 25). No price found; a meter of the same class, Elmeasure EDC2150, is on sale for this much"
+        },
+        {
+          "part": "Shunt 75 mV on a base",
+          "ref": "",
+          "make": "other",
+          "qty": 1,
+          "rs": 250,
+          "kind": "listed",
+          "stays": false,
+          "seen": "seller's page",
+          "source": "https://m.indiamart.com/impcat/dc-shunts.html",
+          "why": "The energy meter measures the current over it"
+        },
+        {
+          "part": "24 V supply from the panels (150 to 1500 V DC) with 4 A fuse",
+          "ref": "DDRH-60-24",
+          "make": "other",
+          "qty": 1,
+          "rs": 8000,
+          "kind": "allowance",
+          "stays": true,
+          "source": "",
+          "why": "Controller, relay and both meters. There is no mains at the pump"
+        },
+        {
+          "part": "Relay 24 V DC with socket",
+          "ref": "RXG16BD + RGZE05E",
+          "make": "Schneider Electric",
+          "qty": 1,
+          "rs": 572,
+          "kind": "listed",
+          "stays": true,
+          "seen": "price list",
+          "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+          "why": "Its contact sits in the remote-stop input of the controller on the wall. Open means stop, so a dead board stops the pump"
+        },
+        {
+          "part": "Emergency stop",
+          "ref": "XB5AS542N",
+          "make": "Schneider Electric",
+          "qty": 1,
+          "rs": 476,
+          "kind": "listed",
+          "stays": true,
+          "seen": "price list",
+          "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+          "why": "On the box, in series with the relay's contact: stops the pump without any software"
+        },
+        {
+          "part": "Relay driver with 8 outputs",
+          "ref": "ULN2803APG",
+          "make": "other",
+          "qty": 1,
+          "rs": 43.7,
+          "kind": "listed",
+          "stays": true,
+          "seen": "shop price",
+          "source": "https://www.dnatechindia.com/uln2803apg-8-darlington-transistor-arrays-ic-dip-18-package-buy-in-india.html",
+          "why": "The controller's pins give 3.3 V, the relay coil needs 24 V"
+        },
+        {
+          "part": "Keypad with 16 keys",
+          "ref": "4x4 membrane",
+          "make": "other",
+          "qty": 1,
+          "rs": 55,
+          "kind": "listed",
+          "stays": true,
+          "seen": "seller's page",
+          "source": "https://m.indiamart.com/proddetail/4x4-membrane-switch-matrix-keypad-22559965512.html",
+          "why": "A farmer types the 9-digit code when there is no network"
+        },
+        {
+          "part": "Port chip for the keypad",
+          "ref": "PCF8574T module",
+          "make": "other",
+          "qty": 1,
+          "rs": 121,
+          "kind": "listed",
+          "stays": true,
+          "seen": "shop price",
+          "source": "https://www.dnatechindia.com/modules/pcf8574t-i2c-io-extension-board-module-buy-in-india.html",
+          "why": "The controller has too few free pins for sixteen keys"
+        },
+        {
+          "part": "Clock chip with battery",
+          "ref": "DS3231 module",
+          "make": "other",
+          "qty": 1,
+          "rs": 350,
+          "kind": "listed",
+          "stays": true,
+          "seen": "seller's page",
+          "source": "https://m.indiamart.com/proddetail/ds3231-rtc-module-precise-real-time-clock-22328039191.html",
+          "why": "The controller knows the time at sunrise without a network"
+        },
+        {
+          "part": "Weatherproof box 344 x 289 x 117 mm",
+          "ref": "polycarbonate IP65",
+          "make": "other",
+          "qty": 1,
+          "rs": 2400,
+          "kind": "listed",
+          "stays": false,
+          "seen": "seller's page",
+          "source": "https://m.indiamart.com/corporatecontrolsystems/electronic-enclosures.html",
+          "why": "Beside the controller on the wall. Nothing in it gets warm, so it needs no fan"
+        },
+        {
+          "part": "Two fuses for 1000 V DC in holders",
+          "ref": "",
+          "make": "other",
+          "qty": 1,
+          "rs": 800,
+          "kind": "allowance",
+          "stays": false,
+          "source": "",
+          "why": "For the voltage input of the energy meter"
+        },
+        {
+          "part": "Cable glands and earthing",
+          "ref": "",
+          "make": "other",
+          "qty": 1,
+          "rs": 2500,
+          "kind": "allowance",
+          "stays": false,
+          "source": "",
+          "why": ""
+        },
+        {
+          "part": "Fitting and commissioning",
+          "ref": "",
+          "make": "other",
+          "qty": 1,
+          "rs": 4000,
+          "kind": "allowance",
+          "stays": false,
+          "source": "",
+          "why": "Two people, one day"
+        }
+      ],
+      "total_rs": 53402,
+      "stays_rs": 36129,
+      "listed_rs": 25268,
+      "allowance_rs": 19988,
+      "meter_rs": 19470
+    },
+    "step_two_rs": 262549
   },
   "by_year": {
     "2024": {
@@ -6064,7 +6294,7 @@
     {
       "pump": "small group",
       "ha": 3.0,
-      "families": 16,
+      "families": 17,
       "asked_m3": 3823,
       "finished": {
         "B": 0.9818,
@@ -6078,7 +6308,9 @@
         "N": 0.0,
         "D": 0.0
       },
-      "years_each": 7
+      "years_each": 7,
+      "step_one_cash_rs": -9434,
+      "both_steps_cash_rs": 24684
     },
     {
       "pump": "Pump 7",
@@ -6097,7 +6329,9 @@
         "N": 0.0065,
         "D": 0.0062
       },
-      "years_each": 4
+      "years_each": 4,
+      "step_one_cash_rs": 27429,
+      "both_steps_cash_rs": 53616
     },
     {
       "pump": "Pump 2",
@@ -6116,7 +6350,9 @@
         "N": 0.0102,
         "D": 0.0082
       },
-      "years_each": 4
+      "years_each": 4,
+      "step_one_cash_rs": 31345,
+      "both_steps_cash_rs": 56640
     },
     {
       "pump": "Pump 1",
@@ -6135,7 +6371,9 @@
         "N": 0.0121,
         "D": 0.0088
       },
-      "years_each": 4
+      "years_each": 4,
+      "step_one_cash_rs": 36526,
+      "both_steps_cash_rs": 60320
     },
     {
       "pump": "Pump 6",
@@ -6154,7 +6392,9 @@
         "N": 0.0143,
         "D": 0.01
       },
-      "years_each": 4
+      "years_each": 4,
+      "step_one_cash_rs": 38445,
+      "both_steps_cash_rs": 61944
     },
     {
       "pump": "Pump 4",
@@ -6173,7 +6413,9 @@
         "N": 0.0129,
         "D": 0.0128
       },
-      "years_each": 4
+      "years_each": 4,
+      "step_one_cash_rs": 36681,
+      "both_steps_cash_rs": 61508
     },
     {
       "pump": "Pump 5",
@@ -6192,7 +6434,9 @@
         "N": 0.0281,
         "D": 0.0315
       },
-      "years_each": 4
+      "years_each": 4,
+      "step_one_cash_rs": 42083,
+      "both_steps_cash_rs": 65386
     },
     {
       "pump": "Pump 3",
@@ -6211,7 +6455,9 @@
         "N": 0.0867,
         "D": 0.075
       },
-      "years_each": 4
+      "years_each": 4,
+      "step_one_cash_rs": 56324,
+      "both_steps_cash_rs": 74775
     }
   ],
   "every_watering_mm": {
@@ -6325,7 +6571,7 @@
     ],
     "packs": [
       {
-        "point": "6 battery packs a day",
+        "point": "6 battery packs a day, charger and packs not counted",
         "policy": "D",
         "solar_share_used": 0.8296,
         "solar_m3": 22249.6,
@@ -10598,7 +10844,7 @@
     },
     {
       "group": "Battery charging",
-      "point": "6 battery packs a day",
+      "point": "6 battery packs a day, charger and packs not counted",
       "owner_cash_rs": 84265,
       "full_service_share": 0.921,
       "solar_share_used": 0.836
@@ -10665,27 +10911,6 @@
       "owner_cash_rs": 65432,
       "full_service_share": 0.968,
       "solar_share_used": 0.612
-    },
-    {
-      "group": "Smaller group",
-      "point": "3 ha and 17 farmers",
-      "owner_cash_rs": 27603,
-      "full_service_share": 0.988,
-      "solar_share_used": 0.412
-    },
-    {
-      "group": "Smaller group",
-      "point": "3 ha and 17 farmers on a 3 HP pump",
-      "owner_cash_rs": -4302,
-      "full_service_share": 0.916,
-      "solar_share_used": 0.335
-    },
-    {
-      "group": "Smaller group",
-      "point": "3 ha and 17 farmers, without the limit on groundwater",
-      "owner_cash_rs": 28490,
-      "full_service_share": 1.0,
-      "solar_share_used": 0.412
     },
     {
       "group": "Moving the pipe",
@@ -10757,15 +10982,17 @@
   ],
   "limits": [
     "It has not run in a village. The farmers, the drive and the phone line in the demo are simulated.",
-    "Cheap farm power is the biggest risk. If half of the buyers get their own connection the owner keeps about \u20b945,000 a year. We would start where there is no farm line yet.",
+    "Cheap farm power is the biggest risk. The state counts 7.76 lakh farm connections at \u20b90.55 a unit, and 1,408 of 1,555 planned farm lines are built (its own page, without a date). If half of the buyers get their own connection the owner keeps about \u20b945,000 a year. We would start only where no farm line is in reach.",
+    "A small group needs no planner. With 3 ha and 17 families a plain queue finishes 100% of fields and we 96%, and water alone does not cover the upkeep. Our rules finish more fields from about 13 ha on.",
+    "The mill does not pay for the big kit by itself. Step two brings about \u20b924,000 a year more for \u20b92,63,000: 11 years, or 7 where 85 kg of grain come a day and not 40. And few owners run a second machine from a solar pump: 1 of 51 in a survey of 2023.",
     "The biggest fields lose. Of the biggest quarter 17% get no solar water, against 7% in a queue, because a big field seldom fits between the others in three days. Of the smallest quarter 99% are finished, against 91%.",
-    "Peak weeks stay short: 6% of requests get no solar water and go to a diesel pump (11% when water is sold by the hour).",
-    "Few owners run a second machine from a solar pump: 1 of 51 in a survey of 2023. Ours is a side income only if grain and fodder really come to the pump.",
-    "We ask for the money before the water, or after the harvest for a small fee. Most sellers in the field paper take about 30% at the watering and the rest later. If our rule sends every fourth buyer away, the owner keeps about \u20b954,000.",
-    "An owner who only wants money should sell by the hour and add the mill: that brings about \u20b981,000 a year, ours \u20b962,000. The difference stays with the farmers, who pay less, and 92% of fields are finished instead of 82%.",
-    "An owner with the same mill, a price per m\u00b3 and a plain queue keeps about \u20b96,000 a year more than with us; \u20b96,000 of that is our fee.",
+    "Saying no costs something. 6% of requests get no solar water, in the busiest weeks; without the yes or no it would be 4%. In return 1% are left half watered and not 4%, and whoever hears a no can hire a pump the same day.",
+    "Pumps compete. In the village of the field paper seven solar pumps sell water and most buyers changed the seller from one year to the next. Our simulation gives every pump its own buyers and sends whoever we refuse to a diesel pump.",
+    "We ask for the money before the water, or after the harvest for a small fee. Most sellers in the field paper take about 30% at the watering and the rest later, and one who insists on it at once was among those who lost most buyers. If our rule sends every fourth buyer away, the owner keeps about \u20b954,000.",
+    "At noon our water is not cheaper. An hour in full sun costs \u20b9120 with us and \u20b9100 from a seller by the hour; under cloud ours costs less, and over the year 17% less. Whoever can choose will buy the noon hours there.",
+    "An owner who only wants money should sell by the hour and add the mill: that brings about \u20b981,000 a year, a price per m\u00b3 and a plain queue \u20b967,000, ours \u20b962,000, after a fee of \u20b96,000. The rest of the difference to the hourly seller stays with the farmers, who pay less, and 92% of fields are finished instead of 82%.",
     "We let an hourly seller stop when the sun gives less than 40% of the full flow. One who sells at any flow finishes 5 points more fields, and our lead over them is smaller by that much.",
     "The solar forecast is worth little over planning on yesterday's sun: it finishes no more fields and the mill grinds 7% more flour. Even a perfect forecast would finish no more either.",
-    "The rules do the work, not the optimiser. Kept in a notebook, with last week's water in place of a forecast, they finish 93% of fields too. The software keeps them for a hundred families by phone, counts the water and gives the mill the sun that is left. Saying yes or no finishes no extra field either: it leaves 1% half watered instead of 4%, and whoever hears a no can hire a pump the same day."
+    "The rules do the work, not the optimiser. Kept in a notebook, with last week's water in place of a forecast, they finish 93% of fields too. The software keeps them for a hundred families by phone, counts the water and gives the mill the sun that is left."
   ]
 }

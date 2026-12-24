@@ -28,54 +28,73 @@ comparison below it grinds on 5 days of 10.
   and sell water to their neighbours, run 1,000 to 1,500 hours ([India Forum](https://www.theindiaforum.in/public-policy/solar-pumps-are-key-bihars-rural-electrification-strategy)).
 - Those owners mostly sell by the hour. The farmer pays the same under cloud, for less water: ₹4.83/m³ over the year (₹100 an hour). Nobody says beforehand
   whether the field will be finished.
+- Where a neighbour has farm power, water is cheaper than ours: ₹63 to ₹76 an hour in the same survey. The state is building farm lines fast ([its own count](https://betastate.bihar.gov.in/empowerlives)), so we go only where none is in reach.
 
 ## What changes
 | In one year, one 5 HP pump | Owner's own land only | Sold by the hour | **SinchaiSlot** |
 |---|---|---|---|
-| Hours the pump runs in a year<br><sub>water only</sub> | 250 | 1,030 | **1,260** |
-| Sun put to work<br><sub>of what the panels can give in a year</sub> | 8% | 37% | **58%** |
+| Hours the pump runs in a year<br><sub>water only</sub> | 210 | 1,110 | **1,300** |
+| Sun put to work<br><sub>of what the panels can give in a year</sub> | 7% | 39% | **59%** |
 | What a farmer pays<br><sub>per m³; hired diesel pump ₹6.00 where the solar pump is not shared</sub> | ₹6.00 | ₹4.83 | **₹4.00** |
-| Farmers' fields finished in time<br><sub>at least 95% of the water the field needed, from the sun</sub> | 0% | 65% | **82%** |
-| Diesel not burned<br><sub>litres per hectare a year, only on fields that buy water</sub> | 0 L | 55 L | **59 L** |
-| Farmers save<br><sub>per hectare a year, against hired diesel water</sub> | ₹0 | ₹1,200 | **₹2,400** |
-| The owner keeps<br><sub>cash a year after upkeep, helper and our fee; water on their own land not counted</sub> | ₹0 | ₹50,000 | **₹56,000** |
+| Farmers' fields finished in time<br><sub>at least 95% of the water the field needed, from the sun</sub> | 0% | 82% | **92%** |
+| Diesel not burned<br><sub>litres per hectare a year, only on fields that buy water</sub> | 0 L | 57 L | **60 L** |
+| Farmers save<br><sub>per hectare a year, against hired diesel water</sub> | ₹0 | ₹1,300 | **₹2,400** |
+| The owner keeps<br><sub>cash a year after upkeep, helper and our fee; water on their own land not counted</sub> | ₹0 | ₹59,000 | **₹62,000** |
 
 The middle of 28 simulated years for each way of running the pump. The villages are built from the logs of seven
-real pumps in Samastipur, and run on the real weather of 2024 and 2025. Diesel not burned: about 900 L a year per pump,
-606 to 1,211 L for diesel pumps of 30 down to 15 m³/h, which is about 2.4 tonnes of CO₂ a year per pump. We count only fields that buy water: 64 L a year more than a pump that already sells by the hour (0.2 t of CO₂); a pump that waters only its owner's land saves its neighbours nothing.
+real pumps in Samastipur, and run on the real weather of 2024 and 2025. Diesel not burned: about 1,000 L a year per pump,
+660 to 1,319 L for diesel pumps of 30 down to 15 m³/h, which is about 2.6 tonnes of CO₂ a year per pump. We count only fields that buy water. Over today's sellers the gain is small: 42 L a year more than a pump that already sells by the hour (0.1 t of CO₂); a pump that waters only its owner's land saves its neighbours nothing.
 
 **Is it the planning, or only the mill?** We gave the other sellers the same mill and cutter:
 
 | Same pump, same mill, same cutter | Sold by the hour | Sold per m³, whoever asks first | **SinchaiSlot** |
 |---|---|---|---|
-| Farmers' fields finished in time<br><sub>at least 95% of the water the field needed, from the sun</sub> | 65% | 76% | **82%** |
-| Fields left half watered<br><sub>these farmers still have to hire a diesel pump</sub> | 10% | 9% | **2%** |
+| Farmers' fields finished in time<br><sub>at least 95% of the water the field needed, from the sun</sub> | 82% | 87% | **92%** |
+| Fields left half watered<br><sub>these farmers still have to hire a diesel pump</sub> | 7% | 5% | **1%** |
+| Requests that get no solar water<br><sub>they were told no, or the sun was not enough</sub> | 11% | 7% | **6%** |
 | What a farmer pays<br><sub>per m³ of solar water</sub> | ₹4.83 | ₹4.00 | **₹4.00** |
-| A farming family saves<br><sub>a year, against hired diesel water</sub> | ₹190 | ₹360 | **₹350** |
-| The owner keeps, running the pump<br><sub>cash a year after upkeep and a helper; with us also after our fee</sub> | ₹73,000 | ₹63,000 | **₹56,000** |
-| A group keeps, with an operator paid a quarter of the sales<br><sub>the same upkeep, and our fee with us</sub> | ₹53,000 | ₹44,000 | **₹38,000** |
+| A farming family saves<br><sub>a year, against hired diesel water</sub> | ₹210 | ₹380 | **₹370** |
+| Diesel not burned<br><sub>litres a year per pump</sub> | 940 L | 1,020 L | **990 L** |
+| The owner keeps, running the pump<br><sub>cash a year after upkeep and a helper; with us also after our fee</sub> | ₹81,000 | ₹67,000 | **₹62,000** |
+| A group keeps, with an operator paid a quarter of the sales<br><sub>the same upkeep, and our fee with us</sub> | ₹59,000 | ₹47,000 | **₹42,000** |
 
 The helper, the operator and the upkeep cost the same in all three columns. An hourly seller with a mill earns the most; a plain queue also leaves the
-owner more than we do, and most of that is our fee. What the fee buys is for the farmers: about ₹350 a year for a family that buys water, 102 families to a pump, against
-about ₹190 when the water is sold by the hour, and a yes they can rely on.
+owner more than we do, and most of that is our fee. What the fee buys is for the farmers: about ₹370 a year for a family that buys water, 103 families to a pump, against
+about ₹210 when the water is sold by the hour, and an answer they can rely on. More water can be worth much more than that: farmers who could now grow a winter and a summer crop with water from those seven pumps earned about ₹13,840 a year more ([field paper](https://prod-qt-images.s3.amazonaws.com/indiawaterportal/import/sites/default/files/iwp2/catalysing_competitive_solar_irrigation_service_markets_rahul_banerjee_and_dheeraj_kumar_gupta_iwmi_akrsp.pdf), p. 9). We do not count it, and the second crop also draws more water.
 
 **What makes the difference is three rules.** Finish the field that has started. Then water the one that dries out first. Say no at once when the sun is short.
-The result: 82% of fields finished in time, against 76% with the same machines and a plain queue, more in 28 of 28 village-years; and 2% of fields left half watered, against 9% with the same machines and a plain queue.
-The rules are simple enough for a notebook: 82% of fields finished when the same rules are kept on paper, with last week's water in place of a forecast. The yes or no by itself finishes no extra field: without the yes or no the same planner finishes 83% of fields and leaves 8% half watered, against 82% and 2% with it. It is there
+The result: 92% of fields finished in time, against 87% with the same machines and a plain queue, more in 27 of 28 village-years; and 1% of fields left half watered, against 5% with the same machines and a plain queue.
+The rules are simple enough for a notebook: 93% of fields finished when the same rules are kept on paper, with last week's water in place of a forecast. The yes or no by itself finishes no extra field, and it has a price: without the yes or no the same planner finishes 92% of fields, leaves 4% half watered and 4% without solar water; with it 92%, 1% and 6%. It is there
 because whoever hears no in the morning can hire a pump the same day, and whoever hears yes can count on it.
 
-**What the software is for** is to keep the rules for a hundred families at once: it answers the missed call, knows what the crop needs, tells each a time (92% of fields get their water within an hour of the time told that morning; 4% do not get it that day), calls again when a cloud comes, counts the
-water and gives the mill what is left. If the server and the forecast are gone, the operator can go on from the list on the board.
+**What the software is for** is to keep the rules for a hundred families at once: it answers the missed call, knows what the crop needs, tells each a time (94% of fields get their water within an hour of the time told that morning; 3% do not get it that day), calls again when a cloud comes, counts the
+water and gives the mill what is left. In a year that is 340 requests and 210 times that the day has to be planned again. If the server and the forecast are gone, the operator can go on from the list on the board.
 
-**So this is who we would start with:** a pump that belongs to a group and is run by one person who earns from every cubic metre. The one group-owned pump in the field paper ran 72 hours a year with an employee and 646 the year after, when one farmer took it on contract.
-Then owners whose pump waters only their own land today. Not the seller who already sells by the hour: an owner who already sells by the hour gains about ₹6,000 a year from all of this, too little to pay for it.
+**It depends on the size.** Fields finished in time, for the seven real pumps and for a group as small as the women's groups in Muzaffarpur have today:
+
+| Land within reach, families that buy | By the hour | Plain queue | **SinchaiSlot** | Kept a year with step one | With both steps |
+|---|---|---|---|---|---|
+| 3 ha, 17 | 98% | 100% | **96%** | −₹9,000 | ₹25,000 |
+| 11.3 ha, 104 | 92% | 97% | **97%** | ₹27,000 | ₹54,000 |
+| 13.2 ha, 100 | 84% | 90% | **94%** | ₹31,000 | ₹57,000 |
+| 14.4 ha, 94 | 82% | 89% | **93%** | ₹37,000 | ₹60,000 |
+| 16.6 ha, 120 | 83% | 88% | **92%** | ₹38,000 | ₹62,000 |
+| 17 ha, 118 | 84% | 89% | **95%** | ₹37,000 | ₹62,000 |
+| 22.5 ha, 106 | 75% | 81% | **87%** | ₹42,000 | ₹65,000 |
+| 30.7 ha, 84 | 55% | 60% | **69%** | ₹56,000 | ₹75,000 |
+
+A small group is served as well by a plain queue, and water alone does not pay for its upkeep. Our rules finish more fields than a plain queue from about 13 ha within reach of the pump. On a pump of 3 HP the same 17 farmers get 90% of their fields finished, 95% with a plain queue, and the owner loses about ₹7,000 a year, with the mill and the cutter: too small to share.
+The minutes in which the pipe is carried cost everybody about the same: 20 minutes lost between two fields take us from 90% to 87%, a plain queue from 86% to 84% and the hourly seller from 80% to 77% (seven villages, one year).
+
+**So this is who we would start with:** a 5 HP pump with about 13 ha or more and 80 families in reach, no farm power line nearby, that belongs to a group and is run by one person who earns from every cubic metre. The one group-owned pump in the field paper ran 72 hours a year with an employee and 646 the year after, when one farmer took it on contract.
+Then owners whose pump waters only their own land today. Not the seller who already sells by the hour: an owner who already sells by the hour gains about ₹2,500 a year from all of this, too little to pay for it.
 
 ## How a day works
 1. **Missed call.** The farmer rings and hangs up; it costs nothing. Saathi calls back in Hindi, Maithili, Bhojpuri or English, works out the
    water the crop needs (FAO-56) and offers a time and a price for the field, in kattha.
 2. **A promise that can be kept, or a clear no.** A field gets a yes only if the sun can finish it before the crop needs the water, inside the
    groundwater cap. Everyone else hears no at once, with the price of the nearest diesel pump, and gets a call when a place becomes free.
-   98% of the fields it promised were finished in time.
+   99% of the fields it promised were finished in time.
 3. **The drive runs, the water is counted.** The Altivar Solar drive starts the pump and a meter on the pipe counts the cubic metres. The
    drive's speed gives the same figure a second time, and stands in when the meter is silent. When a cloud comes the day is planned again, and every farmer whose time moves gets a call.
 4. **Spare sun works.** The same drive switches to the flour mill, or to the chaff cutter when the sun is too weak for the mill, one motor at a time.
@@ -86,24 +105,24 @@ Then owners whose pump waters only their own land today. Not the seller who alre
 ## Can you trust the numbers?
 **We tested the simulation on real pumps first.** Seven sellers in one Samastipur village logged their hours in 2017-18.
 We gave the simulation their land, their buyers and that year's sun and rain. One number was fitted, to the total only: the fields of these buyers need about
-three times the water that the pumps sold, so 31% of the waterings are asked for here, and the rest are skipped or bought elsewhere.
+three times the water that the pumps sold, so 33% of the waterings are asked for here, and the rest are skipped or bought elsewhere.
 
 | Pump | Hours sold, seller's log | Hours sold, simulated | Difference |
 |---|---|---|---|
-| 1 | 791 | 914 | +16% |
-| 2 | 887 | 921 | +4% |
-| 3 | 1,418 | 1,145 | -19% |
-| 4 | 1,083 | 938 | -13% |
-| 5 | 1,124 | 1,074 | -4% |
-| 6 | 814 | 976 | +20% |
-| 7 | 646 | 803 | +24% |
+| 1 | 791 | 907 | +15% |
+| 2 | 887 | 904 | +2% |
+| 3 | 1,418 | 1,257 | -11% |
+| 4 | 1,083 | 899 | -17% |
+| 5 | 1,124 | 1,047 | -7% |
+| 6 | 814 | 990 | +22% |
+| 7 | 646 | 761 | +18% |
 
-Correlation 0.90, average error 14%. But the plain rule "so many hours for a hectare" does as well for the year's hours: average error 9%, correlation 0.91. So this
+Correlation 0.88, average error 13%. A second figure was not used for the fit: a buyer needed 1.3 hours of water a kattha over a crop's life in the village; the simulation says 1.5. But the plain rule "so many hours for a hectare" does as well for the year's hours: average error 9%, correlation 0.91. So this
 table shows that the simulation is not far off, and no more. The real test is the first season, and [what it should show](docs/pilot.md) is written down already.
 
-**A good year and a poor one.** Finished in time: 74% in 2024 and 86% in 2025, against 60% and 70% by the hour. From 62% in the poorest tenth of village-years to 90% in the best.
+**A good year and a poor one.** Finished in time: 91% in 2024 and 94% in 2025, against 80% and 83% by the hour. From 71% in the poorest tenth of village-years to 97% in the best.
 
-**The app runs the rule we tested.** The yes or no on the phone, the water for each field, the cloud rule and the price come from the code of the comparison. Each of
+**The app runs the rule we tested.** The yes or no on the phone, the water for each field, the cloud rule and the price come from the code of the comparison, and a test fails when they differ. Each of
 the three pumps in the app has 18 hectares, like the real ones, and 50 households, about half as many.
 
 **We compared with what people do today,** not with nothing: the owner's land only, and water sold by the hour.
@@ -115,35 +134,37 @@ the model; the changes are in [the decision notes](docs/decisions). On 2024 and 
 On 206 days of 2026, none of them used for the fit, the sun gave at least our dim-day figure on 88%. The middle figure was off by
 20 m³ a day; guessing "the same as yesterday" was off by 27 m³. The home page shows today and the last 30 days, misses included (`make sky`).
 
-**We changed the assumptions.** What the owner keeps when one of them is wrong. If farmers can wait longer, our lead over a plain queue is 6 points if they wait 3 days, 4 points at 5 days, 4 points at 7 days.
+**We changed the assumptions.** What the owner keeps when one of them is wrong. If farmers can wait longer, our lead over a plain queue is 5 points if they wait 3 days, 4 points at 5 days, 3 points at 7 days.
 
 | If this is different | Fields finished | Sun used | The owner keeps |
 |---|---|---|---|
-| **As published** | **82%** | **58%** | **₹56,000** |
-| Smaller group: 3 ha and 17 farmers | 97% | 41% | ₹24,000 |
-| No machines: water only | same | less | ₹32,000 |
-| Farm power arrives: 75% of buyers gone | 96% | 45% | ₹32,000 |
-| Water price: ₹3.00 per m³ | same | same | ₹38,000 |
-| Farm power arrives: 50% of buyers gone | 90% | 50% | ₹41,000 |
-| Groundwater under stress: critical block, where we do not start | 68% | 50% | ₹45,000 |
-| Breakdowns: works 80% of days | 75% | 49% | ₹46,000 |
-| Water price: ₹3.50 per m³ | same | same | ₹47,000 |
-| Grain: 15 kg a day at the mill | 82% | 52% | ₹48,000 |
-| Mill price: ₹1.00 a kg | same | same | ₹49,000 |
-| Breakdowns: works 90% of days | 78% | 53% | ₹50,000 |
-| Farm power arrives: 25% of buyers gone | 87% | 55% | ₹51,000 |
-| Worse forecast: forecast error 0.6 | 81% | 56% | ₹55,000 |
-| Groundwater under stress: semi-critical block, no more than last year | 81% | 57% | ₹55,000 |
-| Worse forecast: forecast error 0.2 | 82% | 58% | ₹56,000 |
-| More patience: farmers can wait 5 days | 85% | 59% | ₹59,000 |
-| More patience: farmers can wait 7 days | 87% | 60% | ₹61,000 |
-| Mill price: ₹2.70 a kg | same | same | ₹61,000 |
-| Grain: 85 kg a day at the mill | 82% | 67% | ₹69,000 |
-| More demand: every watering asked for at our pump | 58% | 68% | ₹76,000 |
-| Battery charging: 6 battery packs a day | 82% | 81% | ₹78,000 |
+| **As published** | **92%** | **59%** | **₹62,000** |
+| Farm power arrives: 75% of buyers gone | 100% | 44% | ₹33,000 |
+| No machines: water only | same | less | ₹37,000 |
+| Water price: ₹3.00 per m³ | same | same | ₹42,000 |
+| Farm power arrives: 50% of buyers gone | 98% | 50% | ₹45,000 |
+| Breakdowns: works 80% of days | 83% | 49% | ₹47,000 |
+| Groundwater under stress: critical block, where we do not start | 76% | 51% | ₹51,000 |
+| Water price: ₹3.50 per m³ | same | same | ₹52,000 |
+| Grain: 15 kg a day at the mill | 92% | 53% | ₹53,000 |
+| Farm power arrives: 25% of buyers gone | 95% | 55% | ₹54,000 |
+| Mill price: ₹1.00 a kg | same | same | ₹55,000 |
+| Breakdowns: works 90% of days | 88% | 55% | ₹56,000 |
+| Moving the pipe: 20 minutes to carry the pipe to the next field | 91% | 57% | ₹58,000 |
+| Moving the pipe: 10 minutes to carry the pipe to the next field | 91% | 58% | ₹60,000 |
+| Groundwater under stress: semi-critical block, no more than last year | 90% | 58% | ₹60,000 |
+| Worse forecast: forecast error 0.6 | 92% | 58% | ₹61,000 |
+| Worse forecast: forecast error 0.2 | 92% | 59% | ₹61,000 |
+| More patience: farmers can wait 5 days | 95% | 60% | ₹64,000 |
+| More patience: farmers can wait 7 days | 97% | 61% | ₹65,000 |
+| Mill price: ₹2.70 a kg | same | same | ₹66,000 |
+| More demand: half of all waterings asked for at our pump | 83% | 65% | ₹73,000 |
+| Grain: 85 kg a day at the mill | 92% | 68% | ₹74,000 |
+| More demand: every watering asked for at our pump | 63% | 70% | ₹83,000 |
+| Battery charging: 6 battery packs a day, charger and packs not counted | 92% | 84% | ₹84,000 |
 
-**We tested the yes.** 0 of 303 sentences that were not a yes led to a booking, in four languages, on first contact with the sentences. It understood 92 of 134 real yeses at once and asked the others again. 37 of 64 questions in the farmers' own words got the right answer the first time the phone met them, 2 got the answer to another question and 0 led to a booking. The others were asked again. We have widened the rules since, and a question it does not know now goes to the operator. On 204 full test conversations it got 99.5% right with
-0 wrong bookings, after fixes from a first run that is kept in `reports/evals.json`.
+**We tested the yes.** 0 of 303 sentences that were not a yes led to a booking, in four languages, on first contact with the sentences. Of 134 real yeses it understood 42 on first contact and asked the others again; 92 since we widened the rules on those same sentences. 37 of 64 questions in the farmers' own words got the right answer the first time the phone met them, 2 got the answer to another question and 0 led to a booking. On the set before it was 26 of 64; both sets have since been used to widen the rules. A question it does not know now goes to the operator. On 204 full test conversations, typed, it got 99.5% right with
+0 wrong bookings, after fixes from a first run that is kept in `reports/evals.json`. With 14% of the words misheard on purpose 84% went right, with 25% misheard 78%, and none led to a wrong booking. No real speech service has been tried on these voices.
 
 **We ran the controller.** The real ESP32 firmware runs in an emulator against the simulated drive (`make firmware-evidence`):
 - With the link down the paid slot still runs, and its receipt is sent on reconnect with the time the water ran.
@@ -186,57 +207,77 @@ On 206 days of 2026, none of them used for the fit, the sun gave at least our di
 
 ## What it does not do
 - It has not run in a village. The farmers, the drive and the phone line in the demo are simulated.
-- Cheap farm power is the biggest risk. If half of the buyers get their own connection the owner keeps about ₹41,000 a year. We would start where there is no farm line yet.
-- The biggest fields lose. Of the biggest quarter 30% get no solar water, against 16% in a queue, because a big field seldom fits between the others in three days. Of the smallest quarter 93% are finished, against 79%.
-- Peak weeks stay short: 17% of requests get no solar water and go to a diesel pump (22% when water is sold by the hour).
-- Few owners run a second machine from a solar pump: 1 of 51 in a survey of 2023. Ours is a side income only if grain and fodder really come to the pump.
-- We ask for the money before the water, or after the harvest for a small fee. Most sellers in the field paper take about 30% at the watering and the rest later. If our rule sends every fourth buyer away, the owner keeps about ₹51,000.
-- An owner who only wants money should sell by the hour and add the mill: that brings about ₹73,000 a year, ours ₹56,000. The difference stays with the farmers, who pay less, and 82% of fields are finished instead of 65%.
-- An owner with the same mill, a price per m³ and a plain queue keeps about ₹6,500 a year more than with us; ₹6,000 of that is our fee.
+- Cheap farm power is the biggest risk. The state counts 7.76 lakh farm connections at ₹0.55 a unit, and 1,408 of 1,555 planned farm lines are built (its own page, without a date). If half of the buyers get their own connection the owner keeps about ₹45,000 a year. We would start only where no farm line is in reach.
+- A small group needs no planner. With 3 ha and 17 families a plain queue finishes 100% of fields and we 96%, and water alone does not cover the upkeep. Our rules finish more fields from about 13 ha on.
+- The mill does not pay for the big kit by itself. Step two brings about ₹24,000 a year more for ₹2,63,000: 11 years, or 7 where 85 kg of grain come a day and not 40. And few owners run a second machine from a solar pump: 1 of 51 in a survey of 2023.
+- The biggest fields lose. Of the biggest quarter 17% get no solar water, against 7% in a queue, because a big field seldom fits between the others in three days. Of the smallest quarter 99% are finished, against 91%.
+- Saying no costs something. 6% of requests get no solar water, in the busiest weeks; without the yes or no it would be 4%. In return 1% are left half watered and not 4%, and whoever hears a no can hire a pump the same day.
+
+<details><summary>7 more things we found out against ourselves</summary>
+
+- Pumps compete. In the village of the field paper seven solar pumps sell water and most buyers changed the seller from one year to the next. Our simulation gives every pump its own buyers and sends whoever we refuse to a diesel pump.
+- We ask for the money before the water, or after the harvest for a small fee. Most sellers in the field paper take about 30% at the watering and the rest later, and one who insists on it at once was among those who lost most buyers. If our rule sends every fourth buyer away, the owner keeps about ₹54,000.
+- At noon our water is not cheaper. An hour in full sun costs ₹120 with us and ₹100 from a seller by the hour; under cloud ours costs less, and over the year 17% less. Whoever can choose will buy the noon hours there.
+- An owner who only wants money should sell by the hour and add the mill: that brings about ₹81,000 a year, a price per m³ and a plain queue ₹67,000, ours ₹62,000, after a fee of ₹6,000. The rest of the difference to the hourly seller stays with the farmers, who pay less, and 92% of fields are finished instead of 82%.
 - We let an hourly seller stop when the sun gives less than 40% of the full flow. One who sells at any flow finishes 5 points more fields, and our lead over them is smaller by that much.
-- The solar forecast is worth little over planning on yesterday's sun: it finishes no more fields and the mill grinds 8% more flour. Even a perfect forecast would finish no more either.
-- The rules do the work, not the optimiser. Kept in a notebook, with last week's water in place of a forecast, they finish 82% of fields too. The software keeps them for a hundred families by phone, counts the water and gives the mill the sun that is left. Saying yes or no finishes no extra field either: it leaves 2% half watered instead of 8%, and whoever hears a no can hire a pump the same day.
+- The solar forecast is worth little over planning on yesterday's sun: it finishes no more fields and the mill grinds 7% more flour. Even a perfect forecast would finish no more either.
+- The rules do the work, not the optimiser. Kept in a notebook, with last week's water in place of a forecast, they finish 93% of fields too. The software keeps them for a hundred families by phone, counts the water and gives the mill the sun that is left.
+
+</details>
 
 ## What it costs, and who earns
+Nobody has to begin with the big kit.
+
+| | What | Price | What it brings |
+|---|---|---|---|
+| Before any kit | A water meter, a phone, a notebook and [the board](docs/img/pump-board.png) | about ₹19,000 | The three rules, kept by hand |
+| **Step one** | Our controller beside the one on the wall: it says when that one may run, counts the water and stops a dry pump. No new drive | about ₹53,000 with 18% GST, [part by part](docs/schneider/first_kit.yaml) | Bookings by phone, a receipt for every run, a plan that follows the sky |
+| **Step two** | The Altivar Solar drive in place of the old controller, with a flour mill and a chaff cutter | about ₹2,63,000 more, [part by part](docs/schneider/design-pack.md) | The spare sun earns; one drive looks after three motors |
+
+| What is bought | Price | Cash a year | Paid back in | Left a year while a loan for it is paid back |
+|---|---|---|---|---|
+| Before any kit: a water meter, a phone and a notebook, pipe laid | ₹19,000 | ₹44,000 | 5 months | ₹40,000 |
+| Step one where the pipe is laid, water only | ₹53,000 | ₹37,000 | 1.4 years | ₹26,000 |
+| The same, for a group that pays an operator a quarter of the sales | ₹53,000 | ₹18,000 | 3.0 years | ₹7,000 |
+| Step one and 300 m of buried pipe | ₹1,73,000 | ₹37,000 | 4.6 years | ₹2,000 |
+| Step one for a small group, 3 ha and 17 farmers, pipe laid | ₹53,000 | −₹9,000 | never | −₹20,000 |
+| Both steps at once: full kit, mill and cutter, pipe laid | ₹2,99,000 | ₹62,000 | 4.9 years | ₹0 |
+| The same, and 300 m of buried pipe | ₹4,19,000 | ₹62,000 | 6.8 years | −₹24,000 |
+| The same with the pipe, for a group that pays an operator | ₹4,19,000 | ₹42,000 | 10.1 years | −₹44,000 |
+| The same group, counting also what its farmers save on water | ₹4,19,000 | ₹81,000 | 5.2 years | −₹5,000 |
+| Step two alone: what it costs and brings on top of step one | ₹2,63,000 | ₹24,000 | 10.9 years | −₹30,000 |
+| Both steps for a small group, 3 ha and 17 farmers, pipe laid | ₹2,99,000 | ₹25,000 | 12.1 years | −₹37,000 |
+
+Every buyer comes from the first day in this table. The loan is our assumption: 10% over 7 years, no subsidy. Buried pipe is about ₹1,20,000 at the price of 2016, where none is laid yet.
+**Step one earns no more than the notebook**; it does the work of the person who would keep the notebook. **Step two does not pay for itself through the mill alone.** It is for a pump whose
+controller has to be replaced, for a village where much grain comes, and for pumps not bought yet.
+
 | | |
 |---|---|
-| Kit for a pump that already stands there | about ₹2,16,000 with 18% GST, [part by part](docs/schneider/design-pack.md) |
-| Flour mill and chaff cutter | about ₹83,000 with tax |
-| Buried pipe to the fields, 300 m | about ₹1,20,000, where none is laid yet |
 | Water | ₹4.00/m³ (₹120 for an hour in full sun); 33% cheaper than diesel per m³, 0% to 65% across diesel pumps of 15 to 30 m³/h and the two published prices |
-| The owner keeps | about ₹56,000 a year in cash; about ₹50,000 when the owner sells by the hour; nothing when the pump waters only the owner's land |
-| Without a mill or a cutter | about ₹32,000 a year from water alone |
-| If a group hires an operator | 25% of sales is about ₹2,200 a month for some 156 hours, about ₹14 an hour |
+| The owner keeps | about ₹37,000 a year from water alone; about ₹62,000 a year in cash with both steps; about ₹59,000 when the owner sells by the hour; nothing when the pump waters only the owner's land |
+| If a group hires an operator | 25% of sales is about ₹2,300 a month for some 159 hours, about ₹15 an hour |
 | Our fee | ₹500 a month, flat, per pump; calls, SIM and server cost us about ₹300 of it |
 
-| What is bought | Price | Cash a year | Paid back in |
-|---|---|---|---|
-| The kit, a mill and a cutter, where the pipe is already laid | ₹2,99,000 | ₹56,000 | 5.3 years |
-| The same, and 300 m of buried pipe | ₹4,19,000 | ₹56,000 | 7.4 years |
-| The first line, for a group that pays an operator a quarter of the sales | ₹2,99,000 | ₹38,000 | 7.9 years |
-| The same group, with the pipe | ₹4,19,000 | ₹38,000 | 11.1 years |
-| The same group with the pipe, counting also what its farmers save on water | ₹4,19,000 | ₹74,000 | 5.6 years |
-| The kit and the pipe, water only | ₹3,36,000 | ₹32,000 | 10.6 years |
-| The kit, a mill and a cutter for a small group, 3 ha and 17 farmers, pipe laid | ₹2,99,000 | ₹24,000 | 12.3 years |
-
-These years count every buyer from the first day and no loan. Farmers save about ₹2,400 per hectare a year against hired diesel water. At ₹3.70/m³ an owner earns the same as by selling hours, if neither
-has a mill.
+Farmers save about ₹2,400 per hectare a year against hired diesel water. At ₹3.90/m³ an owner earns the same as by selling hours, if neither has a mill.
 
 **A pump that still has its supplier's care.** Suppliers of subsidised pumps must maintain them for five years ([ministry rules, 5.4](https://cdnbbsr.s3waas.gov.in/s3716e1b8c6cd17b771da77391355749f3/uploads/2024/01/20240118413909461.pdf)). We start with
-older pumps, or with the supplier's and the agency's written consent; the old controller stays on the wall and can be connected again in an hour.
+older pumps, or with the supplier's and the agency's written consent. In step one the old controller stays in use; in step two it stays on the wall and can be connected again in an hour.
 **A pump not bought yet** should be ordered with a controller that runs several machines, which adds about ₹17,960 to a 5 HP set; the same rules ask states to offer it, for a chaff
 cutter or a flour mill. Our kit is for the pumps that stand there already, and it adds the water meter, the third motor and the booking.
 
 ## Water and carbon
-Cheaper water can empty a well, so there is a cap. 138 mm a year from the solar pump; the ground can give all pumps together 234 mm. The district already draws 68% of what may be drawn, so this water has to replace diesel water and not come on top.
-The rule: in a safe block a pump may give its fields what the ground can give them, or what the same fields drew the year before, whichever is more. In a
-semi-critical block it may give no more than last year. In a critical block we do not start. Two of the district's 20 blocks are critical and four
-semi-critical ([CGWB, 2025](https://www.jalshakti-dowr.gov.in/static/uploads/2025/11/711d8d476bbf498cd90f8038e7371227.pdf)). The planner refuses bookings above the cap, and no field gets more than its crop needs.
+Cheaper water can empty a well, so there is a limit. 150 mm a year from the solar pump; the ground can give all pumps together 234 mm, and irrigation in the district already draws about 226 of them. So this water has to replace diesel water and not come on top.
+The seven real pumps draw from the deep, confined aquifer, because the shallow one was too weak for three crops (field paper, p. 2 and 8). CGWB counts both together, so at the first pump the level in the well is measured every month.
 
-**What one pump cannot do.** All the waterings these fields need come to about 530 mm a year, about 2 times what the ground can give, and other pumps draw most of it. A farmer we refuse can still hire a diesel pump. Bringing the total down takes other
+The rule: in a safe block a pump may give its fields what the ground can give them, or what the same fields drew in the year before the pump joined, whichever is more. In a
+semi-critical block it may give no more than that year. In a critical block we do not start. In a safe block the limit stops the pump on 0 days a year, in a semi-critical one on 9, in a critical one on 66. Two of the district's 20 blocks are critical and four
+semi-critical ([CGWB, 2025](https://www.jalshakti-dowr.gov.in/static/uploads/2025/11/711d8d476bbf498cd90f8038e7371227.pdf)). No field gets more water than its soil lacks.
+
+**What one pump cannot do.** All the waterings these fields need come to about 450 mm a year, about 2 times what the ground can give, and other pumps draw most of it. A farmer we refuse can still hire a diesel pump. Bringing the total down takes other
 crops and less waste, not a better pump.
 
-CO₂ counts only the diesel that was not burned: about 2.4 tonnes of CO₂ a year per pump. It would be about 450 L and 1.2 tonnes of CO₂ if half of the water would not have been pumped at all, and some of it will be: in the field paper the summer area grew by 127% after the solar pumps came, so part of the water was new.
+CO₂ counts only the diesel that was not burned: about 2.6 tonnes of CO₂ a year per pump. It would be about 490 L and 1.3 tonnes of CO₂ if half of the water would not have been pumped at all, and some of it will be: in the field paper the summer area grew by 127% after the solar pumps came, so part of the water was new.
 
 ## Why the Altivar Solar drive
 | The drive | What SinchaiSlot does with it |
@@ -248,7 +289,7 @@ CO₂ counts only the diesel that was not burned: about 2.4 tonnes of CO₂ a ye
 | Stops by itself when the controller goes silent | No pump runs away when the network or the board fails |
 
 The voltages, currents, fuses, wiring and parts are worked out in the [design pack](docs/schneider/design-pack.md); each limit has its page in
-Schneider's manual. A pump with another maker's controller can join with a relay and an energy meter, without the mill.
+Schneider's manual. With another maker's controller (step one) a relay in its remote-stop input and an energy meter take the drive's place: the pump is watched and counted, and there is no second motor.
 
 ## Run it
 ```bash
@@ -259,7 +300,7 @@ make evals                   # conversations, the yes test, the optimiser
 make firmware-evidence       # the controller rules on the emulated ESP32
 make publish                 # README, deck and numbers from the files above
 ```
-No key or account is needed. Without Docker: `uv sync -p 3.12`, `make api`, and in `apps/web`: `pnpm install && pnpm dev`.
+The first start builds everything, then the API takes about a minute to fill the demo. No key or account is needed. If a port is taken: `WEB_PORT=3100 API_PORT=8100 docker compose up`. Without Docker: `uv sync -p 3.12`, `make api`, and in `apps/web`: `pnpm install && pnpm dev`.
 
 ## Where things are
 | Part | Folder |
@@ -282,7 +323,7 @@ More: [the plan for the first pump](docs/pilot.md), [architecture](docs/architec
 - **Real:** sun and weather (NASA POWER, 2016 to 2025), archived forecasts (ECMWF, GFS, ICON), today's forecast and the satellite's sunlight
   (Open-Meteo, refreshed every hour), Sentinel-2 images, the seven pumps' logs, prices with a source.
 - **Simulated:** who asks for water on which day, the pump, the drive, the phone line.
-- **Assumed:** 52 values we found no source for, each marked with its reason in `packages/schemas/sinchai_schemas/constants.yaml`.
+- **Assumed:** 56 values we found no source for, each marked with its reason in `packages/schemas/sinchai_schemas/constants.yaml`.
 - **To check before a field trial:** Altivar registers without a published address (SPD, NPR, PVSA, LDCA, LITR, GPPT, GPTT, SLFV, PVLD, PVLT, PVCS, PCQ1-PCQ5, PCP1-PCP5, JAMS, DC_BUS_VOLTAGE, SOLAR_POWER, MPPT_STATE; never read), fault codes without a
   confirmed number (SCF2, TSF), a vendor quote for the kit, today's diesel and mill prices, and our Maithili and Bhojpuri
   sentences with a native speaker.

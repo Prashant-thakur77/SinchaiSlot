@@ -19,27 +19,31 @@ The share and the order were both chosen on 2022 and 2023 (`make tuning`, `repor
 uses 2024 and 2025.
 
 <!-- tuning table: written by make publish -->
-| 14 village-years of 2022 and 2023 | Fields finished | Half watered | Promises kept |
-|---|---|---|---|
-| Sold by the hour | 72.2% | 9.2% | none made |
-| Plain queue, same machines | 77.1% | 7.6% | none made |
-| Our promise in a notebook: last week's water, no optimiser | 82.8% | 1.8% | 98.2% |
-| Promise 60% of the expected water, water in the order of the promises | 83.0% | 2.5% | 99.5% |
-| Promise 70% of the expected water, water in the order of the promises | 83.8% | 1.9% | 99.2% |
-| **Promise 80% of the expected water, water in the order of the promises** | **84.1%** | **1.4%** | **99.1%** |
-| Promise 90% of the expected water, water in the order of the promises | 83.0% | 1.6% | 98.7% |
-| Promise 100% of the expected water, water in the order of the promises | 83.2% | 1.8% | 97.5% |
-| Promise 80%, water as the plan says hour by hour | 81.1% | 3.7% | 96.9% |
-| No yes or no: everybody in the order in which the fields dry out | 85.2% | 5.8% | none made |
-| No yes or no, water as the plan says | 71.7% | 24.2% | none made |
+| 14 village-years of 2022 and 2023 | Fields finished | Half watered | No solar water | Promises kept |
+|---|---|---|---|---|
+| Sold by the hour | 87.5% | 5.8% | 8.2% | none made |
+| Plain queue, same machines | 90.2% | 3.9% | 6.0% | none made |
+| Our promise in a notebook: last week's water, no optimiser | 93.4% | 1.7% | 5.0% | 99.4% |
+| Promise 60% of the expected water, water in the order of the promises | 92.5% | 2.5% | 5.5% | 99.7% |
+| Promise 70% of the expected water, water in the order of the promises | 92.6% | 2.1% | 5.0% | 99.8% |
+| **Promise 80% of the expected water, water in the order of the promises** | **92.9%** | **1.7%** | **5.3%** | **99.5%** |
+| Promise 90% of the expected water, water in the order of the promises | 93.2% | 1.5% | 5.1% | 99.5% |
+| Promise 100% of the expected water, water in the order of the promises | 93.3% | 1.4% | 5.1% | 99.2% |
+| Promise 80%, water as the plan says hour by hour | 91.8% | 3.5% | 4.8% | 98.9% |
+| No yes or no: everybody in the order in which the fields dry out | 94.1% | 3.5% | 2.4% | none made |
+| No yes or no, water as the plan says | 87.5% | 11.3% | 1.1% | none made |
 <!-- end of tuning table -->
 
-Without a yes or no a few more fields are finished, because no sun is held back, and far more end half watered. We kept
-the promise all the same: a farmer who hears no in the morning can hire a pump the same day.
+Without a yes or no about one more field in a hundred is finished, because no sun is held back, and twice as many end half
+watered. We kept the promise all the same: a farmer who hears no in the morning can hire a pump the same day.
+
+The share is not chosen for the most fields. At 80, 90 and 100% the number of finished fields differs by less than half a
+point, which these 14 village-years cannot tell apart. We took the most careful of the three, because a broken promise costs
+a farmer more than an honest no.
 
 The notebook is the same rules worked out by hand each morning: last week's water in place of a forecast, no optimiser and
-no new plan during the day. It finishes nearly as many fields. The order does that work, and the software keeps it going
-for a hundred families by phone.
+no new plan during the day. It finishes as many fields. The order does that work, and the software keeps it going for a
+hundred families by phone.
 
 ## 2. The day (`services/planner/sinchai_planner/optimizer.py`)
 Two-stage stochastic MILP solved with HiGHS.
@@ -62,7 +66,8 @@ Water comes first even though the mill earns more per kWh, and the mill waits wh
 ## What it is worth
 `reports/proof.json` compares it with the same pump and machines run as a plain queue (`C+loads`), with no promise rule
 (`D-no-promise`), on yesterday's sun (`D-persistence`) and with a perfect forecast (`D-oracle`). The planner does not
-pump more water than the queue. It finishes more fields with it, in every village-year we ran, because of the order. The
+pump more water than the queue. It finishes more fields with it in 27 of 28 village-years, because of the order, on pumps with about 13 ha or
+more in reach. The
 promise leaves fewer fields half watered. The forecast adds flour, not fields.
 
 Invariant tests (`tests/test_optimizer.py`, `tests/test_field.py`): cap never exceeded, crop need respected, no double

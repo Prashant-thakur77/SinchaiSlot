@@ -12,22 +12,9 @@
     "15:00",
     "15:30"
    ],
-   "new_slots": [
-    "14:30",
-    "15:00"
-   ],
-   "reason_en": "less sun now expected 11:30-13:30. Chaff cutter: now 14:30-15:30, was 14:00-16:00",
-   "reason_hi": "11:30-13:30 बजे कम धूप का अनुमान। कुट्टी मशीन: अब 14:30-15:30, पहले 14:00-16:00"
-  },
-  {
-   "kind": "load_moved",
-   "subject": "mill",
-   "old_slots": [
-    "13:30"
-   ],
    "new_slots": [],
-   "reason_en": "less sun now expected 11:30-13:30. Flour mill: not at 13:30-14:00 today, water goes first",
-   "reason_hi": "11:30-13:30 बजे कम धूप का अनुमान। आटा चक्की: आज 13:30-14:00 नहीं, पहले पानी"
+   "reason_en": "less sun now expected 11:30-13:30. Chaff cutter: not at 14:00-16:00 today, water goes first",
+   "reason_hi": "11:30-13:30 बजे कम धूप का अनुमान। कुट्टी मशीन: आज 14:00-16:00 नहीं, पहले पानी"
   },
   {
    "kind": "moved",
@@ -36,7 +23,8 @@
     "11:30",
     "12:00",
     "12:30",
-    "13:00"
+    "13:00",
+    "13:30"
    ],
    "new_slots": [
     "11:30",
@@ -44,10 +32,12 @@
     "12:30",
     "13:00",
     "13:30",
-    "14:00"
+    "14:00",
+    "14:30",
+    "15:00"
    ],
-   "reason_en": "less sun now expected 11:30-13:30. Ramesh Sahni: now 11:30-14:30, was 11:30-13:30",
-   "reason_hi": "11:30-13:30 बजे कम धूप का अनुमान। Ramesh Sahni: अब 11:30-14:30, पहले 11:30-13:30"
+   "reason_en": "less sun now expected 11:30-13:30. Ramesh Sahni: now 11:30-15:30, was 11:30-14:00",
+   "reason_hi": "11:30-13:30 बजे कम धूप का अनुमान। Ramesh Sahni: अब 11:30-15:30, पहले 11:30-14:00"
   }
  ],
  "callbacks": [
@@ -57,8 +47,8 @@
    "name": "Ramesh Sahni",
    "language": "mai",
    "channel": "ivr_callback",
-   "text": "प्रणाम रमेश जी। एकटा समय खाली भेल अछि। आब अहाँक पानि एखन सँ दुपहर डेढ़ बजे, आइ करीब 6 कट्ठा।",
-   "text_en": "Hello Ramesh. A time has become free. Your water is now 10:09-13:30, about 6 kattha today.",
+   "text": "प्रणाम रमेश जी। एकटा समय खाली भेल अछि। आब अहाँक पानि भोर साढ़े 10 सँ दुपहर 2 बजे, आइ करीब 6 कट्ठा।",
+   "text_en": "Hello Ramesh. A time has become free. Your water is now 10:30-14:00, about 6 kattha today.",
    "change": {
     "kind": "moved",
     "subject": "B0224002",
@@ -72,21 +62,19 @@
      "14:00",
      "14:30",
      "15:00",
-     "15:30",
-     "16:00",
-     "16:30"
+     "15:30"
     ],
     "new_slots": [
-     "10:00",
      "10:30",
      "11:00",
      "11:30",
      "12:00",
      "12:30",
-     "13:00"
+     "13:00",
+     "13:30"
     ],
-    "reason_en": "Ramesh Sahni: now 10:00-13:30, was 11:30-17:00",
-    "reason_hi": "Ramesh Sahni: अब 10:00-13:30, पहले 11:30-17:00",
+    "reason_en": "Ramesh Sahni: now 10:30-14:00, was 11:30-16:00",
+    "reason_hi": "Ramesh Sahni: अब 10:30-14:00, पहले 11:30-16:00",
     "cause": "free",
     "old_m3": 70.9,
     "new_m3": 70.9,
@@ -101,8 +89,8 @@
    "name": "Ramesh Sahni",
    "language": "mai",
    "channel": "ivr_callback",
-   "text": "प्रणाम रमेश जी। मेघक कारण अहाँक पानि आब दुपहर अढ़ाइ बजे धरि चलत, दुपहर डेढ़ बजे धरि नै। पानि ओतबे भेटत।",
-   "text_en": "Hello Ramesh. Because of cloud, your water now runs until 14:30, not 13:30. You still get the same water.",
+   "text": "प्रणाम रमेश जी। मेघक कारण अहाँक पानि आब दुपहर साढ़े 3 बजे धरि चलत, दुपहर 2 बजे धरि नै। पानि ओतबे भेटत।",
+   "text_en": "Hello Ramesh. Because of cloud, your water now runs until 15:30, not 14:00. You still get the same water.",
    "change": {
     "kind": "moved",
     "subject": "B0224002",
@@ -111,7 +99,8 @@
      "11:30",
      "12:00",
      "12:30",
-     "13:00"
+     "13:00",
+     "13:30"
     ],
     "new_slots": [
      "11:30",
@@ -119,13 +108,15 @@
      "12:30",
      "13:00",
      "13:30",
-     "14:00"
+     "14:00",
+     "14:30",
+     "15:00"
     ],
-    "reason_en": "less sun now expected 11:30-13:30. Ramesh Sahni: now 11:30-14:30, was 11:30-13:30",
-    "reason_hi": "11:30-13:30 बजे कम धूप का अनुमान। Ramesh Sahni: अब 11:30-14:30, पहले 11:30-13:30",
+    "reason_en": "less sun now expected 11:30-13:30. Ramesh Sahni: now 11:30-15:30, was 11:30-14:00",
+    "reason_hi": "11:30-13:30 बजे कम धूप का अनुमान। Ramesh Sahni: अब 11:30-15:30, पहले 11:30-14:00",
     "cause": "weather",
-    "old_m3": 34.4,
-    "new_m3": 45.2,
+    "old_m3": 45.1,
+    "new_m3": 52.3,
     "rest_m3": 0.0,
     "today_kattha": 6,
     "rest_kattha": 0
@@ -175,8 +166,8 @@
   },
   {
    "start": "10:00",
-   "action": "req",
-   "farmer": "Ramesh Sahni"
+   "action": "mill",
+   "farmer": null
   },
   {
    "start": "10:30",
@@ -210,8 +201,8 @@
   },
   {
    "start": "13:30",
-   "action": "mill",
-   "farmer": null
+   "action": "req",
+   "farmer": "Ramesh Sahni"
   },
   {
    "start": "14:00",
@@ -297,8 +288,8 @@
   },
   {
    "start": "10:00",
-   "action": "req",
-   "farmer": "Ramesh Sahni"
+   "action": "mill",
+   "farmer": null
   },
   {
    "start": "10:30",
@@ -342,13 +333,13 @@
   },
   {
    "start": "14:30",
-   "action": "chaff",
-   "farmer": null
+   "action": "req",
+   "farmer": "Ramesh Sahni"
   },
   {
    "start": "15:00",
-   "action": "chaff",
-   "farmer": null
+   "action": "req",
+   "farmer": "Ramesh Sahni"
   },
   {
    "start": "15:30",
@@ -510,7 +501,7 @@
    "changes": [
     "Chaff cutter: not at 14:00-16:00 today, water goes first",
     "Flour mill: not at 11:30-13:30 today, water goes first",
-    "Ramesh Sahni: water at 11:30-17:00"
+    "Ramesh Sahni: water at 11:30-16:00"
    ],
    "slots": [
     {
@@ -615,13 +606,13 @@
     },
     {
      "start": "16:00",
-     "action": "req",
-     "farmer": "Ramesh Sahni"
+     "action": "idle",
+     "farmer": null
     },
     {
      "start": "16:30",
-     "action": "req",
-     "farmer": "Ramesh Sahni"
+     "action": "idle",
+     "farmer": null
     },
     {
      "start": "17:00",
@@ -640,9 +631,9 @@
    "why": "Kiran Kumari finished early",
    "changes": [
     "Chaff cutter: runs 14:00-16:00",
-    "Flour mill: runs 13:30-14:00",
+    "Flour mill: runs 10:00-10:30",
     "Kiran Kumari has all the water, so 10:00-11:30 is free",
-    "Ramesh Sahni: now 10:00-13:30, was 11:30-17:00"
+    "Ramesh Sahni: now 10:30-14:00, was 11:30-16:00"
    ],
    "slots": [
     {
@@ -687,8 +678,8 @@
     },
     {
      "start": "10:00",
-     "action": "req",
-     "farmer": "Ramesh Sahni"
+     "action": "mill",
+     "farmer": null
     },
     {
      "start": "10:30",
@@ -722,8 +713,8 @@
     },
     {
      "start": "13:30",
-     "action": "mill",
-     "farmer": null
+     "action": "req",
+     "farmer": "Ramesh Sahni"
     },
     {
      "start": "14:00",
@@ -771,9 +762,8 @@
    "at": "11:30",
    "why": "cloud at 11:30",
    "changes": [
-    "less sun now expected 11:30-13:30. Chaff cutter: now 14:30-15:30, was 14:00-16:00",
-    "less sun now expected 11:30-13:30. Flour mill: not at 13:30-14:00 today, water goes first",
-    "less sun now expected 11:30-13:30. Ramesh Sahni: now 11:30-14:30, was 11:30-13:30"
+    "less sun now expected 11:30-13:30. Chaff cutter: not at 14:00-16:00 today, water goes first",
+    "less sun now expected 11:30-13:30. Ramesh Sahni: now 11:30-15:30, was 11:30-14:00"
    ],
    "slots": [
     {
@@ -818,8 +808,8 @@
     },
     {
      "start": "10:00",
-     "action": "req",
-     "farmer": "Ramesh Sahni"
+     "action": "mill",
+     "farmer": null
     },
     {
      "start": "10:30",
@@ -863,13 +853,13 @@
     },
     {
      "start": "14:30",
-     "action": "chaff",
-     "farmer": null
+     "action": "req",
+     "farmer": "Ramesh Sahni"
     },
     {
      "start": "15:00",
-     "action": "chaff",
-     "farmer": null
+     "action": "req",
+     "farmer": "Ramesh Sahni"
     },
     {
      "start": "15:30",
@@ -945,8 +935,8 @@
     },
     {
      "start": "10:00",
-     "action": "req",
-     "farmer": "Ramesh Sahni"
+     "action": "mill",
+     "farmer": null
     },
     {
      "start": "10:30",
@@ -990,8 +980,8 @@
     },
     {
      "start": "14:30",
-     "action": "idle",
-     "farmer": null
+     "action": "req",
+     "farmer": "Ramesh Sahni"
     },
     {
      "start": "15:00",
@@ -1159,27 +1149,27 @@
   ]
  },
  "receipt": {
-  "seq": 1013,
-  "receipt_id": "R001013",
+  "seq": 1014,
+  "receipt_id": "R001014",
   "kind": "water",
   "booking_id": "B0224002",
   "pump_id": "P1",
   "plot_id": "H01P0",
   "farmer_ref": "H01",
   "tenant": true,
-  "start": "2024-02-24T10:09",
-  "end": "2024-02-24T14:43",
-  "kwh": 6.873,
+  "start": "2024-02-24T10:30",
+  "end": "2024-02-24T15:20",
+  "kwh": 6.7746,
   "m3": 70.9,
   "amount_rs": 283.6,
   "diesel_l_avoided": 3.545,
   "co2_kg_avoided": 9.3744,
   "quantity": null,
   "method": "flow-meter",
-  "m3_drive": 70.614,
-  "hash": "6dbfd155e8159b499b3f26e8bba9df3e8afb66c46c6b0cc84980ae8cf8fa0a05",
-  "prev_hash": "9cbd4e716d586dab0b594a7865dcb06a38d644a3ba4935c2d8ebcb3499bd9c47",
-  "sig": "10ead4051a428e362801398ee51d6a61bede4a05b9d7bd922ed0e2707e2c4436"
+  "m3_drive": 70.589,
+  "hash": "f927b3ef46a6c200961e97e64f2a390aec198fb7e568a52c1f10ae0cdd0c39e8",
+  "prev_hash": "943c4c47614ec9acd7809fac337119cc69915d8a540a4e113503b297f5df6c05",
+  "sig": "1d0504a776bb5aee48b6829849b9a6b9fd99a5501a339336fcf14bbd5beeeb36"
  },
  "ramesh_m3": 70.9,
  "receipts": [
@@ -1195,11 +1185,21 @@
   },
   {
    "receipt_id": "R001013",
+   "kind": "mill",
+   "start": "2024-02-24T10:10",
+   "end": "2024-02-24T10:30",
+   "m3": 0.0,
+   "kwh": 0.7433,
+   "amount_rs": 21.24,
+   "diesel_l_avoided": 0.0
+  },
+  {
+   "receipt_id": "R001014",
    "kind": "water",
-   "start": "2024-02-24T10:09",
-   "end": "2024-02-24T14:43",
+   "start": "2024-02-24T10:30",
+   "end": "2024-02-24T15:20",
    "m3": 70.9,
-   "kwh": 6.873,
+   "kwh": 6.7746,
    "amount_rs": 283.6,
    "diesel_l_avoided": 3.545
   }

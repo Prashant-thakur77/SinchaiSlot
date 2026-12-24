@@ -5,14 +5,14 @@ export type District = {
   pv_kwh_per_kwp: number; pump_m3_per_year_if_always_on: number; pv_kwh_per_kwp_by_month: number[]; rain_mm: number;
   crops: Record<string, { name: string; irrigations: number; gross_m3_per_acre: number }>;
 };
-export type Costs = { upkeep: number; perHour: number; helper: number; fee: number; hired: number; co2: number; litresPerHour: number; dieselFlow: number };
+export type Costs = { upkeep: number; perHour: number; helper: number; fee: number; hired: number; co2: number; litresPerHour: number; dieselFlow: number; loanRate: number; loanYears: number };
 export type Inputs = {
   today: "own_land" | "by_hour"; kit: number; machinesRs: number; pipeRs: number; support: number; tariff: number; dieselPerHour: number;
   demand: number; millKg: number; millRs: number; machines: boolean; hired: boolean;
 };
 export type Result = {
   water: number; mill: number; chaff: number; sales: number; upkeep: number; helper: number; operator: number; fee: number;
-  keeps: number; today: number; gain: number; cost: number; payback: number | null; m3: number; dieselRs: number; farmersSave: number; litres: number; co2: number;
+  keeps: number; today: number; gain: number; cost: number; payback: number | null; afterLoan: number; m3: number; dieselRs: number; farmersSave: number; litres: number; co2: number;
 };
 
 /** Straight line through the simulated points, flat beyond the last one. */
@@ -35,8 +35,8 @@ const MILL_RS = 2, BASE_KG = 40; // the price and the grain the published runs w
 
 /** The cash of the middle village is not exactly the sum of its middle parts (about 1% apart). The difference is carried
  *  in the upkeep, so that the published inputs give the published cash. */
-function middle(p: Proof, k: Costs): number {
-  const D = p.policies.D, machines = flour(p, BASE_KG) * MILL_RS + D.revenue_chaff_rs.p50;
+function middle(p: Proof, k: Costs, withMachines: boolean): number {
+  const D = p.policies[withMachines ? "D" : "D-water-only"], machines = withMachines ? flour(p, BASE_KG) * MILL_RS + D.revenue_chaff_rs.p50 : 0;
   return D.owner_cash_rs.p50 - (D.revenue_water_rs.p50 + machines * (1 - k.helper) - k.upkeep - k.perHour * D.pump_h.p50 - 12 * k.fee);
 }
 
@@ -52,7 +52,7 @@ export function unitEconomics(p: Proof, home: District, d: District, i: Inputs, 
   const chaff = i.machines ? sunMachines * D.revenue_chaff_rs.p50 : 0;
   const sales = water + mill + chaff;
   const hours = D.pump_h.p50 * ((D.owner_m3.p50 + D.buyers_solar_m3.p50 * i.demand) / (D.owner_m3.p50 + D.buyers_solar_m3.p50));
-  const upkeep = k.upkeep + k.perHour * hours - middle(p, k);
+  const upkeep = k.upkeep + k.perHour * hours - middle(p, k, i.machines);
   const operator = i.hired ? sales * k.hired : 0;
   const helper = i.hired ? 0 : (mill + chaff) * k.helper; // a hired operator also runs the machines
   const fee = 12 * k.fee;
@@ -60,10 +60,11 @@ export function unitEconomics(p: Proof, home: District, d: District, i: Inputs, 
   const today = i.today === "by_hour" ? p.money.hourly_seller_cash_rs : 0;
   const gain = keeps - today;
   const cost = (i.kit + i.machinesRs + i.pipeRs) * (1 - i.support);
+  const loan = k.loanYears ? (cost * k.loanRate) / (1 - (1 + k.loanRate) ** -k.loanYears) : 0;
   const dieselRs = i.dieselPerHour / k.dieselFlow;
-  const litres = ((m3 + D.owner_m3.p50 * sunWater) / k.dieselFlow) * k.litresPerHour;
+  const litres = (m3 / k.dieselFlow) * k.litresPerHour; // only the fields that buy water, as in the yearly comparison
   return {
-    water, mill, chaff, sales, upkeep, helper, operator, fee, keeps, today, gain, cost, payback: gain > 500 ? cost / gain : null,
+    water, mill, chaff, sales, upkeep, helper, operator, fee, keeps, today, gain, cost, payback: gain > 500 ? cost / gain : null, afterLoan: keeps - loan,
     m3, dieselRs, farmersSave: m3 * (dieselRs - i.tariff), litres, co2: litres * k.co2,
   };
 }

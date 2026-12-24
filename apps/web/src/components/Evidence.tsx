@@ -1,5 +1,5 @@
 import { fmt, type Canon } from "@/lib/api";
-import type { Proof } from "@/lib/types";
+import type { Payback, Proof, SizeRow } from "@/lib/types";
 
 type Row = { label: string; note: string };
 type Cells = Record<string, { value: number; text: string }>;
@@ -13,6 +13,32 @@ export function CompareTable({ canon, big = false }: { canon: Canon; big?: boole
 export function SameMachines({ canon }: { canon: Canon }) {
   const { ways, rows } = canon.same_machines;
   return <WaysTable ways={ways} order={["B+loads", "C+loads", "D"]} rows={rows} caption="The same pump, mill and cutter, sold in three ways" id="same-machines" />;
+}
+
+/** The seven real pumps and one small group: who gains from the planning depends on the land in reach. */
+export function Sizes({ rows }: { rows: SizeRow[] }) {
+  const cells = rows.map((r) => ({
+    label: `${r.ha} ha, ${r.families} families`, note: r.pump === "small group" ? "a small group" : "",
+    ...Object.fromEntries(["B", "C+loads", "D"].map((w) => [w, { text: fmt.pct(r.finished[w]) }])),
+  }));
+  return <WaysTable ways={{ B: "By the hour", "C+loads": "Plain queue", D: "SinchaiSlot" }} order={["B", "C+loads", "D"]} rows={cells as unknown as Row[]} caption="Fields finished in time, by the land within reach of the pump" id="sizes" />;
+}
+
+/** From a notebook to the full kit: what each step costs, brings and takes to pay back. */
+export function Steps({ rows }: { rows: Payback[] }) {
+  const show: [string, string, string][] = [
+    ["notebook", "A water meter, a phone and a notebook", "The three rules, kept by hand"],
+    ["first", "Step one: our box beside the old controller", "Bookings by phone, receipts, a plan that follows the sky"],
+    ["first_hired", "The same, and an operator gets a quarter of the sales", "For a group"],
+    ["step_two", "Step two alone: Altivar Solar, mill and cutter", "The spare sun earns; for a pump whose controller has to be replaced"],
+  ];
+  const k = (x: number) => fmt.rs(Math.round(x / 1000) * 1000);
+  const back = (y: number | null) => (y === null ? "never" : y < 1 ? `${Math.round(y * 12)} months` : `${y.toFixed(1)} years`);
+  const cells = show.flatMap(([key, label, note]) => {
+    const r = rows.find((x) => x.key === key);
+    return r ? [{ label, note, rs: { text: k(r.rs) }, cash: { text: k(r.cash_rs) }, years: { text: back(r.years) } }] : [];
+  });
+  return <WaysTable ways={{ rs: "Price", cash: "Kept in a year", years: "Paid back in" }} order={["rs", "cash", "years"]} rows={cells as unknown as Row[]} caption="What each step costs and brings" id="steps" />;
 }
 
 function WaysTable({ ways, order, rows, caption, id, big = false }: { ways: Record<string, string>; order: string[]; rows: Row[]; caption: string; id: string; big?: boolean }) {

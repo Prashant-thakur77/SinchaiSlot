@@ -6,4 +6,4 @@ def inr(x: float) -> str:
     head, tail = n[:-3], n[-3:]
     while len(head) > 2:
         head, tail = head[:-2], f"{head[-2:]},{tail}"
-    return f"{'-' if round(x) < 0 else ''}₹{head + ',' if head else ''}{tail}"
+    return f"{'−' if round(x) < 0 else ''}₹{head + ',' if head else ''}{tail}"

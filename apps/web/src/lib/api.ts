@@ -168,7 +168,7 @@ export const fmt = {
 };
 
 /** One entry of reports/numbers.json: the canonical value, its sentence and where it came from. */
-export type CanonNumber = { label: string; value: number | number[]; unit: string; text: string; source: string; how: string; baseline?: number; baseline_text?: string; range_text?: string; better_in?: string };
+export type CanonNumber = { label: string; value: number | number[]; unit: string; text: string; source: string; how: string; baseline?: number; baseline_text?: string; range_text?: string; two_text?: string; better_in?: string };
 type Cell = { value: number; text: string };
 /** One row of the comparison: the same pump for its owner's land only (A), sold by the hour (B) and on SinchaiSlot (D). */
 export type CompareRow = { label: string; note: string; A: Cell; B: Cell; D: Cell };

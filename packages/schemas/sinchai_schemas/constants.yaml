@@ -7,6 +7,7 @@
 #   config     - site configuration (coordinates, sizing) to confirm on the ground
 
 sources:
+  bihar_farm_power: https://betastate.bihar.gov.in/empowerlives
   india_forum: https://www.theindiaforum.in/public-policy/solar-pumps-are-key-bihars-rural-electrification-strategy
   chakhaji: https://ngobox.org/detail_impax_Chakhaji-Model---Catalyzing-%E2%80%98Buyer-Friendly%E2%80%99-Solar-Irrigation-Service-Markets_164
   field_paper: https://prod-qt-images.s3.amazonaws.com/indiawaterportal/import/sites/default/files/iwp2/catalysing_competitive_solar_irrigation_service_markets_rahul_banerjee_and_dheeraj_kumar_gupta_iwmi_akrsp.pdf
@@ -162,6 +163,25 @@ constants:
     unit: h/yr
     kind: published
     source: india_forum
+  electric_rent_rs_per_hour_low_2021:
+    value: 63
+    unit: Rs/h
+    kind: published
+    source: ifpri_pumps_2024
+    note: Mean rent of an electric centrifugal pump for wheat, winter of 2021-22 (Table 6, Rs 63.4), from the same survey as the diesel rent.
+  electric_rent_rs_per_hour_high_2021:
+    value: 76
+    unit: Rs/h
+    kind: published
+    source: ifpri_pumps_2024
+    note: The same for an electric submersible pump (Rs 76.0). Where a neighbour has farm power, his water is cheaper than ours.
+  field_paper_extra_income_rs:
+    value: 13840
+    unit: Rs per farmer and year
+    kind: published
+    source: field_paper
+    note: What a farmer earned more who could now grow both a winter and a summer crop with water from the seven shared pumps (p. 9).
+      The paper's own estimate from crop returns. Never counted in our results.
   electric_water_rs_per_hour_2021:
     value: 90
     unit: Rs/h
@@ -428,6 +448,12 @@ constants:
     note: Our calculation for the district - 70% of the 79,958 ha-m that can be drawn each year (CGWB 2025), less homes
       and industry, over 174,924 ha sown. CGWB's booklet also prints 117,303 ha sown, which would allow 349 mm; we use the
       stricter. Where the same fields already drew more than this the year before, that is the cap; see decision 0016.
+  seasonal_draw_mm:
+    value: 226
+    unit: mm/yr over command area
+    kind: assumption
+    note: Our calculation like the line above - the 39,570 ha-m that irrigation already draws in the district (CGWB 2025) over the
+      same 174,924 ha. CGWB counts the shallow and the deep aquifer together; the seven pumps draw from the deep one (field paper p. 2).
   samastipur_block_category:
     value: Safe
     unit: category
@@ -494,8 +520,8 @@ constants:
     unit: h/yr
     kind: published
     source: field_paper
-    note: The one pump of the field paper that belongs to a group, 2016-17, run by an employee (71.8 hours, p. 7). All seven
-      pumps sold 80% more in the next year, so the employee is only a part of the reason.
+    note: The one pump of the field paper that belongs to a group, 2016-17, run by an employee (71.8 hours, p. 7). The six
+      pumps of that year sold 80% more in the next one, so the employee is only a part of the reason.
   group_pump_hours_contract:
     value: 646
     unit: h/yr
@@ -653,6 +679,22 @@ constants:
     note: The running cost the paper charges for each hour sold (p. 9).
 
   # ---- Power from the grid ----
+  bihar_farm_connections:
+    value: 776000
+    unit: farm connections
+    kind: published
+    source: bihar_farm_power
+    note: The state's own page, without a date, read in December 2026 ("7.76 lakh").
+  bihar_farm_feeders_done:
+    value: 1408
+    unit: farm feeders
+    kind: published
+    source: bihar_farm_power
+  bihar_farm_feeders_planned:
+    value: 1555
+    unit: farm feeders
+    kind: published
+    source: bihar_farm_power
   bihar_farm_tariff_rs_per_kwh:
     value: 0.55
     unit: Rs/kWh
@@ -704,6 +746,15 @@ constants:
     kind: published
     source: kcc_pri
     note: Extra subvention for prompt repayment, effective rate 4%.
+  loan_rate:
+    value: 0.10
+    unit: per year
+    kind: assumption
+    note: A bank loan for farm machinery. No bank has quoted, and no subsidised loan is counted on.
+  loan_years:
+    value: 7
+    unit: years
+    kind: assumption
   harvest_credit_share_cap:
     value: 0.5
     unit: fraction of the booking

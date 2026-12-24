@@ -5,7 +5,9 @@ export type Gain = Band & { better_in: number };
 export type SweepRow = { point: string; policy: string; full_service_share: number; solar_share_used: number; owner_cash_rs: number; revenue_mill_rs: number; buyers_solar_m3?: number } & Record<string, number | string>;
 export type Tariff = { tariff: number; cheaper_than_diesel: number; cheaper_than_hourly_solar: number; owner_cash_rs: number; vs_hourly_seller_rs: number; everything_paid_back_years: number };
 /** What an owner has to buy, and in how many years the pump earns it back. */
-export type Payback = { what: string; rs: number; cash_rs: number; years: number };
+export type Payback = { key: string; what: string; rs: number; cash_rs: number; years: number | null; after_loan_rs: number };
+/** One pump by the land it waters: the share of fields each way of selling finishes there. */
+export type SizeRow = { pump: string | number; ha: number; families: number; finished: Record<string, number>; step_one_cash_rs: number; both_steps_cash_rs: number };
 
 export type Proof = {
   generated_at: string;
@@ -40,7 +42,8 @@ export type Proof = {
     diesel: { flow_m3h: number; rs_per_hour: number; rs_per_m3: number; cheaper: number; litres_avoided: number }[];
     mill_price: { rs_per_kg: number; owner_cash_rs: number }[];
   };
-  bom: { total_rs: number; machines_rs: number; pipe_rs: number; everything_rs: number };
+  bom: { total_rs: number; machines_rs: number; pipe_rs: number; everything_rs: number; first: { total_rs: number; meter_rs: number; stays_rs: number } };
+  by_size: SizeRow[];
   sweeps: Record<string, SweepRow[]>;
   what_if: { group: string; point: string; owner_cash_rs: number; full_service_share?: number; solar_share_used?: number }[];
   demo_day: {

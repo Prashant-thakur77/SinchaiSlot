@@ -607,8 +607,14 @@ def hours(h: float, days: int, lang: str) -> Line:
     return Line(f"{said} {unit}{about}", en)
 
 
-PART_OF_DAY = {"hi": ("सुबह", "दोपहर", "शाम"), "mai": ("भोर", "दुपहर", "साँझ"), "bho": ("बिहाने", "दुपहरिया", "साँझ")}
+# Before ten, before noon, before four, after. In Maithili and Bhojpuri the word for morning means the hours around sunrise.
+PART_OF_DAY = {"hi": ("सुबह", "सुबह", "दोपहर", "शाम"), "mai": ("भोर", "दिनक", "दुपहर", "साँझ"), "bho": ("बिहाने", "दिन के", "दुपहरिया", "साँझ")}
 HALF_PAST = {"hi": {1: "डेढ़", 2: "ढाई"}, "mai": {1: "डेढ़", 2: "अढ़ाइ"}, "bho": {1: "डेढ़", 2: "अढ़ाई"}}
+
+
+def part_of_day(hhmm: str, lang: str) -> str:
+    h = int(hhmm[:2])
+    return PART_OF_DAY[lang][0 if h < 10 else 1 if h < 12 else 2 if h < 16 else 3]
 
 
 def clock(hhmm: str | None, lang: str, part: bool = True) -> Line:
@@ -620,7 +626,7 @@ def clock(hhmm: str | None, lang: str, part: bool = True) -> Line:
     h, m = int(hhmm[:2]), int(hhmm[3:5])
     h12 = (h - 1) % 12 + 1
     said = HALF_PAST[lang].get(h12, f"साढ़े {h12}") if m == 30 else f"{h12}:{m:02d}" if m else str(h12)
-    return Line((PART_OF_DAY[lang][0 if h < 12 else 1 if h < 16 else 2] + " " if part else "") + said, hhmm)
+    return Line((part_of_day(hhmm, lang) + " " if part else "") + said, hhmm)
 
 
 NOW = {"hi": "अभी", "mai": "एखन", "bho": "अभी"}
@@ -632,7 +638,7 @@ def span(start: str, end: str, lang: str, now: str = "") -> Line:
     plain = f"{now if now and start <= now else start}-{end}"
     if lang not in PART_OF_DAY:
         return Line(plain, plain)
-    same = (int(start[:2]) < 12) == (int(end[:2]) < 12) and (int(start[:2]) < 16) == (int(end[:2]) < 16)
+    same = part_of_day(start, lang) == part_of_day(end, lang)
     first = NOW[lang] if now and start <= now else clock(start, lang)
     return Line(f"{first} {TO[lang]} {clock(end, lang, part=not same or first == NOW[lang])}", plain)
 

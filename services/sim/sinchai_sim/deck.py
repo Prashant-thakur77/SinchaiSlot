@@ -200,7 +200,8 @@ def _day(story: dict, mill_days: float) -> str:
     row = lambda f, text, now=None: f'<div class="g">{_track(f["slots"], now)}<p>{text}</p></div>'  # noqa: E731
     ticks = "".join(f'<span style="left:{(h - FROM) / (TO - FROM) * 100:.2f}%">{clock(f"{h}:00")[:-6]} {"am" if h < 12 else "pm"}</span>' for h in (8, 10, 12, 14, 16))
     start, end = span(booked)
-    called = f" Kiran's field was full early, so we had called Ramesh at {clock(story['callbacks'][0]['at'])}: come now." if before is not booked else ""
+    free = [c for c in story["callbacks"] if c["change"]["cause"] == "free"]
+    called = f" Kiran's field was full early, so at {clock(free[0]['at'], False)} we had called Ramesh for {clock(span(before)[0], False)}." if free else ""
     last = "The mill waits today, because water needed the sun" if not any(r["kind"] == "mill" for r in machines) else "Then the mill runs"
     return f"""<div class="gan">
 {row(booked, f"<b>Ramesh is told {clock(start, False)} to {clock(end)}</b> and one price for the field, ₹{sum(r['amount_rs'] for r in mine):.0f}. The mill gives up its place.")}
@@ -286,11 +287,12 @@ def build_deck(canon: dict, p: dict, out_dir: Path) -> Path:
       note="The India Forum; Beniwal and Kishore 2024; Kishore and Singh 2021. The pumps in the title have 2 to 3 kW.")
 
     # 3
-    half = lambda k: pct(m(k, "half_watered_share"))  # noqa: E731
+    late = lambda k: round((1 - m(k, "full_service_share")) * 100)  # noqa: E731
     s(f"""{art("art-parrot.png", "right:-40px;top:-60px;width:330px")}<h2 style="max-width:1480px">What is new: a yes only when the sun can finish the field.</h2>
 <div class="say"><div class="bub yes"><h3>Yes</h3><p>“Your 6 kattha of wheat can get all their water today. ₹284. Shall I book it?”</p></div>
 <div class="bub no"><h3>No, and at once</h3><p>“The solar pump cannot fill your field in time, so I am telling you now. Another pump can do it in four hours. I will call if a place becomes free.”</p></div></div>
-<p class="point">Today nobody says no. People wait, and {half('C+loads')} of fields end half watered, though the farmer still has to hire a diesel pump. With the promise it is <b>{half('D')}</b>.</p>""",
+<p class="point">Today nobody says no. When water is sold by the hour {late('B')} of 100 waterings end without enough of it, and the farmer finds out too late. With us it is {late('D')},
+and {round(m('D', 'no_solar_share') * 100)} of them <b>hear no in time to hire another pump</b>.</p>""",
       note=f"What Saathi says on the phone, shortened. Fields: simulated, {n['sim_scale']['value']} years for each way of selling")
 
     # 4
@@ -308,7 +310,7 @@ def build_deck(canon: dict, p: dict, out_dir: Path) -> Path:
     s(f"""<div class="row" style="flex:1;gap:60px;align-items:center"><div style="flex:0 0 1180px;margin:-40px 0 -50px -60px;overflow:hidden"><img src="{IMG}/architecture.png" style="width:1230px;margin:-72px 0 0 -34px;display:block" alt="People, server and the controller at the pump"></div>
 <div style="flex:1"><h2 style="font-size:58px">The server plans. The controller at the pump decides.</h2>
 <p style="margin-top:36px">It opens water only for a paid field, runs one motor at a time, and stops the drive when anything is wrong.</p>
-<p style="margin-top:28px"><b>Everything in the frame works without a network.</b></p></div></div>""", note="Large version: submission/architecture.pdf")
+<p style="margin-top:28px"><b>Everything in the frame works without a network.</b></p></div></div>""", note="Large version: docs/architecture.svg")
 
     # 7
     s(f"""<h2 style="font-size:58px">One Altivar Solar drive runs the pump, the mill and the cutter, one at a time.</h2>
@@ -319,22 +321,30 @@ def build_deck(canon: dict, p: dict, out_dir: Path) -> Path:
       note="Voltages, currents and fuses checked against the ATV320 solar manual PKR47019.03, page by page: docs/schneider/design-pack.md")
 
     # 8
-    three = [("Fields finished in time", *(pct(m(k, "full_service_share")) if k != "A" else "0%" for k in "ABD")),
+    three = [("Fields finished in time, from the sun", *(pct(m(k, "full_service_share")) if k != "A" else "0%" for k in "ABD")),
              ("A farmer pays for 1 m³", f"₹{n['price_diesel']['value']:.2f}<small>diesel</small>", *(f"₹{m(k, 'farmer_rs_per_m3_solar'):.2f}" for k in "BD")),
              ("The owner keeps in a year", *(keeps(k) for k in "ABD"))]
     w = canon["ways"]
     s(f"""<h2>The same pump for a year, run three ways.</h2><table class="three"><tr><th></th><th>{w["A"]}</th><th>{w["B"]}</th><th class="us">{w["D"]}</th></tr>{"".join(f'<tr><td>{a}</td><td class="v">{x}</td><td class="v">{y}</td><td class="v us">{z}</td></tr>' for a, x, y, z in three)}</table>
-<p class="point">The farmers gain most: more fields finished, at a lower price. The owner gains a little against selling by the hour, and a lot against a pump that stands still.</p>""",
+<p class="point">The farmers gain most: more fields finished, at a lower price. An owner who already sells by the hour gains almost nothing, and would keep {keeps('B+loads')} with a mill and no help from us. We are for the pumps that stand still.</p>""",
       note=f"Simulated: {n['sim_scale']['value']} years for each way, on seven real pumps and real weather. The middle one is shown; {t('finished_by_year')}")
 
     # 9
-    ways = [("Sold by the hour", "B+loads", "#c8d9a9"), ("Sold per m³, whoever asks first", "C+loads", "#c8d9a9"), ("Our rules, kept in a notebook", "N", "var(--sun)"), ("SinchaiSlot", "D", "var(--sun)")]
-    bars = "".join(f'<div class="hb"><span>{a}</span><em style="width:{m(k, "full_service_share") * 100:.0f}%;background:{col}">{pct(m(k, "full_service_share"))}</em></div>' for a, k, col in ways)
+    small = next(x for x in p["by_size"] if x["pump"] == "small group")
+    ways = [("Sold by the hour", "B+loads"), ("Sold per m³, whoever asks first", "C+loads"), ("Our rules, kept in a notebook", "N"), ("<b>SinchaiSlot</b>", "D")]
+    short = max(m(k, "half_watered_share") + m(k, "no_solar_share") for _, k in ways) * 1.02
+    cell = lambda v, col, text: f'<em style="width:{v / short * 100:.1f}%;background:{col};border-radius:0">{text}</em>'  # noqa: E731
+
+    def left_over(k: str) -> str:
+        half, none = m(k, "half_watered_share"), m(k, "no_solar_share")
+        return f'<div style="display:flex">{cell(half, "var(--terra)", f"{half * 100:.0f}")}{cell(none, "var(--sun)", f"{none * 100:.0f}")}</div>'
+
+    bars = "".join(f'<div class="hb"><span>{a}</span>{left_over(k)}</div>' for a, k in ways)
     s(f"""{art("art-fish.png", "right:-90px;bottom:40px;width:430px")}<h2 style="max-width:1560px">Is it only the mill? We gave everyone the mill. The rules make the difference.</h2>
-<div class="wide" style="margin-top:50px"><h3>Farmers' fields finished in time</h3>{bars}</div>
-<p class="point" style="max-width:1330px">Finish the field that has started, then the one that dries out first, and say no at once when the sun is short. The software does it for a hundred families by phone.
-The yes or no alone finishes no extra field; it leaves {pct(m('D', 'half_watered_share'))} half watered instead of {pct(m('D-no-promise', 'half_watered_share'))}. A plain queue leaves the owner {near(m('C+loads', 'owner_cash_rs') - m('D', 'owner_cash_rs'), 500)} more; {inr(12 * c('platform_fee_rs_per_month'))} of that is our fee.</p>""",
-      note="Simulated; the same pump, mill, cutter, upkeep and helper for everyone. All rows: sinchaislot.prashantthakur.dev/lab")
+<div class="wide" style="margin-top:44px"><h3>Of 100 waterings asked for: <span style="color:var(--terra)">left half watered</span>, and <span style="color:var(--sun-ink)">without solar water</span></h3>{bars}</div>
+<p class="point" style="max-width:1330px">Finish the field that has started, then the one that dries out first, and say no at once when the sun is short. A notebook can keep these rules; the software keeps them for a hundred families by phone.
+They matter from about {n['size']['value']:.0f} ha in reach. For {small['families']} families a plain queue does as well.</p>""",
+      note=f"Simulated, the middle of 28 years; the same pump, mill and cutter for everyone. The no has a price: without it {pct(m('D-no-promise', 'no_solar_share'))} get no solar water and {pct(m('D-no-promise', 'half_watered_share'))} half of it")
 
     # 10
     land = n["land_rule"]
@@ -356,36 +366,36 @@ The yes or no alone finishes no extra field; it leaves {pct(m('D', 'half_watered
     s(f"""{art("art-lotus.png", "right:-140px;top:-190px;width:480px")}<h2 style="max-width:1400px">Less diesel, and a limit on the water.</h2>
 <div class="wide" style="margin-top:34px"><h3>Diesel not burned on fields that buy water, litres per hectare a year</h3>
 {hbar("Pump waters its owner's land only", per_ha("A"), most, f"{per_ha('A'):.0f}", "var(--line)")}{hbar("The same pump, by the hour", per_ha("B"), most, f"{per_ha('B'):.0f}", "var(--line)")}{hbar("SinchaiSlot", per_ha("D"), most, f"{per_ha('D'):.0f}", "var(--leaf)")}
-<p style="margin-top:18px">{m('D', 'co2_kg_avoided') / 1000:.1f} tonnes of CO₂ a year per pump; half of that if half of the water is new.</p></div>
-<div class="wide" style="margin-top:auto"><h3>Groundwater, millimetres a year</h3>
-{hbar("From our pump", n['groundwater']['value'], n['whole_village']['value'], f"{n['groundwater']['value']:.0f}", "var(--water)")}{hbar("What the ground can give", cap_mm, n['whole_village']['value'], f"{cap_mm}", "var(--line)")}{hbar("All waterings, from all pumps", 1, 1, f"{round(n['whole_village']['value'], -1):.0f}", "var(--terra)")}
-<p style="margin-top:18px">Our pump may give what the ground can give, or what its fields drew last year. It cannot stop the diesel pumps: that takes other crops. In critical blocks we do not start.</p></div>""",
+<p style="margin-top:18px">{m('D', 'co2_kg_avoided') / 1000:.1f} tonnes of CO₂ a year where the pump stood still before, half of that if half of the water is new. Against a pump that sells by the hour: {round(n['diesel_net']['value'], -1):.0f} litres.</p></div>
+<div class="wide" style="margin-top:44px"><h3>Groundwater, millimetres a year</h3>
+{hbar("From our pump", n['groundwater']['value'], n['whole_village']['value'], f"{n['groundwater']['value']:.0f}", "var(--water)")}{hbar("What the ground can give", cap_mm, n['whole_village']['value'], f"{cap_mm}, and {c('seasonal_draw_mm')} are drawn already", "var(--line)")}{hbar("All waterings, from all pumps", 1, 1, f"{round(n['whole_village']['value'], -1):.0f}", "var(--terra)")}
+<p style="margin-top:18px">So our water has to replace diesel water. The limit stops the pump on {n['limit_days']['value'][0]:.0f} days a year in a safe block and on {n['limit_days']['value'][1]:.0f} in a semi-critical one. In critical blocks we do not start.</p></div>""",
       note="Simulated. What the ground can give is our calculation from the Central Ground Water Board's district figures")
 
     # 13
-    row = lambda k, label: f'<tr><td>{label}</td><td class="v">{inr(round(back[k]["rs"], -3))}</td><td class="v">{inr(round(back[k]["cash_rs"], -3))}</td><td class="v">{back[k]["years"]:.1f} years</td></tr>'  # noqa: E731
-    s(f"""<h2>Paid back in {back['laid']['years']:.1f} years when the owner runs it, {back['hired_laid']['years']:.1f} when a group pays an operator.</h2>
-<table class="three four" style="margin-top:40px"><tr><th>Kit, flour mill and chaff cutter</th><th>Price</th><th>Kept in a year</th><th>Paid back in</th></tr>
-{row("laid", "Owner runs the pump")}{row("hired_laid", "Operator gets a quarter of the sales")}{row("hired", "The same, and 300 m of buried pipe")}{row("together", "The same, with what its farmers save")}</table>
-<p class="point">Farmers pay ₹{n['price_solar']['value']:.0f} for a cubic metre. Our fee is ₹{c('platform_fee_rs_per_month')} a month; calls, SIM and server cost ₹{c('service_cost_rs_per_month')}.
-For an owner who sells by the hour already it does not pay.</p>""", note=f"Simulated, every buyer from the first day, no loan. Kit {near(p['bom']['total_rs'])}{_dearer(p['bom'])}; no supplier's quote yet: docs/schneider/design-pack.md")
+    row = lambda k, label: f'<tr><td>{label}</td><td class="v">{inr(round(back[k]["rs"], -3))}</td><td class="v">{inr(round(back[k]["cash_rs"], -3))}</td><td class="v">{f"{back[k]['years']:.1f} years" if back[k]["years"] >= 1 else f"{round(back[k]['years'] * 12)} months"}</td></tr>'  # noqa: E731
+    s(f"""<h2>Start with a notebook. Step one costs {near(n['first_kit']['value'])} and is paid back in {back['first']['years']:.1f} years.</h2>
+<table class="three four" style="margin-top:34px"><tr><th>Where the pipe is laid</th><th>Price</th><th>Kept in a year</th><th>Paid back in</th></tr>
+{row("notebook", "A water meter, a phone, a notebook")}{row("first", "<b>Step one:</b> our controller beside the old one")}{row("first_hired", "The same, and an operator gets a quarter of the sales")}{row("step_two", "<b>Step two</b> alone: Altivar Solar, mill, cutter")}</table>
+<p class="point">Step two is for a pump whose controller has to be replaced, and for places where much grain comes.
+Our fee is ₹{c('platform_fee_rs_per_month')} a month; calls, SIM and server cost ₹{c('service_cost_rs_per_month')}.</p>""", note=f"Simulated, every buyer from the first day, no loan, no supplier's quote yet. Pipe {near(p['bom']['pipe_rs'])} in 2016. Loans and small groups: README")
 
     # 14
     per_pump, parts = _schneider(design)
     installed = c("kusum_standalone_pumps")
     s(f"""{art("art-panel.png", "right:-130px;bottom:40px;width:430px")}<h2>What Schneider Electric gains</h2>
 <div class="facts" style="max-width:1500px">
-<div class="fact"><div class="big se">{inr(per_pump)}</div><p>of Schneider parts on every pump, at the prices we found: {parts}.</p></div>
-<div class="fact"><div class="big se">{lakh(per_pump * installed / 100)}</div><p>if one in a hundred of India's {installed / 1e5:.0f} lakh standalone solar pumps gets the kit. Pumps older than five years come first: until then the supplier has to maintain them.</p></div>
+<div class="fact"><div class="big se">{inr(per_pump)}</div><p>of Schneider parts in the kit of step two, at the prices we found: {parts}.</p></div>
+<div class="fact"><div class="big se">{lakh(per_pump * installed / 100)}</div><p>if one in a hundred of India's {installed / 1e5:.0f} lakh standalone solar pumps takes it. After five years the supplier's care ends and a worn controller has to be replaced; step one has shown by then where water and grain are asked for.</p></div>
 <div class="fact"><div class="big se" style="font-size:84px">Asked for</div><p>The ministry's rules ask states to offer controllers that also run a chaff cutter or a flour mill, because a pump is needed only about 150 days a year.</p></div></div>""",
-      note="Pumps installed: published March 2026 · PM-KUSUM guidelines, 17 January 2024, 5.2.4 and 5.4")
+      note=f"Full kit {near(p['bom']['total_rs'])}{_dearer(p['bom'])} · Pumps installed: published March 2026 · PM-KUSUM guidelines, 17 January 2024, 5.2.4 and 5.4")
 
     # 15
     s(f"""{art("scene.png", "right:0;bottom:-120px;width:1920px;opacity:.95")}<h2 style="font-size:74px;max-width:1560px">Give us one pump, and we will show you a season of receipts.</h2>
-<div style="margin-top:26px;max-width:1100px"><h3>We ask for</h3><p style="color:var(--ink)">One Altivar Solar kit. One engineer's review of our design. One introduction to a group that shares a solar pump in Bihar.</p>
-<h3 style="margin-top:22px">You get</h3><p style="color:var(--ink)"><b>March to May 2027:</b> one pump. {pct(pilot['expected']['finished']['low'])} to {pct(pilot['expected']['finished']['high'])} of fields finished, or we say we were wrong.<br><b>From October 2027:</b> ten pumps, each compared with itself.</p></div>
+<div style="margin-top:26px;max-width:1100px"><h3>We ask for</h3><p style="color:var(--ink)">One introduction to a group that shares a solar pump in Bihar. One Altivar Solar kit for our bench, and an engineer who looks at the test.</p>
+<h3 style="margin-top:22px">You get</h3><p style="color:var(--ink)"><b>March to May 2027:</b> one pump with step one. {pct(pilot['expected']['finished']['low'])} to {pct(pilot['expected']['finished']['high'])} of fields finished, or we say we were wrong.<br><b>From October 2027:</b> twelve pumps, each compared with itself, for ₹{12 * n['first_kit']['value'] / 1e5:.1f} lakh.</p></div>
 <p style="margin-top:22px;font-size:28px;color:var(--ink);max-width:1130px">Bhavya Aggarwal (team lead) · Prashant Thakur · Harsh Bhushan Pathak · Dev Prashant<br>
-<a href="https://sinchaislot.prashantthakur.dev/judge">sinchaislot.prashantthakur.dev/judge</a> · <a href="https://youtu.be/C9O-axQyVFM">youtu.be/C9O-axQyVFM</a> · <a href="https://github.com/Prashant-thakur77/SinchaiSlot">github.com/Prashant-thakur77/SinchaiSlot</a></p>""", cls="sun")
+<a href="https://sinchaislot.prashantthakur.dev/judge">sinchaislot.prashantthakur.dev/judge</a> · <a href="https://youtu.be/C9O-axQyVFM">youtu.be/C9O-axQyVFM</a><br><a href="https://github.com/Prashant-thakur77/SinchaiSlot">github.com/Prashant-thakur77/SinchaiSlot</a></p>""", cls="sun")
 
     assert len(slides) <= 15, len(slides)
     f = out_dir / "deck.html"

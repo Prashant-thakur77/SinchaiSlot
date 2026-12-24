@@ -245,22 +245,29 @@ test("the operator app reads the sample soil card and applies it @mobile", async
 });
 
 test("rollout matches the published proof and reacts to a site with no machine", async ({ page, request }) => {
-  const money = (await (await request.get("/api/proof")).json()).money;
+  const { money, policies } = await (await request.get("/api/proof")).json();
   await page.goto("/rollout");
   const years = async () => parseFloat(await page.getByTestId("payback").innerText());
   // Same inputs as the yearly comparison: our price, every buyer of the simulated village, an owner who runs it.
-  const [without, withPipe] = money.payback.map((r: { years: number }) => r.years);
+  const paid = (key: string) => money.payback.find((r: { key: string }) => r.key === key).years as number;
+  const [without, withPipe] = [paid("first"), paid("first_piped")];
   await expect.poll(async () => Math.abs((await years()) - without)).toBeLessThan(0.06);
+  const litres = Math.round(policies.D.diesel_l_avoided.p50 / 10) * 10;
+  await expect(page.getByText(`${litres.toLocaleString("en-IN")} L`, { exact: true })).toBeVisible();
   // Beside it stands what fewer buyers would do to it, and the slider agrees.
   await expect(page.getByTestId("buyers")).toContainText("with 70% of them it is");
   const buyers = page.getByRole("slider", { name: /Buyers, against the simulated village/ });
   await buyers.fill("0.7");
   await expect.poll(years).toBeGreaterThan(without);
-  await expect(page.getByTestId("buyers")).toContainText(`With all of them, as in Proof: ${money.payback[0].years} years`);
+  await expect(page.getByTestId("buyers")).toContainText(`With all of them, as in Proof: ${without} years`);
   await buyers.fill("1");
   await page.getByRole("checkbox", { name: /buried pipe/ }).check();
   await expect.poll(async () => Math.abs((await years()) - withPipe)).toBeLessThan(0.06);
   await expect(page.getByText("Where the buried pipe is already there")).toBeVisible();
+  // The full kit brings the mill, and with it the question whether anybody will use one.
+  await expect(page.getByRole("checkbox", { name: /three-phase/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Both steps at once" }).click();
+  await expect.poll(async () => Math.abs((await years()) - paid("piped"))).toBeLessThan(0.06);
   const before = await years();
   await page.getByRole("checkbox", { name: /three-phase/ }).uncheck();
   await expect(page.getByText("plan on water only")).toBeVisible();
