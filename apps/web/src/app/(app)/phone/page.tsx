@@ -10,6 +10,7 @@ import { useVoice } from "@/lib/voice";
 import type { AgentReply } from "@/lib/types";
 
 type Turn = { who: "farmer" | "saathi" | "system"; text: string; dtmf?: string | null };
+type Booked = { id: string; farmer_id: string; slot_start: string | null; slot_end: string | null; m3: number; price_rs: number; paid: boolean; status: string };
 type Farmer = { id: string; name: string; tenant: boolean; language: string };
 const LANG: Record<string, string> = { mai: "Maithili", hi: "Hindi", bho: "Bhojpuri", en: "English" };
 
@@ -31,6 +32,9 @@ export default function PhonePage() {
   const [wa, setWa] = useState<Turn[]>([]);
   const [waText, setWaText] = useState("");
   const [busy, setBusy] = useState(false);
+  const { data: bookings, reload: reloadBookings } = useApi<Booked[]>("/api/bookings", 4000);
+  const mine = bookings?.find((b) => b.farmer_id === fid && b.status !== "cancelled");
+  const [codes, setCodes] = useState<Record<string, string>>({});
   const [callbacks, setCallbacks] = useState<{ at: string; name: string; text: string; language: string }[]>([]);
   const [ringing, setRinging] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -71,6 +75,17 @@ export default function PhonePage() {
       setCall({ session: call.session, turns: r.transcript.map((t) => ({ who: t.who as Turn["who"], text: t.text, dtmf: t.dtmf })), closed: !!r.closed });
       setLast(r);
       setSay("");
+      reloadBookings();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const pay = async (b: Booked) => {
+    setBusy(true);
+    try {
+      const r = await postJSON<{ unlock_code: string }>("/api/tools/record_payment", { args: { booking_id: b.id, method: "upi", farmer_id: b.farmer_id }, confirm: true });
+      setCodes((c) => ({ ...c, [b.id]: r.unlock_code }));
+      reloadBookings();
     } finally {
       setBusy(false);
     }
@@ -158,6 +173,24 @@ export default function PhonePage() {
               ))}
             </div>
           </div>
+          {mine && (
+            <div className="mt-3 rounded-[16px] border border-soil bg-paper p-3" aria-live="polite">
+              <div className="flex items-baseline justify-between gap-2 text-[14px]">
+                <span className="font-semibold">Booking {mine.id}</span>
+                <span className="num text-water-ink">{mine.slot_start ? `${mine.slot_start}–${mine.slot_end}` : "first sun tomorrow"}</span>
+              </div>
+              {mine.paid ? (
+                <p className="num mt-1 text-[14px] text-leaf-ink">
+                  Paid ₹{mine.price_rs.toFixed(0)}. {codes[mine.id] ? <>Unlock code <b className="text-ink">{codes[mine.id]}</b></> : "The pump runs at this time."}
+                </p>
+              ) : (
+                <>
+                  <button onClick={() => pay(mine)} disabled={busy} className="mt-2 min-h-11 w-full rounded-full bg-sun text-[15px] font-semibold text-ink disabled:opacity-60">Pay ₹{mine.price_rs.toFixed(0)} by UPI (test)</button>
+                  <p className="mt-1 text-[12px] text-mist">The pump does not run an unpaid slot. No money moves here.</p>
+                </>
+              )}
+            </div>
+          )}
           <form
             className="mt-3 flex gap-2"
             onSubmit={(e) => {

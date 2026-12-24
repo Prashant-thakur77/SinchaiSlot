@@ -11,12 +11,12 @@ import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sinchai_channels.ivr import SimulatedIVR
 from sinchai_channels.ussd import SimulatedUSSD
 from sinchai_channels.whatsapp import SimulatedWhatsApp
@@ -24,12 +24,10 @@ from sinchai_rasid.reports import to_csv, write_pdf
 from sinchai_schemas import constants as C
 from sinchai_speech.adapters import make_asr, make_tts
 
-from . import db, ledger_service, state, tools
+from . import db, ledger_service, state, tools, villages
 from .agents import hisaab as hisaab_agent
 from .agents import operator, saathi
 from .settings import ROOT, settings
-
-AUTOPLAY = {"on": False, "speed": 60.0}
 
 
 def _turn(farmer_id: str, session_id: str, text: str, opening: bool) -> dict:
@@ -44,15 +42,24 @@ WA = SimulatedWhatsApp(_turn, asr=ASR)
 USSD = SimulatedUSSD(_turn)
 
 
+async def _play(code: str | None, st: state.VillageState) -> None:
+    with villages.inside(code):
+        await asyncio.to_thread(st.advance, st.speed * 0.5 / 60, 20.0)
+
+
 async def _ticker():
+    """Moves the clock of every village where Play is on. A village that is re-planning does not hold up the others."""
+    moving: dict[int, asyncio.Task] = {}
     while True:
         await asyncio.sleep(0.5)
-        if AUTOPLAY["on"]:
-            st = state.get_state()
-            if st.clock.hour >= 18:
-                AUTOPLAY["on"] = False
+        moving = {k: t for k, t in moving.items() if not t.done()}
+        for code, st in [(None, state.get_state()), *((v.code, v.state) for v in villages.all_open())]:
+            if st is None or not st.autoplay or id(st) in moving:
                 continue
-            await asyncio.to_thread(st.advance, AUTOPLAY["speed"] * 0.5 / 60, 20.0)
+            if st.clock.hour >= 18:
+                st.autoplay = False
+                continue
+            moving[id(st)] = asyncio.create_task(_play(code, st))
 
 
 @asynccontextmanager
@@ -66,15 +73,23 @@ async def lifespan(app: FastAPI):
     if empty or outdated:  # first run, or a database from an older version: build the demo data afresh
         from .seed import seed
         await asyncio.to_thread(seed, verbose=False)
+    else:  # a restart begins the demo day again, so receipts of the day before the restart must not stay
+        from .seed import restore_snapshot
+        await asyncio.to_thread(restore_snapshot)
     await asyncio.to_thread(state.get_state)
     from . import cluster
     await asyncio.to_thread(cluster.neighbours)  # plans P2 and P3 and sends P2's plan to its edge
+    await asyncio.to_thread(state.remember_morning)
+    await asyncio.to_thread(_ramesh_offer)
+    await asyncio.to_thread(villages.prepare)
     task = asyncio.create_task(_ticker())
     yield
     task.cancel()
+    villages.close_all()
 
 
 app = FastAPI(title="SinchaiSlot API", version="0.1.0", lifespan=lifespan)
+app.add_middleware(villages.VillageMiddleware)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 _hits: dict[str, deque] = defaultdict(deque)
@@ -166,13 +181,16 @@ def bookings(day: str | None = None) -> list[dict]:
     with db.session() as s:
         fs = {f.id: f for f in s.query(db.Farmer).all()}
         ps = {p.id: p for p in s.query(db.Plot).all()}
+        run = (state.get_state().edge.status()["run"] or {}) if d == state.get_state().day else {}
         out = []
         for b in s.query(db.Booking).filter(db.Booking.day == d).order_by(db.Booking.slot_start).all():
             f, p = fs.get(b.farmer_id), ps.get(b.plot_id)
             out.append({"id": b.id, "pump_id": b.pump_id, "farmer_id": b.farmer_id, "farmer": f.display_name if f else b.farmer_id,
                         "tenant": bool(f and f.tenant), "language": f.language if f else "hi",
                         "crop": p.crop if p else None, "slot_start": b.slot_start, "slot_end": b.slot_end,
-                        "m3": b.m3_requested, "m3_delivered": round(b.m3_delivered, 1), "price_rs": b.price_rs,
+                        "m3": b.m3_requested, "price_rs": b.price_rs,
+                        "m3_delivered": round(run["m3"] if run.get("booking_id") == b.id else b.m3_delivered, 1),
+                        "running": run.get("booking_id") == b.id,
                         "status": b.status, "paid": b.paid, "channel": b.channel})
         return out
 
@@ -218,9 +236,56 @@ class AutoplayIn(BaseModel):
     speed: float = 60.0  # simulated minutes per real minute... per 30 s tick scaled below
 
 
+@app.get("/api/village/mine")
+def my_village() -> dict:
+    """Which village this visitor is in, and how many screens are watching it."""
+    code = villages.current()
+    st = state.get_state()
+    return {"code": code, "private": code is not None, "clock": st.clock.strftime("%H:%M"),
+            "screens": len(st.bus.subscribers), "phones": len(st.joined)}
+
+
+class JoinIn(BaseModel):
+    device: str = Field(pattern=r"^[a-z0-9]{6,16}$")
+    language: Literal["en", "hi", "mai", "bho"] = "en"
+
+
+@app.post("/api/village/join")
+def join_village(inp: JoinIn) -> dict:
+    """Give a visitor's phone one farmer to play: somebody on pump P1 whose crop needs water and who has not booked."""
+    st = state.get_state()
+    with st.lock, db.session() as s:
+        fid = st.joined.get(inp.device)
+        if fid is None:
+            busy = {b.farmer_id for b in s.query(db.Booking).filter(db.Booking.day == st.day).all()} | set(st.joined.values())
+            free = [p for p in s.query(db.Plot).filter(db.Plot.pump_id == st.pump_id, db.Plot.need_m3 > 8)
+                    .order_by(db.Plot.need_m3).all() if p.farmer_id not in busy]
+            if not free:
+                raise HTTPException(409, "every farmer who needs water today is taken; press Reset on the main screen")
+            fid = st.joined[inp.device] = free[0].farmer_id
+            new = True
+        else:
+            new = False
+        f = s.get(db.Farmer, fid)
+        if villages.current() is not None and f.language != inp.language:
+            f.language = inp.language
+            s.commit()
+        p = s.query(db.Plot).filter(db.Plot.farmer_id == fid).order_by(db.Plot.need_m3.desc()).first()
+        out = {"farmer_id": fid, "name": f.display_name, "tenant": f.tenant, "language": f.language, "crop": p.crop,
+               "stage": p.stage, "area_ha": p.area_ha, "need_m3": p.need_m3, "phones": len(st.joined)}
+    if new:
+        st.bus.publish(st.clock.isoformat(), "joined", {"farmer_id": fid, "name": out["name"], "phones": out["phones"]})
+    return out
+
+
 @app.post("/api/demo/reset")
 def demo_reset(reseed: bool = False) -> dict:
-    AUTOPLAY["on"] = False
+    code = villages.current()
+    if code is not None:
+        st = villages.reset(code).state
+        assert st is not None
+        return st.snapshot()
+    state.get_state().autoplay = False
     if reseed:
         from .seed import seed
         seed(verbose=False)
@@ -229,7 +294,7 @@ def demo_reset(reseed: bool = False) -> dict:
         restore_snapshot()
     st = state.reset_state()
     from .agents import runtime
-    runtime.SESSIONS.clear()
+    runtime.forget(None)
     return st.snapshot()
 
 
@@ -252,16 +317,17 @@ def demo_run_to(inp: RunToIn) -> dict:
 
 @app.post("/api/demo/autoplay")
 def demo_autoplay(inp: AutoplayIn) -> dict:
-    AUTOPLAY.update(on=inp.on, speed=max(1.0, min(inp.speed, 600.0)))
-    return AUTOPLAY
+    st = state.get_state()
+    st.autoplay, st.speed = inp.on, max(1.0, min(inp.speed, 600.0))
+    return {"on": st.autoplay, "speed": st.speed}
 
 
 @app.get("/api/events")
 async def events(request: Request):
-    st = state.get_state()
-    q: asyncio.Queue = asyncio.Queue(maxsize=500)
-    with st.bus.lock:
-        st.bus.subscribers.append(q)
+    bus = state.get_state().bus  # kept across a reset
+    me = state.Subscriber(asyncio.get_running_loop())
+    with bus.lock:
+        bus.subscribers.append(me)
 
     async def gen():
         try:
@@ -270,23 +336,29 @@ async def events(request: Request):
                 if await request.is_disconnected():
                     break
                 try:
-                    ev = await asyncio.wait_for(q.get(), timeout=15)
-                    yield f"event: {ev.kind}\ndata: {json.dumps({'ts': ev.ts, **ev.data}, default=str)}\n\n"
+                    await asyncio.wait_for(me.wake.wait(), timeout=15)
                 except TimeoutError:
                     yield ": keepalive\n\n"
+                    continue
+                for ev in me.drain():
+                    yield f"event: {ev.kind}\ndata: {json.dumps({'ts': ev.ts, **ev.data}, default=str)}\n\n"
+                await asyncio.sleep(0.1)  # while the clock runs fast, send telemetry at most ten times a second
         finally:
-            with st.bus.lock:
-                if q in st.bus.subscribers:
-                    st.bus.subscribers.remove(q)
+            with bus.lock:
+                if me in bus.subscribers:
+                    bus.subscribers.remove(me)
 
-    return StreamingResponse(gen(), media_type="text/event-stream")
+    # no-transform: a proxy that compresses the stream would hold events back until its buffer fills
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
 
 
 @app.get("/api/events/recent")
 def events_recent(kind: str | None = None, limit: int = 100) -> list[dict]:
-    st = state.get_state()
-    evs = [e for e in st.bus.log if kind is None or e.kind == kind]
-    return [{"ts": e.ts, "kind": e.kind, **e.data} for e in evs[-limit:]]
+    """Events of the day so far, oldest first. Telemetry only when asked for by kind."""
+    bus = state.get_state().bus
+    evs = [e for e in (bus.telemetry if kind == "telemetry" else bus.log) if kind is None or e.kind == kind]
+    return [{"ts": e.ts, **e.data, "kind": e.kind} for e in evs[-limit:]]
 
 
 # ---------------------------------------------------------------------------
@@ -719,10 +791,8 @@ def traces(limit: int = 50, agent: str | None = None) -> list[dict]:
 _STORY: dict = {}
 
 
-@app.get("/api/story")
-def story() -> dict:
-    """Live content for the landing story: Saathi's real offer to Ramesh (rendered from the planner,
-    cached), the latest plan-change callback if the day has run past 13:40, and the latest receipt."""
+def _ramesh_offer() -> dict | None:
+    """Saathi's offer to Ramesh on the untouched morning, rendered from the planner once."""
     from .agents import i18n
     from .agents.saathi import _offer_text
 
@@ -736,12 +806,21 @@ def story() -> dict:
                          "need_m3", "expected_m3_p50", "carry_over_m3", "window_start", "window_end", "price_rs",
                          "diesel_equivalent_rs")}}
         _STORY[st.day] = offer
+    return _STORY[st.day]
+
+
+@app.get("/api/story")
+def story() -> dict:
+    """Live content for the landing story: Saathi's real offer to Ramesh (rendered from the planner,
+    cached), the latest plan-change callback if the day has run past 13:40, and the latest receipt."""
+    st = state.get_state()
+    offer = _ramesh_offer()
     with db.session() as s:
         last = s.query(db.LedgerRow).filter(db.LedgerRow.kind == "water").order_by(db.LedgerRow.seq.desc()).first()
         receipt = ledger_service.row_to_dict(last) if last else None
     rp = ROOT / "reports" / "story_replay.json"
     replay = json.loads(rp.read_text()) if rp.exists() else None
-    return {"day": st.day, "offer": _STORY[st.day], "callbacks": st.callbacks[-3:], "diffs": st.diffs[-1:],
+    return {"day": st.day, "offer": offer, "callbacks": st.callbacks[-3:], "diffs": st.diffs[-1:],
             "receipt": receipt, "replay": replay if replay and replay.get("day") == st.day else None}
 
 

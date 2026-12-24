@@ -19,6 +19,8 @@ from pydantic import BaseModel
 from . import altivar_map as M
 from .altivar_model import AltivarModel
 
+COMM_TIMEOUT_DS = 50  # TTO, in 0.1 s: the drive waits 5 s for the controller
+
 
 class DriveTelemetry(BaseModel):
     ts: str
@@ -186,6 +188,14 @@ class AltivarModbusAdapter:
                 return
             time.sleep(0.05)
         raise TimeoutError(f"drive did not reach {want}")
+
+    def commission(self) -> None:
+        """Settings the drive needs once, while stopped: if this controller goes silent, stop on the ramp without a
+        fault, so a booked slot can resume (factory setting: freewheel to an SLF1 fault that needs a reset)."""
+        if M.decode_state(self._read(M.addr("ETA"), 1)[0]) == "operation_enabled":
+            return
+        self._write("TTO", COMM_TIMEOUT_DS)
+        self._write("SLL", M.SLL_PER_STT)
 
     def start(self, freq_ref_hz: float = 50.0) -> None:
         # Sequence from NVE41308 p.51-52.

@@ -98,3 +98,37 @@ def test_older_plan_version_ignored():
     ec, model, up, clk = setup()
     ec.receive_plan({"pump_id": "P1", "version": 0, "budget_remaining_m3": 1, "slots": []})
     assert ec.plan.version == 1
+
+
+def _two_slot_plan(version=1, m3=20.0):
+    return {"pump_id": "P1", "version": version, "budget_remaining_m3": 100.0, "slots": [
+        {"start": "2024-12-10T10:00", "end": "2024-12-10T10:30", "kind": "water", "booking_id": "B1", "m3": m3, "paid": True},
+        {"start": "2024-12-10T10:30", "end": "2024-12-10T11:00", "kind": "water", "booking_id": "B1", "m3": m3, "paid": True},
+        {"start": "2024-12-10T11:00", "end": "2024-12-10T11:30", "kind": "water", "booking_id": "B1", "m3": m3, "paid": True}]}
+
+
+def test_back_to_back_slots_of_one_farmer_are_one_run(tmp_path):
+    ec, model, up, clk = setup(tmp_path)
+    ec.receive_plan(_two_slot_plan(version=2))
+    run(ec, clk, 20)
+    ec.receive_plan(_two_slot_plan(version=3))  # a re-plan does not interrupt the farmer whose water is running
+    run(ec, clk, 50)
+    started = [e for e in ec.events if e.get("type") == "slot_started"]
+    done = [e for e in ec.events if e.get("type") == "slot_completed"]
+    assert len(started) == 1 and len(done) == 1
+    assert done[0]["m3"] == pytest.approx(20.0, abs=0.6)
+    assert done[0]["start"][:16] == "2024-12-10T10:00" and done[0]["ts"] > done[0]["start"]
+
+
+def test_restart_in_mid_run_keeps_the_start_time_and_the_energy(tmp_path):
+    ec, model, up, clk = setup(tmp_path)
+    ec.receive_plan(_two_slot_plan(version=2))
+    run(ec, clk, 15)
+    kwh = ec.kwh_by_booking["B1"]
+    ec2 = EdgeController("P1", ec.drive, SECRET, MemoryUplink(), state_dir=tmp_path)
+    ec2.load_cached_plan()
+    assert ec2.kwh_by_booking["B1"] == pytest.approx(kwh)
+    run(ec2, clk, 60)
+    done = [e for e in ec2.events if e.get("type") == "slot_completed"]
+    assert len(done) == 1 and done[0]["start"][:16] == "2024-12-10T10:00"
+    assert done[0]["kwh"] > kwh

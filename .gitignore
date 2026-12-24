@@ -51,3 +51,6 @@ docs/progress.md
 submission/
 *.bundle
 .claude/
+
+# Private planning notes
+hackathon/

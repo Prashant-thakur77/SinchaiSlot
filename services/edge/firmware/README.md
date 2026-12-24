@@ -7,5 +7,8 @@ MQTT uplink, offline plan, unlock codes, drive-as-meter, budget and dry-run cut-
 Build: `pio run` (needs PlatformIO). Provision NVS keys `secret`, `ssid`, `wpa`, `broker` at install.
 Hardware: ESP32 DevKit + MAX3485 transceiver on Serial2, DE/RE on GPIO 4, to the drive's RJ45 Modbus port.
 
-Status: builds with `pio run` for esp32dev (RAM 17.4%, flash 72.0%); not yet run on hardware. Register addresses come only
-from the verified register map.
+Status: the compiled binary runs in an ESP32 emulator against the simulated Altivar drive (`make firmware-evidence`,
+results in `reports/firmware.json`): unlock codes, booked volume, budget and dry-well cut-offs, a dead link, power cuts in
+mid-slot and full day plans. It has not run on a physical board or a real drive, and the emulator has no radio, so
+the `emulated` build carries the MQTT messages over the serial port. Register addresses come only from the verified
+register map.

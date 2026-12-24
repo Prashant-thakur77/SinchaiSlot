@@ -3,7 +3,7 @@ SHELL := /bin/bash
 UV := env -u VIRTUAL_ENV uv run
 COMPOSE := docker compose
 
-.PHONY: help dev up down seed demo soak proof proof-quick publish ingest test test-py test-web evals lint fmt web mcp drive-sim api
+.PHONY: firmware firmware-evidence help dev up down seed demo soak proof proof-quick publish ingest test test-py test-web evals lint fmt web mcp drive-sim api
 
 help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -67,6 +67,12 @@ api: ## Run the API locally on :8000
 
 web: ## Run the web app locally on :3000
 	cd apps/web && pnpm dev
+
+firmware: ## Build the ESP32 firmware (a real board and the emulated one)
+	cd services/edge/firmware && uvx --from platformio pio run -e esp32dev -e emulated
+
+firmware-evidence: firmware ## Run the ESP32 binary in the emulator against the simulated drive; writes reports/firmware.json
+	FIRMWARE_EVIDENCE=reports/firmware.json $(UV) pytest tests/test_firmware.py
 
 drive-sim: ## Run the Altivar Modbus simulator on :5020
 	$(UV) python -m sinchai_devices.sim_server --port 5020 --profile clear --speed 60

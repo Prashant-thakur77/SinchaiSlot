@@ -62,11 +62,12 @@ class AltivarModel:
     config_req: int = 0
     config_kw: tuple[float, ...] = (0.0, 3.7, 1.5)  # rated kW of motor 1 (mill) and motor 2 (chaff); motor 0 is the pump
     _cnf_changing: bool = False
+    _comm_last: float | None = None  # real seconds of the last Modbus request; None = no serial link to watch
 
     def __post_init__(self) -> None:
         A = M.addr
         defaults = {
-            A("ADD"): 1, A("TBR"): 0, A("TTO"): 100,
+            A("ADD"): 1, A("TBR"): 0, A("TTO"): 100, A("SLL"): M.SLL_FREEWHEEL_FAULT,
             A("ACC"): 100, A("DEC"): 100,  # 10.0 s, Altivar Solar factory setting (PKR47019 p.96)
             A("HSP"): 500, A("LSP"): 0, A("TFR"): 600,
             A("UNS"): int(V_NOM), A("FRS"): 500, A("NSP"): NSP_RPM,
@@ -103,6 +104,22 @@ class AltivarModel:
 
     def set_dry_run(self, on: bool) -> None:
         self.dry_run = on
+
+    # ---------------- communication watchdog (NVE41308 p.33, p.66) ----------------
+    def comm_seen(self) -> None:
+        """A Modbus request arrived. Called by the Modbus server, not by the in-process adapter."""
+        self._comm_last = time.monotonic()
+
+    def _check_comm(self) -> None:
+        if self._comm_last is None or time.monotonic() - self._comm_last < self.regs.get(M.addr("TTO"), 100) / 10:
+            return
+        self._comm_last = None
+        if self.state != "operation_enabled":
+            return
+        if self.regs.get(M.addr("SLL")) == M.SLL_PER_STT:  # stop on the ramp, no fault: ready to restart
+            self.state = "switched_on"
+        else:
+            self.inject_fault("SLF1")
 
     # ---------------- Modbus writes ----------------
     def write(self, address: int, value: int) -> None:
@@ -149,6 +166,7 @@ class AltivarModel:
         now = self.clock() if now is None else now
         dt = 0.0 if self._last is None else max(0.0, min(now - self._last, 5.0))
         self._last = now
+        self._check_comm()
         pv = max(float(self.pv_kw(now)), 0.0)
         target = 0.0
         self.low_light = False

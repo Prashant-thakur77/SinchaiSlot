@@ -43,16 +43,23 @@ class Session:
     last: dict = field(default_factory=dict)
 
 
-SESSIONS: dict[str, Session] = {}
+SESSIONS: dict[tuple[str | None, str], Session] = {}  # (village, session id): "drive-page" is not one shared session
 
 
 def get_session(session_id: str, agent: str, role: str, user_ref: str | None, channel: str = "api",
                 language: str | None = None) -> Session:
-    s = SESSIONS.get(session_id)
+    key = (db.VILLAGE.get(), session_id)
+    s = SESSIONS.get(key)
     if s is None:
         s = Session(session_id, agent, role, user_ref, language or "hi", channel)
-        SESSIONS[session_id] = s
+        SESSIONS[key] = s
     return s
+
+
+def forget(village: str | None) -> None:
+    """Drop the conversations of one village (its day starts again, or it was closed)."""
+    for key in [k for k in list(SESSIONS) if k[0] == village]:
+        SESSIONS.pop(key, None)
 
 
 class Run:

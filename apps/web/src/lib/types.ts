@@ -77,7 +77,8 @@ export type Snapshot = {
   diffs: { version: number; at: string; reason: string; changes: Change[] }[];
   callbacks: { at: string; farmer_id: string; name: string; language: string; text: string; change: Change }[];
   budget: { annual_m3: number; remaining_m3: number; used_m3: Record<string, number> };
-  edge: { pump_id: string; plan_version: number; active: string | null; tripped: string | null; budget_left_m3: number; outbox: number; uplink: boolean } | null;
+  edge: { pump_id: string; plan_version: number; active: string | null; tripped: string | null; budget_left_m3: number; outbox: number; uplink: boolean; run: { booking_id: string; start: string; m3: number; kwh: number } | null } | null;
+  playing: boolean;
 };
 
 export type Telemetry = {

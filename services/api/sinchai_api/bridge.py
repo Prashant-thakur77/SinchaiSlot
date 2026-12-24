@@ -42,5 +42,5 @@ def start() -> None:
 
 
 def publish_plan(pump_id: str, plan: dict) -> None:
-    if _client is not None:
+    if _client is not None and db.VILLAGE.get() is None:  # visitors' villages never drive the external edge
         _client.publish(f"sinchai/{pump_id}/plan", json.dumps(plan), qos=1, retain=True)

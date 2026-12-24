@@ -6,6 +6,7 @@ ledger carries only the pseudonymous farmer reference.
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from datetime import datetime
 from typing import Any
 
@@ -208,12 +209,27 @@ class Credit(Base):
 _engine = None
 _Session = None
 
+# Code of the visitor's private village for the current request; None is the base village (see villages.py).
+VILLAGE: ContextVar[str | None] = ContextVar("village", default=None)
+
 # Tables the read-only analyst may query (Hisaab).
 ANALYST_TABLES = {"ledger", "bookings", "plots", "pumps", "sellers"}
 
 
+def _private():
+    code = VILLAGE.get()
+    if code is None:
+        return None
+    from . import villages
+
+    return villages.get(code)
+
+
 def engine():
     global _engine, _Session
+    v = _private()
+    if v is not None:
+        return v.engine
     if _engine is None:
         url = settings().database_url
         if url.startswith("sqlite:///"):
@@ -232,6 +248,9 @@ def engine():
 
 
 def session():
+    v = _private()
+    if v is not None:
+        return v.make_session()
     engine()
     return _Session()
 

@@ -60,6 +60,7 @@ def build_device(model: AltivarModel, device_id: int = 1) -> SimDevice:
     blocks.append(SimData(address=SIM_CTRL_FAULT, values=[0, 0], datatype=DataType.REGISTERS))
 
     async def action(fc, start_address, address, count, registers, set_values):
+        model.comm_seen()
         if set_values:
             for i, v in enumerate(set_values):
                 a = address + i

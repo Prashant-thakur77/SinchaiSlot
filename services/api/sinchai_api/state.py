@@ -15,6 +15,7 @@ import json
 import threading
 import time
 from collections import deque
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
@@ -60,20 +61,53 @@ class Event:
     data: dict
 
 
+class Subscriber:
+    """One open screen. Every plan, receipt and call is kept in order; of telemetry only the latest reading is kept,
+    because a jump of eight hours makes 1,400 of them and they must not push out the events that matter."""
+
+    def __init__(self, loop: asyncio.AbstractEventLoop) -> None:
+        self.loop = loop
+        self.wake = asyncio.Event()
+        self.events: deque[Event] = deque(maxlen=2000)
+        self.telemetry: Event | None = None
+
+    def push(self, ev: Event) -> None:
+        if ev.kind == "telemetry":
+            self.telemetry = ev
+        else:
+            self.events.append(ev)
+        with contextlib.suppress(RuntimeError):  # the loop closed: the screen is gone
+            self.loop.call_soon_threadsafe(self.wake.set)  # events come from worker threads
+
+    def drain(self) -> list[Event]:
+        self.wake.clear()
+        out = []
+        while self.events:
+            out.append(self.events.popleft())
+        tel, self.telemetry = self.telemetry, None
+        return out + ([tel] if tel else [])
+
+
 class EventBus:
     def __init__(self) -> None:
-        self.log: deque[Event] = deque(maxlen=2000)
-        self.subscribers: list[asyncio.Queue] = []
+        self.log: deque[Event] = deque(maxlen=2000)  # everything but telemetry
+        self.telemetry: deque[Event] = deque(maxlen=400)
+        self.subscribers: list[Subscriber] = []
         self.lock = threading.Lock()
+
+    def take_over(self, st: VillageState) -> None:
+        """Serve the state that replaces this one after a reset, so open screens keep receiving events."""
+        with self.lock:
+            self.log, self.telemetry = st.bus.log, st.bus.telemetry
+        st.bus = self
 
     def publish(self, ts: str, kind: str, data: dict) -> None:
         ev = Event(ts, kind, data)
         with self.lock:
-            self.log.append(ev)
+            (self.telemetry if kind == "telemetry" else self.log).append(ev)
             subs = list(self.subscribers)
-        for q in subs:
-            with contextlib.suppress(asyncio.QueueFull):
-                q.put_nowait(ev)
+        for x in subs:
+            x.push(ev)
 
 
 @dataclass
@@ -102,6 +136,10 @@ class VillageState:
     chaff_hours: float = 2.0
     battery_kwh: float = 6.0
     offers: dict = field(default_factory=dict)
+    neighbours: dict = field(default_factory=dict)  # pump id -> cluster.Neighbour
+    joined: dict[str, str] = field(default_factory=dict)  # visitor's phone -> the farmer it plays
+    autoplay: bool = False
+    speed: float = 60.0
     _display_scen: list = field(default_factory=list)
 
     # ---------------- time ----------------
@@ -179,8 +217,28 @@ class VillageState:
             operator_slots=op, frozen=frozen or None, time_limit_s=8.0,
         )
 
+    def _sync_meter(self, s) -> None:
+        """Water already pumped for the booking that is running now, so a re-plan only plans what is left."""
+        if self.edge is None or self.edge.active is None:
+            return
+        b = s.get(db.Booking, self.edge.active.booking_id)
+        if b is not None:
+            b.m3_delivered = round(self.edge.delivered_m3.get(b.id, 0.0), 3)
+            s.commit()
+
+    def _unreceipted_m3(self) -> float:
+        """Water of the running booking that has no receipt yet (the season budget counts receipts)."""
+        if self.edge is None or self.edge.active is None:
+            return 0.0
+        from .ledger_service import receipted
+
+        with db.session() as s:
+            return max(self.edge.delivered_m3.get(self.edge.active.booking_id, 0.0)
+                       - receipted(s, self.edge.active.booking_id)[0], 0.0)
+
     def solve_plan(self, reason: str = "initial", freeze_from_now: bool = False) -> dict:
         with self.lock, db.session() as s:
+            self._sync_meter(s)
             inp = self.build_input(s, freeze_from_now)
         plan = solve(inp)
         return self.adopt(plan, inp, reason, self._display_scen)
@@ -282,8 +340,8 @@ class VillageState:
                 slots.append(EdgeSlot(start, end, "water", bid, m3.get(bid, 0.0), paid.get(bid, False)))
             else:
                 slots.append(EdgeSlot(start, end, sp.action if sp.action != "idle" else "idle"))
-        ep = EdgePlan(self.pump_id, self.plan_version, slots,
-                      self.budget.remaining(datetime.fromisoformat(self.day).date())).to_json()
+        left = self.budget.remaining(datetime.fromisoformat(self.day).date()) - self._unreceipted_m3()
+        ep = EdgePlan(self.pump_id, self.plan_version, slots, left).to_json()
         self.edge.receive_plan(ep)
 
     # ---------------- simulation ----------------
@@ -327,14 +385,14 @@ class VillageState:
                 b = s.get(db.Booking, ev["booking_id"])
                 if b is None:
                     return
-                delta = ev["m3"] - b.m3_delivered
                 b.m3_delivered = ev["m3"]
                 if b.m3_delivered >= b.m3_requested - 0.3:
                     b.status = "completed"
                 s.commit()
-                if delta > 0.01:
-                    self.budget.record(datetime.fromisoformat(self.day).date(), delta)
-                    r = record_water_receipt(s, b, delta, ev.get("kwh", 0.0), self.clock)
+                r = record_water_receipt(s, b, ev["m3"], ev.get("kwh", 0.0), datetime.fromisoformat(ev["start"]),
+                                         datetime.fromisoformat(ev["ts"]))
+                if r is not None:
+                    self.budget.record(datetime.fromisoformat(self.day).date(), r["m3"])
                     self.bus.publish(self.clock.isoformat(), "receipt", r)
 
     def _callbacks_for(self, changes: list[dict]) -> None:
@@ -382,30 +440,48 @@ class VillageState:
             "budget": {"annual_m3": round(self.budget.annual_m3, 0),
                        "remaining_m3": round(self.budget.remaining(datetime.fromisoformat(self.day).date()), 0),
                        "used_m3": {k: round(v, 1) for k, v in self.budget.used_m3.items()}},
-            "edge": self.edge.status() if self.edge else None,
+            "edge": self.edge.status() if self.edge else None, "playing": self.autoplay,
         }
 
 
-_STATE: VillageState | None = None
+_STATE: VillageState | None = None  # the base village; visitors' villages live in villages.py
+_INITIAL: dict[str, Any] = {}  # the morning plans of the seeded day, solved once and copied into new villages
 
 
 def get_state() -> VillageState:
     global _STATE
+    code = db.VILLAGE.get()
+    if code is not None:
+        from . import villages
+
+        st = villages.get(code).state
+        assert st is not None
+        return st
     if _STATE is None:
         _STATE = build_state()
     return _STATE
 
 
 def reset_state() -> VillageState:
+    """Build the base village's day again (its database is restored by the caller)."""
     global _STATE
-    from . import cluster
-
-    cluster.reset()
+    old = _STATE
     _STATE = build_state()
+    if old is not None:
+        old.bus.take_over(_STATE)
     return _STATE
 
 
-def build_state(start_hhmm: str = "06:00") -> VillageState:
+def remember_morning() -> None:
+    """Keep the base village's first plans so that opening a private village does not solve them again."""
+    from . import cluster
+
+    st = get_state()
+    _INITIAL.update(plan=deepcopy(st.plan), input=st.plan_input, scenarios=st.scenarios,
+                    neighbours={k: deepcopy(n.plan) for k, n in cluster.neighbours().items()})
+
+
+def build_state(start_hhmm: str = "06:00", from_initial: bool = False) -> VillageState:
     proof = load_proof()
     d = proof["demo_day"]
     day = d["date"]
@@ -427,5 +503,11 @@ def build_state(start_hhmm: str = "06:00") -> VillageState:
                    if r.start[:4] == day[:4] and r.start[5:7] in ("01", "02", "03", "04", "05", "06")
                    and int(r.start[5:7]) >= 3)
         st.budget.used_m3["zaid"] = min(used, st.budget.season_cap("zaid"))
-    st.solve_plan("initial")
+    if from_initial and _INITIAL:
+        from .cluster import Neighbour
+
+        st.adopt(deepcopy(_INITIAL["plan"]), _INITIAL["input"], "initial", _INITIAL["scenarios"])
+        st.neighbours = {k: Neighbour(k, deepcopy(p), 1) for k, p in _INITIAL["neighbours"].items()}
+    else:
+        st.solve_plan("initial")
     return st

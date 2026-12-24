@@ -91,6 +91,10 @@ CMD_DISABLE_VOLTAGE = 0x0000
 CMD_QUICK_STOP = 0x0002
 CMD_FAULT_RESET = 0x0080
 
+# SLL, response to a Modbus interruption (NVE41316 V3.5, sheet Enumerations, rows 143-144; NVE41308 p.66)
+SLL_FREEWHEEL_FAULT = 1  # factory: freewheel, SLF1 fault
+SLL_PER_STT = 2  # stop on the ramp, no fault, ready to restart
+
 # ETA & 0x006F state decoding (NVE41308 p.49)
 STATE_SWITCH_ON_DISABLED = 0x0040
 STATE_READY = 0x0021

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from sinchai_rasid.ledger import GENESIS, Receipt, make_water_receipt
 from sinchai_schemas import constants as C
@@ -49,12 +49,24 @@ def append_many(s, rs: list[Receipt]) -> int:
     return len(rows)
 
 
-def record_water_receipt(s, b: db.Booking, m3: float, kwh: float, now: datetime) -> dict:
+def receipted(s, booking_id: str) -> tuple[float, float]:
+    """(m3, kWh) already on receipts for this booking."""
+    rows = s.query(db.LedgerRow).filter(db.LedgerRow.booking_id == booking_id, db.LedgerRow.kind == "water").all()
+    return sum(r.m3 for r in rows), sum(r.kwh for r in rows)
+
+
+def record_water_receipt(s, b: db.Booking, total_m3: float, total_kwh: float, start: datetime, end: datetime) -> dict | None:
+    """Write the receipt for what the edge metered since this booking's last one. The edge reports running totals,
+    so a repeated message adds nothing: returns None when there is no new water."""
+    m3_before, kwh_before = receipted(s, b.id)
+    m3, kwh = total_m3 - m3_before, max(total_kwh - kwh_before, 0.0)
+    if m3 <= 0.01:
+        return None
     f = s.get(db.Farmer, b.farmer_id)
     n = s.query(db.LedgerRow).count() + 1
-    start = (now - timedelta(minutes=max(m3 / 30 * 60, 1))).isoformat(timespec="minutes")
-    r = make_water_receipt(f"R{n:06d}", b.id, b.pump_id, b.plot_id, b.farmer_id, bool(f and f.tenant), start,
-                           now.isoformat(timespec="minutes"), kwh, m3, C.get("sinchaislot_tariff_rs_per_m3"))
+    r = make_water_receipt(f"R{n:06d}", b.id, b.pump_id, b.plot_id, b.farmer_id, bool(f and f.tenant),
+                           start.isoformat(timespec="minutes"), end.isoformat(timespec="minutes"), kwh, m3,
+                           C.get("sinchaislot_tariff_rs_per_m3"))
     row = append(s, r)
     return row_to_dict(row)
 

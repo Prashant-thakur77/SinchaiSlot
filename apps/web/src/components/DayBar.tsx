@@ -2,6 +2,7 @@
 
 import { area, curveMonotoneX, line } from "d3-shape";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { JoinByPhone } from "@/components/JoinByPhone";
 import { postJSON, useApi } from "@/lib/api";
 import type { Snapshot } from "@/lib/types";
 
@@ -27,7 +28,7 @@ export function skyAt(min: number, cloud = false): string {
 export function DayBar() {
   const { data, reload } = useApi<Snapshot>("/api/state", 2000);
   const [busy, setBusy] = useState(false);
-  const [playing, setPlaying] = useState(false);
+  const playing = !!data?.playing;
   const [hover, setHover] = useState<number | null>(null);
   const track = useRef<HTMLDivElement>(null);
 
@@ -143,7 +144,7 @@ export function DayBar() {
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <button
             disabled={busy}
-            onClick={() => run(async () => { const next = !playing; setPlaying(next); await postJSON("/api/demo/autoplay", { on: next, speed: 60 }); })}
+            onClick={() => run(async () => { await postJSON("/api/demo/autoplay", { on: !playing, speed: 60 }); })}
             className="hidden rounded-full border border-soil px-3 py-1 text-[13px] text-fog hover:bg-night-2 sm:inline-block"
           >
             {playing ? "Pause" : "Play ×60"}
@@ -151,9 +152,10 @@ export function DayBar() {
           <button disabled={busy} onClick={() => goTo(13 * 60 + 45)} className="rounded-full border border-water-deep/60 px-3 py-1 text-[13px] text-water-ink hover:bg-water/10">
             Jump to 13:45
           </button>
-          <button disabled={busy} onClick={() => run(async () => { setPlaying(false); await postJSON("/api/demo/reset"); })} className="hidden rounded-full border border-soil px-3 py-1 text-[13px] text-mist hover:bg-night-2 sm:inline-block">
+          <button disabled={busy} onClick={() => run(() => postJSON("/api/demo/reset"))} className="hidden rounded-full border border-soil px-3 py-1 text-[13px] text-mist hover:bg-night-2 sm:inline-block">
             Reset
           </button>
+          <JoinByPhone />
         </div>
       </div>
     </header>

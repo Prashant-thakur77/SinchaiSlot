@@ -33,6 +33,7 @@ def main() -> None:
         except ConnectionError:
             print("waiting for drive...", flush=True)
             time.sleep(2)
+    drive.commission()
     mh, mp = a.mqtt.split(":")
     up = MqttUplink(mh, int(mp), client_id=f"edge-{a.pump}")
     secret = os.getenv("EDGE_SECRET", "dev-only-secret").encode()

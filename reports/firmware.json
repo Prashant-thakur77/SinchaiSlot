@@ -1,0 +1,57 @@
+{
+ "what": "ESP32 firmware binary run in the ESP32 emulator, Modbus RTU to the simulated Altivar drive",
+ "not_shown": "No physical board or drive. The emulator has no radio, so messages use the serial port instead of Wi-Fi.",
+ "firmware_sha256": "ee3aee9cdfa445a0313572a74df9f4c8e0a6f07cd1687f3896c3c67d3b86a47f",
+ "firmware_bytes": 353696,
+ "time_scale": 60,
+ "results": [
+  {
+   "rule": "With no clock the pump stays off",
+   "passed": true
+  },
+  {
+   "rule": "With the link down the paid slot still runs, and its receipt is sent on reconnect with the time the water ran",
+   "passed": true,
+   "booked_m3": 8.0,
+   "firmware_m3": 8.07,
+   "ran": "10:02-10:19",
+   "sent_after": "10:20"
+  },
+  {
+   "rule": "When the board loses power in mid-slot the drive stops itself; the plan and the metered volume are read from flash and the farmer gets the rest",
+   "passed": true,
+   "booked_m3": 12.0,
+   "pumped_before_cut_m3": 5.23,
+   "total_m3": 12.09
+  },
+  {
+   "rule": "Slots of the same farmer that follow each other are one run and one receipt",
+   "passed": true,
+   "slots": 3,
+   "receipts": 1,
+   "booked_m3": 14.0,
+   "firmware_m3": 14.08
+  },
+  {
+   "rule": "Control: on the drive's factory setting the same power cut leaves an SLF1 fault",
+   "passed": true,
+   "fault": "SLF1"
+  },
+  {
+   "rule": "The groundwater budget stops the pump even inside a paid slot",
+   "passed": true,
+   "budget_m3": 5.0,
+   "pumped_m3": 4.94
+  },
+  {
+   "rule": "A dry well stops the pump",
+   "passed": true,
+   "event": "drive_fault"
+  },
+  {
+   "rule": "A full 24-slot day plan is accepted, an older version is ignored, and a payment survives a re-plan",
+   "passed": true,
+   "plan_bytes": 3066
+  }
+ ]
+}

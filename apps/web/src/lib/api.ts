@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { villageCode } from "@/lib/village";
 
 export const API = process.env.NEXT_PUBLIC_API_BASE ?? "";
 
 export async function getJSON<T>(path: string): Promise<T> {
-  const r = await fetch(`${API}${path}`, { cache: "no-store" });
+  const r = await fetch(`${API}${path}`, { cache: "no-store", headers: { "X-Village": villageCode() } });
   if (!r.ok) throw new Error(`${path}: ${r.status}`);
   return r.json() as Promise<T>;
 }
@@ -13,7 +14,7 @@ export async function getJSON<T>(path: string): Promise<T> {
 export async function postJSON<T>(path: string, body: unknown = {}, token?: string): Promise<T> {
   const r = await fetch(`${API}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { "Content-Type": "application/json", "X-Village": villageCode(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body),
   });
   if (!r.ok) {
@@ -67,11 +68,11 @@ export function useEvents(onEvent: (e: ServerEvent) => void, kinds: string[]) {
     let es: EventSource | null = null;
     let closed = false;
     const open = () => {
-      es = new EventSource(`${API}/api/events`);
+      es = new EventSource(`${API}/api/events?village=${villageCode()}`);
       for (const k of key.split(",")) {
         es.addEventListener(k, (m) => {
           try {
-            cb.current({ kind: k, ...(JSON.parse((m as MessageEvent).data) as object) } as ServerEvent);
+            cb.current({ ...(JSON.parse((m as MessageEvent).data) as object), kind: k } as ServerEvent); // a receipt has a "kind" of its own
           } catch {}
         });
       }

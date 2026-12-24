@@ -111,29 +111,18 @@ class Neighbour:
                                                datetime.fromisoformat(st.day).date())})
 
 
-_N: dict[str, Neighbour] = {}
-_N_DAY: str | None = None
-
-
 def neighbours() -> dict[str, Neighbour]:
-    global _N_DAY
+    """The other pumps of this village, planned on first use."""
     st = get_state()
-    if st.day != _N_DAY or not _N:
-        _N.clear()
-        with db.session() as s:
-            for p in s.query(db.Pump).filter(db.Pump.id != st.pump_id).order_by(db.Pump.id).all():
-                _N[p.id] = Neighbour(p.id)
-        _N_DAY = st.day
-    for n in _N.values():
-        if n.plan is None:
-            n.solve(st)
-    return _N
-
-
-def reset() -> None:
-    global _N_DAY
-    _N.clear()
-    _N_DAY = None
+    with st.lock:
+        if not st.neighbours:
+            with db.session() as s:
+                for p in s.query(db.Pump).filter(db.Pump.id != st.pump_id).order_by(db.Pump.id).all():
+                    st.neighbours[p.id] = Neighbour(p.id)
+        for n in st.neighbours.values():
+            if n.plan is None:
+                n.solve(st)
+    return st.neighbours
 
 
 def _plan_of(pump_id: str) -> Plan | None:
@@ -159,7 +148,9 @@ def health(pump_id: str) -> dict:
         h = assess(pump_id, now, now, daylight=daylight, scheduled_water=running,
                    power_kw=t.power_kw if t else None, sun_kw=st.pv_now())
         return {**h.to_dict(), "source": "in-process edge (simulated drive)"}
-    with db.session() as s:
+    from .villages import base_village
+
+    with base_village(), db.session() as s:  # the external edge reports to the base village
         last = s.query(db.Telemetry).filter(db.Telemetry.pump_id == pump_id).order_by(db.Telemetry.ts.desc()).first()
     if last is not None:
         h = assess(pump_id, last.ts, datetime.utcnow(), daylight=True)

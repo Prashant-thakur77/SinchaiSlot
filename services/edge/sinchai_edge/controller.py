@@ -130,6 +130,7 @@ class EdgeController:
     active: EdgeSlot | None = None
     delivered_m3: dict[str, float] = field(default_factory=dict)
     kwh_by_booking: dict[str, float] = field(default_factory=dict)
+    run_start: dict[str, str] = field(default_factory=dict)  # booking id -> when its water started, until the receipt
     _underload_s: float = 0.0
     _last_ts: datetime | None = None
     tripped: str | None = None
@@ -144,6 +145,8 @@ class EdgeController:
             self.last_counter = st.get("last_counter", -1)
             self.budget_used_m3 = st.get("budget_used_m3", 0.0)
             self.delivered_m3 = st.get("delivered_m3", {})
+            self.kwh_by_booking = st.get("kwh_by_booking", {})
+            self.run_start = st.get("run_start", {})
 
     def _persist(self) -> None:
         if not self.state_dir:
@@ -152,7 +155,8 @@ class EdgeController:
         if self.plan:
             (self.state_dir / "plan.json").write_text(json.dumps(self.plan.to_json()))
         (self.state_dir / "state.json").write_text(json.dumps(
-            {"last_counter": self.last_counter, "budget_used_m3": self.budget_used_m3, "delivered_m3": self.delivered_m3}))
+            {"last_counter": self.last_counter, "budget_used_m3": self.budget_used_m3, "delivered_m3": self.delivered_m3,
+             "kwh_by_booking": self.kwh_by_booking, "run_start": self.run_start}))
 
     def receive_plan(self, d: dict) -> None:
         p = EdgePlan.from_json(d)
@@ -254,10 +258,13 @@ class EdgeController:
             elif not done:
                 want_run = True
 
-        if self.active and (self.active is not slot or not want_run):
+        if self.active and want_run and self.active.booking_id == slot.booking_id:
+            self.active = slot  # the same farmer's next slot, or a new plan: the pump keeps running
+        elif self.active:
             self._close_slot(now)
         if want_run and self.active is None:
             self.active = slot
+            self.run_start.setdefault(slot.booking_id or "-", now.isoformat())
             self.drive.start(50.0)
             self._emit("event", {"type": "slot_started", "booking_id": slot.booking_id, "ts": now.isoformat()})
         elif not want_run and t.state == "operation_enabled" and self.active is None:
@@ -275,14 +282,20 @@ class EdgeController:
         self.drive.stop()
         if s and s.kind == "water":
             bid = s.booking_id or "-"
+            # m3 and kwh are the booking's totals so far, so a lost or repeated message never loses or doubles water.
             self._emit("event", {
                 "type": "slot_completed", "booking_id": bid, "ts": now.isoformat(),
+                "start": self.run_start.pop(bid, now.isoformat()),
                 "m3": round(self.delivered_m3.get(bid, 0.0), 3), "kwh": round(self.kwh_by_booking.get(bid, 0.0), 4),
                 "method": "drive-estimate", "meter_k": round(self.meter.k, 4),
             })
 
     def status(self) -> dict[str, Any]:
-        return {"pump_id": self.pump_id, "plan_version": self.plan.version if self.plan else None,
+        b = self.active.booking_id if self.active else None
+        run = {"booking_id": b, "start": self.run_start.get(b), "m3": round(self.delivered_m3.get(b, 0.0), 2),
+               "kwh": round(self.kwh_by_booking.get(b, 0.0), 3)} if b else None
+        return {"run": run,
+                "pump_id": self.pump_id, "plan_version": self.plan.version if self.plan else None,
                 "active": self.active.booking_id if self.active else None, "tripped": self.tripped,
                 "budget_left_m3": round(self._budget_left(), 2), "outbox": len(self.outbox),
                 "uplink": self.uplink.connected}

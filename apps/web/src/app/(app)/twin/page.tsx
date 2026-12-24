@@ -74,10 +74,12 @@ export default function TwinPage() {
     if (e.kind === "edge") {
       const ev = e as unknown as { type: string; booking_id?: string; fault?: string };
       if (ev.type === "slot_started") push(`Pump started for booking ${ev.booking_id}`);
+      if (ev.type === "unlocked") push(`Booking ${ev.booking_id} paid: unlock code accepted by the pump`);
       if (ev.type === "drive_fault") push(`Drive fault ${ev.fault}`);
     }
+    if (e.kind === "joined") push(`A phone joined the village as ${(e as unknown as { name: string }).name}`);
   }, [refreshLedger]);
-  useEvents(onEvent, ["telemetry", "receipt", "plan", "nowcast", "callback", "edge"]);
+  useEvents(onEvent, ["telemetry", "receipt", "plan", "nowcast", "callback", "edge", "joined"]);
   useEffect(() => {
     // Replay what already happened today so the feed is not empty when the page opens mid-day.
     getJSON<ServerEvent[]>("/api/events/recent?limit=400")
@@ -92,9 +94,9 @@ export default function TwinPage() {
   }, [snap]);
   const cur = snap?.slots[now];
   const activeFarmerId = useMemo(() => {
-    if (!village || !tel?.active_booking || !cur?.farmer) return null;
+    if (!village || !snap?.edge?.run || !cur?.farmer) return null;
     return village.plots.features.find((f) => f.properties.farmer === cur.farmer)?.properties.farmer_id ?? null;
-  }, [village, tel, cur]);
+  }, [village, snap, cur]);
 
   const pv = tel?.pv_kw ?? 0;
   const todays = (ledger?.rows ?? []).filter((r) => snap && r.start.startsWith(snap.day));
@@ -115,7 +117,7 @@ export default function TwinPage() {
   }, [clock, refreshLedger]);
 
   const nowMin = snap ? Number(snap.clock.slice(0, 2)) * 60 + Number(snap.clock.slice(3, 5)) : 360;
-  const running = !!tel?.active_booking;
+  const running = !!snap?.edge?.run;
 
   return (
     <Shell title="Village twin">
@@ -129,7 +131,7 @@ export default function TwinPage() {
             <div>
               <div className="flex items-center gap-2 text-[12px] text-mist">Command area · pump P1 <SourceTag kind="simulated" /></div>
               <div className="mt-1 h-lead">
-                {running && cur?.farmer ? <>Water is going to <span className="text-water-ink">{cur.farmer}</span></> : cur?.action === "mill" ? <>The sun is turning the <span className="text-sun-ink">flour mill</span></> : cur?.action === "battery" ? <>Leftover sun is <span className="text-sun-ink">charging battery packs</span></> : <>{village ? village.plots.features.length : "–"} plots, one pump</>}
+                {running && cur?.farmer ? <>Water is going to <span className="text-water-ink">{cur.farmer}</span>{snap?.edge?.run && <span className="num text-mist">, {snap.edge.run.m3.toFixed(0)} m³ so far</span>}</> : cur?.action === "mill" ? <>The sun is turning the <span className="text-sun-ink">flour mill</span></> : cur?.action === "battery" ? <>Leftover sun is <span className="text-sun-ink">charging battery packs</span></> : <>{village ? village.plots.features.length : "–"} plots, one pump</>}
               </div>
             </div>
             <CropLegend />
@@ -188,7 +190,7 @@ export default function TwinPage() {
         {/* Instrument strip */}
         <section aria-label="Today in numbers" className="grid min-w-0 grid-cols-2 divide-soil border-y border-soil sm:grid-cols-3 sm:divide-x lg:grid-cols-4 xl:col-span-2">
           <Readout label="Water planned, rest of day" value={fmt.n(snap?.summary.water_m3_p50, 0)} unit="m³" tone="text-water-ink" sub="middle of the forecast (P50)" />
-          <Readout label="Verified today" value={fmt.n(today.m3, 0)} unit="m³" tone="text-ink" sub={`${today.n} receipts on the ledger`} />
+          <Readout label="Verified today" value={fmt.n(today.m3, 0)} unit="m³" tone="text-ink" sub={`${today.n} receipt${today.n === 1 ? "" : "s"}${snap?.edge?.run ? `, ${fmt.n(snap.edge.run.m3, 0)} m³ running now` : " on the ledger"}`} />
           <Readout label="Diesel avoided today" value={fmt.n(today.diesel, 1)} unit="L" sub="vs a 5 HP diesel pump" />
           <div className="col-span-2 min-w-0 px-4 py-3 sm:col-span-1">
             <div className="flex items-center gap-2 text-[12px] text-mist">Groundwater, zaid season <SourceTag kind="assumption" /></div>

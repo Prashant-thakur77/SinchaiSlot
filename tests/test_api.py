@@ -120,6 +120,47 @@ def test_cloud_scenario_replans_and_calls_back(client):
     assert client.get("/api/ledger/verify").json()["ok"]
 
 
+def _day_receipts(client):
+    from sinchai_api import state
+
+    rows = client.get("/api/ledger", params={"limit": 200, "kind": "water"}).json()["rows"]
+    return [r for r in rows if r["start"][:10] == state.get_state().day and r["pump_id"] == "P1"]
+
+
+def test_receipts_of_the_day_add_up(client):
+    """Each receipt carries its own water, energy and time: not running totals, not guessed start times."""
+    from sinchai_api import state
+
+    client.post("/api/demo/reset")
+    client.post("/api/demo/run_to", json={"hhmm": "17:30"})
+    rows = sorted(_day_receipts(client), key=lambda r: r["start"])
+    st = state.get_state()
+    assert rows
+    for bid in {r["booking_id"] for r in rows}:
+        mine = [r for r in rows if r["booking_id"] == bid]
+        assert sum(r["m3"] for r in mine) == pytest.approx(st.edge.delivered_m3[bid], abs=0.02)
+        assert sum(r["kwh"] for r in mine) == pytest.approx(st.edge.kwh_by_booking[bid], abs=0.01)
+    for r in rows:
+        assert 0.05 < r["kwh"] / r["m3"] < 0.25, f"{r['receipt_id']}: {r['kwh']} kWh for {r['m3']} m3"
+    for a, b in zip(rows, rows[1:], strict=False):
+        assert a["end"] <= b["start"], "one pump cannot fill two plots at once"
+
+
+def test_api_restart_begins_a_clean_day(client):
+    from fastapi.testclient import TestClient as TC
+    from sinchai_api import state
+    from sinchai_api.main import app
+
+    client.post("/api/demo/reset")
+    client.post("/api/demo/run_to", json={"hhmm": "12:00"})
+    assert _day_receipts(client)
+    state._STATE = None  # what a redeploy does: memory gone, database kept
+    with TC(app) as fresh:
+        assert fresh.get("/api/state").json()["clock"] == "06:00"
+        assert _day_receipts(fresh) == []
+        assert fresh.get("/api/ledger/verify").json()["ok"]
+
+
 def test_traces_recorded(client):
     t = client.get("/api/traces", params={"limit": 20}).json()
     assert t and any(x["tool_calls"] for x in t)
@@ -146,3 +187,110 @@ def test_canonical_numbers_and_changeover_endpoints(client):
     assert not bad["ok"] and "FCF1" in bad["log"][-1]["detail"]
     assert client.post("/api/drive/changeover", json={"start": "pump", "to": "battery"}).status_code == 400
     assert len(client.get("/api/retrofit").json()["rows"]) >= 8
+
+
+# ---------------------------------------------------------------- private villages
+
+def _in(code):
+    return {"X-Village": code}
+
+
+def test_two_visitors_do_not_move_each_others_clock(client):
+    a, b = _in("visitora"), _in("visitorb")
+    client.post("/api/demo/reset")
+    client.post("/api/demo/run_to", json={"hhmm": "14:00"}, headers=a)
+    assert client.get("/api/state", headers=a).json()["clock"] == "14:00"
+    assert client.get("/api/state", headers=b).json()["clock"] == "06:00"
+    assert client.get("/api/state").json()["clock"] == "06:00"
+    call = client.post("/api/channels/ivr/missed_call", json={"farmer_id": "H01"}, headers=b).json()
+    client.post("/api/channels/ivr/say", json={"session_id": call["session_id"], "dtmf": "1"}, headers=b)
+    assert len(client.get("/api/farmers/H01", headers=b).json()["bookings"]) == 1
+    assert client.get("/api/farmers/H01", headers=a).json()["bookings"] == []
+    assert client.get("/api/farmers/H01").json()["bookings"] == []
+
+
+def test_a_phone_joins_by_code_and_reset_stays_private(client):
+    client.post("/api/demo/run_to", json={"hhmm": "09:00"}, headers=_in("visitorc"))
+    assert client.get("/api/state?village=visitorc").json()["clock"] == "09:00"
+    client.cookies.set("village", "visitorc")
+    assert client.get("/api/village/mine").json() == {"code": "visitorc", "private": True, "clock": "09:00", "screens": 0, "phones": 0}
+    client.cookies.clear()
+    client.post("/api/demo/run_to", json={"hhmm": "10:00"}, headers=_in("visitord"))
+    client.post("/api/demo/reset", headers=_in("visitorc"))
+    assert client.get("/api/state", headers=_in("visitorc")).json()["clock"] == "06:00"
+    assert client.get("/api/state", headers=_in("visitord")).json()["clock"] == "10:00"
+
+
+def test_private_ledger_verifies_and_a_bad_code_falls_back(client):
+    h = _in("visitore")
+    base = client.get("/api/ledger/verify").json()
+    client.post("/api/demo/run_to", json={"hhmm": "12:00"}, headers=h)
+    v = client.get("/api/ledger/verify", headers=h).json()
+    assert v["ok"] and v["checked"] > base["checked"]
+    assert client.get("/api/ledger/verify").json()["checked"] == base["checked"]
+    assert client.get("/api/village/mine", headers=_in("../../etc")).json()["private"] is False
+
+
+def test_open_screens_survive_a_reset(client):
+    import asyncio
+
+    from sinchai_api import state, villages
+
+    client.get("/api/state", headers=_in("visitorf"))
+    with villages.inside("visitorf"):
+        screen = state.Subscriber(asyncio.new_event_loop())
+        state.get_state().bus.subscribers.append(screen)
+        client.post("/api/demo/reset", headers=_in("visitorf"))
+        assert state.get_state().bus.subscribers == [screen]
+        client.post("/api/demo/run_to", json={"hhmm": "17:30"}, headers=_in("visitorf"))
+        recent = client.get("/api/events/recent", headers=_in("visitorf")).json()
+    got = [e.kind for e in screen.drain()]
+    assert {"edge", "receipt", "nowcast", "plan", "callback"} <= set(got), "a long jump must not drop what happened"
+    assert got.count("telemetry") == 1 and got[-1] == "telemetry"
+    assert {"receipt", "edge"} <= {e["kind"] for e in recent}, "the event's kind, not the receipt's own (water, mill)"
+    assert [e["kind"] for e in recent][0] == "plan" and not any(e["kind"] == "telemetry" for e in recent)
+
+
+def test_new_village_has_example_traces_and_nobody_elses(client):
+    client.post("/api/agents/hisaab", json={"text": "my private question about March"})
+    t = client.get("/api/traces", headers=_in("visitorg")).json()
+    assert {x["agent"] for x in t} == {"saathi", "surya_planner", "hisaab"} and any(x["tool_calls"] for x in t)
+    assert "private question" not in str(t)
+    assert not any(b["farmer_id"] == "H03" and b["channel"] == "whatsapp" and b["id"].startswith("BK")
+                   for b in client.get("/api/bookings", headers=_in("visitorg")).json())
+
+
+def test_phones_join_book_pay_and_get_water(client):
+    """The finale flow: visitors scan the code, each plays one farmer, books, pays and is watered."""
+    h = _in("visitorh")
+    a = client.post("/api/village/join", json={"device": "phoneaaa"}, headers=h).json()
+    b = client.post("/api/village/join", json={"device": "phonebbb", "language": "hi"}, headers=h).json()
+    assert a["farmer_id"] != b["farmer_id"] and a["language"] == "en" and b["language"] == "hi"
+    again = client.post("/api/village/join", json={"device": "phoneaaa"}, headers=h).json()
+    assert again["farmer_id"] == a["farmer_id"] and again["phones"] == 2
+    call = client.post("/api/channels/ivr/missed_call", json={"farmer_id": a["farmer_id"]}, headers=h).json()
+    assert "m3" in call["reply"] or "cubic" in call["reply"]
+    client.post("/api/channels/ivr/say", json={"session_id": call["session_id"], "dtmf": "1"}, headers=h)
+    mine = client.get(f"/api/farmers/{a['farmer_id']}", headers=h).json()["bookings"][0]
+    pay = {"args": {"booking_id": mine["id"], "method": "upi", "farmer_id": a["farmer_id"]}, "confirm": True}
+    assert len(client.post("/api/tools/record_payment", json=pay, headers=h).json()["unlock_code"]) == 9
+    pay["args"]["farmer_id"] = b["farmer_id"]
+    assert client.post("/api/tools/record_payment", json=pay, headers=h).status_code == 400, "not your booking"
+    client.post("/api/demo/run_to", json={"hhmm": "17:30"}, headers=h)
+    rows = client.get("/api/ledger", params={"kind": "water", "limit": 20}, headers=h).json()["rows"]
+    got = sum(r["m3"] for r in rows if r["booking_id"] == mine["id"])
+    assert got > 0.6 * mine["m3"], f"{got} of {mine['m3']} m3"
+    everyone = [client.post("/api/village/join", json={"device": f"phone00{k}"}, headers=_in("visitori")) for k in range(8)]
+    assert [r.status_code for r in everyone].count(200) >= 5 and everyone[-1].status_code == 409
+
+
+def test_old_villages_are_dropped_not_kept_forever(client, monkeypatch):
+    from sinchai_api import villages
+    from sinchai_api.settings import settings
+
+    monkeypatch.setattr(settings(), "max_villages", 3)
+    villages.close_all()
+    for k in range(5):
+        assert client.get("/api/state", headers=_in(f"visitor{k}{k}")).status_code == 200
+    assert [v.code for v in villages.all_open()] == ["visitor22", "visitor33", "visitor44"]
+    assert len(list(villages._dir.glob("visitor*.db"))) == 3
