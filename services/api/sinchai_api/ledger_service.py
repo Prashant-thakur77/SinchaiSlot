@@ -127,7 +127,7 @@ def record_water_receipt(s, b: db.Booking, total_m3: float, total_kwh: float, st
         drive = max(total_drive_m3 - sum(earlier), 0.0) if known else None
         f = s.get(db.Farmer, b.farmer_id)
         r = make_water_receipt("", b.id, b.pump_id, b.plot_id, b.farmer_id, bool(f and f.tenant), _minute(start), _minute(end),
-                               kwh, m3, C.get("sinchaislot_tariff_rs_per_m3"), m3_meter=m3 if by_meter else None, m3_drive=drive,
+                               kwh, m3, 0.0 if f and f.owner else C.get("sinchaislot_tariff_rs_per_m3"), m3_meter=m3 if by_meter else None, m3_drive=drive,
                                owner=bool(f and f.owner))
         return row_to_dict(append(s, r))
 

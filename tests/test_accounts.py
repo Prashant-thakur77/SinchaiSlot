@@ -123,3 +123,23 @@ def test_the_owners_own_field_saves_no_diesel():
     claim = tools.call("claim_pack", {"from_date": "2024-01-01", "to_date": "2024-01-31"}, tools.ToolContext())
     assert claim["label"].startswith("SIMULATED") and claim["totals"]["own_field_m3"] >= 0
     assert claim["method"]["water"].startswith("Water counted by the water meter")
+
+
+def test_the_owner_pays_nothing_for_the_own_field_on_the_phone_too():
+    """As on the receipts and in the yearly comparison. Nothing to pay, so the code comes with the booking."""
+    from fastapi.testclient import TestClient
+    from sinchai_api import db, main
+
+    h = {"X-Village": "ownfield"}
+    with db.session() as s:
+        fid = s.query(db.Plot).join(db.Farmer, db.Farmer.id == db.Plot.farmer_id).filter(
+            db.Farmer.owner, db.Plot.pump_id == "P1", db.Plot.need_m3 > 10).first().farmer_id
+    with TestClient(main.app, headers=h) as c:
+        c.post("/api/demo/reset")
+        call = c.post("/api/channels/ivr/missed_call", json={"farmer_id": fid}).json()
+        c.post("/api/channels/ivr/say", json={"session_id": call["session_id"], "dtmf": "1"}).raise_for_status()
+        mine = [b for b in c.get("/api/bookings").json() if b["farmer_id"] == fid]
+        assert len(mine) == 1 and mine[0]["paid"] and mine[0]["price_rs"] == 0
+        c.post("/api/demo/run_to", json={"hhmm": "17:55"})
+        rows = [r for r in c.get("/api/ledger?limit=40&kind=water").json()["rows"] if r["booking_id"] == mine[0]["id"]]
+    assert rows and all(r["amount_rs"] == 0 and r["diesel_l_avoided"] == 0 for r in rows)

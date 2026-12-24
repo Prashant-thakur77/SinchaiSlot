@@ -578,7 +578,7 @@ def ivr_missed(inp: MissedCallIn) -> dict:
 def ivr_say(inp: SayIn) -> dict:
     ivr = phones().ivr
     if inp.session_id not in ivr.calls:
-        raise HTTPException(404, "no such call")
+        raise HTTPException(404, "This call has ended, because the demo day began again. Give a missed call once more.")
     return ivr.farmer_says(inp.session_id, inp.text, inp.dtmf)
 
 

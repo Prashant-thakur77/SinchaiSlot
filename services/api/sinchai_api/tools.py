@@ -96,8 +96,9 @@ def call(name: str, args: dict, ctx: ToolContext) -> dict:
 MOST_M3 = 100_000.0  # nobody means more than this; the crop's need is the real cap
 
 
-def _tariff() -> float:
-    return C.get("sinchaislot_tariff_rs_per_m3")
+def _tariff(f: db.Farmer | None = None) -> float:
+    """Rs per m3. The owner of the pump pays nothing for their own field, on the phone as on the receipts and in the comparison."""
+    return 0.0 if f is not None and f.owner else C.get("sinchaislot_tariff_rs_per_m3")
 
 
 def _diesel_rs_per_m3() -> float:
@@ -154,6 +155,7 @@ class FindSlotsIn(BaseModel):
     plot_id: str | None = None
     m3: float | None = Field(None, gt=0, le=MOST_M3, description="Water wanted in m3; defaults to the crop's FAO-56 need")
     kattha: float | None = Field(None, gt=0, le=2000, description="Or how much of the field to water, in kattha")
+    share: float | None = Field(None, gt=0, le=1, description="Or the part of the field to water: 0.5 is half")
 
 
 @tool("find_slots", "Can the shared solar pump finish this field in time, and when can it start? Sized to the crop's need.",
@@ -173,7 +175,9 @@ def find_slots(ctx: ToolContext, inp: FindSlotsIn) -> dict:
         if (b := _open_booking(s, st, p.id)) is not None:
             return {"available": False, "reason": "already_booked", "crop": p.crop, **_booking_view(s, b)}
         left = _need_left(s, st, p)
-        want = inp.m3 or (inp.kattha * promise_live.m3_per_kattha(p, left) if inp.kattha else None)
+        per_kattha = promise_live.m3_per_kattha(p, left)
+        part = inp.kattha or (max(int(left / per_kattha * inp.share + 0.5), 1) if inp.share else None)
+        want = inp.m3 or (part * per_kattha if part else None)
         m3 = min(want, left) if want else left
         if m3 <= 0.5:
             return {"available": False, "reason": "crop_need_met", "need_m3": round(left, 1), "plot_id": p.id, "crop": p.crop}
@@ -190,7 +194,7 @@ def find_slots(ctx: ToolContext, inp: FindSlotsIn) -> dict:
             plan_inp = st.build_input(s, freeze_from_now=st.slot_index() > 0, extra=[new]) if here else \
                 nb.plan_input(st, s, extra=[new]) if nb else None
             display, version = st._display_scen, st.plan_version if here else nb.version if nb else 0
-        other = promise_live.diesel_seller(s, m3)
+        other, tariff = promise_live.diesel_seller(s, m3), _tariff(f)
     plan = None if stands or plan_inp is None or st.slot_index() >= N_SLOTS else solve(plan_inp)
     ks = [sp.slot for sp in plan.slots if sp.action == "req:NEW"] if plan else []
     today = plan.served_m3["NEW"]["P50"] if plan and ks else 0.0
@@ -210,8 +214,8 @@ def find_slots(ctx: ToolContext, inp: FindSlotsIn) -> dict:
             "expected_m3_p50": round(today, 1), "expected_m3_p10": round(plan.served_m3["NEW"]["P10"], 1) if plan else 0.0,
             "carry_over_m3": round(rest, 1), "finish_by": finish_by, "day": st.day,
             "kattha": today_k + rest_k, "today_kattha": today_k, "rest_kattha": rest_k,
-            "price_rs": round(m3 * _tariff(), 0), "diesel_equivalent_rs": round(m3 * _diesel_rs_per_m3(), 0),
-            "cheaper": other if other and other["price_rs"] < round(m3 * _tariff()) else None}
+            "price_rs": round(m3 * tariff, 0), "diesel_equivalent_rs": round(m3 * _diesel_rs_per_m3(), 0), "own_pump": tariff == 0,
+            "cheaper": other if other and other["price_rs"] < round(m3 * tariff) else None}
 
 
 class QuoteIn(BaseModel):
@@ -227,9 +231,10 @@ def quote_price(ctx: ToolContext, inp: QuoteIn) -> dict:
         usual = C.get("buyer_depth_mm") * 10  # m3 per hectare in one watering
         m3 = inp.m3 or (p.need_m3 or usual * p.area_ha if p else usual / C.get("katha_per_ha"))
         per = promise_live.m3_per_kattha(p, m3) if p and p.need_m3 else usual / C.get("katha_per_ha")
-    return {"m3": round(m3, 1), "kattha": promise_live.in_kattha(per, m3)[0], "tariff_rs_per_m3": _tariff(), "price_rs": round(m3 * _tariff(), 0),
+        tariff = _tariff(s.get(db.Farmer, p.farmer_id) if p else None)
+    return {"m3": round(m3, 1), "kattha": promise_live.in_kattha(per, m3)[0], "tariff_rs_per_m3": tariff, "price_rs": round(m3 * tariff, 0),
             "diesel_rs_per_m3": round(_diesel_rs_per_m3(), 2), "diesel_price_rs": round(m3 * _diesel_rs_per_m3(), 0),
-            "saving_rs": round(m3 * (_diesel_rs_per_m3() - _tariff()), 0)}
+            "saving_rs": round(m3 * (_diesel_rs_per_m3() - tariff), 0)}
 
 
 class BookIn(BaseModel):
@@ -267,7 +272,7 @@ def book_slot(ctx: ToolContext, inp: BookIn) -> dict:
         while s.get(db.Booking, f"{prefix}{n:03d}") is not None:
             n += 1
         b = db.Booking(id=f"{prefix}{n:03d}", farmer_id=p.farmer_id, plot_id=p.id, pump_id=p.pump_id, day=st.day, m3_requested=m3,
-                       price_rs=round(m3 * _tariff(), 0), status="confirmed", channel=ctx.channel,
+                       price_rs=round(m3 * _tariff(s.get(db.Farmer, p.farmer_id)), 0), status="confirmed", channel=ctx.channel,
                        finish_by=offer["finish_by"] if same_plan and offer else promise_live.day_name(ans.days, st.day))
         s.add(b)
         try:
@@ -278,7 +283,7 @@ def book_slot(ctx: ToolContext, inp: BookIn) -> dict:
             if other is None:
                 raise ToolError("this field could not be booked, please try again") from None
             return {"booked": False, "reason": "already_booked", **_booking_view(s, other)}
-        bid, fid, pid = b.id, p.farmer_id, p.id
+        bid, fid, pid, pump = b.id, p.farmer_id, p.id, b.pump_id
         if pid in st.no_place:
             st.no_place.remove(pid)
         honoured = bool(same_plan and offer and offer["plan"] is not None)
@@ -303,8 +308,11 @@ def book_slot(ctx: ToolContext, inp: BookIn) -> dict:
         if today >= m3 - 1.0 and b.finish_by != st.day:
             b.finish_by = st.day
             s.commit()
-        return {"booked": True, "offer_honoured": honoured, "expected_today_m3": round(today, 1), "pump_id": b.pump_id,
-                **_booking_view(s, b)}
+        free = b.price_rs == 0
+    paid = record_payment(ToolContext(role="system", channel=ctx.channel), RecordPaymentIn(booking_id=bid)) if free else {}  # nothing to pay: the code comes at once
+    with db.session() as s:
+        return {"booked": True, "offer_honoured": honoured, "expected_today_m3": round(today, 1), "pump_id": pump, "own_pump": free,
+                **_booking_view(s, s.get(db.Booking, bid)), **({"unlock_code": paid["unlock_code"]} if paid else {})}
 
 
 class BookingRef(BaseModel):

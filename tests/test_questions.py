@@ -21,9 +21,10 @@ def village(seeded):
 
 
 def caller(told_yes=True):
-    """A farmer whose field needs water and who is told yes (or no) this morning."""
+    """A farmer who buys water, whose field needs it and who is told yes (or no) this morning."""
     with db.session() as s:
-        plots = s.query(db.Plot).filter(db.Plot.need_m3 > 10, db.Plot.pump_id == "P1").order_by(db.Plot.id).all()
+        plots = s.query(db.Plot).join(db.Farmer, db.Farmer.id == db.Plot.farmer_id).filter(
+            db.Plot.need_m3 > 10, db.Plot.pump_id == "P1", ~db.Farmer.owner).order_by(db.Plot.id).all()
         s.expunge_all()
     for p in plots:
         r = tools.call("find_slots", {"farmer_id": p.farmer_id}, tools.ToolContext(role="system"))

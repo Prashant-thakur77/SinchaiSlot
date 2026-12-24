@@ -360,3 +360,37 @@ def test_broken_http_does_not_stop_the_server(live):
     for method in ("PUT", "DELETE", "PATCH", "OPTIONS", "HEAD"):
         assert httpx.request(method, f"{live}/api/state").status_code < 500
     assert httpx.get(f"{live}/health").json()["ok"]
+
+
+def test_a_day_that_begins_again_under_a_running_request_gives_no_error(client):
+    """Two browsers in one village: one resets, the other is in the middle of something."""
+    h = {"X-Village": "tworeset"}
+    call = client.post("/api/channels/ivr/missed_call", json={"farmer_id": "H01"}, headers=h).json()
+    old = villages.get("tworeset")
+    villages._active["tworeset"] += 1  # the other browser's request
+    try:
+        assert client.post("/api/demo/reset", headers=h).status_code == 200
+        with old.make_session() as s:  # it opens another connection to the old day
+            assert s.query(db.Farmer).count() > 0
+        assert old.path.exists()
+    finally:
+        del villages._active["tworeset"]
+    r = client.post("/api/channels/ivr/say", json={"session_id": call["session_id"], "dtmf": "1"}, headers=h)
+    assert r.status_code == 404 and "began again" in r.json()["detail"], "a sentence for people, not a code"
+    villages._sweep(everything=True)
+    assert not old.path.exists()
+
+
+def test_resets_and_jumps_at_the_same_time_answer_without_a_busy_database(client):
+    h, answers = {"X-Village": "mixreset"}, []
+    client.get("/api/state", headers=h)
+
+    def many(url, body):
+        for _ in range(6):
+            answers.append((url, client.post(url, json=body, headers=h).status_code))
+
+    ts = [threading.Thread(target=many, args=x) for x in (("/api/demo/reset", {}), ("/api/demo/run_to", {"hhmm": "10:00"}),
+                                                          ("/api/demo/reset", {}), ("/api/channels/ivr/missed_call", {"farmer_id": "H01"}))]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert {code for _, code in answers} <= {200, 404}, answers

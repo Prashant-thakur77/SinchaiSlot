@@ -111,8 +111,9 @@ class Run:
         ms = (time.perf_counter() - self.t0) * 1000
         with db.session() as s:
             r = s.get(db.AgentRun, self.id)
-            r.output_text, r.status, r.latency_ms = reply[:4000], status, ms
-            s.commit()
+            if r is not None:  # the day may have begun again meanwhile, and its trace with it
+                r.output_text, r.status, r.latency_ms = reply[:4000], status, ms
+                s.commit()
         return {"run_id": self.id, "reply": reply, "tool_calls": self.calls, "latency_ms": round(ms, 1),
                 "provider": self.provider, "language": self.language}
 

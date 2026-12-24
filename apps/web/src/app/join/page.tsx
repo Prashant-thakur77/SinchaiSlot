@@ -22,6 +22,7 @@ export default function JoinPage() {
   const [code, setCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [news, setNews] = useState<string | null>(null);
+  const [trouble, setTrouble] = useState<string | null>(null);
   const { data: snap } = useApi<Snapshot>("/api/state", 2000);
   const { data: all, reload } = useApi<Booking[]>("/api/bookings", 2000);
   const { data: ledger } = useApi<{ rows: LedgerRow[] }>("/api/ledger?limit=60&kind=water", 4000);
@@ -53,8 +54,12 @@ export default function JoinPage() {
 
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
+    setTrouble(null);
     try {
       await fn();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) setCall(null); // the day began again on the main screen
+      setTrouble(e instanceof ApiError && e.status > 0 && e.status < 500 ? e.message : "The village did not answer. Please try again in a moment.");
     } finally {
       setBusy(false);
       reload();
@@ -111,6 +116,7 @@ export default function JoinPage() {
       </div>
 
       <section aria-live="polite" className="mt-5">
+        {trouble && <p role="alert" className="mb-3 rounded-[16px] border border-soil bg-night-2 p-4 text-[16px]">{trouble}</p>}
         {news && <p className="deva mb-3 rounded-[16px] border border-water-deep/40 bg-water/15 p-4 text-[16px]">Saathi called you: {me.language === "en" ? plain(news) : news}</p>}
 
         {!mine && !call && (

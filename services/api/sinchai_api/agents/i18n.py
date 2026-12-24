@@ -72,6 +72,16 @@ T: dict[str, dict[str, str]] = {
         "bho": "बुक हो गइल। बुकिंग नंबर {booking_id}, आज {start} से {end} बजे, {price} रुपया। पइसा {operator} के नगद दीं भा यूपीआई से भेजीं, तब कोड मिली।",
         "en": "Booked. Booking {booking_id}, today {start} to {end}, Rs {price}. Pay {operator} in cash or by UPI and you will get your code.",
     },
+    "own_pump": {
+        "hi": "यह आपका अपना पंप है, अपने खेत के पानी का पैसा नहीं लगता।", "mai": "ई अहाँक अपन पंप अछि, अपन खेतक पानिक पाइ नै लागत।",
+        "bho": "ई रउरा आपन पंप ह, अपना खेत के पानी के पइसा ना लागी।", "en": "This is your own pump: water for your own field costs you nothing.",
+    },
+    "booked_own": {
+        "hi": "बुक हो गया। बुकिंग नंबर {booking_id}, {when}। आपका अपना खेत है, कुछ देना नहीं है। कोड {code}।",
+        "mai": "बुक भऽ गेल। बुकिंग नम्बर {booking_id}, {when}। अहाँक अपन खेत अछि, किछु देबाक नै अछि। कोड {code}।",
+        "bho": "बुक हो गइल। बुकिंग नंबर {booking_id}, {when}। रउरा आपन खेत ह, कुछ देवे के नइखे। कोड {code}।",
+        "en": "Booked. Booking {booking_id}, {when}. It is your own field, so there is nothing to pay. Code {code}.",
+    },
     "declined": {
         "hi": "ठीक है, बुकिंग नहीं की। ज़रूरत हो तो फिर से मिस्ड कॉल दें।",
         "mai": "ठीक अछि, बुकिंग नै केलहुँ। काज हो तँ फेर मिस्ड कॉल दिअ।",
@@ -83,6 +93,12 @@ T: dict[str, dict[str, str]] = {
         "mai": "अहाँक {crop} खेतक माटि मे एखन पानि पूरा अछि, आइ पटवनक जरूरत नै अछि।",
         "bho": "रउरा {crop} के माटी में अभी पानी पूरा बा, आज पटवन के जरूरत नइखे।",
         "en": "Your {crop} field still has enough soil moisture; it does not need water today.",
+    },
+    "nothing_sown": {
+        "hi": "मेरी सूची में आपके खेत में अभी कुछ बोया नहीं है, इसलिए पानी की ज़रूरत नहीं है। कुछ बोया है तो बताइए।",
+        "mai": "हमर सूची मे अहाँक खेत मे एखन किछु बाउग नै अछि, तैं पानिक जरूरत नै अछि। किछु बाउग केने छी तँ कहू।",
+        "bho": "हमरा सूची में रउरा खेत में अभी कुछ बोअल नइखे, एह से पानी के जरूरत नइखे। कुछ बोअले बानी त बताईं।",
+        "en": "On my list nothing is sown on your field, so there is nothing to water. If you have sown something, tell me.",
     },
     "price": {
         "hi": "आपके {kattha} कट्ठा का {price} रुपये, यानी {per} रुपये कट्ठा। डीज़ल से लगभग {diesel} रुपये लगते।",
@@ -265,10 +281,28 @@ T: dict[str, dict[str, str]] = {
         "en": "Hello {name}. The pump stood still and no time is left today. Your other {rest} kattha will be full by {day}; we will call at 6 tomorrow morning with the hour.",
     },
     "ask_again_book": {
-        "hi": "साफ़ हाँ नहीं सुनाई दी, इसलिए कुछ बुक नहीं किया। {when}, {price} रुपये। बुक करने के लिए 1, नहीं के लिए 2।",
-        "mai": "साफ हँ नै सुनलहुँ, तैं किछु बुक नै कएल। {when}, {price} टाका। बुक करबा लेल 1, नै लेल 2।",
-        "bho": "साफ हँ ना सुनाइल, एह से कुछ बुक नइखे भइल। {when}, {price} रुपया। बुक करे खातिर 1, ना खातिर 2।",
-        "en": "I did not hear a clear yes, so nothing is booked. It would be {when}, Rs {price}. Press 1 to book, 2 to leave it.",
+        "hi": "साफ़ हाँ नहीं सुनाई दी, इसलिए कुछ बुक नहीं किया। {kattha} कट्ठा, {when}, {price} रुपये। बुक करने के लिए 1, नहीं के लिए 2।",
+        "mai": "साफ हँ नै सुनलहुँ, तैं किछु बुक नै कएल। {kattha} कट्ठा, {when}, {price} टाका। बुक करबा लेल 1, नै लेल 2।",
+        "bho": "साफ हँ ना सुनाइल, एह से कुछ बुक नइखे भइल। {kattha} कट्ठा, {when}, {price} रुपया। बुक करे खातिर 1, ना खातिर 2।",
+        "en": "I did not hear a clear yes, so nothing is booked. It would be {kattha} kattha, {when}, Rs {price}. Press 1 to book, 2 to leave it.",
+    },
+    "offer_stands": {
+        "hi": "{kattha} कट्ठा, {when}, {price} रुपये: बुक करने के लिए 1, नहीं के लिए 2।",
+        "mai": "{kattha} कट्ठा, {when}, {price} टाका: बुक करबा लेल 1, नै लेल 2।",
+        "bho": "{kattha} कट्ठा, {when}, {price} रुपया: बुक करे खातिर 1, ना खातिर 2।",
+        "en": "{kattha} kattha, {when}, Rs {price}: press 1 to book, 2 to leave it.",
+    },
+    "how_many": {
+        "hi": "कितने कट्ठे में पानी चाहिए? एक संख्या बोलिए, जैसे पाँच कट्ठा।",
+        "mai": "कतेक कट्ठा मे पानि चाही? एकटा संख्या कहू, जेना पाँच कट्ठा।",
+        "bho": "केतना कट्ठा में पानी चाहीं? एगो संख्या बोलीं, जइसे पाँच कट्ठा।",
+        "en": "How many kattha need water? Say one number, for example five kattha.",
+    },
+    "how_many_kattha": {
+        "hi": "कितने कट्ठे में पानी चाहिए? 1 से {most} के बीच एक संख्या बोलिए।",
+        "mai": "कतेक कट्ठा मे पानि चाही? 1 सँ {most} केर बीच एकटा संख्या कहू।",
+        "bho": "केतना कट्ठा में पानी चाहीं? 1 से {most} के बीच एगो संख्या बोलीं।",
+        "en": "How many kattha need water? Say one number from 1 to {most}.",
     },
     "question_passed": {
         "hi": "यह सवाल मैं समझ नहीं पाया। {operator} को लिख दिया है, वे आपको फ़ोन करेंगी।",

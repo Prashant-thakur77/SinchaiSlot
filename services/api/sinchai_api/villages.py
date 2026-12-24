@@ -45,6 +45,8 @@ CODE = re.compile(r"^[a-z0-9]{6,12}\Z")
 CLOSED = "village_closed"  # last event of a stream
 IN_USE_S = 30 * 60  # a village used this recently is given up last
 KEEP_OFFERS = 30  # price offers held per village; each one holds a whole plan
+KEEP_FILE_S = 90  # a village that is dropped while it still answers a request keeps its file this long
+FINISH_S = 5.0  # a reset waits this long for the requests that are being answered
 SKIP_TABLES = {"telemetry", "agent_runs", "tool_calls"}  # other people's typing and the live edge's log stay out
 
 
@@ -65,6 +67,8 @@ _open: dict[str, Village] = {}
 _who: ContextVar[str] = ContextVar("who", default="")  # the address of the request that is being answered
 _lock = threading.RLock()
 _active: Counter[str] = Counter()  # requests being answered, by village code
+_queued: Counter[str | None] = Counter()  # of these, the ones that wait for the clock
+_dropped: list[tuple[float, Any, Path]] = []  # (when it may go, engine, file) of villages dropped in the middle of a request
 _clocks: WeakValueDictionary[str | None, Any] = WeakValueDictionary()
 _dir: Path | None = None
 _template: Path | None = None
@@ -145,7 +149,13 @@ def moving_clock(code: str | None, wait_s: float = 60.0) -> Iterator[bool]:
         lk = _clocks.get(code)
         if lk is None:
             lk = _clocks[code] = threading.Lock()
-    got = lk.acquire(timeout=wait_s) if wait_s else lk.acquire(blocking=False)
+    with _lock:
+        _queued[code] += 1
+    try:
+        got = lk.acquire(timeout=wait_s) if wait_s else lk.acquire(blocking=False)
+    finally:
+        with _lock:
+            _queued[code] -= 1
     if not got and wait_s:
         raise Busy("the day is still moving; please try again in a moment")
     try:
@@ -197,7 +207,11 @@ def _create(code: str) -> Village:
 
 
 def reset(code: str) -> Village:
-    """Start this visitor's day again; screens that are listening stay connected."""
+    """Start this visitor's day again; screens that are listening stay connected. What another browser of the same village
+    has just asked for is answered first, so that no answer is half from the old day and half from the new one."""
+    until = time.monotonic() + FINISH_S
+    while _active[code] - _queued[code] > 1 and time.monotonic() < until:  # one of them is this reset
+        time.sleep(0.02)
     with _lock:
         old = _open.get(code)
         bus = old.state.bus if old and old.state else None
@@ -220,14 +234,24 @@ def close(code: str, tell_screens: bool = True) -> None:
             v.state.autoplay = False
             if tell_screens:  # their streams end and they connect again, to a fresh village
                 v.state.bus.publish(v.state.clock.isoformat(), CLOSED, {})
-        v.engine.dispose()
+        # Another request may still be reading the old day (this one is counted too): its file goes a little later.
+        _dropped.append((time.monotonic() + (KEEP_FILE_S if _active[code] > 1 else 0), v.engine, v.path))
+        _sweep()
+
+
+def _sweep(everything: bool = False) -> None:
+    """Remove the files of dropped villages whose last requests are over."""
+    for x in [x for x in _dropped if everything or x[0] <= time.monotonic()]:
+        _dropped.remove(x)
+        x[1].dispose()
         for suffix in ("", "-wal", "-shm"):
-            Path(f"{v.path}{suffix}").unlink(missing_ok=True)
+            Path(f"{x[2]}{suffix}").unlink(missing_ok=True)
 
 
 def close_all() -> None:
     for code in list(_open):
         close(code)
+    _sweep(everything=True)
 
 
 def shutdown() -> None:

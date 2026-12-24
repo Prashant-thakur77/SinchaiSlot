@@ -86,6 +86,7 @@ export default function PhonePage() {
     try {
       await what();
     } catch (e) {
+      if (e instanceof ApiError && e.status === 404) setCall(null); // the day began again in another window
       setFailed(e instanceof ApiError && e.status > 0 && e.status < 500 ? e.message : NEEDS_SERVER);
     } finally {
       setBusy(false);
@@ -156,7 +157,7 @@ export default function PhonePage() {
           {mine.finish_by && <p className="text-[14px] opacity-80">The whole field by {new Date(mine.finish_by).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}.</p>}
           {mine.paid ? (
             <p data-next={asking ? undefined : true} className="num mt-1 text-[15px]">
-              Paid ₹{mine.price_rs.toFixed(0)}. {codes[mine.id] ? <>Unlock code <b>{codes[mine.id]}</b>.</> : mine.status === "completed" ? "The receipt is on the Receipts page." : "The pump runs at this time."}
+              {mine.price_rs > 0 ? `Paid ₹${mine.price_rs.toFixed(0)}.` : "Their own field: nothing to pay."} {codes[mine.id] ? <>Unlock code <b>{codes[mine.id]}</b>.</> : mine.status === "completed" ? "The receipt is on the Receipts page." : "The pump runs at this time."}
             </p>
           ) : (
             <>
