@@ -37,10 +37,31 @@
   },
   {
    "name": "Contactor size for that current",
-   "value": "12 A (LC1D12)",
+   "value": "12 A (LC1D12BL)",
    "limit": "at least 9.5 A",
    "ok": true,
    "source": "Schneider TeSys D, AC-3 rating"
+  },
+  {
+   "name": "Closed-when-off contacts on each contactor",
+   "value": "3 (1 built in, 2 on LADN02)",
+   "limit": "2 to block the others, 1 to report",
+   "ok": true,
+   "source": "Schneider price list, June 2026"
+  },
+  {
+   "name": "24 V supply when the sun comes up",
+   "value": "on from 147 V",
+   "limit": "before the drive, 390 V",
+   "ok": true,
+   "source": "Mean Well DDRH-60 data sheet, 31 March 2026"
+  },
+  {
+   "name": "Load on the 24 V supply",
+   "value": "about 34 W",
+   "limit": "at most 60 W",
+   "ok": true,
+   "source": "our estimate for each part"
   },
   {
    "name": "Air inside the cabinet on the hottest day",
@@ -132,24 +153,34 @@
    "why": "Runs the pump, the mill and the cutter from the panels, one at a time"
   },
   {
-   "part": "Contactor 12 A 3-pole",
-   "ref": "LC1D12",
+   "part": "Contactor 12 A 3-pole with 24 V DC coil",
+   "ref": "LC1D12BL",
    "make": "Schneider Electric",
    "qty": 3,
-   "rs": 3645,
+   "rs": 6315,
    "kind": "listed",
    "source": "https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf",
-   "why": "One per motor. The drive gives 9.5 A, so the 9 A size is too small"
+   "why": "One per motor. The drive gives 9.5 A, so the 9 A size is too small. There is no mains at the pump, so the coil is for 24 V DC. Its built-in 1NC tells the controller whether it is really open"
   },
   {
-   "part": "Auxiliary contacts 1NO+1NC",
-   "ref": "LADN11",
+   "part": "Auxiliary contacts 2NC",
+   "ref": "LADN02",
    "make": "Schneider Electric",
    "qty": 3,
-   "rs": 955,
+   "rs": 1065,
    "kind": "listed",
    "source": "https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf",
-   "why": "Tells the controller which contactor is really closed, and blocks the other two"
+   "why": "One contact in the coil circuit of each of the other two contactors, so only one can close"
+  },
+  {
+   "part": "Relay 24 V DC with socket",
+   "ref": "RXG16BD + RGZE05E",
+   "make": "Schneider Electric",
+   "qty": 4,
+   "rs": 572,
+   "kind": "listed",
+   "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+   "why": "Between the controller's outputs and the three coils and the charger's enable input"
   },
   {
    "part": "Mechanical interlock",
@@ -162,14 +193,14 @@
    "why": "Pump and mill contactors cannot both close, even by hand"
   },
   {
-   "part": "24 V supply",
-   "ref": "ABL2REM24020K",
-   "make": "Schneider Electric",
+   "part": "24 V supply from the panels (150 to 1500 V DC) with 4 A fuse",
+   "ref": "DDRH-60-24",
+   "make": "other",
    "qty": 1,
-   "rs": 3393,
-   "kind": "listed",
-   "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
-   "why": "Coils and controller"
+   "rs": 8000,
+   "kind": "allowance",
+   "source": "",
+   "why": "Coils, controller, meter and fan. There is no mains at the pump; this one starts at 147 V, before the drive does"
   },
   {
    "part": "Emergency stop",
@@ -252,8 +283,8 @@
    "why": "Two people, two days"
   }
  ],
- "bom_total_rs": 128104,
- "bom_listed_rs": 70063,
- "bom_allowance_rs": 38500,
+ "bom_total_rs": 146081,
+ "bom_listed_rs": 77298,
+ "bom_allowance_rs": 46500,
  "gst": 0.18
 }

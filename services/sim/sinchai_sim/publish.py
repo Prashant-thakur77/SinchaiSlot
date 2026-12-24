@@ -208,7 +208,7 @@ No key or account is needed. Without Docker: `uv sync -p 3.12`, `make api`, and 
 | Web app | `apps/web` |
 | Why things are the way they are | `docs/decisions` |
 
-More: [architecture](docs/architecture.md), [planner](docs/optimiser.md), [agents](docs/agents.md), [data](docs/data.md),
+More: [the plan for the first pump](docs/pilot.md), [architecture](docs/architecture.md), [planner](docs/optimiser.md), [agents](docs/agents.md), [data](docs/data.md),
 [messages between controller and platform](docs/edge-protocol.md).
 
 ## Real, simulated, assumed
@@ -342,15 +342,18 @@ copied from `reports/numbers.json` (proof of {canon['proof_generated_at'][:16]})
 def main() -> None:
     from .deck import build_deck
     from .numbers import write as write_numbers
+    from .pilot_doc import render as render_pilot
 
     p, ev, fw = read("proof.json"), read("evals.json"), read("firmware.json")
     canon = write_numbers(p, ev)
     (ROOT / "README.md").write_text(render_readme(canon, p, ev, fw))
+    if pilot := read("pilot.json"):
+        (ROOT / "docs" / "pilot.md").write_text(render_pilot(canon, p, pilot))
     sub = ROOT / "submission"
     (sub / "deck").mkdir(parents=True, exist_ok=True)
     (sub / "form-notes.md").write_text(render_form_notes(canon, p, ev, fw))
     build_deck(canon, p, sub / "deck")
-    print("wrote reports/numbers.json, README.md, submission/form-notes.md, submission/deck/")
+    print("wrote reports/numbers.json, README.md, docs/pilot.md, submission/form-notes.md, submission/deck/")
 
 
 if __name__ == "__main__":

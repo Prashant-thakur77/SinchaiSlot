@@ -3,7 +3,7 @@ SHELL := /bin/bash
 UV := env -u VIRTUAL_ENV uv run
 COMPOSE := docker compose
 
-.PHONY: firmware firmware-evidence help dev up down seed demo soak proof proof-quick publish tuning sky saved ingest test test-py test-web evals lint fmt web mcp drive-sim api
+.PHONY: firmware firmware-evidence help dev up down seed demo soak proof proof-quick pilot publish tuning sky saved ingest test test-py test-web evals lint fmt web mcp drive-sim api
 
 help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -32,6 +32,9 @@ ingest: ## Re-download NASA POWER and Open-Meteo snapshots
 
 proof: ## Regenerate reports/proof.json and reports/figures from real data
 	$(UV) python -W ignore -m sinchai_sim.proof
+
+pilot: ## What the first pump should show in its first season (reports/pilot.json)
+	$(UV) python -W ignore -m sinchai_sim.pilot
 
 publish: ## Render README, form notes and the deck from proof.json and evals.json
 	$(UV) python -m sinchai_sim.publish

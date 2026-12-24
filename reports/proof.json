@@ -1,6 +1,6 @@
 {
   "generated_by": "make proof (services/sim/sinchai_sim/proof.py)",
-  "generated_at": "2026-12-24T17:01:16+05:30",
+  "generated_at": "2026-12-24T18:20:33+05:30",
   "runtime_s": 708.2,
   "labels": {
     "weather": "REAL: NASA POWER hourly, Samastipur, 2016-2025",
@@ -3996,7 +3996,7 @@
     }
   },
   "money": {
-    "kit_rs": 128104,
+    "kit_rs": 146081,
     "tariffs": [
       {
         "tariff": 3.0,
@@ -4004,7 +4004,7 @@
         "cheaper_than_hourly_solar": 0.379,
         "owner_cash_rs": 37794,
         "vs_hourly_seller_rs": -12402,
-        "kit_paid_back_years": 3.4
+        "kit_paid_back_years": 3.9
       },
       {
         "tariff": 3.5,
@@ -4012,7 +4012,7 @@
         "cheaper_than_hourly_solar": 0.276,
         "owner_cash_rs": 47307,
         "vs_hourly_seller_rs": -2889,
-        "kit_paid_back_years": 2.7
+        "kit_paid_back_years": 3.1
       },
       {
         "tariff": 4.0,
@@ -4020,7 +4020,7 @@
         "cheaper_than_hourly_solar": 0.172,
         "owner_cash_rs": 56384,
         "vs_hourly_seller_rs": 6188,
-        "kit_paid_back_years": 2.3
+        "kit_paid_back_years": 2.6
       }
     ],
     "tariff_that_equals_hourly_selling": 3.7,
@@ -4112,24 +4112,34 @@
         "why": "Runs the pump, the mill and the cutter from the panels, one at a time"
       },
       {
-        "part": "Contactor 12 A 3-pole",
-        "ref": "LC1D12",
+        "part": "Contactor 12 A 3-pole with 24 V DC coil",
+        "ref": "LC1D12BL",
         "make": "Schneider Electric",
         "qty": 3,
-        "rs": 3645,
+        "rs": 6315,
         "kind": "listed",
         "source": "https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf",
-        "why": "One per motor. The drive gives 9.5 A, so the 9 A size is too small"
+        "why": "One per motor. The drive gives 9.5 A, so the 9 A size is too small. There is no mains at the pump, so the coil is for 24 V DC. Its built-in 1NC tells the controller whether it is really open"
       },
       {
-        "part": "Auxiliary contacts 1NO+1NC",
-        "ref": "LADN11",
+        "part": "Auxiliary contacts 2NC",
+        "ref": "LADN02",
         "make": "Schneider Electric",
         "qty": 3,
-        "rs": 955,
+        "rs": 1065,
         "kind": "listed",
         "source": "https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf",
-        "why": "Tells the controller which contactor is really closed, and blocks the other two"
+        "why": "One contact in the coil circuit of each of the other two contactors, so only one can close"
+      },
+      {
+        "part": "Relay 24 V DC with socket",
+        "ref": "RXG16BD + RGZE05E",
+        "make": "Schneider Electric",
+        "qty": 4,
+        "rs": 572,
+        "kind": "listed",
+        "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+        "why": "Between the controller's outputs and the three coils and the charger's enable input"
       },
       {
         "part": "Mechanical interlock",
@@ -4142,14 +4152,14 @@
         "why": "Pump and mill contactors cannot both close, even by hand"
       },
       {
-        "part": "24 V supply",
-        "ref": "ABL2REM24020K",
-        "make": "Schneider Electric",
+        "part": "24 V supply from the panels (150 to 1500 V DC) with 4 A fuse",
+        "ref": "DDRH-60-24",
+        "make": "other",
         "qty": 1,
-        "rs": 3393,
-        "kind": "listed",
-        "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
-        "why": "Coils and controller"
+        "rs": 8000,
+        "kind": "allowance",
+        "source": "",
+        "why": "Coils, controller, meter and fan. There is no mains at the pump; this one starts at 147 V, before the drive does"
       },
       {
         "part": "Emergency stop",
@@ -4233,9 +4243,9 @@
       }
     ],
     "gst": 0.18,
-    "listed_rs": 70063,
-    "allowance_rs": 38500,
-    "total_rs": 128104
+    "listed_rs": 77298,
+    "allowance_rs": 46500,
+    "total_rs": 146081
   },
   "sweeps": {
     "base": [
@@ -7532,7 +7542,7 @@
     "diesel_l_avoided_D": 1136.75,
     "co2_kg_avoided_D": 3006.0,
     "farmers_save_rs_per_ha": 2959.5,
-    "kit_rs": 128104,
+    "kit_rs": 146081,
     "forecast_skill_vs_persistence": 0.353
   },
   "what_if": [

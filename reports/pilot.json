@@ -1,0 +1,131 @@
+{
+ "generated_by": "make pilot (services/sim/sinchai_sim/pilot.py)",
+ "season": "1 March to 31 May",
+ "village_years": 28,
+ "expected": {
+  "pump_h": {
+   "low": 503.604,
+   "middle": 535.826,
+   "high": 632.272
+  },
+  "m3": {
+   "low": 10106.262,
+   "middle": 11017.458,
+   "high": 12450.765
+  },
+  "requests": {
+   "low": 93.4,
+   "middle": 140.0,
+   "high": 166.5
+  },
+  "finished": {
+   "low": 0.634,
+   "middle": 0.824,
+   "high": 0.939
+  },
+  "promises_kept": {
+   "low": 0.947,
+   "middle": 0.986,
+   "high": 1.0
+  },
+  "mill_kg": {
+   "low": 1412.605,
+   "middle": 1819.793,
+   "high": 2094.973
+  },
+  "chaff_h": {
+   "low": 41.7,
+   "middle": 62.5,
+   "high": 74.3
+  },
+  "paid_rs": {
+   "low": 27587.026,
+   "middle": 30912.589,
+   "high": 34654.155
+  },
+  "pump_h_3": {
+   "low": 172.551,
+   "middle": 201.589,
+   "high": 234.205
+  },
+  "pump_h_4": {
+   "low": 222.698,
+   "middle": 261.482,
+   "high": 291.0
+  },
+  "pump_h_5": {
+   "low": 35.09,
+   "middle": 84.488,
+   "high": 141.315
+  }
+ },
+ "sold_by_the_hour": {
+  "pump_h": {
+   "low": 453.127,
+   "middle": 492.292,
+   "high": 568.523
+  },
+  "m3": {
+   "low": 9932.869,
+   "middle": 10683.58,
+   "high": 12102.236
+  },
+  "requests": {
+   "low": 93.4,
+   "middle": 140.0,
+   "high": 166.5
+  },
+  "finished": {
+   "low": 0.495,
+   "middle": 0.697,
+   "high": 0.829
+  },
+  "mill_kg": {
+   "low": 0.0,
+   "middle": 0.0,
+   "high": 0.0
+  },
+  "chaff_h": {
+   "low": 0.0,
+   "middle": 0.0,
+   "high": 0.0
+  },
+  "paid_rs": {
+   "low": 34406.634,
+   "middle": 39440.281,
+   "high": 44827.325
+  },
+  "pump_h_3": {
+   "low": 154.539,
+   "middle": 186.098,
+   "high": 211.75
+  },
+  "pump_h_4": {
+   "low": 200.037,
+   "middle": 232.391,
+   "high": 258.0
+  },
+  "pump_h_5": {
+   "low": 34.786,
+   "middle": 83.167,
+   "high": 135.484
+  }
+ },
+ "chance_to_see_the_difference": {
+  "6": 0.24,
+  "8": 0.31,
+  "10": 0.37,
+  "12": 0.42,
+  "16": 0.52,
+  "20": 0.64
+ },
+ "chance_when_each_pump_changes_sides": {
+  "5": 0.45,
+  "6": 0.63,
+  "8": 0.7,
+  "10": 0.85,
+  "12": 0.88
+ },
+ "days_left_out_after_a_change": 3,
+ "test": "one-sided exact permutation test at 5%, on the share of waterings finished in time"
+}

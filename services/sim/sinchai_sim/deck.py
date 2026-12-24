@@ -123,7 +123,9 @@ def _doubts(p: dict, most: int = 9) -> str:
 def _schneider(design: dict) -> tuple[float, str]:
     """Rupees of Schneider parts on one pump, at the listed prices, and what they are."""
     mine = [b for b in design["bom"] if b.get("make") == "Schneider Electric" and b["kind"] == "listed"]
-    return sum(b["rs"] * b["qty"] for b in mine), ", ".join(b["part"].split(" 4 kW")[0].split(" 12 A")[0].removesuffix(" 1NO+1NC") for b in mine).lower().replace("24 v ", "24 V ")
+    kinds = [b["part"].split()[:2] for b in mine]
+    names = [" ".join(k).lower() if k[0] in ("Solar", "Auxiliary", "Mechanical", "Emergency") else k[0].lower() for k in kinds]
+    return sum(b["rs"] * b["qty"] for b in mine), ", ".join(f"{b['qty']} {x if x.endswith('s') else x + 's'}" if b["qty"] > 1 else x for x, b in zip(names, mine, strict=True))
 
 
 def lakh(rs: float) -> str:
@@ -135,6 +137,7 @@ def build_deck(canon: dict, p: dict, out_dir: Path) -> Path:
     t = lambda k: n[k]["text"]  # noqa: E731
     cap = lambda s: s[:1].upper() + s[1:]  # noqa: E731
     design = json.loads((ROOT / "reports" / "design.json").read_text())
+    pilot = json.loads((ROOT / "reports" / "pilot.json").read_text())
     sky = json.loads((ROOT / "services" / "data" / "snapshots" / "day_water_model.json").read_text())["test"]
     c = C.get
     slides: list[str] = []
@@ -258,13 +261,15 @@ Our fee is {t('platform_fee').split(',')[0]}, the same in a bad month.</p></div>
 <div class="honest"><h3>“Why would a competitor's pump need you?”</h3><p>Installed pumps run on many makers' controllers. The booking and receipts bring the owner in; the mill and the cutter are the reason to change to an Altivar.</p></div></div>""",
       note="Listed dealer prices, no discount assumed · pumps installed: published March 2026")
 
-    s("""<h2>From one pump to a block</h2>
+    e = pilot["expected"]
+    hours = f"{round(e['pump_h']['low'], -1):.0f} to {round(e['pump_h']['high'], -1):.0f}"
+    s(f"""<h2>From one pump to a block</h2>
 <div class="grid g3" style="margin-top:46px">
-<div class="box"><div class="kick">First 3 months</div><h3>One pump, one season of truth</h3><p>One owner in Samastipur, one Altivar Solar kit, a flow meter beside it. We compare its log with our simulation and publish the difference.</p></div>
-<div class="box"><div class="kick">By 12 months</div><h3>Ten pumps, one water table</h3><p>Pumps that help each other when one is full or broken. A local operator for each group, trained on the phone app.</p></div>
+<div class="box"><div class="kick">First 3 months</div><h3>One pump, one season of truth</h3><p>One owner in Samastipur, one Altivar Solar kit, a water meter beside it. We have already written down what March to May should show, such as {hours} pump hours. We publish what it does show.</p></div>
+<div class="box"><div class="kick">By 12 months</div><h3>Ten pumps, a fair test</h3><p>Each pump changes between our plan and selling by the hour every fortnight. By our own simulation, ten pumps have a {pct(pilot['chance_when_each_pump_changes_sides']['10'])} chance of showing the difference; five against five only {pct(pilot['chance_to_see_the_difference']['10'])}.</p></div>
 <div class="box"><div class="kick">Then</div><h3>A block, through people who are there</h3><p>Farmer producer companies and women's groups own the pumps; dealers fit the kit; receipts open the door to loans and subsidy claims.</p></div></div>
 <div class="honest" style="margin-top:auto;margin-bottom:auto"><h3 style="color:var(--terra)">What could stop us, and what we do</h3><p>The owner does not want to share: the owner's own field always gets a yes. The mill has no grain: water alone still pays the upkeep.
-The village water table is lower than the district figure: the cap is set again from a local reading.</p></div>""")
+The village water table is lower than the district figure: the cap is set again from a local reading.</p></div>""", note="The whole plan, with what would prove us wrong: docs/pilot.md")
 
     s("""<h2>Give us one pump, and we will show you a year of receipts.</h2>
 <div class="grid g3" style="margin-top:46px">

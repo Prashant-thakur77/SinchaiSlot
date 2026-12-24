@@ -9,7 +9,7 @@ COPY packages ./packages
 COPY services ./services
 COPY docs/schneider/register_map.yaml docs/schneider/fault_codes.yaml ./docs/schneider/
 COPY reports/proof.json reports/evals.json reports/story_replay.json reports/doctor.json reports/scale.json reports/numbers.json \
-     reports/firmware.json reports/design.json reports/field_check.json reports/
+     reports/firmware.json reports/design.json reports/field_check.json reports/pilot.json reports/
 
 ENV UV_HTTP_TIMEOUT=300
 RUN uv sync --frozen --no-dev

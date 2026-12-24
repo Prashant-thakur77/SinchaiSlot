@@ -209,7 +209,7 @@ def test_canonical_numbers_and_changeover_endpoints(client):
     assert len(client.get("/api/retrofit").json()["rows"]) >= 8
 
 
-@pytest.mark.parametrize("name", ["firmware", "design", "doctor", "scale", "numbers"])
+@pytest.mark.parametrize("name", ["firmware", "design", "doctor", "scale", "numbers", "pilot"])
 def test_result_files_are_served_and_a_missing_one_is_a_404(client, name, tmp_path, monkeypatch):
     from sinchai_api import main
 
@@ -222,6 +222,16 @@ def test_result_files_are_served_and_a_missing_one_is_a_404(client, name, tmp_pa
     for text in ("", '{"half": ', "[1, 2]", '{"x": NaN}', "\x00"):  # for example while it is being written
         (tmp_path / "reports" / f"{name}.json").write_text(text)
         assert client.get(f"/api/{name}").status_code == 404, text
+
+
+def test_the_server_image_carries_every_result_file_it_serves():
+    import re
+
+    from sinchai_api.settings import ROOT
+
+    served = set(re.findall(r'_report\("(\w+)"\)', (ROOT / "services/api/sinchai_api/main.py").read_text()))
+    copied = set(re.findall(r"reports/(\w+)\.json", (ROOT / "services/Dockerfile").read_text()))
+    assert len(served) >= 7 and served <= copied, served - copied
 
 
 # ---------------------------------------------------------------- private villages

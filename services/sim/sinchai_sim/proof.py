@@ -80,6 +80,9 @@ def run_one(task: dict) -> dict:
     state = E.run_year(pol, vil, reqs, _year_data(year), cfg, budget=budget)
     m = M.year_metrics(state, pol.name)
     m.update({"seed": seed, "year": year, "key": key, "runtime_s": round(time.perf_counter() - t0, 1)})
+    if task.get("season"):
+        from .pilot import season
+        m["season"] = season(state, year)
     if task.get("weekly"):
         w = M.weekly_series(state)
         m["weekly"] = {"week": [d.strftime("%Y-%m-%d") for d in w.index],

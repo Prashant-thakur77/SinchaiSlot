@@ -29,7 +29,7 @@ export default function JudgePage() {
     },
     {
       name: "Impact, measured", claim: `Compared with what people do today, not with nothing. The simulation was tested first on the logs of seven real pumps: ${t("field_check")}.`,
-      go: [["/lab", "See the comparison and its limits"]],
+      go: [["/lab", "See the comparison and its limits"], ["/lab#first-pump", "What the first real season should show"]],
       limit: "The planner adds no water; it decides who can rely on it. For an owner who already sells by the hour the money is about the same.",
     },
     {

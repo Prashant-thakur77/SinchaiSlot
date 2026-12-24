@@ -138,10 +138,10 @@ On 206 days of 2026, none of them used for the fit, the sun gave at least our di
 ## What it costs, and who earns
 | | |
 |---|---|
-| Kit for a pump that already stands there | about ₹1,28,000 with 18% GST, [part by part](docs/schneider/design-pack.md) |
+| Kit for a pump that already stands there | about ₹1,46,000 with 18% GST, [part by part](docs/schneider/design-pack.md) |
 | Water | ₹3.50/m³ (₹105 for an hour in full sun); 42% cheaper than diesel per m³, 12% to 67% across diesel pumps of 15 to 30 m³/h and the two published prices |
 | The owner keeps | about ₹47,000 a year in cash; about ₹50,000 when the owner sells by the hour; nothing when the pump waters only the owner's land |
-| The kit is paid back in | 2.7 years for an owner whose pump waters only their own land today |
+| The kit is paid back in | 3.1 years for an owner whose pump waters only their own land today |
 | Without a mill or a cutter | about ₹23,000 a year from water alone |
 | If a group hires an operator | a hired Saur Mitra earns about ₹2,000 a month and the group keeps about ₹31,000 a year |
 | Our fee | ₹500 a month, flat, per pump |
@@ -190,7 +190,7 @@ No key or account is needed. Without Docker: `uv sync -p 3.12`, `make api`, and 
 | Web app | `apps/web` |
 | Why things are the way they are | `docs/decisions` |
 
-More: [architecture](docs/architecture.md), [planner](docs/optimiser.md), [agents](docs/agents.md), [data](docs/data.md),
+More: [the plan for the first pump](docs/pilot.md), [architecture](docs/architecture.md), [planner](docs/optimiser.md), [agents](docs/agents.md), [data](docs/data.md),
 [messages between controller and platform](docs/edge-protocol.md).
 
 ## Real, simulated, assumed

@@ -1109,6 +1109,12 @@ def firmware() -> dict:
     return _report("firmware")
 
 
+@app.get("/api/pilot")
+def pilot() -> dict:
+    """What the first real pump should show in its first season, written down beforehand, and how many pumps a fair trial needs."""
+    return _report("pilot")
+
+
 @app.get("/api/design")
 def design() -> dict:
     return _report("design")

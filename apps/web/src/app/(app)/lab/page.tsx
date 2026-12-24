@@ -6,6 +6,7 @@ import { line } from "d3-shape";
 import type { ReactNode } from "react";
 import { FirmwarePanel } from "@/components/DesignPack";
 import { CompareTable, RealPumps, Served, WhatIf } from "@/components/Evidence";
+import { FirstPump } from "@/components/FirstPump";
 import { Shell } from "@/components/Shell";
 import { ErrorNote, Panel, SourceTag } from "@/components/ui";
 import { fmt, useApi, useCanon } from "@/lib/api";
@@ -75,6 +76,12 @@ export default function LabPage() {
           <section aria-labelledby="p-if">
             <Head id="p-if" kicker="If we are wrong about one thing">What the owner keeps then</Head>
             <WhatIf p={p} />
+          </section>
+
+          <section aria-labelledby="p-first" id="first-pump" className="scroll-mt-24">
+            <Head id="p-first" kicker="Written down before anybody goes there">What the first real pump should show</Head>
+            <FirstPump />
+            <p className="mt-5"><a className="inline-flex min-h-11 items-center text-[16px] font-medium underline underline-offset-4" href="https://github.com/Prashant-thakur77/SinchaiSlot/blob/main/docs/pilot.md">The whole plan: the site, who does what, and what would prove us wrong</a></p>
           </section>
 
           <section aria-labelledby="p-limits">

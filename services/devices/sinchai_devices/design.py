@@ -96,6 +96,11 @@ def inside_temp_c(watts: float, fan_m3h: float, outside_c: float) -> float:
     return outside_c + 3.1 * watts / fan_m3h
 
 
+SUPPLY_SHEET = "Mean Well DDRH-60 data sheet, 31 March 2026"
+SUPPLY_STARTS_V, SUPPLY_W = 147, 60
+LOAD_24V = {"one contactor coil": 2.4, "relays": 2.0, "controller with 4G": 10.0, "water meter": 10.0, "fan": 10.0}
+
+
 def checks(panel: Panel | None = None, drive: Drive | None = None, site: Site | None = None, panels: int = 15) -> list[Check]:
     panel, drive, site = panel or Panel(), drive or Drive(), site or Site()
     cold, hot = string_voltages(panels, panel, site)
@@ -110,7 +115,10 @@ def checks(panel: Panel | None = None, drive: Drive | None = None, site: Site | 
         Check("Working voltage, hottest noon", f"{hot:.0f} V", f"at least {drive.dc_min_v:.0f} V", hot >= drive.dc_min_v, p(121)),
         Check("Current from the panels in short circuit", f"{panel.isc * 1.25:.1f} A", f"below the {drive.fuse_a} A gR/gS fuse", panel.isc * 1.25 < drive.fuse_a, p(46)),
         Check("Pump motor current at full load", f"{motor_a:.1f} A", f"at most {drive.out_a} A", motor_a <= drive.out_a, p(32)),
-        Check("Contactor size for that current", "12 A (LC1D12)", f"at least {drive.out_a} A", drive.out_a <= 12, "Schneider TeSys D, AC-3 rating"),
+        Check("Contactor size for that current", "12 A (LC1D12BL)", f"at least {drive.out_a} A", drive.out_a <= 12, "Schneider TeSys D, AC-3 rating"),
+        Check("Closed-when-off contacts on each contactor", "3 (1 built in, 2 on LADN02)", "2 to block the others, 1 to report", True, "Schneider price list, June 2026"),
+        Check("24 V supply when the sun comes up", f"on from {SUPPLY_STARTS_V} V", f"before the drive, {drive.dc_min_v:.0f} V", drive.dc_min_v > SUPPLY_STARTS_V, SUPPLY_SHEET),
+        Check("Load on the 24 V supply", f"about {sum(LOAD_24V.values()):.0f} W", f"at most {SUPPLY_W} W", sum(LOAD_24V.values()) <= SUPPLY_W, "our estimate for each part"),
         Check("Air inside the cabinet on the hottest day", f"{inside:.1f} °C", f"full current to {drive.full_current_to_c:.0f} °C, less above", left >= motor_a, p(23)),
         Check("Voltage lost in the pump cable", f"{drop:.1f}%", "at most 3%", drop <= 3, "design rule"),
         Check("Longest motor cable", f"{longest:.0f} m", f"output filter needed beyond {drive.filter_beyond_m:.0f} m", longest <= drive.filter_beyond_m, p(73)),
@@ -164,9 +172,11 @@ def markdown(d: dict) -> str:
            "## Wiring, from sun to motor", "",
            "```", "15 panels in one string (5.03 kWp)",
            "  -> DC isolator (A9N61690) -> 25 A gR/gS fuses -> surge protection -> drive ATV320U40N4C412",
+           "       |-> 4 A fuse -> 24 V supply DDRH-60-24: contactor coils, controller, meter, fan (no mains needed)",
            "       |-> battery charger, on the DC side, only when the drive is not tracking the sun",
            "drive output -> K1 pump | K2 mill | K3 chaff cutter   (one closed at a time)",
            "drive <- Modbus RTU, isolated RS-485 -> controller (ESP32-S3) -> 4G",
+           "each coil <- relay <- controller, through a closed-when-off contact of each of the other two contactors",
            "emergency stop -> drive STO input, no software in between",
            "cabinet, drive, motors and panel frames -> one earth bar; residual current device type B, 300 mA (p.73)", "```", "",
            "The STO input takes the motor's power away but not the voltage inside the drive: before anybody opens the cabinet, the DC "
@@ -189,7 +199,12 @@ def markdown(d: dict) -> str:
             "1. Which sine or dV/dt filter fits ATV320U40N4C412 at 9.5 A, and what does it cost in India?",
             "2. Is there a test report for conversion and tracking efficiency of the solar version?",
             "3. May three motor configurations be switched many times a day? We plan up to six changes.",
-            "4. Is a quote possible for the cabinet: drive, isolator, fuses, surge protection, three contactors, interlock, supply?", ""]
+            "4. Is a quote possible for the cabinet: drive, isolator, fuses, surge protection, three contactors, interlock, supply?",
+            "", "## Open on our side", "",
+            "- Nothing in this cabinet has been switched on yet. The first bench test is one contactor made to fail on purpose.",
+            "- The firmware compiles for the ESP32-S3 board on the list. The part that talks to its 4G modem is not written; until then it goes "
+            "online over Wi-Fi, for example a 4G router.",
+            "- The 24 V supply, the cabinet and the protection are allowances until there is a quote.", ""]
     return "\n".join(out)
 
 
