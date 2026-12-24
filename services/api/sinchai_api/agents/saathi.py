@@ -122,14 +122,14 @@ def _not_offered(r: dict, sess: runtime.Session, run: runtime.Run, farmer_id: st
         return i18n.say("need_met", lang, crop=crop)
     if r.get("reason") == "already_booked":
         return i18n.say("already", lang, booking_id=r["booking_id"], when=_when(r, today, lang))
-    kw = {"kattha": r["kattha"], "crop": crop, "day": i18n.day_word(r["need_by"], today, lang)}
+    kw = {"kattha": r["kattha"], "crop": crop, "by": i18n.by_day(r["need_by"], today, lang)}
     x = r.get("seller")
     if not x:
         return i18n.say("cannot_alone", lang, **kw)
     sess.pending = runtime.Pending("book_seller", {"farmer_id": farmer_id, "seller_id": x["seller_id"], "hours": x["hours"]},
-                                   {"price_rs": x["price_rs"], "hours": x["hours"], "kattha": r["kattha"]})
+                                   {"price_rs": x["price_rs"], "hours": x["hours"], "days": x["days"], "kattha": r["kattha"], "seller": x["name"]})
     run.propose("book_seller", sess.pending.args)
-    return i18n.say("cannot", lang, seller=i18n.person(x["name"], lang), hours=f"{x['hours']:g}", price=x["price_rs"], **kw)
+    return i18n.say("cannot", lang, seller=i18n.person(x["name"], lang), hours=i18n.hours(x["hours"], x["days"], lang), price=x["price_rs"], **kw)
 
 
 def _booking_offer(farmer_id: str, r: dict) -> runtime.Pending:
@@ -165,7 +165,7 @@ def _ask_again(sess: runtime.Session, p: Parsed, lang: str, who: i18n.Line, run:
         run.call("report_issue", {"farmer_id": ctx.user_ref, "kind": "other", "note": f"Question for a person: {p.text}"}, ctx)
         return i18n.say("question_passed", lang, operator=who) + " " + _still_open(pend, lang)
     if pend.tool != "book_slot" or not pend.summary:
-        return i18n.say("ask_again", lang)
+        return _still_open(pend, lang)
     o = pend.summary
     text = i18n.say("ask_again_book", lang, kattha=o["kattha"], when=_when(o, o["day"], lang), price=int(o["price_rs"]))
     return (i18n.say("today_only", lang) + " " if p.other_day else "") + text
@@ -174,6 +174,8 @@ def _ask_again(sess: runtime.Session, p: Parsed, lang: str, who: i18n.Line, run:
 def _still_open(pend: runtime.Pending, lang: str) -> i18n.Line:
     """After the answer to a question: what a yes would book, with the size of the field, so that nobody buys more than they meant."""
     o = pend.summary
+    if pend.tool == "book_seller" and o:
+        return i18n.say("seller_stands", lang, seller=i18n.person(o["seller"], lang), kattha=o["kattha"], hours=i18n.hours(o["hours"], o["days"], lang), price=o["price_rs"])
     if pend.tool != "book_slot" or not o:
         return i18n.say("ask_again", lang)
     return i18n.say("offer_stands", lang, kattha=o["kattha"], when=_when(o, o["day"], lang), price=int(o["price_rs"]))
@@ -204,6 +206,9 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
                                language=runtime.recall(farmer_id).get("language", f.language))
     p = parse(text or "", default_lang=sess.language)
     asked = questions.heard(p, _crops(farmer_id))
+    told_no = sess.pending is not None and sess.pending.tool == "book_seller"
+    if told_no:
+        asked = questions.after_a_no(asked, p)
     if text and (p.intent != "unknown" or asked) and len(p.text) > 3:
         sess.language = p.language if p.language != "en" or text.isascii() else sess.language
     lang = sess.language if sess.language in ("hi", "mai", "bho", "en") else "hi"
@@ -234,8 +239,12 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
     if sess.pending is not None:
         offer = sess.pending.summary
         said = consent(p.text, sess.pending.tool, offer_numbers(offer), end_hours(offer))
-        if said == "no" and (p.intent in ("issue", "price") or questions.is_question(p)):
+        if told_no and asked is None and said != "yes" and questions.call_me_later(p):
+            said = "no"
+        elif said == "no" and (p.intent in ("issue", "price") or questions.is_question(p)):
             said = "unclear"  # "water is not coming", "no, how much is it?"
+        elif said == "no" and p.intent == "harvest":
+            said = "unclear"  # "I have no money now, I will pay after the harvest": we have an offer for that
         elif said == "unclear" and p.intent == "cancel" and sess.pending.tool == "book_slot":
             said = "no"  # "leave it, cancel" while an offer is open declines the offer
         if said != "yes" and (asked or p.kattha is not None or p.share is not None):
@@ -282,7 +291,7 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
             return done(i18n.say("harvest_done", lang, now=int(r["pay_now_rs"]), later=int(r["after_harvest_rs"] + r["fee_rs"]),
                                  due=r["due"][8:10] + "/" + r["due"][5:7], operator=who))
         if pend.tool == "book_seller":
-            return done(i18n.say("seller_done", lang, seller=i18n.person(r["seller"], lang), hours=f"{r['hours']:g}", price=int(r["price_rs"])))
+            return done(i18n.say("seller_done", lang, seller=i18n.person(r["seller"], lang), hours=i18n.hours(r["hours"], (pend.summary or {}).get("days") or 1, lang), price=int(r["price_rs"])))
         return done("OK")
     waiting = sess.pending  # still open while a question is answered
     if use_llm or asked is None and p.intent in ("book", "when", "cancel", "harvest"):

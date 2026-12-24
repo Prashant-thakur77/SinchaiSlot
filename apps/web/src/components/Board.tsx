@@ -8,16 +8,16 @@ export type Lang = "hi" | "en";
 export const BOARD = {
   hi: {
     title: "सोलर पंप का पानी", sub: "सबके लिए, एक दाम पर", call: "पानी चाहिए? मिस्ड कॉल दें", number: "पंप का नंबर",
-    per: "1 घन मीटर पानी, यानी 1,000 लीटर", kattha: "एक कट्ठा एक बार सींचने का दाम", about: "लगभग", less: "बादल में पानी कम, तो दाम भी कम",
-    steps: [["parrot", "मिस्ड कॉल दें", "पैसे नहीं कटेंगे। फ़ोन आपको आएगा।"], ["sun", "समय और दाम सुनें", "पसंद हो तो हाँ कहें, नहीं तो ना।"], ["pot", "पैसा दें", "समय से आधा घंटा पहले तक, नक़द या फ़ोन से।"], ["fish", "पानी और रसीद लें", "मीटर जितना गिने, उतना ही दाम।"]],
+    per: "1 घन मीटर पानी, यानी 1,000 लीटर", kattha: "एक कट्ठा गेहूँ एक बार पूरा सींचने का दाम", about: "लगभग", less: "पानी कम, तो दाम भी कम: बादल में, या आलू की हल्की सिंचाई में",
+    steps: [["parrot", "मिस्ड कॉल दें", "पैसे नहीं कटेंगे। फ़ोन आपको आएगा।"], ["sun", "समय और दाम सुनें", "पसंद हो तो हाँ कहें, नहीं तो ना।"], ["pot", "पैसा दें", "समय से आधा घंटा पहले तक, नक़द या फ़ोन से। आधा फ़सल के बाद भी दे सकते हैं।"], ["fish", "पानी और रसीद लें", "मीटर जितना गिने, उतना ही दाम।"]],
     rulesHead: "नियम", rules: ["खेत अपना हो या बटाई का, दाम और बारी एक। पंप मालिक का अपना खेत पहले।", "बारी फ़ोन से मिलती है, सिफ़ारिश से नहीं।", "बादल आए या मशीन रुके, तो हम फ़ोन करेंगे।", "पानी पूरा न मिले, तो बाकी अगली सुबह सबसे पहले।", "ज़मीन के नीचे का पानी सबका है। सीमा पूरी हो जाए, तो पंप नहीं चलेगा।"],
     safeHead: "ख़तरा दिखे, तो लाल बटन दबाएँ", safe: ["चक्की के पट्टे से हाथ, दुपट्टा और बच्चे दूर रखें।", "डिब्बा सिर्फ़ मिस्त्री खोले। बंद होने पर भी अंदर करंट रह सकता है।"],
     keeper: "पंप की देखभाल", complain: "शिकायत",
   },
   en: {
     title: "Water from the solar pump", sub: "For everybody, at one price", call: "Need water? Give a missed call", number: "The pump's number",
-    per: "1 cubic metre of water, which is 1,000 litres", kattha: "to water one kattha once", about: "about", less: "Less water under cloud, so less to pay",
-    steps: [["parrot", "Give a missed call", "It costs nothing. We call you back."], ["sun", "Hear the time and the price", "Say yes if you like it, no if you do not."], ["pot", "Pay", "Up to half an hour before your time, in cash or by phone."], ["fish", "Take the water and the receipt", "You pay for what the meter counts."]],
+    per: "1 cubic metre of water, which is 1,000 litres", kattha: "to water one kattha of wheat once", about: "about", less: "Less water, less to pay: under cloud, or for a light watering of potatoes",
+    steps: [["parrot", "Give a missed call", "It costs nothing. We call you back."], ["sun", "Hear the time and the price", "Say yes if you like it, no if you do not."], ["pot", "Pay", "Up to half an hour before your time, in cash or by phone. Half can wait until after the harvest."], ["fish", "Take the water and the receipt", "You pay for what the meter counts."]],
     rulesHead: "Rules", rules: ["Own land or shared land: one price, one queue. The pump owner's own field comes first.", "Turns are given by phone, not by favour.", "If a cloud comes or the machine stops, we call you.", "If the water is not complete, the rest comes first next morning.", "The water under the ground is everybody's. When the limit is reached the pump stays off."],
     safeHead: "Danger? Press the red button", safe: ["Keep hands, scarves and children away from the belt of the mill.", "Only the electrician opens the box. There can be current inside even when it is off."],
     keeper: "In charge of the pump", complain: "Complaints",

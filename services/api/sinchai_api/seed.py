@@ -27,7 +27,7 @@ from sinchai_sim import policies as P
 from sinchai_sim.village import demand_trace, make_village
 
 from . import db, ledger_service
-from .promise_live import NO_PLACE, choose, day_name, days_left, water_m3
+from .promise_live import NO_PLACE, choose, day_name, days_left, in_kattha, m3_per_kattha, water_m3
 from .settings import settings
 from .state import DAY_START_H, SLOT_MIN, half_hour_series, load_proof
 
@@ -36,12 +36,25 @@ NAMES = [
     "Mahesh Yadav", "Ramesh Sahni", "Gita Devi", "Suresh Paswan", "Kavita Kumari", "Dinesh Mandal", "Anita Devi",
     "Rajesh Ram", "Sunil Mahto", "Pooja Kumari", "Manoj Thakur", "Rekha Devi", "Ajay Paswan", "Sarita Devi",
     "Vinod Sahni", "Meena Kumari", "Arun Yadav", "Lalita Devi", "Santosh Ram", "Usha Devi", "Pappu Mandal",
-    "Kiran Kumari", "Ashok Mahto", "Sunita Kumari", "Ravi Paswan", "Mamta Devi", "Pramod Yadav", "Sangita Devi",
+    "Kiran Kumari", "Ashok Mahto", "Punam Kumari", "Ravi Paswan", "Mamta Devi", "Pramod Yadav", "Sangita Devi",
     "Mukesh Sahni", "Babita Kumari", "Naresh Ram", "Shanti Devi", "Umesh Thakur", "Rinku Kumari", "Kamlesh Yadav",
-    "Savitri Devi", "Bablu Paswan", "Manju Devi", "Shankar Mahto", "Pinki Kumari", "Raju Sahni", "Phool Devi",
+    "Savitri Devi", "Bablu Paswan", "Manju Devi", "Shankar Mahto", "Nisha Kumari", "Raju Sahni", "Phool Devi",
     "Dilip Mandal", "Asha Devi", "Sanjay Ram", "Nirmala Devi", "Bhola Yadav", "Radha Devi", "Gopal Paswan",
     "Sushila Devi",
 ]
+SURNAMES = ("Yadav", "Sahni", "Paswan", "Mahto", "Thakur", "Ram", "Mandal")
+
+
+def name_of(i: int, k_pump: int) -> str:
+    """The farmers of three pumps, and no name twice: an operator with two people of one name waters the wrong field."""
+    first, last = NAMES[(i + 17 * k_pump) % len(NAMES)].split()
+    if k_pump and last in SURNAMES:
+        last = SURNAMES[(SURNAMES.index(last) + k_pump) % len(SURNAMES)]
+    elif k_pump:
+        last = "Rani" if k_pump == 2 else "Kumari" if last == "Devi" else "Devi"
+    return f"{first} {last}"
+
+
 RAMESH_ID = "H01"
 RAMESH_KATTHA = 6  # a little over a quarter of an acre
 # Who rang each pump before the demo morning, of the fields that need water. Around the seven logged pumps about a third
@@ -114,6 +127,8 @@ def restore_snapshot() -> None:
         s.query(db.Credit).filter(~db.Credit.booking_id.like("HIST-%")).delete(synchronize_session=False)
         s.query(db.Plot).update({db.Plot.taw_mm_per_m: None, db.Plot.soil_card: None}, synchronize_session=False)
         s.query(db.Issue).delete()
+        s.query(db.Refusal).filter(db.Refusal.seeded.is_(False)).delete(synchronize_session=False)
+        s.query(db.Refusal).update({db.Refusal.outcome: "no water yet"}, synchronize_session=False)
         s.query(db.Maintenance).filter(db.Maintenance.note.notlike("%(simulated history)")).delete(synchronize_session=False)
         s.commit()
 
@@ -163,7 +178,7 @@ def _seed_history_extras(s, day: date) -> None:
 
 PUMPS = [  # (pump id, village seed, name, operator)
     ("P1", 0, "Chakhaji Saur Pump 1 (simulated)", "Sunita Kumari (Saur Mitra)"),
-    ("P2", 1, "Chakhaji Saur Pump 2 (simulated)", "Kiran Kumari (Saur Mitra)"),
+    ("P2", 1, "Chakhaji Saur Pump 2 (simulated)", "Renu Kumari (Saur Mitra)"),
     ("P3", 2, "Chakhaji Saur Pump 3 (simulated)", "Pinki Kumari (Saur Mitra)"),
 ]
 MACHINES_AT = "P1"  # the mill, the cutter and the charger stand at one pump, in the past as on the demo day; the others give water
@@ -265,8 +280,13 @@ def _morning(s, pid: str, vil, reqs: list, demo: dict, used_m3: float) -> list[s
                          m3_requested=f.m3, price_rs=round(f.m3 * C.get("sinchaislot_tariff_rs_per_m3"), 0),
                          status="paid" if paid else "confirmed", paid=paid, channel=["ivr", "whatsapp", "mitra", "ussd"][n % 4],
                          finish_by=day_name(ready_in(f, promised, [SURE * today, SURE * later]) or 0, day)))
+    told_no = [f.id for f in fields if f.id not in yes]
+    for p in s.query(db.Plot).filter(db.Plot.id.in_(told_no)).all():
+        per = m3_per_kattha(p, p.need_m3)
+        s.add(db.Refusal(day=day, at="06:00", farmer_id=p.farmer_id, plot_id=p.id, pump_id=pid, crop=p.crop, m3=round(p.need_m3, 1),
+                         kattha=in_kattha(per, p.need_m3)[0], need_by=p.need_by or day, seeded=True))
     s.commit()
-    return [f.id for f in fields if f.id not in yes]
+    return told_no
 
 
 def seed(ledger_from: date = date(2023, 3, 1), verbose: bool = True) -> dict:
@@ -296,7 +316,7 @@ def seed(ledger_from: date = date(2023, 3, 1), verbose: bool = True) -> dict:
                           lat=C.get("map_lat") + dlat, operator=operator))
             for i, h in enumerate(vil.households):
                 is_r = h.id == RAMESH_ID
-                s.add(db.Farmer(id=h.id, display_name=NAMES[(i + 17 * k_pump) % len(NAMES)],
+                s.add(db.Farmer(id=h.id, display_name=name_of(i, k_pump),
                                 phone_hash=phone_hash(i + 100 * k_pump),
                                 language="mai" if is_r else h.language, tenant=True if is_r else h.tenant,
                                 owner=h.owner, balance_rs=0.0))

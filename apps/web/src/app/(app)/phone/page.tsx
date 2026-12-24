@@ -16,7 +16,7 @@ import type { AgentReply } from "@/lib/types";
 type Turn = { who: "farmer" | "saathi" | "system"; text: string; en?: string | null; dtmf?: string | null };
 type Ring = { at: string; name: string; text: string; text_en?: string | null; language: string };
 type Booked = Timed & { id: string; farmer_id: string; m3: number; price_rs: number; paid: boolean; finish_by: string | null };
-type Farmer = { id: string; name: string; tenant: boolean; language: string };
+type Farmer = { id: string; name: string; tenant: boolean; language: string; told_no?: boolean };
 const LANG: Record<string, string> = { mai: "Maithili", hi: "Hindi", bho: "Bhojpuri", en: "English" };
 
 /** What a farmer might say, and what it means. */
@@ -34,6 +34,7 @@ export default function PhonePage() {
   const nums = useNumbers();
   const [fid, setFid] = useState("H01");
   const farmer = village?.farmers.find((f) => f.id === fid);
+  const refused = village?.farmers.find((f) => f.told_no);
   const [call, setCall] = useState<{ session: string; turns: Turn[]; closed: boolean } | null>(null);
   const [last, setLast] = useState<AgentReply | null>(null);
   const [say, setSay] = useState("");
@@ -93,8 +94,9 @@ export default function PhonePage() {
       setTimeout(() => { follow.current = false; }, 5000);
     }
   };
-  const missedCall = () => press(async () => {
-    const r = await postJSON<AgentReply & { session_id: string; transcript: Turn[] }>("/api/channels/ivr/missed_call", { farmer_id: fid });
+  const choose = (id: string) => { setFid(id); setCall(null); setWa([]); setLast(null); setFailed(null); };
+  const missedCall = (id = fid) => press(async () => {
+    const r = await postJSON<AgentReply & { session_id: string; transcript: Turn[] }>("/api/channels/ivr/missed_call", { farmer_id: id });
     setCall({ session: r.session_id, turns: r.transcript, closed: false });
     setLast(r);
   });
@@ -184,7 +186,7 @@ export default function PhonePage() {
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-[15px]">
         <label className="flex min-w-0 max-w-full items-center gap-2">
           Farmer
-          <select value={fid} onChange={(e) => { setFid(e.target.value); setCall(null); setWa([]); setLast(null); setFailed(null); }} className="min-h-10 min-w-0 flex-1 rounded border border-soil bg-night-2 px-2">
+          <select value={fid} onChange={(e) => choose(e.target.value)} className="min-h-10 min-w-0 flex-1 rounded border border-soil bg-night-2 px-2">
             {(village?.farmers ?? []).map((f) => (
               <option key={f.id} value={f.id}>
                 {f.name}{f.tenant ? " (tenant)" : ""} · {LANG[f.language] ?? f.language}
@@ -192,6 +194,11 @@ export default function PhonePage() {
             ))}
           </select>
         </label>
+        {refused && refused.id !== fid && (
+          <button disabled={busy || away} onClick={() => { choose(refused.id); missedCall(refused.id); }} className="min-h-11 rounded-full border border-ink/30 px-4 text-[15px] hover:bg-night-3 disabled:opacity-50">
+            Ring as {refused.name}, who hears no
+          </button>
+        )}
         <span className="text-[14px] text-mist">The phone line is simulated.</span>
       </div>
       {failed ? <div className="mb-4 max-w-[700px]"><ErrorNote error={failed} /></div> : away && <p role="status" className="mb-4 max-w-[700px] rounded-md bg-sun/25 px-3 py-2 text-[15px]">{NEEDS_SERVER}</p>}
@@ -222,7 +229,7 @@ export default function PhonePage() {
               {!beside && (heard || mine) && <div className="mt-2 border-t border-ink/20 pt-2">{talkBox}</div>}
             </div>
             <div className={`mt-3 grid grid-cols-2 gap-2 ${on ? "max-lg:order-2" : ""}`}>
-              <button onClick={missedCall} disabled={busy} className="min-h-11 rounded-full bg-water text-[15px] font-medium text-ink disabled:opacity-50">
+              <button onClick={() => missedCall()} disabled={busy} className="min-h-11 rounded-full bg-water text-[15px] font-medium text-ink disabled:opacity-50">
                 Missed call
               </button>
               <button onClick={() => { hush(); setCall(null); setLast(null); }} className="min-h-11 rounded-full bg-[#284636] text-[15px] font-medium text-white">

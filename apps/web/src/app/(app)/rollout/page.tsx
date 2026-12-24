@@ -28,7 +28,7 @@ export default function RolloutPage() {
   const [support, setSupport] = useState(0);
   const [tariff, setTariff] = useState<number | null>(null);
   const [dieselPerHour, setDiesel] = useState<number | null>(null);
-  const [demand, setDemand] = useState(0.7);
+  const [demand, setDemand] = useState(1);
   const [millKg, setMillKg] = useState(40);
   const [millRs, setMillRs] = useState(2);
   const [hired, setHired] = useState(false);
@@ -52,6 +52,7 @@ export default function RolloutPage() {
   const r = p && home && d && c ? unitEconomics(p, home, d, i, costs) : null;
   const other = r && p && home && d ? unitEconomics(p, home, d, { ...i, pipeRs: buyPipe ? 0 : p.bom.pipe_rs ?? 0 }, costs) : null;
   const full = p && home && d && demand < 1 ? unitEconomics(p, home, d, { ...i, demand: 1 }, costs) : null;
+  const slow = p && home && d && demand === 1 ? unitEconomics(p, home, d, { ...i, demand: 0.7 }, costs) : null;
   // One watering as farmers here buy it: a layer of water over the field, losses included.
   const acre = (v("buyer_depth_mm") / 1000) * 4046.86;
   const times = c?.buyer_most_irrigations?.value[crop] ?? 1;
@@ -92,8 +93,8 @@ export default function RolloutPage() {
               </fieldset>
               <Slider label="Paid by a grant or subsidy" value={support} set={setSupport} min={0} max={0.9} step={0.05} show={fmt.pct(support)} />
               <Slider label="Water price" value={i.tariff} set={setTariff} min={2} max={6} step={0.1} show={`₹${i.tariff.toFixed(2)} a m³`} note={`Hired diesel water: ₹${r.dieselRs.toFixed(2)} a m³ at ₹${i.dieselPerHour} an hour.`} />
-              <Slider label="Diesel pump for hire" value={i.dieselPerHour} set={setDiesel} min={80} max={240} step={10} show={`₹${i.dieselPerHour} an hour`} note={`₹${v("diesel_water_rs_per_hour")} in Chakhaji before 2018, ₹${v("diesel_water_rs_per_hour_2021")} for one farmer in 2021.`} />
-              <Slider label="Buyers, against the simulated village" value={demand} set={setDemand} min={0.2} max={1} step={0.05} show={fmt.pct(demand)} note="Starts lower, because a new service fills slowly. The figures in Proof are for 100%." />
+              <Slider label="Diesel pump for hire" value={i.dieselPerHour} set={setDiesel} min={80} max={240} step={10} show={`₹${i.dieselPerHour} an hour`} note={`₹${v("diesel_water_rs_per_hour")} in Chakhaji before 2018, ₹${v("diesel_water_rs_per_hour_2021")} in a survey of 2021.`} />
+              <Slider label="Buyers, against the simulated village" value={demand} set={setDemand} min={0.2} max={1} step={0.05} show={fmt.pct(demand)} note="Slide it down: a new service fills slowly. The figures in Proof are for 100%." />
 
               <fieldset>
                 <legend className="text-[14px]">Can spare sun be used here?</legend>
@@ -128,7 +129,7 @@ export default function RolloutPage() {
                 <p className="text-[15px] text-mist">{bought(buyMachines && machines, buyPipe)} paid back in</p>
                 <p className={`num mt-1 text-[44px] font-medium leading-none md:text-[64px] ${r.payback === null || r.payback > 7 ? "text-fault" : "text-leaf-ink"}`} data-testid="payback">{paybackText(r.payback)}</p>
                 <p className="mt-2 max-w-[62ch] text-[16px] leading-relaxed text-fog" data-testid="buyers">
-                  {full ? <>Counted with {fmt.pct(demand)} of the buyers in our simulated village, because a new service fills slowly. With all of them, as in Proof: <b className="num font-semibold text-ink">{paybackText(full.payback)}</b>.</> : <>Counted with every buyer of our simulated village from the first day.</>}
+                  {full ? <>Counted with {fmt.pct(demand)} of the buyers in our simulated village, because a new service fills slowly. With all of them, as in Proof: <b className="num font-semibold text-ink">{paybackText(full.payback)}</b>.</> : <>Counted with every buyer of our simulated village from the first day, as in Proof. A new service fills slowly: with 70% of them it is <b className="num font-semibold text-ink">{slow ? paybackText(slow.payback) : "…"}</b>.</>}
                 </p>
                 <p className="mt-2 text-[16px] text-fog">{buyPipe ? "Where the buried pipe is already there" : "If the buried pipe has to be laid as well"}: <b className="num font-semibold text-ink">{paybackText(other.payback)}</b>.</p>
                 <p className="mt-3 max-w-[62ch] text-[16px] leading-relaxed text-fog">

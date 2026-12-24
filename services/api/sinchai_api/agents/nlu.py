@@ -18,8 +18,8 @@ from .number_words import NumberWords
 
 INTENTS: dict[str, list[str]] = {
     "yes": ["हाँ", "हां", "हाँ जी", "जी हाँ", "जी", "हँ", "हं", "ठीक", "ठीक है", "ठीक अछि", "बेस", "करू", "कर दीं", "कर दो",
-            "haan", "han", "ha", "haa", "ji", "theek", "thik", "yes", "ok", "okay", "sure", "confirm", "1"],
-    "no": ["नहीं", "नही", "ना", "नै", "नइ", "मत", "nahi", "nahin", "na", "nai", "no", "not", "dont", "don't", "2"],
+            "haan", "han", "ha", "haa", "ji", "theek", "thik", "yes", "ok", "okay", "sure", "confirm"],
+    "no": ["नहीं", "नही", "ना", "नै", "नइ", "मत", "nahi", "nahin", "na", "nai", "no", "not", "dont", "don't"],
     "cancel": ["रद्द", "कैंसल", "कैन्सल", "नहीं चाहिए", "नै चाही", "ना चाहीं", "बुकिंग हटा", "cancel", "radd"],
     "price": ["कितना", "कितने", "कतेक", "केतना", "दाम", "रेट", "भाव", "पैसा लगेगा", "खर्च", "price", "rate",
               "cost", "kitna", "katek", "ketna", "daam", "how much"],
@@ -53,9 +53,9 @@ PRIORITY = ["cancel", "harvest", "quality", "advice", "issue", "why", "schemes",
 LANG_MARKERS = {
     "mai": ["अछि", "छी", "छै", "चाही", "कहिया", "किएक", "कतेक", "नै", "दिअ", "हमर", "अहाँ", "कखन", "सकैत",
             "हमरा", "achhi", "chhi", "katek", "kiek", "ahan", "hamar", "hamra", "chahi"],
-    "bho": ["बा", "बानी", "चाहीं", "केतना", "काहे", "हमार", "रउआ", "रउरा", "बाटे", "कइसे", "हमरा", "ketna", "kahe", "rauwa",
+    "bho": ["बा", "बानी", "चाहीं", "केतना", "काहे", "हमार", "रउआ", "रउरा", "राउर", "बाटे", "कइसे", "हमरा", "ketna", "kahe", "rauwa",
             "bani", "hamar", "hamra", "chahi"],
-    "hi": ["है", "हैं", "चाहिए", "कितना", "क्यों", "मेरा", "मेरी", "आप", "कब", "chahiye", "kitna", "kyon", "mera",
+    "hi": ["है", "हैं", "चाहिए", "कितना", "क्यों", "मेरा", "मेरी", "मेरे", "मुझे", "सकते", "सकता", "सकती", "हूँ", "आप", "chahiye", "kitna", "kyon", "mera", "mujhe", "sakte", "sakta",
            "aap"],
 }
 
@@ -260,7 +260,7 @@ def parse(text: str, default_lang: str = "hi") -> Parsed:
     if "price" in found and "advice" not in found and any(_has(tl, k) for k in _MARKET_PRICE) and any(_has(tl, k) for k in _GRAIN) \
             and not any(_has(tl, k) for k in _IRRIGATE):
         found = ["advice", *found]  # the price of wheat today, not of water for it
-    intent = found[0] if found else ("yes" if tl in ("1",) else "unknown")
+    intent = found[0] if found else {"1": "yes", "2": "no"}.get(tl, "unknown")  # the key alone; "at 2 o'clock" is no answer
     # A bare yes/no outranks weaker cues ("हाँ बुक करो" is a yes to a pending offer).
     if "yes" in found and any(_has(tl, k) for k in ("हाँ", "हां", "haan", "yes", "हँ", "ji", "जी")) and \
             not {"cancel", "issue", "why", "price", "balance"} & set(found):

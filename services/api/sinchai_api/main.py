@@ -9,6 +9,7 @@ import asyncio
 import hmac
 import json
 import logging
+import math
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
@@ -304,6 +305,7 @@ def get_state() -> dict:
 def village(pump: str = "P1") -> dict:
     with db.session() as s:
         farmers = {f.id: f for f in s.query(db.Farmer).all()}
+        told_no = {fid for (fid,) in s.query(db.Plot.farmer_id).filter(db.Plot.id.in_(state.get_state().no_place))}
         q = s.query(db.Plot)
         plots = (q if pump == "all" else q.filter(db.Plot.pump_id == pump)).all()
         pumps = s.query(db.Pump).all()
@@ -326,7 +328,7 @@ def village(pump: str = "P1") -> dict:
             "sellers": [{"id": x.id, "name": x.display_name, "kind": x.kind, "lon": x.lon, "lat": x.lat,
                          "rate_rs_per_h": x.rate_rs_per_h} for x in sellers],
             "farmers": [{"id": f.id, "name": f.display_name, "tenant": f.tenant, "owner": f.owner,
-                         "language": f.language} for f in farmers.values()],
+                         "language": f.language, "told_no": f.id in told_no} for f in farmers.values()],
             "label": "SIMULATED village on REAL weather",
         }
 
@@ -340,6 +342,7 @@ def bookings(day: str | None = None) -> list[dict]:
     with db.session() as s:
         fs = {f.id: f for f in s.query(db.Farmer).all()}
         ps = {p.id: p for p in s.query(db.Plot).all()}
+        pumps = {p.id: p for p in s.query(db.Pump).all()}
         run = (st.edge.status()["run"] or {}) if d == st.day else {}
         out = []
         for b in s.query(db.Booking).filter(db.Booking.day == d).order_by(db.Booking.slot_start).all():
@@ -353,8 +356,19 @@ def bookings(day: str | None = None) -> list[dict]:
                         "m3_delivered": round(run["m3"] if run.get("booking_id") == b.id else b.m3_delivered, 1),
                         "running": run.get("booking_id") == b.id,
                         "status": b.status, "paid": b.paid, "channel": b.channel, "finish_by": b.finish_by, "terms": b.terms,
-                        "kattha": in_kattha(m3_per_kattha(p, b.m3_requested), b.m3_requested)[0] if p else None})
+                        "kattha": in_kattha(m3_per_kattha(p, b.m3_requested), b.m3_requested)[0] if p else None,
+                        "place": _place(p, pumps.get(b.pump_id)) if p else None})
         return out
+
+
+def _place(p: db.Plot, pump: db.Pump | None) -> dict | None:
+    """Where the field lies, as the person at the pump would show it: so many steps to the east. Two farmers can share a name,
+    two fields never share a place."""
+    if pump is None:
+        return None
+    east, north = (p.lon - pump.lon) * 111_320 * math.cos(math.radians(pump.lat)), (p.lat - pump.lat) * 111_320
+    way = ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")[round(math.degrees(math.atan2(east, north)) / 45) % 8]
+    return {"m": int(round(math.hypot(east, north), -1)), "way": way}
 
 
 @app.get("/api/issues")

@@ -207,6 +207,29 @@ class Issue(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+class Refusal(Base):
+    """A field that was told no. The first season is judged by the share of waterings that were finished, so the ones we
+    turned away are kept as carefully as the ones we served."""
+    __tablename__ = "refusals"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    day: Mapped[str] = mapped_column(String(10), index=True)
+    at: Mapped[str] = mapped_column(String(5))
+    farmer_id: Mapped[str] = mapped_column(String(16))
+    plot_id: Mapped[str] = mapped_column(String(24), index=True)
+    pump_id: Mapped[str] = mapped_column(String(16))
+    crop: Mapped[str] = mapped_column(String(24))
+    m3: Mapped[float] = mapped_column(Float)
+    kattha: Mapped[int] = mapped_column(Integer)
+    need_by: Mapped[str] = mapped_column(String(10))
+    outcome: Mapped[str] = mapped_column(String(16), default="no water yet")  # or "called back", "solar water", "other pump"
+    seeded: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    @staticmethod
+    def settle(s, plot_id: str, outcome: str) -> None:
+        """What became of the field after the no."""
+        s.query(Refusal).filter(Refusal.plot_id == plot_id, Refusal.outcome.in_(("no water yet", "called back"))).update({Refusal.outcome: outcome}, synchronize_session=False)
+
+
 class Maintenance(Base):
     __tablename__ = "maintenance"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -240,7 +263,7 @@ LOCK_WAIT_S = 5.0  # how long SQLite waits for another writer before it gives up
 VILLAGE: ContextVar[str | None] = ContextVar("village", default=None)
 
 # Tables the read-only analyst may query (Hisaab).
-ANALYST_TABLES = {"ledger", "bookings", "plots", "pumps", "sellers"}
+ANALYST_TABLES = {"ledger", "bookings", "plots", "pumps", "sellers", "refusals"}
 
 
 def _private():

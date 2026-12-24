@@ -58,6 +58,10 @@ GOT_IT = ("पट गय", "पट भी गय", "पटि गेल", "प�
 I_WAS_FIRST = ("मैं पहले था", "मैं पहले थी", "पहले मैं", "हम पहले थे", "हम पहिने छल", "हम पहिले रह", "हम पहिले से", "main pehle", "main pahle", "ham pahile", "ham pahine", "i was first", "i came first", "i called first")
 NOT_ME = ("मुझे क्यों", "मेरा क्यों नहीं", "हमरा किएक", "हमरा काहे", "हमरा नै", "हमरा ना", "उसको", "उनको क्यों", "ओकरा", "हुनका", "बड़े किसान", "बड़का", "not me", "big farmer", "bigger farmer",
           "him and not", "mujhe kyon", "mujhe kyu", "hamra kiek", "hamra kahe", "usko", "okra", "bada kisan")
+REFUSED = ("मना कर", "मना कि", "मना कऽ", "नहीं दे", "नै दऽ", "नै द", "नहि द", "ना दे", "ना देब", "mana kar", "mana ki", "nahi de", "nai de", "na de", "refuse", "cannot give", "can't give", "say no", "said no", "told no")
+GET = ("मिलत", "मिलेगा", "मिलेगी", "मिली", "मिल सक", "मिल जा", "भेटत", "भेटि", "भेट सक", "दे दो", "दे सक", "milat", "milega", "mili", "mil sak", "mil jaye", "bhetat", "bhet sak", "get", "give", "come",
+       "o'clock", "o clock", "बजे")
+CALL_ME = (("फोन", "फ़ोन", "कॉल", "phone", "call"), ("जगह", "खाली", "जब", "जखन", "बाद में", "jagah", "khali", "jab", "when", "later", "free"))
 GRID = ("सरकारी बोरिंग", "सरकारी पंप", "राजकीय", "लाइन वाला", "लाइन बला", "लाइन के मोटर", "लाइन वाली", "sarkari boring", "line wala", "line wali", "line ke motor", "government boring", "government pump", "नलकूप", "ट्यूबवेल", "कनेक्शन", "बिजली वाला", "बिजली बला", "बिजली के पंप", "बिजली का पंप", "बिजली पंप", "बिजली के मोटर", "nalkoop", "nalkup", "tubewell", "tube well", "farm connection",
         "power connection", "farm power", "power line", "power pump", "electric pump", "bijli ka pump", "bijli bala", "bijli wala")
 CURRENT = ("बिजली", "बिजुली", "करंट", "करेंट", "इलेक्ट्रिक", "लाइन ले", "bijli", "bijlee", "bijuli", "electric", "current")
@@ -84,7 +88,7 @@ WORDS: dict[str, tuple[tuple[tuple[str, ...], ...], ...]] = {  # the first topic
     "overcharge": ((WORKER, ASKS, (*MORE, *MONEY, *ON_TOP)), (WORKER, SAYS, (*MORE, *ON_TOP)), (WORKER, ASKS, NUMBER), (ON_TOP, ASKS),
                    (("ले लिहलस", "ले लिया", "लेलक", "लेलस", "le liya", "took"), ("सौ", *MONEY, *MORE)),
                    (("ज़्यादा पैसा", "ज्यादा पैसा", "बेसी पाइ", "बेसी टका", "जादे पइसा", "extra money", "more money"), ASKS)),
-    "why_not_me": ((BEFORE_ME,), (WHY, LEFT_OUT, ME), (WHY, NOT_ME), (FAVOUR,), (BIG, FIRST), (WAITING, (*OTHERS, *BIG, *GOT_IT)), (I_WAS_FIRST, (*WHY, *NOT_ME))),
+    "why_not_me": ((BEFORE_ME,), (WHY, LEFT_OUT, ME), (WHY, NOT_ME), (WHY, REFUSED), (FAVOUR,), (BIG, FIRST), (WAITING, (*OTHERS, *BIG, *GOT_IT)), (I_WAS_FIRST, (*WHY, *NOT_ME))),
     "electric": ((GRID,), (CURRENT, (*COSTLY, *LESS, *WHY, "रुपिया", "यूनिट", "unit"))),
     "pay_first": ((FIRST, MONEY), (FIRST, WHY, ASKS), (("advance", "एडवांस", "एडवान्स", "अगाउ", "अग्रिम", "अगते"), WHY),
                   (AFTER, MONEY, ("देब", "दूँगा", "देंगे", "दूंगा", "ले लीजि", "दैत छी", "i will pay", "denge", "dunga")),
@@ -120,6 +124,21 @@ def heard(p: Parsed, crops: tuple[str, ...] = ()) -> str | None:
     return k
 
 
+def after_a_no(asked: str | None, p: Parsed) -> str | None:
+    """The same question means something else to a farmer who was just told no: the price is the other pump's, and "tomorrow?"
+    or "not even a little?" asks why there is no water."""
+    if asked in ("dearer", "per_hour") or asked is None and p.intent == "price":
+        return "no_place_price"
+    if asked in (None, "evening") and p.intent not in ("issue", "harvest", "pay") and is_question(p) and has_any(p.text, GET):
+        return "why_not_me"
+    return asked
+
+
+def call_me_later(p: Parsed) -> bool:
+    """ "Phone me when there is place": no to the other pump, and exactly what we do anyway."""
+    return not is_question(p) and all(has_any(p.text, g) for g in CALL_ME)
+
+
 def is_question(p: Parsed) -> bool:
     """Something is asked, even when we cannot say what: never a no, and the open offer stays open."""
     return has_any(p.text, ASKING) or "?" in p.text
@@ -146,9 +165,10 @@ def reply(key: str, p: Parsed, farmer_id: str, lang: str, who: i18n.Line, run: r
         crop = plot.crop if plot else "wheat"
         kattha = max(round(m3 / (promise_live.m3_per_kattha(plot, m3) if plot else m3_kattha)), 1)
         promised = len(promise_live.promised_fields(st, s, plot.pump_id if plot else st.pump_id))
+        by, can = promise_live.most_by_then(st, plot) if plot and plot.id in st.no_place else ("", None)
         other = promise_live.diesel_seller(s, m3)
     full_sun = C.get("pump_rated_flow_m3h")
-    if key in ("per_hour", "dearer", "electric"):
+    if key in ("per_hour", "dearer", "electric", "no_place_price"):
         price = round(run.call("quote_price", {"farmer_id": farmer_id, "m3": m3}, ctx)["price_rs"])
     if key == "overcharge":
         r = run.call("report_issue", {"farmer_id": farmer_id, "kind": "overcharge", "note": p.text}, ctx)
@@ -158,7 +178,12 @@ def reply(key: str, p: Parsed, farmer_id: str, lang: str, who: i18n.Line, run: r
     if key in ("dearer", "electric"):
         line = i18n.say(key, lang, per=per, kattha=kattha, price=price)
         return line if not other else line + " " + i18n.say("best_other", lang, seller=i18n.person(other["name"], lang), price=other["price_rs"])
+    if key == "no_place_price":
+        return i18n.say(key, lang, price=price)
     if key == "why_not_me":
+        if can is not None and can < m3:  # the field alone is more than the sun can fill in time
+            per_kattha = promise_live.m3_per_kattha(plot, m3)
+            return i18n.say("too_big", lang, kattha=kattha, by=i18n.by_day(by, st.day, lang), can=int(can / per_kattha))
         return i18n.say(key, lang, n=promised)
     if key == "other_crop":
         run.call("report_issue", {"farmer_id": farmer_id, "kind": "field", "note": p.text}, ctx)

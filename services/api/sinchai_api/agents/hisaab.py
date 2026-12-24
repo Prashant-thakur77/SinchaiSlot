@@ -27,7 +27,8 @@ SCHEMA = (
     "start ISO text, end, kwh, m3, amount_rs, diesel_l_avoided, co2_kg_avoided); "
     "bookings(id, farmer_id, plot_id, pump_id, day, slot_start, slot_end, m3_requested, m3_delivered, price_rs, "
     "status, channel, paid); plots(id, farmer_id, area_ha, crop, stage, need_m3); pumps(id, name, kwp); "
-    "sellers(id, kind, rate_rs_per_h, flow_m3h, agent_bookings)"
+    "sellers(id, kind, rate_rs_per_h, flow_m3h, agent_bookings); "
+    "refusals(id, day, at, plot_id, pump_id, crop, m3, kattha, need_by, outcome[no water yet|called back|solar water|other pump]): fields told no"
 )
 
 
@@ -237,6 +238,9 @@ COUNT_FARMERS = _word("how many (?:farmers|people|households|families)", "(?:num
                       "(?:farmers|people|households|families) (?:were )?served", "कितने किसान(?:ों)?", "kitne kisano?")
 PUMP = re.compile(rf"{_B}(?:(?:pump|पंप|पम्प) ?(?:no|number|नंबर)? ?)?p ?(\d+){_E}|{_B}(?:pump|पंप|पम्प) ?(?:no|number|नंबर)? ?(\d+){_E}")
 
+TOLD_NO = _word("(?:were |was |are |been |be |got |hear|heard )?(?:told|said) no", "(?:were |was |are |been )?(?:refused|turned away|turned down)", "(?:heard|hear|got) (?:a )?no", "refusals?",
+                "(?:मना|इनकार) (?:किया|हुआ|हुई|हुए|किए|कर दिया|कर दिए|सुने|सुना)", "मना", "(?:नहीं|ना) (?:सुना|सुनी|सुने|बोला|कहा)", "mana (?:kiya|hua|hue|kar diya)", "mana")
+
 CAN = ("I can add up, for one pump or all of them, by day, month or year: water, diesel and CO2 avoided, income, what the owner keeps after costs, "
        "the tenants' share and the machines. Try: 'What did pump P1 earn in January 2024?'",
        "मैं रसीदों का जोड़ बता सकता हूँ, हर पंप का, दिन, महीने या साल का: पानी, बचा डीज़ल और CO2, कमाई, खर्च के बाद मालिक के पास क्या बचा, "
@@ -407,10 +411,52 @@ def _no(why: tuple[str, str], hindi: bool) -> dict:
     return {"answer": f"{why[hindi]} {CAN[hindi]}", "sql": None}
 
 
+def _told_no(question: str, hindi: bool) -> dict | None:
+    """How many fields were turned away, and what became of them. The receipts cannot know this: they only hold water that was sold.
+    None when the question is about something else."""
+    t = plain(question)
+    if not TOLD_NO.search(t):
+        return None
+    days = _all("SELECT min(day), max(day) FROM refusals")
+    if not days or not days[0][0]:
+        return {"answer": "अभी तक किसी को मना नहीं किया गया।" if hindi else "Nobody has been told no so far.", "sql": None}
+    if PERSON.search(t):
+        return _no(NO_PERSON, hindi)
+    try:
+        period, t = _period(t, (date.fromisoformat(days[0][0]), date.fromisoformat(days[0][1])))
+    except NotAsked as e:
+        return _no((e.args[0], e.args[1]), hindi)
+    pumps = tuple(dict.fromkeys(f"P{a or b}" for a, b in PUMP.findall(t)))
+    words = set(PUMP.sub(" . ", TOLD_NO.sub(" . ", t)).replace(".", " ").split())
+    if words - NEUTRAL - SUBJECTS["farmers"] - SUBJECTS["water"] - _set("pump pumps field fields खेत खेतों लोग लोगों khet logo today आज aaj"):
+        return _no(NO_SUM, hindi)
+    known = tuple(r[0] for r in _all("SELECT id FROM pumps ORDER BY id"))
+    if any(x not in known for x in pumps):
+        return _no(NO_SUM, hindi)
+    at = f" AND pump_id IN ({', '.join(repr(x) for x in pumps)})" if pumps else ""
+    res = run_readonly_sql("SELECT count(*) AS told_no, sum(kattha) AS kattha, sum(CASE WHEN outcome = 'solar water' THEN 1 ELSE 0 END) AS solar_water_later, "
+                           "sum(CASE WHEN outcome = 'other pump' THEN 1 ELSE 0 END) AS other_pump FROM refusals "
+                           f"WHERE day BETWEEN '{period.a}' AND '{period.b}'{at}")
+    if "error" in res:
+        return {"answer": f"Query rejected: {res['error']}", "sql": res.get("sql")}
+    n, kattha, solar, other = (int(x or 0) for x in res["rows"][0])
+    when = period.said(hindi)
+    where = f" ({', '.join(pumps)})" if pumps else ""
+    if hindi:
+        said = f"{when}{where}: {n} खेतों को पानी के लिए साफ़ मना किया गया, कुल {kattha} कट्ठा। {solar} को बाद में सोलर पानी मिला, {other} ने दूसरा पंप बुलाया। यह गिनती मना करने की सूची से है, रसीदों से नहीं।"
+    else:
+        said = (f"{n} field{'s were' if n != 1 else ' was'} told no {when}{where}, {kattha} kattha in all. {solar} got solar water later and {other} "
+                "asked for another pump. This is counted from the list of refusals, not from receipts.")
+    return {"answer": said, "sql": res["sql"], "columns": res["columns"], "rows": res["rows"], "chart": False,
+            "period": [period.a.isoformat(), period.b.isoformat()], "pumps": list(pumps)}
+
+
 def answer(question: str) -> dict:
     from . import runtime
 
     hindi = bool(re.search(r"[\u0900-\u097f]", question))
+    if (no := _told_no(question, hindi)) is not None:
+        return no
     first = run_readonly_sql("SELECT min(substr(start, 1, 10)), max(substr(start, 1, 10)) FROM ledger")
     if "error" in first:
         return {"answer": f"Query rejected: {first['error']}", "sql": first.get("sql")}

@@ -7,7 +7,7 @@ import { fmt, OPERATOR_TOKEN, postJSON, useApi, useNet } from "@/lib/api";
 import { faultInWords } from "@/lib/faults";
 import { inHindi } from "@/lib/names";
 
-type Booking = { id: string; pump_id: string; farmer_id: string; farmer: string; tenant: boolean; crop: string | null; slot_start: string | null; slot_end: string | null; m3: number; m3_delivered: number; price_rs: number; status: string; paid: boolean; channel: string };
+type Booking = { id: string; pump_id: string; farmer_id: string; farmer: string; tenant: boolean; crop: string | null; slot_start: string | null; slot_end: string | null; m3: number; m3_delivered: number; price_rs: number; status: string; paid: boolean; channel: string; kattha: number | null; place: { m: number; way: string } | null };
 type Cash = { paid_rs: number; due_rs: number; bookings: number; saur_mitra_share_rs: number };
 type Budget = { season: string; season_cap_m3: number; used_m3: number; used_fraction: number; alert: boolean };
 type Drive = { state: string; fault: string | null; fault_name: string | null; freq_hz: number; power_kw: number; held?: boolean; stood_since?: string | null };
@@ -21,6 +21,9 @@ const T = {
   en: { today: "Today", cash: "Cash", alerts: "Alerts", fix: "Repair", water: "water", collect: "Cash received", paid: "Paid", noSlot: "no slot today", confirm: "Confirm", cancel: "Cancel", code: "Code", due: "Due", got: "Collected", share: "Your share", offline: "Offline: showing the last saved data", away: "The server is not answering: showing the last saved data", nofault: "Drive is running normally", start: "Start the guided fix", next: "Done, next", reset: "Reset the drive", budget: "Groundwater limit", fault: "Fault", back: "Back to the site", noIssues: "No complaints.", states: { held: "Stopped", fault: "Fault", running: "Running", ready: "Ready" }, was: "was", sample: "This is a sample card.", m3: "m³", rs: "₹", tenant: "tenant", lang: "हिंदी", issues: "Complaints", harvest: "Half now, rest after harvest", later: "after harvest", soil: "Soil", scan: "Read the sample card", upload: "Photograph a card", farmerPick: "Farmer", useCard: "Apply to the plot", applied: "Applied", water_every: "Water when the root zone has dried by", manual: "Photo could not be read: type the values", board: "Print the board for the pump house", stop: "Stop the machine", held: "The machine is stopped", heldSince: "Stopped since {at}.", heldNote: "It will not start by itself, not even for the next farmer. Whoever is waiting for water has been called.", again: "Start it again", againAsk: "Is everybody away from the machine and the cover closed?", againYes: "Yes, start it", missed: "The machine did not get this. Press the red button at the pump." },
 };
 
+const WAY_HI: Record<string, string> = { north: "उत्तर", "north-east": "उत्तर-पूरब", east: "पूरब", "south-east": "दक्खिन-पूरब", south: "दक्खिन", "south-west": "दक्खिन-पश्चिम", west: "पश्चिम", "north-west": "उत्तर-पश्चिम" };
+/** Where the field lies, seen from the pump, so that the right one gets the water. */
+const placed = (p: { m: number; way: string }, hi: boolean) => (hi ? `पंप से ${p.m} मीटर ${WAY_HI[p.way] ?? p.way}` : `${p.m} m ${p.way} of the pump`);
 const CROP_HI: Record<string, string> = { wheat: "गेहूँ", maize: "मक्का", paddy: "धान", potato: "आलू", veg_summer: "सब्ज़ी", fallow: "परती" };
 const CHANNEL_HI: Record<string, string> = { ivr: "मिस्ड कॉल", whatsapp: "व्हाट्सऐप", mitra: "सौर मित्र", ussd: "यूएसएसडी", api: "ऐप" };
 const ISSUE: Record<string, [string, string]> = {
@@ -205,8 +208,9 @@ export default function MitraPage() {
                 <div>
                   <div className="deva text-[18px] font-semibold">{called(b.farmer)}</div>
                   <div className="text-[14px] text-fog">
-                    {lang === "hi" ? CROP_HI[b.crop ?? ""] ?? b.crop : b.crop} {b.tenant ? `· ${t.tenant}` : ""} · {lang === "hi" ? CHANNEL_HI[b.channel] ?? b.channel : b.channel}
+                    <b className="font-semibold text-ink">{b.kattha !== null && `${b.kattha} ${lang === "hi" ? "कट्ठा" : "kattha"} `}{lang === "hi" ? CROP_HI[b.crop ?? ""] ?? b.crop : b.crop}</b> {b.tenant ? `· ${t.tenant}` : ""} · {lang === "hi" ? CHANNEL_HI[b.channel] ?? b.channel : b.channel}
                   </div>
+                  {b.place && <div className="num text-[14px] text-fog">{placed(b.place, lang === "hi")}</div>}
                 </div>
                 <div className="num text-right text-[22px] font-semibold text-water-ink">{b.slot_start ? `${b.slot_start}–${b.slot_end}` : <span className="deva text-[14px] opacity-60">{t.noSlot}</span>}</div>
               </div>

@@ -22,6 +22,7 @@ from . import db
 if TYPE_CHECKING:
     from .state import VillageState
 
+DAY_H = 8  # hours a hired pump works at one field in a day
 NO_PLACE = "__no_place__"  # Memory key: fields that were told no and are called when a place becomes free
 
 
@@ -84,6 +85,12 @@ def answer(st: VillageState, s: Any, plot: db.Plot, m3: float) -> Answer:
     return Answer(ready is not None, ready or 0, new.days_left)
 
 
+def most_by_then(st: VillageState, plot: db.Plot) -> tuple[str, float]:
+    """The last day of the field, and the water we would promise until then if no other field were waiting."""
+    n, water = days_left(plot.need_by, st.day), water_ahead(st)
+    return day_name(n, st.day), sum(SURE * water[min(i, len(water) - 1)] for i in range(n + 1))
+
+
 def outlook(st: VillageState, s: Any, pump_id: str) -> dict[str, int | None]:
     """Every promised field of a pump: in how many days it is full, or None when the sky no longer allows it in time."""
     held, water = promised_fields(st, s, pump_id), water_ahead(st)
@@ -119,4 +126,6 @@ def diesel_seller(s: Any, m3: float) -> dict | None:
         return None
     x = min(xs, key=lambda x: (x.rate_rs_per_h / x.flow_m3h, x.id))
     hours = max(math.ceil(m3 / x.flow_m3h * 2) / 2, 0.5)
-    return {"seller_id": x.id, "name": x.display_name.split(" (")[0], "kind": x.kind, "hours": hours, "price_rs": round(x.rate_rs_per_h * hours)}
+    if hours > DAY_H:
+        hours = float(math.ceil(hours))  # nobody says "twenty-seven and a half hours"
+    return {"seller_id": x.id, "name": x.display_name.split(" (")[0], "kind": x.kind, "hours": hours, "days": math.ceil(hours / DAY_H), "price_rs": round(x.rate_rs_per_h * hours)}

@@ -88,3 +88,12 @@ def test_a_neighbour_counts_with_its_morning_plan(played):
     for pid in ("P2", "P3"):
         got = {next(p["water_m3_p50"] for p in x["pumps"] if p["pump_id"] == pid) for x in played["seen"]}
         assert len(got) == 1 and got.pop() > C.get("pump_rated_flow_m3h")
+
+
+def test_nobody_is_called_to_the_field_without_time_to_walk_there(played):
+    """The first version rang at 10:09 for water at 10:09."""
+    forward = [(c["at"], t["start"]) for t, c in zip(played["times"][1:], played["calls"], strict=True) if t["start"] and c["change"]["kind"] in ("moved", "added")]
+    assert forward
+    for at, start in forward:
+        ahead = int(start[:2]) * 60 + int(start[3:]) - int(at[:2]) * 60 - int(at[3:])
+        assert ahead >= state.NOTICE_MIN or ahead <= 0, (at, start)  # 0 or less: the field already had water

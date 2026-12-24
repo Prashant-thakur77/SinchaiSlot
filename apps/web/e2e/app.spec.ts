@@ -248,12 +248,16 @@ test("rollout matches the published proof and reacts to a site with no machine",
   const money = (await (await request.get("/api/proof")).json()).money;
   await page.goto("/rollout");
   const years = async () => parseFloat(await page.getByTestId("payback").innerText());
-  // The page opens with fewer buyers and says so beside the number, with the published figure for all of them.
-  await expect(page.getByTestId("buyers")).toContainText(`With all of them, as in Proof: ${money.payback[0].years} years`);
-  await page.getByRole("slider", { name: /Buyers, against the simulated village/ }).fill("100");
   // Same inputs as the yearly comparison: our price, every buyer of the simulated village, an owner who runs it.
   const [without, withPipe] = money.payback.map((r: { years: number }) => r.years);
   await expect.poll(async () => Math.abs((await years()) - without)).toBeLessThan(0.06);
+  // Beside it stands what fewer buyers would do to it, and the slider agrees.
+  await expect(page.getByTestId("buyers")).toContainText("with 70% of them it is");
+  const buyers = page.getByRole("slider", { name: /Buyers, against the simulated village/ });
+  await buyers.fill("0.7");
+  await expect.poll(years).toBeGreaterThan(without);
+  await expect(page.getByTestId("buyers")).toContainText(`With all of them, as in Proof: ${money.payback[0].years} years`);
+  await buyers.fill("1");
   await page.getByRole("checkbox", { name: /buried pipe/ }).check();
   await expect.poll(async () => Math.abs((await years()) - withPipe)).toBeLessThan(0.06);
   await expect(page.getByText("Where the buried pipe is already there")).toBeVisible();
@@ -563,4 +567,19 @@ test("a link into a page lands on its target, also when the data above it comes 
     expect(top, link).toBeGreaterThanOrEqual(0);
     expect(top, link).toBeLessThan(end ? height : height / 2);
   }
+});
+
+test("a farmer who hears no is one press away, and can have the other pump asked", async ({ page }) => {
+  await page.goto("/phone");
+  await page.getByRole("button", { name: /Ring as .+, who hears no/ }).click();
+  await expect(page.getByText(/the solar pump cannot give your \d+ kattha/).first()).toBeVisible();
+  await page.getByRole("group", { name: "Keypad" }).getByRole("button", { name: "1", exact: true }).click();
+  await expect(page.getByText(/I have told .+: \d+ hours, so about \d+ days/).first()).toBeVisible();
+  await expect(page.getByText(/validation|less than or equal|did not work/i)).toHaveCount(0);
+});
+
+test("the operator sees kattha and where the field lies", async ({ page }) => {
+  await page.goto("/mitra");
+  await expect(page.getByText(/\d+ (कट्ठा|kattha) /).first()).toBeVisible();
+  await expect(page.getByText(/पंप से \d+ मीटर|\d+ m (north|south|east|west)/).first()).toBeVisible();
 });

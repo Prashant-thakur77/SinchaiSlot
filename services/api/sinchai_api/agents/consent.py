@@ -48,6 +48,11 @@ DO = _words(
 BOOK = _words("बुक", "book buk")
 CANCEL = _words("रद्द कैंसल कैन्सल केंसल कैंसिल हटा हटाओ हटाउ", "cancel radd rad raddh hata hatao")
 
+# "Tell them": a yes to "shall I ask the other pump?".
+TELL = _words("बोल बोलो बोलिए बोलू बता बताइए बताउ बताईं कह कहि कहिए कहियौ कहियनु दियनि दियनु दियौन भेज भेजो भेजिए बुला बुलाइए",
+              "bol bolo boliye bata batao bataiye kah kahi kahiye kahiyau diyani diyanu bhej bhejo bhejiye bula bulaiye", "ask tell call send")
+THEM = _words("उन्हें उनको उनका उनसे हुनका उसको ओकरा", "unhe unko unka unse hunka usko okra", "him her them")
+
 # Words that carry no decision of their own.
 SMALL = _words(
     "भाई भैया भइया भाय बाबू साहब साहेब सर मैडम दीदी जी यौ हौ हो है हइ अछि अइ बा बाटे छै तो त ही ई ये यह इसे एकरा अच्छा बढ़िया सही यही इहे इएह एही बड्ड बहुत सब सभ अरे जल्दी एखने अभी बहिनी बहिन अं हम्म",
@@ -124,12 +129,12 @@ def consent(text: str, about: str = "book_slot", numbers: Iterable[int] = (), en
         return "unclear" if strong_word else "no"  # "yes ... no" in one breath is neither
     if "?" in text or "？" in text or words.count("ha") > 2:  # "ha ha ha" may be laughing
         return "unclear"
-    act = BOOK if about in ("book_slot", "book_seller") else CANCEL if about == "cancel_slot" else frozenset()
+    act = {"book_slot": BOOK, "book_seller": BOOK | TELL, "cancel_slot": CANCEL}.get(about, frozenset())
     command = any(w in act for w in words) or (len(words) > 1 and words[-1] in DO)
     strong = command or strong_word or all(w == "1" for w in words)
     if not strong and not any(w in WEAK for w in words):
         return "unclear"
-    allowed = STRONG | WEAK | DO | act | SMALL
+    allowed = STRONG | WEAK | DO | act | SMALL | (THEM if about == "book_seller" else frozenset())
     if strong:
         allowed |= TOPIC
     if command or any(w in ACCEPT for w in words):

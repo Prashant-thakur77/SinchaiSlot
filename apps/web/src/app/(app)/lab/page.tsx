@@ -26,6 +26,7 @@ const STEPS: [string, string][] = [
   ["B", "Sold by the hour, first come first served"],
   ["B+loads", "The same, with a mill and a cutter"],
   ["C+loads", "Metered, with the same machines, first come first served"],
+  ["N", "Our rules kept in a notebook, planned once in the morning"],
   ["D-no-promise", "SinchaiSlot without the promise rule"],
   ["D", "SinchaiSlot"],
   ["D-oracle", "SinchaiSlot if it knew the sun in advance"],
@@ -148,7 +149,7 @@ export default function LabPage() {
 }
 
 const ALL: Record<string, string> = {
-  A: "Owner's own land only", B: "Sold by the hour", "B+loads": "Sold by the hour, with all machines", C: "Per m³, with a mill, first come", "C+loads": "Per m³, with all machines, first come", D: "SinchaiSlot",
+  A: "Owner's own land only", B: "Sold by the hour", "B+loads": "Sold by the hour, with all machines", C: "Per m³, with a mill, first come", "C+loads": "Per m³, with all machines, first come", N: "Our rules in a notebook", D: "SinchaiSlot",
   "D-water-only": "SinchaiSlot without machines", "D-no-promise": "Without the promise rule", "D-persistence": "Planning on yesterday's sun",
   "D-oracle": "Knowing the sun in advance", "D-noisy": "With a spoiled forecast",
 };

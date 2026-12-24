@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sinchai_edge.controller import unlock_code
 from sinchai_jal.budget import awd_irrigate
 from sinchai_planner.optimizer import Request, solve
@@ -22,6 +22,7 @@ from sinchai_rasid.reports import claim_pack, summarise
 from sinchai_schemas import constants as C
 
 from . import db, ledger_service, promise_live
+from .guard import plain
 from .settings import settings
 from .state import N_SLOTS, VillageState, get_state
 
@@ -141,6 +142,10 @@ def _cannot(s, st: VillageState, p: db.Plot, m3: float, days_left: int) -> dict:
     if p.id not in st.no_place:
         st.no_place.append(p.id)
     per = promise_live.m3_per_kattha(p, m3)
+    if s.query(db.Refusal).filter(db.Refusal.plot_id == p.id, db.Refusal.day == st.day).first() is None:  # one a day for a field
+        s.add(db.Refusal(day=st.day, at=st.clock.strftime("%H:%M"), farmer_id=p.farmer_id, plot_id=p.id, pump_id=p.pump_id, crop=p.crop, m3=round(m3, 1),
+                         kattha=promise_live.in_kattha(per, m3)[0], need_by=promise_live.day_name(days_left, st.day)))
+        s.commit()
     return {"available": False, "reason": "cannot_finish", "need_m3": round(m3, 1), "plot_id": p.id, "crop": p.crop,
             "kattha": promise_live.in_kattha(per, m3)[0], "days_left": days_left,
             "need_by": promise_live.day_name(days_left, st.day), "seller": promise_live.diesel_seller(s, m3)}
@@ -286,6 +291,8 @@ def book_slot(ctx: ToolContext, inp: BookIn) -> dict:
         bid, fid, pid, pump = b.id, p.farmer_id, p.id, b.pump_id
         if pid in st.no_place:
             st.no_place.remove(pid)
+        db.Refusal.settle(s, pid, "solar water")
+        s.commit()
         honoured = bool(same_plan and offer and offer["plan"] is not None)
         if honoured and offer:
             plan, pinp = offer["plan"], offer["inp"]
@@ -300,7 +307,7 @@ def book_slot(ctx: ToolContext, inp: BookIn) -> dict:
     if nb is not None:
         nb.solve(st)
     elif not honoured:
-        st.solve_plan(reason=f"{bid} booked", freeze_from_now=st.slot_index() > 0)
+        st.solve_plan(reason=f"{bid} booked", freeze_from_now=st.slot_index() > 0, on_the_phone=bid)
     plan_now = nb.plan if nb is not None else st.plan
     with db.session() as s:
         b = s.get(db.Booking, bid)
@@ -420,6 +427,8 @@ class RecordPaymentIn(BaseModel):
 def record_payment(ctx: ToolContext, inp: RecordPaymentIn) -> dict:
     """Recording the same payment twice changes nothing: the farmer gets the same code again. A farmer's own phone can only
     report a UPI payment (test mode here; in the pilot the payment provider reports it), never cash."""
+    from .agents import i18n
+
     if ctx.role == "farmer" and inp.method != "upi":
         raise ToolError("cash is recorded by the operator")
     st = get_state()
@@ -452,8 +461,14 @@ def record_payment(ctx: ToolContext, inp: RecordPaymentIn) -> dict:
             n._publish(st)  # the pump next door learns that this booking may run
         if st.edge and any(x.booking_id == inp.booking_id for x in st.edge.plan.slots):
             st.edge.enter_code(inp.booking_id, code)
+    with db.session() as s:  # in the farmer's language, with the time as it stands after the payment
+        b = s.get(db.Booking, inp.booking_id)
+        lang = s.get(db.Farmer, b.farmer_id).language
+        when = i18n.say("when_today", lang, start=i18n.clock(b.slot_start, lang), end=i18n.clock(b.slot_end, lang)) if b.slot_start else \
+            i18n.say("when_by", lang, day=i18n.day_word(b.finish_by or st.day, st.day, lang))
+    sms = i18n.say("paid_sms", lang, price=round(now_rs), booking_id=inp.booking_id, when=when, code=code)
     return {"paid": True, "already_paid": not new, "booking_id": inp.booking_id, "method": inp.method, "unlock_code": code,
-            "amount_rs": round(now_rs, 0), "sms": f"SinchaiSlot: booking {inp.booking_id} paid, Rs {now_rs:.0f}. Code {code}"}
+            "amount_rs": round(now_rs, 0), "sms": str(sms), "sms_en": sms.en}
 
 
 @tool("check_schemes", "Which government schemes this farmer may use (from cited scheme rules only).",
@@ -801,7 +816,7 @@ def list_sellers(ctx: ToolContext, inp: Empty) -> dict:
 class SellerBookIn(BaseModel):
     farmer_id: str | None = None
     seller_id: str
-    hours: float = Field(1.0, gt=0, le=8)
+    hours: float = Field(1.0, gt=0, le=1000)  # a big field takes a diesel pump several days
 
 
 @tool("book_seller", "Hire a diesel or electric pump for a field the solar pump cannot finish (needs confirmation).",
@@ -821,6 +836,7 @@ def book_seller(ctx: ToolContext, inp: SellerBookIn) -> dict:
             s.merge(db.Memory(farmer_id=key[0], key=key[1], value=round((float(old.value) if old else 0.0) + m3, 1)))
             if p.id in st.no_place:
                 st.no_place.remove(p.id)
+            db.Refusal.settle(s, p.id, "other pump")
         s.commit()
         return {"booked": True, "seller": x.display_name.split(" (")[0], "kind": x.kind, "hours": inp.hours, "m3": round(m3, 1),
                 "price_rs": round(x.rate_rs_per_h * inp.hours, 0), "note": "Not solar water, so it is not in the solar ledger."}
@@ -1092,5 +1108,7 @@ def timed_call(name: str, args: dict, ctx: ToolContext) -> tuple[dict, float, st
     try:
         r = call(name, args, ctx)
         return r, (time.perf_counter() - t0) * 1000, None
+    except ValidationError as e:  # what a model or a page sent does not fit: a sentence, not a program's error
+        return {"error": plain(e)}, (time.perf_counter() - t0) * 1000, plain(e)
     except (ToolError, ValueError) as e:
         return {"error": str(e)}, (time.perf_counter() - t0) * 1000, str(e)

@@ -48,6 +48,7 @@ SLOT_MIN = 30
 DAY_START_H = 6
 N_SLOTS = 24  # 06:00 - 18:00
 OPERATOR_SLOTS = [k for k in range(N_SLOTS) if 7 * 60 <= DAY_START_H * 60 + k * SLOT_MIN < 17 * 60]  # somebody is at the pump
+NOTICE_MIN = 20  # a farmer who is moved forward needs this long to reach the field; the machines use the sun until then
 RUNS_FOR_S = 60  # a machine that was reset must run this long before anybody is told that it runs
 STOOD_STILL = ("the pump stood still", "पंप रुका हुआ था")  # why a time changed, in English and Hindi
 
@@ -253,14 +254,15 @@ class VillageState:
             self._callbacks_for(res["changes"])
 
     def build_input(self, s, freeze_from_now: bool = False, extra: list[Request] | None = None,
-                    hold: bool = True, water_first: bool = False, closer: bool = False) -> PlanInput:
+                    hold: bool = True, water_first: bool = False, closer: bool = False, on_the_phone: str = "") -> PlanInput:
         """Plan input from the bookings and the current forecast. Past slots get zero sun in the copy the
         solver sees; the display and the plan-diff explainer keep the real forecast (self.scenarios).
 
         `hold` keeps every time already promised to a farmer: a new booking only gets sun that is still free. Only a
         change in the weather re-plans without it. `water_first`: even the machine that is due now makes room, because
         the pump stood still and a farmer is owed water. `closer`: sun became free before a promised time, so everybody may
-        start earlier, and nobody ends later than promised."""
+        start earlier, and nobody ends later than promised. Nobody is called to the field with less than NOTICE_MIN to walk
+        there, except whoever books or pays at this moment (`on_the_phone`)."""
         self._sync_meter(s)
         reqs = self._requests(s) + list(extra or [])
         scen = self.scenarios_now()
@@ -290,6 +292,12 @@ class VillageState:
             for t in range(now_k, N_SLOTS):
                 if known[t].startswith("req:") and known[t][4:] in ids:
                     frozen[t] = known[t]
+        if freeze_from_now and known and (closer or not water_first):
+            has_water = self.edge.active.booking_id if self.edge and self.edge.active else None
+            soon = [t for t in range(now_k, N_SLOTS) if (DAY_START_H * 60 + t * SLOT_MIN) - (self.clock.hour * 60 + self.clock.minute) < NOTICE_MIN]
+            for r in reqs:
+                if r.id not in (has_water, on_the_phone, *(x.id for x in extra or [])):
+                    r.allowed_slots = [t for t in (range(N_SLOTS) if r.allowed_slots is None else r.allowed_slots) if t not in soon or known[t] == f"req:{r.id}"]
         self._display_scen = scen
         return PlanInput(
             slot_starts=[f"{self.day}T{self.slot_label(k)}" for k in range(N_SLOTS)], slot_h=SLOT_MIN / 60,
@@ -337,12 +345,13 @@ class VillageState:
             return max(self.edge.delivered_m3.get(self.edge.active.booking_id, 0.0)
                        - receipted(s, self.edge.active.booking_id)[0], 0.0)
 
-    def solve_plan(self, reason: str = "initial", freeze_from_now: bool = False, cause: str = "bookings") -> dict:
+    def solve_plan(self, reason: str = "initial", freeze_from_now: bool = False, cause: str = "bookings", on_the_phone: str = "") -> dict:
         """Plan again. Times already promised stay where they are unless cloud came. `cause`: bookings, free (a field was
         full early), weather (cloud), sun (more than expected, or too little to turn a machine) or standstill."""
+        now = cause == "free" and on_the_phone != ""  # somebody pays while a machine has the pump: water goes first
         with self.lock, db.session() as s:
-            inp = self.build_input(s, freeze_from_now, hold=cause != "weather", water_first=cause == "standstill",
-                                   closer=cause == "free")
+            inp = self.build_input(s, freeze_from_now, hold=cause != "weather", water_first=cause == "standstill" or now, closer=cause == "free",
+                                   on_the_phone=on_the_phone)
         plan = solve(inp)
         if cause == "weather" and (held := self._half_hour_more(plan)):
             inp.frozen = {**(inp.frozen or {}), **held}
@@ -661,6 +670,9 @@ class VillageState:
                 ans = answer(self, s, p, p.need_m3)
             if ans.yes:  # one call at a time: this farmer has the first right to the place
                 self.no_place.remove(pid)
+                with db.session() as s:
+                    db.Refusal.settle(s, pid, "called back")
+                    s.commit()
                 self._call(p.farmer_id, "callback_place", {"kind": "place", "subject": pid},
                            kattha=in_kattha(m3_per_kattha(p, p.need_m3), p.need_m3)[0], day=day_name(ans.days, self.day))
                 return
@@ -673,9 +685,20 @@ class VillageState:
                 booking_id in self.released or b.slot_start is None)
         self.released.discard(booking_id)
         if waiting:
-            self.solve_plan(reason=f"{booking_id} paid", freeze_from_now=self.slot_index() > 0)
+            self.solve_plan(reason=f"{booking_id} paid", freeze_from_now=self.slot_index() > 0, on_the_phone=booking_id)
+        elif b is not None and b.day == self.day and b.pump_id == self.pump_id and self._free_now(booking_id):
+            res = self.solve_plan(reason=f"{booking_id} paid", freeze_from_now=True, cause="free", on_the_phone=booking_id)
+            self._callbacks_for(res["changes"])
         else:
             self._push_edge_plan()
+
+    def _free_now(self, booking_id: str) -> bool:
+        """No field has water at this moment, and this one waits for a later hour: whoever just paid can start at once."""
+        k = self.slot_index()
+        if self.plan is None or self.stood_since is not None or not OPERATOR_SLOTS[0] <= k <= OPERATOR_SLOTS[-1]:
+            return False
+        ahead = [sp.action for sp in self.plan.slots[k:]]
+        return not ahead[0].startswith("req:") and f"req:{booking_id}" in ahead and not (self.edge and self.edge.active and self.edge.active.booking_id)
 
     def _on_edge_event(self, ev: dict) -> None:
         from .ledger_service import record_load_receipt, record_water_receipt

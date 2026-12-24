@@ -68,6 +68,7 @@ def test_a_time_that_is_not_paid_yet_is_never_moved_forward(village):
     assert [d for d in village.diffs if "finished early" in d["reason"]], "the neighbour's field was full sooner than planned"
     assert booking(b["booking_id"]).slot_start == start and b["booking_id"] not in village.released
     tools.call("record_payment", {"booking_id": b["booking_id"]}, SYSTEM)
+    assert booking(b["booking_id"]).slot_start == "10:00", "the pump was free and the farmer is here: the half hour that runs now"
     run_to(village, "18:00")
     assert booking(b["booking_id"]).m3_delivered == pytest.approx(booking(b["booking_id"]).m3_requested, abs=0.4)
 
