@@ -235,7 +235,7 @@ Then three more: switch the panels off and on again, and mill and cutter must no
 | Port chip for the keypad | PCF8574T module | 1 | ₹121 | [shop price](https://www.dnatechindia.com/modules/pcf8574t-i2c-io-extension-board-module-buy-in-india.html) |
 | Clock chip with battery | DS3231 module | 1 | ₹350 | [seller's page](https://m.indiamart.com/proddetail/ds3231-rtc-module-precise-real-time-clock-22328039191.html) |
 | Water meter DN80 electromagnetic | EMF DN80 | 1 | ₹16,500 | [seller's page](https://www.indiamart.com/proddetail/electromagnetic-flowmeter-2849911943097.html) |
-| Edge controller ESP32-S3 with 4G and isolated RS-485 | gateway board | 1 | ₹4,500 | [seller's page](https://www.indiamart.com/proddetail/vajravolt-ai-iot-gateway-board-4g-lte-gps-based-on-esp32-s3-quectel-ec200u-rs485-ethernet-2855338467555.html) |
+| Our box (ESP32-S3 board with 4G and isolated RS-485) | gateway board | 1 | ₹4,500 | [seller's page](https://www.indiamart.com/proddetail/vajravolt-ai-iot-gateway-board-4g-lte-gps-based-on-esp32-s3-quectel-ec200u-rs485-ethernet-2855338467555.html) |
 | Enclosure IP54 with filter fan | - | 1 | ₹9,000 | our allowance, no quote yet |
 | Shade roof over the cabinet | - | 1 | ₹2,500 | our allowance, no quote yet |
 | Insulation monitor for an unearthed DC system up to 778 V | - | 1 | ₹27,000 | our allowance, no quote yet |

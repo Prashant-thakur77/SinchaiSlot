@@ -1,4 +1,4 @@
-# Surya Planner
+# The planner
 
 Two steps, every morning and again when the sun misses the forecast: decide who can be promised water, then place each
 field and machine in the day.

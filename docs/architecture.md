@@ -6,13 +6,13 @@
 | Layer | SinchaiSlot | Code |
 |---|---|---|
 | Connected products | Altivar Solar ATV320 drive on each pump: actuator (start/stop, motor selection for pump, mill and cutter) and meter (frequency, power, energy, faults) | `services/devices` |
-| Edge control | our controller, on an ESP32 or Linux: holds the plan offline, unlock codes, water meter with the drive as its stand-in, groundwater limit and dry-run cut-off | `services/edge` (+ `firmware/`) |
-| Apps, analytics, services | Surya Planner, Jal Prahari, Rasid, agents, channels, dashboards | `services/*`, `apps/web` |
+| Edge control | our box, an ESP32 or a small Linux computer: holds the plan offline, unlock codes, water meter with the drive as its stand-in, groundwater limit and dry-run cut-off | `services/edge` (+ `firmware/`) |
+| Apps, analytics, services | planner, groundwater limit, receipts, Saathi, phone channels, the pages | `services/*`, `apps/web` |
 
 ## Control path (deterministic)
 forecast (P10/P50/P90) + bookings + loads + budget → MILP (HiGHS) → plan → MQTT `sinchai/<pump>/plan`
-→ edge controller → Modbus CMD/LFR to the drive → telemetry and water meter → `slot_completed` event →
-Rasid receipt (hash-chained). No language model is on this path.
+→ box at the pump → Modbus CMD/LFR to the drive → telemetry and water meter → `slot_completed` event →
+receipt (hash-chained). No language model is on this path.
 
 ## Conversation path
 channel adapter (IVR / WhatsApp / USSD / web) → Saathi → typed tools (role-checked, farmer-scoped) →
@@ -68,7 +68,7 @@ The first eleven run on the real ESP32 firmware in an emulator, against the simu
 |---|---|---|
 | Rules of the controller | In Python, and as the compiled ESP32 firmware in an emulator (`reports/firmware.json`) | On a board |
 | Drive, contactors, water meter, buttons | As simulations, over Modbus | Any real one |
-| Messages | Python controller and platform over a real MQTT broker; the firmware over a serial line in the emulator | The firmware's Wi-Fi, its 4G modem and its TLS: compiled, never run |
+| Messages | Python controller and server over a real MQTT broker; the firmware over a serial line in the emulator | The firmware's Wi-Fi, its 4G modem and its TLS: compiled, never run |
 | MQTT over TLS | The Python controller against a small TLS server in a test (`test_with_a_ca_certificate_it_talks_only_to_the_real_broker`) | Our own broker: it has no TLS port yet |
 
 ## Pumps with another maker's controller
@@ -80,5 +80,5 @@ Code: `services/devices/sinchai_devices/edge_kit.py` and `services/edge/firmware
 
 ## Runs anywhere
 `docker compose up` brings up TimescaleDB+PostGIS, Redis, Mosquitto, the API, a Modbus drive
-simulator, an edge controller talking to it over Modbus TCP and MQTT, and the web app. Without Docker,
+simulator, a box program talking to it over Modbus TCP and MQTT, and the web app. Without Docker,
 SQLite and in-process simulators are used. No paid key is needed for anything.

@@ -282,12 +282,12 @@ and in {round(m('D', 'no_solar_share') * 100)} of them <b>the farmer hears no wh
     # 4
     until, day, forward, full = _cloud(replay)
     s(f"""<h2 style="font-size:60px;max-width:1700px">A cloud comes. Ramesh's phone rings: the same water, the same price, now until {until}.</h2>
-{pic("cloud.png", "display:block;width:1640px;margin:30px auto 0", "The sun shuts its eyes behind a cloud, and the farmer's phone rings with the new time")}
+{pic("cloud.png", "display:block;width:1330px;margin:26px auto 0", "The sun shuts its eyes behind a cloud, and the farmer's phone rings with the new time")}
 <p style="margin-top:22px;text-align:center">{forward} At {full} the field was full.</p>""",
       note=f"The running app, on the real sunlight of {day}; village and farmers are made up")
 
     # 5
-    s(f"""<div class="row" style="flex:1;gap:80px;align-items:center"><div style="flex:0 0 860px;display:flex;gap:36px">{pic("phone-yes.png", "width:412px;height:auto", "The farmer's phone with a yes")}{pic("phone-no.png", "width:412px;height:auto", "The farmer's phone with a no")}</div>
+    s(f"""<div class="row" style="flex:1;gap:80px;align-items:center"><div style="flex:0 0 860px;display:flex;gap:36px">{pic("phone-yes.png", "width:412px;height:auto;border-radius:50px", "The farmer's phone with a yes")}{pic("phone-no.png", "width:412px;height:auto;border-radius:50px", "The farmer's phone with a no")}</div>
 <div style="flex:1"><h2 style="font-size:60px">A missed call is all the farmer needs.</h2><ul class="steps big-steps" style="margin-top:40px"><li>Ring and hang up. It costs nothing.</li><li>Saathi calls back in Hindi, Maithili, Bhojpuri or English.</li>
 <li>One price for the whole field. Press 1, pay, get a code.</li><li>If a cloud moves the time, Saathi calls again.</li><li>A receipt for every run.</li></ul></div></div>""",
       note="From the running app; the phone line is simulated")

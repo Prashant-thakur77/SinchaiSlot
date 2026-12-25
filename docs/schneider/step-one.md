@@ -95,7 +95,7 @@ To take the box away, open the isolator, put the bridge back in the controller's
 
 | Part | Type | Pieces | Each | Price | Used again in step two | Why |
 |---|---|---|---|---|---|---|
-| Edge controller ESP32-S3 with 4G and isolated RS-485 | gateway board | 1 | ₹4,500 | [seller's page](https://www.indiamart.com/proddetail/vajravolt-ai-iot-gateway-board-4g-lte-gps-based-on-esp32-s3-quectel-ec200u-rs485-ethernet-2855338467555.html) | yes | Runs our firmware: the paid plan, the stop rules, the receipts |
+| Our box (ESP32-S3 board with 4G and isolated RS-485) | gateway board | 1 | ₹4,500 | [seller's page](https://www.indiamart.com/proddetail/vajravolt-ai-iot-gateway-board-4g-lte-gps-based-on-esp32-s3-quectel-ec200u-rs485-ethernet-2855338467555.html) | yes | Runs our firmware: the paid plan, the stop rules, the receipts |
 | Water meter DN80 electromagnetic | EMF DN80 | 1 | ₹16,500 | [seller's page](https://www.indiamart.com/proddetail/electromagnetic-flowmeter-2849911943097.html) | yes | Farmers pay by the cubic metre, so water is measured and not guessed |
 | DC energy meter 1000 V with Modbus | RISH DC2111 MOD | 1 | ₹4,688 | estimate | no | In the cable from the panels: shows whether the pump really runs, and a dry well. Its maker publishes the registers (DMAN-00IM-1669 p. 8, power at 4X 0x1004) and it takes 24 V (DMAN-00IM-1668 p. 25). No price found; a meter of the same class, Elmeasure EDC2150, is on sale for this much |
 | Shunt 30 A, 75 mV, on a base | - | 1 | ₹250 | [seller's page](https://m.indiamart.com/impcat/dc-shunts.html) | no | The energy meter measures the current over it. Two strings of 335 W panels give 23.7 A in the strongest sun. The meter has to be set to 30 A |

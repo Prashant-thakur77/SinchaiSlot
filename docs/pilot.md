@@ -47,7 +47,7 @@ The 189 women in Muzaffarpur who each run a 5 HP pump of their own ([report](htt
 | Who | Does |
 |---|---|
 | Owner | Lends the pump, keeps the income, may end it on any day |
-| Operator (Saur Mitra) | Opens the valves, takes cash, presses stop, calls us |
+| Operator | Opens the valves, takes cash, presses stop, calls us |
 | Electrician with a licence | Fits our box and the energy meter, fills in the [test sheet](schneider/step-one.md) and signs |
 | Engineer from Schneider Electric | Reviews the [design of step two](schneider/design-pack.md) and looks at the bench test |
 | Partner on site | Introduces us, sits in the first village meeting, hears complaints about us |
@@ -75,7 +75,7 @@ The 189 women in Muzaffarpur who each run a 5 HP pump of their own ([report](htt
 | In the season, when it is ready | Our box beside the controller. Taking our relay out of the remote-stop input gives the old pump back in a minute | Every line of the [test sheet](schneider/step-one.md) signed, first of all: press the red button, let it go, and the pump stays off; the flow worked out from the power is within 10% of the meter over ten hours |
 | 2 weeks after | Numbers against the table below, in the village first and then in public | The table has a third column |
 
-<img src="img/pump-board.png" width="420" alt="The board for the pump house in Hindi: the number for missed calls, the price of 4.00 rupees for a cubic metre, four steps, five rules and what to do in danger">
+<img src="img/pump-board.png" width="420" alt="The board for the pump house in Hindi: the number for missed calls, the price of 4.00 rupees for a cubic metre, the notice that the water is not for drinking, four steps, five rules and what to do in danger">
 
 ## What we expect to measure
 From the same simulated village-years as in the README (28 of them, built on seven real pumps). The lower limits also hold if only

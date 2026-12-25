@@ -72,7 +72,7 @@ water. A year brings about 340 requests and 210 new plans because of the sky; fo
 - **A real weather station.** The observatory at Pusa measured less thirst in the air than our weather data, 3.5 mm a day over 2017-18; at its level we finish 90.5% of fields instead of 92.0%, the queue 85.5% instead of 86.3%, and 8% less diesel is saved.
 - **The yes.** 0 of 303 sentences that were not a yes led to a booking, in four languages, on first contact with the sentences. After a no, 114 of 130 answers by a writer who had seen no rule were understood at the first try, and nobody was asked for a pump without a clear yes.
 - **A week, live.** With farmers we made up, the app itself ran for seven days in a row, with evening calls, new mornings and one restart of the server: 14 of 15 promises kept on the day the farmer was told.
-- **The controller.** The real ESP32 firmware passes 43 rules in an emulator against the simulated drive: with the link down, after a power cut, after the emergency stop.
+- **The controller.** The real ESP32 firmware passes 46 rules in an emulator against the simulated drive: with the link down, after a power cut, after the emergency stop.
 - **Our own assumptions.** We changed them one by one, and [show what is left](docs/results.md#can-you-trust-the-numbers) when each is wrong.
 
 ## What it does not do
@@ -140,7 +140,7 @@ The first start builds everything, then the API takes about a minute to fill the
 | Why things are the way they are | `docs/decisions` |
 
 More: [the plan for the first pump](docs/pilot.md), [architecture](docs/architecture.md), [planner](docs/optimiser.md), [agents](docs/agents.md), [data](docs/data.md),
-[messages between controller and platform](docs/edge-protocol.md).
+[messages between the box and the server](docs/edge-protocol.md).
 
 ## Real, simulated, assumed
 - **Real:** sun and weather (NASA POWER, 2016 to 2025), archived forecasts (ECMWF, GFS, ICON), today's forecast and the satellite's sunlight

@@ -148,7 +148,7 @@ def test_a_cheat_survives_neither_reset_nor_a_new_day(client):
 def test_the_head_says_who_can_check_it(client):
     h = client.get("/api/ledger/head").json()
     assert h["count"] > 0 and len(h["hash"]) == 64 and len(h["sig"]) == 64
-    assert "HMAC" in h["alg"] and "platform" in h["who_can_check"]
+    assert "HMAC" in h["alg"] and "server" in h["who_can_check"]
     wrong = client.get("/api/ledger/verify", params={"count": h["count"], "hash": "0" * 64}).json()
     assert not wrong["ok"] and "replaced" in wrong["your_head"]["what"]
 

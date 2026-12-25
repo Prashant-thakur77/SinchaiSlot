@@ -156,13 +156,15 @@ about real contactors, noise on the RS-485 cable, the heat in the box or the mob
 - The water meter decides what is billed; when it is silent for 3 minutes the drive's estimate takes over, and a difference of more than 20% is reported.
 - Plans, resets and the time are taken only with the right signature, for this pump and not an old one again; a stop needs none.
 
-<details><summary>The other 35 of the 43 rules it passed</summary>
+<details><summary>The other 38 of the 46 rules it passed</summary>
 
 - With no clock the pump stays off.
 - An unpaid slot does not run; a code works once; the pump stops at the booked volume.
 - Slots of the same farmer that follow each other are one run and one receipt.
 - Control: on the drive's factory setting the same power cut leaves an SLF1 fault.
 - The groundwater limit stops the pump even inside a paid slot.
+- A new plan in the middle of a run does not give the same groundwater twice: water without a receipt stays on the limit.
+- The plate of this site's pump is a setting: without a water meter a deep pump is billed by its own curve.
 - A dry well stops the pump.
 - A full 24-slot day plan is accepted, an older version is ignored, and a payment survives a re-plan.
 - A contactor opens only when the motor stands and the drive sends no current, so not during the braking current that the drive gives from the factory.
@@ -181,7 +183,7 @@ about real contactors, noise on the RS-485 cable, the heat in the box or the mob
 - A fault whose number is not in our list stops the pump and is cleared by a reset like any other.
 - The battery charger goes on after 5 minutes of spare sun and stays on or off for 10 minutes, unless the drive falls below 45 Hz for a minute.
 - With a clock chip the board knows the time after a power cut and runs the plan without a network.
-- A 9-digit code typed on the keypad without a booking opens the one it was made for, once; 0 and # is the reset at the machine, refused while the red button is in.
+- A 9-digit code typed on the keypad without a booking opens the one it was made for, once and in any order; after five wrong ones it waits five minutes; 0 and # is the reset at the machine, refused while the red button is in.
 - Without a network one reading a minute waits in flash, through power cuts, for more than five days; the oldest goes first.
 - A pump wired straight to the drive is run without a changeover, and mill hours are ignored.
 - On a pump that keeps another maker's controller a relay runs it and an energy meter watches it: the paid volume comes by the water meter, also after a power cut, and mill hours are ignored.
@@ -191,6 +193,7 @@ about real contactors, noise on the RS-485 cable, the heat in the box or the mob
 - Beside another maker's controller the red button opens the wire of the relay, and the board sees it on an input of its own: the pump stays off after the button is let go, after a power cut and while the energy meter is silent, until somebody resets it.
 - When the energy meter beside another maker's controller goes silent the relay drops, and the pump goes on when it answers again.
 - A controller that was told to run and takes no power for 10 minutes is reported once; the pump goes on by itself when the sun is there.
+- What another maker's controller takes while its pump stands is a setting, read off the meter at the site: no false alarm.
 - A relay that sticks beside another maker's controller is reported when the pump still takes power a minute after the stop; the red button stops it all the same.
 - Bad JSON, missing fields, wrong types, unknown commands and oversized plans are ignored: the pump keeps running and the board does not restart.
 

@@ -931,7 +931,7 @@ def ledger_head() -> dict:
 
 
 WHO_CAN_CHECK = (
-    "The seal's key stays with the platform, so only the platform, or an auditor it gives the key to, can check the seal. "
+    "The key of the seal stays on the server, so only we, or an auditor we give the key to, can check the seal. "
     "Anyone can check the ledger without it: note this count and hash and ask for them again later. If a receipt up to this "
     "one was changed, deleted or moved in between, they no longer match.")
 

@@ -60,7 +60,7 @@ export function OwnPhone({ scene = false, className = "" }: { scene?: boolean; c
               : late ? <button data-aim="code" disabled={!!playing} onClick={again} className="min-h-12 rounded-full bg-sun px-6 text-[17px] font-semibold text-ink disabled:opacity-60">Show the code</button>
                 : link ? <div data-aim="code"><Qr text={link} size={204} label="QR code: join this village with your phone" /></div> : null}
           </div>
-          {late && !away && <p className="max-w-[228px] text-[14px] leading-snug text-mist max-md:hidden">The cloud has already come. The day then starts again at 6 am, so that you can book.</p>}
+          {late && !away && <p className="max-w-[228px] text-[14px] leading-snug text-mist max-md:hidden">{!firstDay(snap) ? "The cloud comes on the first day." : snap?.cloud_applied ? "The cloud has already come." : "The cloud is too close now."} The day then starts again at 6 am, so that you can book.</p>}
           {away ? <p className="rounded-2xl border border-soil bg-paper px-4 py-3 text-[16px] leading-snug text-ink md:hidden">This needs the live village, and it is not answering now.</p> : <a data-aim="code" href={link || "/join"} onClick={(e) => { if (!late) return; e.preventDefault(); void again().then(() => window.location.assign(link || "/join")); }} className="inline-flex min-h-12 items-center rounded-full bg-sun px-6 text-[17px] font-semibold text-ink md:hidden">Use this phone</a>}
           {away ? <Link href="/#story" className="py-2 text-[15px] text-water-ink underline underline-offset-4">Read the saved day instead</Link> : <button type="button" onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true)).catch(() => {})} className="min-h-10 text-[15px] text-water-ink underline underline-offset-4">{copied ? "Copied" : "Copy the link instead"}</button>}
         </div>
@@ -68,12 +68,12 @@ export function OwnPhone({ scene = false, className = "" }: { scene?: boolean; c
           <Step n={1} at={at} done={first && <>{phones.map((p) => p.name).join(" and ")}: that is {phones.length > 1 ? "who your phones are" : "you"} now.</>}><span className="max-md:hidden">Scan the code with the camera of your phone.</span><span className="md:hidden">Press Use this phone.</span></Step>
           <Step n={2} at={at} done={phones.filter((p) => p.b?.paid).map((p) => <span key={p.farmer_id} className="block">{p.first} has paid{p.b!.slot_start && p.b!.slot_end ? ` for ${spoken(p.b!.slot_start)} to ${spoken(p.b!.slot_end)}` : " for tomorrow"}.</span>)}><span className="max-md:hidden">On the phone press</span><span className="md:hidden">Press</span> Missed call, then 1, then Pay.</Step>
           <Step n={3} at={at} done={phones.map((p) => <span key={p.farmer_id} className="block">{p.rang ? `${p.first}'s phone: “${plain(p.rang.text_en ?? p.rang.text)}”` : `${p.first} was not called: this time did not change.`}</span>)}>Send the cloud<span className="max-md:hidden">, and look at your phone</span>.</Step>
-          <li className="flex flex-wrap items-center gap-3 pl-11">
+          {!late && <li className="flex flex-wrap items-center gap-3 pl-11">
             {at < 4 ? (
               <button disabled={at < 3 || !!playing || away} onClick={() => act(() => bringCloud(snap))} className="min-h-12 rounded-full bg-ink px-6 text-[17px] font-medium text-paper disabled:bg-ink/15 disabled:text-ink/70">{playing ? "Playing the day…" : "Go to the cloud"}</button>
             ) : <button disabled={!!playing || away} onClick={again} className="min-h-12 rounded-full border border-ink/40 px-6 text-[16px] disabled:opacity-60">Once more from the morning</button>}
             {!scene && at === 4 && <Link href="/twin" className="text-[16px] underline underline-offset-4">See the cloud over the village</Link>}
-          </li>
+          </li>}
           {failed && <li role="alert" className="text-[15px] text-fault">{failed}</li>}
         </ol>
       </div>

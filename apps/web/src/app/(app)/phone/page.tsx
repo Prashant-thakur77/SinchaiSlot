@@ -253,7 +253,7 @@ export default function PhonePage() {
           <div data-phone className={`device flex flex-col rounded-[36px] border-[10px] border-ink bg-[#3f6a52] p-3 shadow-[0_18px_40px_-18px_rgba(110,80,30,.5)] ${ringing ? "ringing" : ""}`}>
             <div ref={screen} tabIndex={-1} className="rounded-[10px] outline-none bg-[#f1ecca] p-2 text-ink">
               <div className="flex justify-between text-[14px] opacity-70">
-                <span>Jio 4G</span>
+                <span>4G</span>
                 <span>{on ? "On call" : "Idle"}</span>
               </div>
               <div ref={scroller} className={`deva relative mt-1 space-y-2 overflow-y-auto text-[15px] leading-snug ${call ? "h-[clamp(132px,24svh,220px)] lg:h-[230px]" : "h-[150px] lg:h-[230px]"}`} aria-live="polite" lang={lang}>

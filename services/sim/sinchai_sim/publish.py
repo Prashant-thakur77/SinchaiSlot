@@ -319,7 +319,7 @@ The first start builds everything, then the API takes about a minute to fill the
 | Why things are the way they are | `docs/decisions` |
 
 More: [the plan for the first pump](docs/pilot.md), [architecture](docs/architecture.md), [planner](docs/optimiser.md), [agents](docs/agents.md), [data](docs/data.md),
-[messages between controller and platform](docs/edge-protocol.md).
+[messages between the box and the server](docs/edge-protocol.md).
 
 ## Real, simulated, assumed
 - **Real:** sun and weather (NASA POWER, 2016 to 2025), archived forecasts (ECMWF, GFS, ICON), today's forecast and the satellite's sunlight
@@ -534,6 +534,8 @@ copied from `reports/numbers.json` (proof of {canon['proof_generated_at'][:16]})
 - Promises only what the sun can finish, and says a clear no to everyone else, with the price of a diesel pump: {t('promises_kept')}. The app and the
   yearly comparison use the same rule.
 - Plans the day from a solar forecast and plans again when a cloud comes; calls every farmer whose time moves.
+- Goes on after sundown: in the evening it rings whoever got no water, in the morning whoever has a new hour. With farmers we made up, {t('week')}.
+- Rings a farmer whose big field does not fit and offers the part that does.
 - Runs the pump through the Altivar Solar ATV320 register map and puts the drive's own count of the water beside the meter's on every receipt; switches one drive between pump, mill and cutter.
 - Receipt for every run, chained; accounts in plain questions; groundwater cap for each block.
 - Works through a network cut; controller rules shown on the real firmware:

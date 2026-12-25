@@ -18,7 +18,7 @@ Rules
   event, because the broker sends its last plan on every connection. Payment flags already
   granted on the device are kept across plan versions.
 - `slot_completed` carries the booking's totals so far (`m3`, `kwh`) and the time its water ran (`start` to `ts`).
-  The platform writes a receipt for the difference from earlier receipts of that booking, so a repeated message
+  The server writes a receipt for the difference from earlier receipts of that booking, so a repeated message
   adds nothing and a lost one is made up by the next.
 - Slots of one booking that follow each other are one run and one receipt. A new plan does not interrupt the
   farmer whose water is running.
@@ -84,7 +84,7 @@ Without a network
   those of its plan that are not paid. `*` begins again. `0` and `#` is the reset of somebody who stands at the machine, the same as a signed
   `reset_fault`: refused while the red button is in, and a mill or cutter still waits for its ready button.
 - Events wait until they are sent, also through a power cut: the last 64 in the flash of the firmware, the last 10,000 on the disk of the Python
-  controller. One may come twice after a power cut; the platform ignores the second.
+  controller. One may come twice after a power cut; the server ignores the second.
 - Readings are not queued with the events. When one cannot be sent, one a minute is kept, for at least 3 days (firmware: 5.6 days in
   flash, Python: 4 days on disk); the oldest goes first. They are sent after the events with their own time and `stored: true`,
   beside the live ones, and one may come twice after a power cut. The firmware's stored readings have no `active_booking`.
@@ -101,7 +101,7 @@ One drive, several machines
   It goes on after 5 minutes of spare sun and then stays on for at least 10 minutes, so a small cloud does not switch it. It goes off
   earlier only when the drive runs below 45 Hz for a minute, when the batteries have had their energy for the day, or when the drive is silent.
   After that it stays off for at least 10 minutes. On a day with clouds that is a few switches an hour, and never more than about ten.
-- `load_completed` carries the machine's energy for the day so far. The platform writes a receipt for the
+- `load_completed` carries the machine's energy for the day so far. The server writes a receipt for the
   difference from earlier receipts, as it does for water.
 - A contactor that sticks or does not close stops everything (`changeover_failed`). Nothing starts again until
   somebody sends `reset_fault`, and then all three contactors are checked again.
@@ -154,7 +154,7 @@ plan|P1|2|120500|8000|2750|0
 - A refused command changes nothing and is reported: `command_refused {command, why}`, `why` is `signature` or `old`.
 - `stop` needs no signature: stopping is always allowed. `unlock` needs none either: its code is made with the secret and opens only the booking that was paid.
 - A controller without a secret refuses every signed message.
-- In Python everything goes through `sinchai_edge.signing.sign_plan` and `sign_command`; the platform sends through `bridge.publish_plan`
+- In Python everything goes through `sinchai_edge.signing.sign_plan` and `sign_command`; the server sends through `bridge.publish_plan`
   and `bridge.send_command`.
 - The broker lets nobody in without a name and a password (`MQTT_USER`, `MQTT_PASSWORD`).
 - Encryption is a setting: with the broker's CA certificate (`MQTT_CA` for the Python controller, `ca` in the firmware) the controller speaks TLS on port 8883
@@ -165,7 +165,7 @@ Unlock codes
 - `code = HMAC-SHA256(secret, "<pump>|<booking>|<m3 x 10>")`, first 8 bytes as a big-endian
   integer, mod 10^9, zero-padded to 9 digits. `m3 x 10` is `(thousandths + 50) / 100` in whole numbers.
 - A code opens one booking for the volume that was paid, and the booking is then paid, so the same code again is refused as `used`.
-  The platform needs nothing from the pump to make it, and farmers may type their codes in any order, also after days without a network.
+  The server needs nothing from the pump to make it, and farmers may type their codes in any order, also after days without a network.
 - After five wrong codes in a row no code is looked at for five minutes (`why: "wait"`).
 
 Drive side

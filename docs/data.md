@@ -29,7 +29,7 @@ one watering costs the same for every crop, and the operator corrects the list.
 
 Forecast training 2022-2023, held-out testing 2024-2025 (docs/decisions/0002). The day forecast on the home page is fitted on 2025 and tested
 on January to November 2026 (`services/data/snapshots/day_water_model.json`). Field geometry in the
-Village Twin is a schematic mosaic, not surveyed boundaries.
+The map of the village is a schematic mosaic, not surveyed boundaries.
 
 ## Sentinel-2 crop-calendar map (REAL imagery, DERIVED classes)
 

@@ -51,7 +51,7 @@ class Sheet:
 def people(s: Sheet) -> None:
     """Farmer, operator, owner and us, with the money between them."""
     y, w, gap = 92, 246, 180
-    who = [("Farmer", "rings and hangs up", WATER), ("Saur Mitra", "runs the pump", SUN), ("Owner or group", "keeps what is left", LEAF), ("SinchaiSlot", "answers and plans", WATER_INK)]
+    who = [("Farmer", "rings and hangs up", WATER), ("Operator", "runs the pump", SUN), ("Owner or group", "keeps what is left", LEAF), ("SinchaiSlot", "answers and plans", WATER_INK)]
     pays = [f"₹{C.get('sinchaislot_tariff_rs_per_m3'):.2f} a m³", "the rest", f"₹{C.get('platform_fee_rs_per_month')} a month"]
     for i, (name, words, colour) in enumerate(who):
         x = L + i * (w + gap)
