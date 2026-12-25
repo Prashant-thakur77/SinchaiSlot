@@ -69,6 +69,7 @@ sinchaislot-mcp = "sinchai_api.mcp_server:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "evals"]
+pythonpath = ["."]  # `pytest` alone does not look here for evals; `python -m pytest` does
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-q -p no:warnings"
