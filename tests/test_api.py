@@ -226,16 +226,6 @@ def test_result_files_are_served_and_a_missing_one_is_a_404(client, name, tmp_pa
         assert client.get(f"/api/{name}").status_code == 404, text
 
 
-def test_the_server_image_carries_every_result_file_it_serves():
-    import re
-
-    from sinchai_api.settings import ROOT
-
-    served = set(re.findall(r'_report\("(\w+)"\)', (ROOT / "services/api/sinchai_api/main.py").read_text()))
-    copied = set(re.findall(r"reports/(\w+)\.json", (ROOT / "services/Dockerfile").read_text()))
-    assert len(served) >= 7 and served <= copied, served - copied
-
-
 def test_the_first_start_of_the_server_image_does_not_train_the_forecast():
     from sinchai_api.settings import ROOT
     from sinchai_planner.forecast import _lgb

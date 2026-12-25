@@ -7,9 +7,9 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY packages ./packages
 COPY services ./services
-COPY docs/schneider/register_map.yaml docs/schneider/fault_codes.yaml ./docs/schneider/
-COPY reports/proof.json reports/evals.json reports/story_replay.json reports/doctor.json reports/scale.json reports/numbers.json \
-     reports/firmware.json reports/design.json reports/field_check.json reports/pilot.json reports/
+# Whole folders, not a list: a file that is forgotten here stops the server at its start (tests/test_server_image.py).
+COPY docs/schneider/*.yaml ./docs/schneider/
+COPY reports/*.json ./reports/
 
 ENV UV_HTTP_TIMEOUT=300
 RUN uv sync --frozen --no-dev
