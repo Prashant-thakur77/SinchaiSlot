@@ -206,7 +206,7 @@ Schneider Electric Altivar Solar drive can run the pump, a flour mill and a chaf
 |---|---|
 | Live demo | {LIVE} |
 | 90-second tour | {LIVE}/judge |
-| Film | {FILM} |
+| Film | {FILM} (its figures come from an earlier test; the current ones, from a stricter test, are on the [proof page](https://sinchaislot.prashantthakur.dev/lab)) |
 | Where we would start | Pusa block, Samastipur district, Bihar |
 | Entry | Schneider Electric Yuva Yodha Energy Tech Hackathon 2026, Challenge 1: Sustainable Agriculture |
 
