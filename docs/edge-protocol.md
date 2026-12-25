@@ -171,6 +171,8 @@ Unlock codes
 Drive side
 - Modbus RTU (RS-485, 19200 8E1, NVE41308 p.32-33) or TCP gateway to the Altivar Solar ATV320, using
   only registers marked verified in `docs/schneider/register_map.yaml`.
+- The Python controller takes either: `--drive tcp://<gateway>:502`, or `--serial-port /dev/ttyUSB0` for an RS-485 adapter
+  (`--baudrate` as TBR in the drive). The serial line is tested against the simulated drive with the same bytes as on a cable, not on a real one.
 - Start: CMD 0x0006 → wait ETA&0x6F = 0x21 → LFR → CMD 0x000F → wait 0x27. Stop: CMD 0x0007.
   Fault reset: CMD 0x0000 then 0x0080 (NVE41308 p.46, p.51-52).
 - Commissioning writes TTO (6005) = 5.0 s and SLL (7010) = 2, a ramp stop. If the board or its cable dies, the

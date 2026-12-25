@@ -1,7 +1,9 @@
 """Run the edge controller as a process: Modbus to the (simulated) drive, MQTT to the platform.
 
     uv run python -m sinchai_edge.run --pump P1 --drive tcp://localhost:5020 --mqtt localhost:1883
+    uv run python -m sinchai_edge.run --pump P1 --serial-port /dev/ttyUSB0 --mqtt localhost:1883
 
+The second line is for a drive on a serial cable (RS-485 adapter), with the format of the wiring plan: 8 data bits, even parity.
 With --demo-clock 60 the plan's own day passes at 60 times the real speed, over and over, whatever the date is today.
 Start the drive simulator with the same --speed, so its sun is at the same time of day.
 """
@@ -86,12 +88,12 @@ class DemoDay(RealDay):
             self.file.write_text(lap)
 
 
-def connect_drive(url: str) -> AltivarModbusAdapter:
+def connect_drive(url: str, serial_port: str | None = None, baudrate: int = 19200) -> AltivarModbusAdapter:
     host, port = url.removeprefix("tcp://").split(":")
     since = time.monotonic()
     while True:
         try:
-            drive = AltivarModbusAdapter(host, int(port))
+            drive = AltivarModbusAdapter(host, int(port), serial_port=serial_port, baudrate=baudrate)
             drive.commission()
             return drive
         except Exception as e:  # noqa: BLE001 - the drive may start later than this computer
@@ -119,6 +121,10 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--pump", default=os.getenv("PUMP_ID", "P1"))
     ap.add_argument("--drive", default=os.getenv("DRIVE_URL", "tcp://localhost:5020"))
+    ap.add_argument("--serial-port", default=os.getenv("EDGE_SERIAL_PORT"), metavar="DEVICE",
+                    help="the drive hangs on this serial cable, for example /dev/ttyUSB0; --drive is then not used")
+    ap.add_argument("--baudrate", type=int, default=int(os.getenv("EDGE_BAUDRATE", "19200")),
+                    help="speed of the serial cable, the same as TBR in the drive")
     ap.add_argument("--mqtt", default=os.getenv("MQTT_HOST", "localhost:1883"))
     ap.add_argument("--mqtt-ca", default=os.getenv("MQTT_CA"), metavar="FILE",
                     help="the broker's CA certificate: speak TLS, on port 8883 unless --mqtt names another")
@@ -134,7 +140,7 @@ def main() -> None:
                     help="play the plan's day at this many times the real speed (0 = use the real date and time)")
     a = ap.parse_args()
 
-    drive = connect_drive(a.drive)
+    drive = connect_drive(a.drive, a.serial_port, a.baudrate)
     mh, _, mp = a.mqtt.partition(":")
     # The same development defaults as in services/api/sinchai_api/settings.py, so that a fresh copy runs without a .env file.
     up = MqttUplink(mh, int(mp or (8883 if a.mqtt_ca else 1883)), client_id=f"edge-{a.pump}", user=os.getenv("MQTT_USER") or "sinchai",

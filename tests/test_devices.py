@@ -165,8 +165,10 @@ def _free_port():
 
 
 @contextlib.contextmanager
-def modbus_drive(**model):
-    """The simulated drive behind a real Modbus TCP port, and an adapter connected to it."""
+def modbus_drive(serial=False, **model):
+    """The simulated drive behind a real Modbus TCP port, and an adapter connected to it. With `serial` it speaks as on a cable, and
+    the cable's name comes in place of the adapter."""
+    from pymodbus.framer import FramerType
     from pymodbus.server import ModbusTcpServer
     from sinchai_devices.sim_server import build_device
 
@@ -175,7 +177,8 @@ def modbus_drive(**model):
 
     async def main():
         nonlocal ended
-        server, ended = ModbusTcpServer(build_device(m), address=("127.0.0.1", port)), asyncio.Event()
+        server = ModbusTcpServer(build_device(m), address=("127.0.0.1", port), framer=FramerType.RTU if serial else FramerType.SOCKET)
+        ended = asyncio.Event()
         await server.serve_forever(background=True)
         up.set()
         await ended.wait()
@@ -184,11 +187,12 @@ def modbus_drive(**model):
     th = threading.Thread(target=lambda: loop.run_until_complete(main()), daemon=True)
     th.start()
     assert up.wait(10)
-    a = AltivarModbusAdapter("127.0.0.1", port=port)
+    a = None if serial else AltivarModbusAdapter("127.0.0.1", port=port)
     try:
-        yield a, m
+        yield a or f"socket://127.0.0.1:{port}", m
     finally:
-        a.close()
+        if a:
+            a.close()
         loop.call_soon_threadsafe(ended.set)
         th.join(10)
 
@@ -202,6 +206,25 @@ def test_modbus_tcp_end_to_end():
         assert a.read_telemetry().state == "operation_enabled"
         a.client.write_register(SIM_CTRL_FAULT, M.faults()["OLF"].lft_value, device_id=1)
         assert a.read_telemetry().fault == "OLF"
+
+
+def test_the_box_starts_on_a_serial_cable(capsys):
+    """The bytes of Modbus RTU as on an RS-485 cable, carried by a socket: the serial library opens one like a cable."""
+    from sinchai_edge import run
+
+    with modbus_drive(serial=True) as (cable, m):
+        a = run.connect_drive("tcp://localhost:1", cable, 19200)
+        try:
+            assert a.source == f"Altivar RTU {cable}" and "waiting for drive" not in capsys.readouterr().out
+            line = a.client.comm_params
+            assert (line.baudrate, line.bytesize, line.parity, line.stopbits) == (19200, 8, "E", 1)  # as in the wiring plan
+            a.start(50)
+            deadline = time.monotonic() + 5
+            while a.read_telemetry().state != "operation_enabled":
+                assert time.monotonic() < deadline
+            assert m.state == "operation_enabled"
+        finally:
+            a.close()
 
 
 def test_the_firmware_has_the_limits_of_the_python_controller():

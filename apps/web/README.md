@@ -1,6 +1,6 @@
 # SinchaiSlot web
 
-Next.js (App Router) app: the story page, the dashboards and the Saur Mitra PWA.
+Next.js (App Router) app: the story page, the screens of the running village and the operator's app.
 
 ```bash
 pnpm install
@@ -9,6 +9,7 @@ pnpm build && pnpm start
 pnpm test:e2e       # Playwright + axe; needs the API and the web app running (BASE_URL)
 ```
 
-Screens: `/` story · `/twin` Village Twin · `/planner` Surya Planner · `/phone` Saathi phone simulator ·
-`/drive` Altivar Solar drive · `/ledger` Rasid · `/lab` Prayogshala proof · `/trace` agent trace ·
-`/hisaab` ledger questions · `/mitra` Saur Mitra app (offline-capable).
+Screens: `/` story · `/judge` 90-second tour · `/twin` village · `/planner` plan of the day · `/phone` phone line ·
+`/drive` drive and cabinet · `/ledger` receipts · `/lab` proof · `/cluster` three pumps · `/rollout` costs · `/trace` how a call was understood ·
+`/hisaab` questions to the accounts · `/passport/P2` one pump · `/mitra` operator's app (works offline) · `/join` a visitor's own phone ·
+`/board` board for the pump house, to print.
