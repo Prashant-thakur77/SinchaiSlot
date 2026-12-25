@@ -39,7 +39,11 @@
 #define MILL_RATED_KW 3.7f         // same as sinchai_devices.adapter.MOTOR_KW; the pump's is in pump_curve.h
 #define CHAFF_RATED_KW 1.5f
 #define OLD_IDLE_KW 0.05f          // another maker's controller that takes less than this does not run its pump
+#define OLD_DRY_S 300              // it takes power and no water comes for this long, in a sun too weak to say why: the pump rests,
+#define OLD_DRY_RESTS 3            // and at the third rest in a row without a drop between them it is taken for a dry well
 #define OLD_IDLE_S 600             // told to run, and taking nothing for this long: somebody should look at its display
+#define OLD_RUNS_ON_S 60           // told to stop, and still taking power after this long: a relay that sticks, or an input that works the
+                                   // wrong way round
 #define LOAD_LEFT_KWH 0.01f        // a machine with less than this left for the day is not started
 
 // Same values as sinchai_devices.charger, in seconds
@@ -51,6 +55,7 @@
 
 // Same values as sinchai_devices.changeover, in seconds
 #define STOP_TIMEOUT_S 30.0f
+#define STILL_A 0.5f               // LCR below this: no current through the motor. At 0 Hz the drive may still send its braking current (ADC)
 #define OPEN_TIMEOUT_S 1.0f        // the Python edge looks at the opened contactor one step (1 s) later
 #define SELECT_TIMEOUT_S 2.0f
 #define CLOSE_TIMEOUT_S 0.15f      // after this the feedback contact is asked for the last time
@@ -101,6 +106,9 @@
 #define PIN_SCL 22
 #define UART_PINS 1, 3             // USB serial
 #endif
+
+#define PIN_STOP PIN_AUX_K2        // beside another maker's controller there is no K2: the red button's second contact, wired the same
+                                   // way: LOW = the button is out; HIGH = pressed, or a broken wire
 
 // Verified Altivar ATV320 registers (docs/schneider/register_map.yaml)
 #define REG_CMD 8501

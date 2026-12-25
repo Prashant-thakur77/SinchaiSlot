@@ -360,7 +360,7 @@ def test_a_drive_from_the_factory_does_not_listen_and_the_controller_says_so(tmp
 
 
 @pytest.mark.parametrize("motor, setting, value", [
-    ("pump", "ULT", 0), ("pump", "RFC", 132), ("mill", "CTT", 7), ("mill", "OPL", 1), ("chaff", "ETF", 0), ("chaff", "ATR", 1), ("mill", "CHCF", 2),
+    ("pump", "ULT", 0), ("pump", "RFC", 132), ("mill", "CTT", 7), ("mill", "OPL", 1), ("chaff", "ETF", 0), ("chaff", "ATR", 1), ("mill", "CHCF", 2), ("pump", "ADC", 1),
     ("pump", "ACC", 100), ("pump", "DEC", 100), ("pump", "LSP", 0), ("mill", "DEC", 300), ("chaff", "INR", 2)])
 def test_one_wrong_setting_of_one_motor_stops_that_motor_only(motor, setting, value):
     from sinchai_devices.commissioning import MOTORS

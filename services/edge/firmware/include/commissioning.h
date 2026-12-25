@@ -26,6 +26,7 @@ static const Setting SETTINGS[] = {
     {"LET", 7090, 1, 1, EACH, false, "Active high (HIG)"},
     {"EPL", 7006, 1, 1, EACH, false, "Freewheel stop (YES)"},
     {"ATR", 7122, 0, 0, EACH, false, "No"},
+    {"ADC", 10401, 0, 0, EACH, true, "No"},
     {"CTT", 9607, 6, 7, PUMP, false, "Energy saving (NLD) or V/F Quad. (UFQ)"},
     {"CTT", 9607, 0, 0, MILL | CUTTER, false, "SVC V (VVC)"},
     {"INR", 9020, 1, 1, EACH, false, "0.1 s"},

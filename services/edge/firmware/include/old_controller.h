@@ -24,6 +24,25 @@ static OldController old;
 static bool oldRuns() { return coilOn[0]; }
 static void oldRun(bool on) { setCoil(0, on); }
 
+// The red button has two contacts. One is in the wire of the relay, so the controller stops without this board. The other is on
+// this input, so that the pump stays off after the button is let go, until somebody resets it. An ordinary stop, not a safety function.
+#ifdef SINCHAI_SERIAL_UPLINK
+static bool simStop = false;  // the emulator has no button: {"type":"red_button","pressed":true}
+static bool stopContactOpen() { return simStop; }
+#else
+static bool stopContactOpen() { return digitalRead(PIN_STOP) == HIGH; }
+#endif
+// Call it on every pass of the loop. Seen open twice, PRESS_MS apart, counts as pressed: a disturbance on the wire is shorter, and
+// the button stays in until somebody turns it.
+static bool stopPressed() {
+  static bool open = false;
+  static uint32_t since = 0;
+  const bool now = old.fitted && stopContactOpen();
+  if (now && !open) since = millis();
+  open = now;
+  return open && millis() - since >= PRESS_MS;
+}
+
 static bool oldReadKw(ModbusMaster &bus, float &kw) {
   if (bus.readHoldingRegisters(old.power, 2) != bus.ku8MBSuccess) return false;
   const uint32_t raw = (uint32_t)bus.getResponseBuffer(0) << 16 | bus.getResponseBuffer(1);

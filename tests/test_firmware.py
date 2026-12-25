@@ -365,6 +365,28 @@ def test_water_mill_and_chaff_share_the_drive_and_the_energy_adds_up(bench):
            difference_pct=round(100 * (sum(got) / (bench.model.energy_wh / 1000) - 1), 2))
 
 
+def test_a_contactor_opens_only_when_no_current_flows(bench, monkeypatch):
+    """A drive with its factory setting sends current through the standing motor for half a second. Here for longer, so that the board has time to see it."""
+    monkeypatch.setattr("sinchai_devices.altivar_model.INJECT_S", 15.0)
+    begin_day(bench, plan(slots=[slot("B1", 60.0, True, minutes=30), machine("mill", start=30)], mill=8.0))
+    bench.wait(lambda: running(bench), 20, "the pump")
+    bench.model.set_by_hand("ADC", 1, 0)
+    amps: list[float] = []
+    advance = bench.model._advance
+
+    def watch(now: float, dt: float) -> None:
+        advance(now, dt)
+        if "K1" in bench.closed() and bench.model.freq_hz == 0:
+            amps.append(bench.model.regs[M.addr("LCR")] / 10)
+    bench.model._advance = watch
+    bench.wait(lambda: bench.count("changeover") == 2, 60, "the mill")
+    opened = next(x for x in bench.log if "RFR = 0.0 Hz" in x and "opening K1" in x)
+    assert max(amps) > 6 and "0.0 A" in opened and bench.events("changeover")[1]["seconds"] > 15
+    check_contactors(bench)
+    record("A contactor opens only when the motor stands and the drive sends no current, so not during the braking current that the drive gives from the factory",
+           amps_at_standstill=max(amps))
+
+
 def test_unpaid_water_goes_to_the_mill_until_the_farmer_pays(bench):
     begin_day(bench, plan(slots=[slot(m3=6.0)], mill=8.0))
     bench.wait(lambda: any(t["load"] == "mill" and t["power_kw"] > 3 for t in bench.telemetry()), 20, "mill on unpaid water")
@@ -1091,6 +1113,55 @@ def test_power_without_water_stops_another_makers_controller(old):
            "and nothing is billed for them", billed_m3=done["m3"])
 
 
+@pytest.mark.parametrize("sun", [1.3, 0.8])
+def test_a_dry_well_in_weak_sun_is_found_beside_another_makers_controller(old, sun):
+    old.old.dry, old.old.starts_at_kw, old.pv_kw = True, 0.1, sun
+    begin_day(old, plan(slots=[slot("B1", 30.0, True)]))
+    old.wait(lambda: old.count("dry_run_cutoff") == 1, 120, "dry_run_cutoff")
+    old.wait(lambda: not old.old.on, 20, "the relay to drop")
+    assert old.count("pump_low_sun") == 2 and old.telemetry()[-1]["tripped"] == "dry_run"
+    assert old.old.powered_s <= 3 * (5 * 60 + one_step(old, 1) * 3600)
+    assert not any(e["m3"] for e in old.events("slot_completed")), "nobody pays for a dry pump"
+    old.old.dry, old.pv_kw = False, 4.0
+    time.sleep(simulated(3))
+    assert not old.old.on, "somebody has to look first"
+    reset(old)
+    old.wait(lambda: old.old.m3 > 1, 40, "water again")
+    record(f"In {sun} kW of sun a dry pump takes less than a pump needs to lift water, so power alone proves nothing: it rests after at most 5 minutes "
+           "without water, and after the third time it stays off until somebody has looked", dry_minutes=round(old.old.powered_s / 60))
+
+
+def test_the_red_button_beside_another_makers_controller(old):
+    begin_day(old, plan(slots=[slot("B1", 60.0, True)]))
+    old.wait(lambda: old.old.m3 > 1, 60, "water")
+    old.red_button(True)
+    old.wait(lambda: not old.old.on and old.count("stopped") == 1, 10, "the relay to drop too")
+    assert old.events("stopped")[0]["by"] == "wire" and old.count("stop_seen") == 1
+    old.reset()
+    old.wait(lambda: old.count("reset_refused") == 1, 10, "reset_refused")
+    old.red_button(False)
+    time.sleep(simulated(5))
+    assert not old.old.running and old.telemetry()[-1]["held"], "letting the button go starts nothing"
+    old.power_cut()
+    old.power_on()
+    old.set_clock(T0 + timedelta(minutes=20))
+    time.sleep(simulated(3))
+    assert not old.old.running, "nor does a power cut"
+    reset(old)
+    old.wait(lambda: old.old.running, 20, "the pump again")
+
+    old.mute = True  # and while the energy meter does not answer
+    old.red_button(True)
+    old.wait(lambda: not old.old.on and old.count("stopped") == 2, 20, "the relay to drop")
+    old.red_button(False)
+    old.mute = False
+    old.wait(lambda: old.count("drive_answers") >= 1 or old.telemetry()[-1]["drive_ok"], 60, "the energy meter")
+    time.sleep(simulated(3))
+    assert not old.old.running and old.telemetry()[-1]["held"]
+    record("Beside another maker's controller the red button opens the wire of the relay, and the board sees it on an input of its own: the pump stays off after "
+           "the button is let go, after a power cut and while the energy meter is silent, until somebody resets it")
+
+
 def test_a_board_that_no_longer_hears_the_energy_meter_drops_the_relay(old):
     begin_day(old, plan(slots=[slot("B1", 60.0, True)]))
     old.wait(lambda: old.old.on and old.old.m3 > 1, 60, "water")
@@ -1111,6 +1182,17 @@ def test_another_makers_controller_that_does_nothing_is_reported_once(old):
     old.wait(lambda: old.count("slot_completed") == 1, 60, "the water")
     assert old.count("controller_idle") == 1
     record("A controller that was told to run and takes no power for 10 minutes is reported once; the pump goes on by itself when the sun is there")
+
+
+def test_a_relay_that_sticks_beside_another_makers_controller_is_reported(old):
+    old.old.stuck = True
+    begin_day(old, plan(slots=[slot("B1", 3.0, True)]))
+    old.wait(lambda: old.count("controller_runs_on") == 1, 60, "controller_runs_on")
+    assert not old.old.on and old.old.running and old.count("slot_completed") == 1
+    old.red_button(True)
+    old.wait(lambda: old.telemetry()[-1]["held"] and old.telemetry()[-1]["power_kw"] == 0, 20, "the pump to stand")
+    assert old.count("controller_runs_on") == 1
+    record("A relay that sticks beside another maker's controller is reported when the pump still takes power a minute after the stop; the red button stops it all the same")
 
 
 # ---------------------------------------------------------------- messages from outside

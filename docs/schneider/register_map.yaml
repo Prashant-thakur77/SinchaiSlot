@@ -2016,6 +2016,22 @@ registers:
   - NVE41295.06 (ATV320 Programming Manual), p.341
   verified: true
   write_condition: 'R/WS: writable only when the motor is stopped'
+- name: Automatic DC injection
+  mnemonic: ADC
+  address: 10401
+  address_hex: '0x28A1'
+  access: RW
+  type: WORD (Enumeration)
+  unit: null
+  scale: null
+  description: '0 = No, 1 = Yes (factory setting): at the end of the ramp the drive sends 0.7 times its rated current through the motor
+    for 0.5 s, 2 = Continuous.'
+  group: configuration
+  source:
+  - NVE41316 V3.5 (ATV320 communication parameters), sheet Parameters (ADC)
+  - NVE41316 V3.5, sheet Enumerations (ADC)
+  - NVE41295.06 (ATV320 Programming Manual), p.220-221
+  verified: true
 - name: Automatic fault reset
   mnemonic: ATR
   address: 7122

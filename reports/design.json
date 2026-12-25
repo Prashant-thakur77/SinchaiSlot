@@ -72,8 +72,8 @@
   },
   {
    "name": "Load on the 24 V supply",
-   "value": "about 57 W",
-   "limit": "at most 60 W",
+   "value": "about 49 W",
+   "limit": "at most 51 W, 85% of its 60 W",
    "ok": true,
    "source": "our estimate for each part"
   },
@@ -156,8 +156,8 @@
   {
    "asks": "Runs dry: stop and report",
    "where": "clause 10.3, p.14",
-   "met": "yes",
-   "how": "The drive's underload function (ULF), once it is switched on, and a second check in the controller"
+   "met": "partly",
+   "how": "The drive's underload function (ULF), once it is switched on, and a second check in the controller. Both work in the simulation; whether they tell a dry well from weak sun at a real pump is for the bench test"
   },
   {
    "asks": "Remote monitoring over GSM, hours and litres",
@@ -390,14 +390,14 @@
   },
   {
    "part": "Horn",
-   "ref": "230 V / 24 V hooter",
+   "ref": "electronic, 24 V DC, at most 5 W",
    "make": "other",
    "qty": 1,
    "rs": 500,
    "kind": "listed",
    "seen": "seller's page",
    "source": "https://m.indiamart.com/electrocontrolengineers/industrial-hooters.html",
-   "why": "Sounds for 5 seconds before the mill or the cutter moves. Order it for 24 V DC"
+   "why": "Sounds for 5 seconds before the mill or the cutter moves. Order it for 24 V DC and at most 5 W: a motor siren takes 13 W, and the supply has 60 W for everything"
   },
   {
    "part": "Keypad with 16 keys",

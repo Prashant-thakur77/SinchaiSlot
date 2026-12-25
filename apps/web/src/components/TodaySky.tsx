@@ -15,7 +15,7 @@ type Sky = {
   days: Day[];
   days_known: number;
   at_least_low: number;
-  test: { days: number; at_least_low: number; off_by_m3: number; yesterday_off_by_m3: number };
+  test: { days: number; of_days?: number; gaps?: string; at_least_low: number; off_by_m3: number; yesterday_off_by_m3: number };
 };
 
 const dayName = (iso: string, long = false) =>
@@ -101,7 +101,7 @@ export function TodaySky() {
             On <b className="font-semibold text-ink">{sky.at_least_low} of the last {sky.days_known} days</b> the sun gave at least the dim-day figure that the forecast of the day before leads to.
           </p>
           <p className="mt-5 max-w-[56ch] text-[14px] leading-relaxed text-mist">
-            Worked out from the archived forecasts. Tested on {sky.test.days} days of 2026 it had not seen: off by {Math.round(sky.test.off_by_m3)} m³ a day; guessing “same as yesterday” is off by {Math.round(sky.test.yesterday_off_by_m3)} m³. Forecasts of ECMWF, GFS and ICON and sunlight seen by satellite, through Open-Meteo; panels and pump are our model.
+            Worked out from the archived forecasts. Tested on 2026, which it had not seen: {sky.test.days} days of January to November. {sky.test.of_days && sky.test.gaps && <>The other {sky.test.of_days - sky.test.days}, most of them from {sky.test.gaps}, have gaps in the satellite record. </>}Off by {Math.round(sky.test.off_by_m3)} m³ a day; guessing “same as yesterday” is off by {Math.round(sky.test.yesterday_off_by_m3)} m³. Forecasts of ECMWF, GFS and ICON and sunlight seen by satellite, through Open-Meteo; panels and pump are our model.
           </p>
         </div>
         <Days days={sky.days} known={sky.days_known} kept={sky.at_least_low} />

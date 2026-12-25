@@ -47,7 +47,7 @@ export function SingleLine({ closed, active, running, batteryOn = false, fault =
   const anyClosed = Object.values(closed).some(Boolean);
   return (
     <svg viewBox="0 0 880 340" className="block h-auto w-full" role="img"
-      aria-label={`Single-line diagram. Solar array to a DC bus. The bus feeds the Altivar Solar drive and, separately, a DC charger for battery packs. The drive output goes through interlocked contactors K1 pump, K2 flour mill, K3 chaff cutter. Closed now: ${Object.entries(closed).filter(([, v]) => v).map(([k]) => k).join(", ") || "none"}.`}>
+      aria-label={`Single-line diagram. Solar array to a DC bus. The bus feeds the Altivar Solar drive and, separately, a DC charger for battery packs. The drive output goes through interlocked contactors K1 pump, K2 flour mill, K3 chaff cutter. ${fault ? "Stuck closed" : "Closed now"}: ${Object.entries(closed).filter(([, v]) => v).map(([k]) => k).join(", ") || "none"}.`}>
       {/* PV array */}
       <g transform="translate(20,150)">
         <rect width="120" height="70" rx="8" fill="var(--night-3)" stroke="var(--sun)" strokeOpacity=".8" />
@@ -94,14 +94,14 @@ export function SingleLine({ closed, active, running, batteryOn = false, fault =
         const k = KEY[l];
         const on = closed[k];
         const live = running && on && active === l;
-        const color = l === "pump" ? "var(--water)" : "var(--sun)";
+        const color = fault ? "var(--fault)" : l === "pump" ? "var(--water)" : "var(--sun)"; // closed after a failure = stuck
         return (
           <g key={l}>
             {wire(`M480 ${y} L 540 ${y}`, live, color)}
             <circle cx="540" cy={y} r="3" fill="var(--ink)" /><circle cx="580" cy={y} r="3" fill="var(--ink)" />
             <line x1="540" y1={y} x2={on ? 580 : 574} y2={on ? y : y - 15} stroke={on ? color : "var(--ink)"} strokeWidth="2.5"
               className="motion-safe:transition-all motion-safe:duration-300" />
-            <text x="530" y={y - 10} textAnchor="end" fontSize="14" fill={on ? "var(--ink)" : "var(--mist)"}>{k}</text>
+            <text x="530" y={y - 10} textAnchor="end" fontSize="14" fill={on && fault ? "var(--fault)" : on ? "var(--ink)" : "var(--mist)"}>{on && fault ? `${k} stuck` : k}</text>
             {wire(`M580 ${y} L 640 ${y}`, live, color)}
             <circle cx="664" cy={y} r="22" fill="var(--night-3)" stroke={on ? color : "var(--soil)"} strokeWidth="2" />
             <text x="664" y={y + 5} textAnchor="middle" fontSize="14" fill="var(--ink)">M</text>
@@ -117,7 +117,7 @@ export function SingleLine({ closed, active, running, batteryOn = false, fault =
 }
 
 /** The same wiring drawn top to bottom, for a phone. */
-function SingleLineTall({ closed, active, running }: { closed: Record<string, boolean>; active: Load | null; running: boolean }) {
+function SingleLineTall({ closed, active, running, fault }: { closed: Record<string, boolean>; active: Load | null; running: boolean; fault: boolean }) {
   const xs: Record<Load, number> = { pump: 62, mill: 180, chaff: 298 };
   const names: Record<Load, [string, string]> = { pump: ["Pump", "3.7 kW"], mill: ["Flour mill", "3.7 kW"], chaff: ["Chaff cutter", "1.5 kW"] };
   const wire = (d: string, live: boolean, color: string) => (
@@ -135,7 +135,7 @@ function SingleLineTall({ closed, active, running }: { closed: Record<string, bo
   );
   return (
     <svg viewBox="0 0 360 520" className="mx-auto block h-auto w-full max-w-[420px]" role="img"
-      aria-label={`Single-line diagram. Panels feed the Altivar Solar drive and a battery charger. The drive feeds the pump, the mill or the chaff cutter through interlocked contactors. Closed now: ${Object.entries(closed).filter(([, v]) => v).map(([k]) => k).join(", ") || "none"}.`}>
+      aria-label={`Single-line diagram. Panels feed the Altivar Solar drive and a battery charger. The drive feeds the pump, the mill or the chaff cutter through interlocked contactors. ${fault ? "Stuck closed" : "Closed now"}: ${Object.entries(closed).filter(([, v]) => v).map(([k]) => k).join(", ") || "none"}.`}>
       {wire("M180 64 L180 104", true, "var(--sun)")}
       {wire("M180 104 L112 104 L112 140", running, "var(--sun)")}
       {wire("M180 104 L282 104 L282 140", true, "var(--sun)")}
@@ -147,13 +147,13 @@ function SingleLineTall({ closed, active, running }: { closed: Record<string, bo
       <line x1="62" x2="298" y1="236" y2="236" stroke="var(--soil)" strokeWidth="5" strokeLinecap="round" />
       {ORDER.map((l) => {
         const x = xs[l], k = KEY[l], on = closed[k], live = running && on && active === l;
-        const color = l === "pump" ? "var(--water)" : "var(--sun)";
+        const color = fault ? "var(--fault)" : l === "pump" ? "var(--water)" : "var(--sun)";
         return (
           <g key={l}>
             {wire(`M${x} 236 L${x} 270`, live, color)}
             <circle cx={x} cy="270" r="3.5" fill="var(--ink)" /><circle cx={x} cy="314" r="3.5" fill="var(--ink)" />
             <line x1={x} y1="314" x2={on ? x : x - 18} y2={on ? 270 : 276} stroke={on ? color : "var(--ink)"} strokeWidth="3" className="motion-safe:transition-all motion-safe:duration-300" />
-            <text x={x + 12} y="297" fontSize="15" fill={on ? "var(--ink)" : "var(--mist)"}>{k}</text>
+            <text x={x + 12} y="297" fontSize="15" fill={on && fault ? "var(--fault)" : on ? "var(--ink)" : "var(--mist)"}>{on && fault ? `${k} stuck` : k}</text>
             {wire(`M${x} 314 L${x} 366`, live, color)}
             <circle cx={x} cy="392" r="26" fill="var(--night-3)" stroke={on ? color : "var(--soil)"} strokeWidth="2.5" />
             <text x={x} y="398" textAnchor="middle" fontSize="17" fill="var(--ink)">M</text>
@@ -210,7 +210,7 @@ export function Changeover() {
   const rows = run ? run.log.slice(0, shown) : [];
   const last = rows[rows.length - 1]?.step ?? null;
   const failedRun = !busy && run && !run.ok;
-  const closed = busy && to ? contactorsAt(at, to, last) : failedRun ? contactorsAt(at, at, "failed") : contactorsAt(at, at, null);
+  const closed = busy && to ? contactorsAt(at, to, last) : failedRun ? run.contactors : contactorsAt(at, at, null);
   const active: Load | null = busy
     ? last === "start" || last === "running" ? to : last === null || last === "stop" || last === "zero" ? at : null
     : failedRun ? null : at;
@@ -249,7 +249,7 @@ export function Changeover() {
         </p>
       )}
       </div>
-      <div ref={drawn} className="xl:hidden"><SingleLineTall closed={closed} active={active} running={runningNow} /></div>
+      <div ref={drawn} className="xl:hidden"><SingleLineTall closed={closed} active={active} running={runningNow} fault={!!failed} /></div>
       <div className="hidden xl:block">
         <div className="mx-auto max-w-[1040px]"><SingleLine closed={closed} active={active} running={runningNow} batteryOn fault={!!failed} /></div>
       </div>

@@ -1,6 +1,6 @@
 {
   "generated_by": "make proof (services/sim/sinchai_sim/proof.py)",
-  "generated_at": "2026-12-25T05:19:06+05:30",
+  "generated_at": "2026-12-25T05:55:35+05:30",
   "runtime_s": 756.2,
   "labels": {
     "weather": "REAL: NASA POWER hourly, Samastipur, 2016-2025",
@@ -5707,34 +5707,34 @@
       {
         "key": "first",
         "what": "Step one where the pipe is laid, water only",
-        "rs": 53402,
+        "rs": 59115,
         "cash_rs": 37320,
-        "years": 1.4,
-        "after_loan_rs": 26351
+        "years": 1.6,
+        "after_loan_rs": 25178
       },
       {
         "key": "first_hired",
         "what": "The same, for a group that pays an operator a quarter of the sales",
-        "rs": 53402,
+        "rs": 59115,
         "cash_rs": 17621,
-        "years": 3.0,
-        "after_loan_rs": 6652
+        "years": 3.4,
+        "after_loan_rs": 5479
       },
       {
         "key": "first_piped",
         "what": "Step one and 300 m of buried pipe",
-        "rs": 173402,
+        "rs": 179115,
         "cash_rs": 37320,
-        "years": 4.6,
-        "after_loan_rs": 1703
+        "years": 4.8,
+        "after_loan_rs": 529
       },
       {
         "key": "first_small",
         "what": "Step one for a small group, 3 ha and 17 farmers, pipe laid",
-        "rs": 53402,
+        "rs": 59115,
         "cash_rs": -9434,
         "years": null,
-        "after_loan_rs": -20403
+        "after_loan_rs": -21577
       },
       {
         "key": "laid",
@@ -5771,10 +5771,10 @@
       {
         "key": "step_two",
         "what": "Step two alone: what it costs and brings on top of step one",
-        "rs": 288391,
+        "rs": 287988,
         "cash_rs": 24188,
         "years": 11.9,
-        "after_loan_rs": -35049
+        "after_loan_rs": -34967
       },
       {
         "key": "small",
@@ -5897,23 +5897,23 @@
       {
         "buyers": "every buyer",
         "owner_cash_rs": 37320,
-        "owner_years": 1.4,
+        "owner_years": 1.6,
         "hired_cash_rs": 17621,
-        "hired_years": 3.0
+        "hired_years": 3.4
       },
       {
         "buyers": "70% of the buyers",
         "owner_cash_rs": 27302,
-        "owner_years": 2.0,
+        "owner_years": 2.2,
         "hired_cash_rs": 11087,
-        "hired_years": 4.8
+        "hired_years": 5.3
       },
       {
         "buyers": "half of the buyers",
         "owner_cash_rs": 15540,
-        "owner_years": 3.4,
+        "owner_years": 3.8,
         "hired_cash_rs": 3482,
-        "hired_years": 15.3
+        "hired_years": 17.0
       }
     ]
   },
@@ -6118,14 +6118,14 @@
       },
       {
         "part": "Horn",
-        "ref": "230 V / 24 V hooter",
+        "ref": "electronic, 24 V DC, at most 5 W",
         "make": "other",
         "qty": 1,
         "rs": 500,
         "kind": "listed",
         "seen": "seller's page",
         "source": "https://m.indiamart.com/electrocontrolengineers/industrial-hooters.html",
-        "why": "Sounds for 5 seconds before the mill or the cutter moves. Order it for 24 V DC"
+        "why": "Sounds for 5 seconds before the mill or the cutter moves. Order it for 24 V DC and at most 5 W: a motor siren takes 13 W, and the supply has 60 W for everything"
       },
       {
         "part": "Keypad with 16 keys",
@@ -6348,7 +6348,7 @@
           "why": "In the cable from the panels: shows whether the pump really runs, and a dry well. Its maker publishes the registers (DMAN-00IM-1669 p. 8, power at 4X 0x1004) and it takes 24 V (DMAN-00IM-1668 p. 25). No price found; a meter of the same class, Elmeasure EDC2150, is on sale for this much"
         },
         {
-          "part": "Shunt 75 mV on a base",
+          "part": "Shunt 30 A, 75 mV, on a base",
           "ref": "",
           "make": "other",
           "qty": 1,
@@ -6357,7 +6357,7 @@
           "stays": false,
           "seen": "seller's page",
           "source": "https://m.indiamart.com/impcat/dc-shunts.html",
-          "why": "The energy meter measures the current over it"
+          "why": "The energy meter measures the current over it. Two strings of 335 W panels give 23.7 A in the strongest sun. The meter has to be set to 30 A"
         },
         {
           "part": "24 V supply from the panels (150 to 1500 V DC) with 4 A fuse",
@@ -6380,7 +6380,7 @@
           "stays": true,
           "seen": "price list",
           "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
-          "why": "Its contact sits in the remote-stop input of the controller on the wall. Open means stop, so a dead board stops the pump"
+          "why": "Its contact sits in the remote-stop input of the controller on the wall. Open has to mean stop there, so that a dead board stops the pump; where it does not, the box is not fitted"
         },
         {
           "part": "Emergency stop",
@@ -6392,7 +6392,42 @@
           "stays": true,
           "seen": "price list",
           "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
-          "why": "On the box, in series with the relay's contact: stops the pump without any software"
+          "why": "On the box. Its first contact is in the wire of the relay, so the controller on the wall stops without our software. An ordinary stop button, not a safety function: before anybody touches the pump or its cable, the isolator below is opened and locked"
+        },
+        {
+          "part": "Contact block 1NC, the second contact of that button",
+          "ref": "ZBE102N",
+          "make": "Schneider Electric",
+          "qty": 1,
+          "rs": 166,
+          "kind": "listed",
+          "stays": true,
+          "seen": "price list",
+          "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+          "why": "Tells our controller that the button was pressed, so the pump stays off after it is let go, until somebody resets it"
+        },
+        {
+          "part": "Four isolated inputs for 24 V signals",
+          "ref": "PC817 module",
+          "make": "other",
+          "qty": 1,
+          "rs": 176,
+          "kind": "listed",
+          "stays": true,
+          "seen": "shop price",
+          "source": "https://www.dnatechindia.com/pc817-4-channel-optocoupler-isolation-module-buy-in-india.html",
+          "why": "Between that contact at 24 V and the controller's pin at 3.3 V. A broken wire reads as pressed"
+        },
+        {
+          "part": "Isolator for 1000 V DC, 32 A, 4 poles, in its own IP66 box, takes a padlock",
+          "ref": "",
+          "make": "other",
+          "qty": 1,
+          "rs": 4500,
+          "kind": "allowance",
+          "stays": false,
+          "source": "",
+          "why": "In the cable from the panels, before the controller on the wall. Whoever works on the pump, its cable or the box opens it and hangs a lock on it. Imported ones are on sale for about 4,000; ask for one that takes a padlock"
         },
         {
           "part": "Relay driver with 8 outputs",
@@ -6488,13 +6523,13 @@
           "why": "Two people, one day"
         }
       ],
-      "total_rs": 53402,
-      "stays_rs": 36129,
-      "listed_rs": 25268,
-      "allowance_rs": 19988,
+      "total_rs": 59115,
+      "stays_rs": 36532,
+      "listed_rs": 25610,
+      "allowance_rs": 24488,
       "notebook_rs": 16285
     },
-    "step_two_rs": 288391
+    "step_two_rs": 287988
   },
   "by_year": {
     "2024": {
@@ -11281,6 +11316,8 @@
   ],
   "limits": [
     "It has not run in a village. The farmers, the drive and the phone line in the demo are simulated.",
+    "The rules do the work, not the software. Kept in a notebook, with last week's water in place of a forecast, they finish 93% of fields, ours 92%, and the owner keeps \u20b966,000 instead of \u20b962,000, because there is no fee. What the fee buys is somebody who answers, writes and calls. Whoever has such a person should take the notebook.",
+    "Step one lives on its buyers. With every buyer from the first day it is paid back in 1.6 years; with half of them in 3.8 years, and if an operator takes a quarter of the sales as well, in 17.0 years. Against the notebook it is never paid back.",
     "Cheap farm power is the biggest risk. The state counts 7.76 lakh farm connections at \u20b90.55 a unit, and 1,408 of 1,555 planned farm lines are built (its own page, without a date). If half of the buyers get their own connection the owner keeps about \u20b945,000 a year. We would start only where no farm line is in reach.",
     "A small group needs no planner. With 3 ha and 17 families a plain queue finishes 100% of fields and we 96%, and water alone does not cover the upkeep. Our rules finish more fields from about 13 ha on.",
     "The mill does not pay for the big kit by itself. Step two brings about \u20b924,000 a year more for \u20b92,88,000: 12 years, or 8 where 85 kg of grain come a day and not 40. And few owners run a second machine from a solar pump: 1 of 51 in a survey of 2023.",
@@ -11290,8 +11327,7 @@
     "We ask for the money before the water, or after the harvest for a small fee. Most sellers in the field paper take about 30% at the watering and the rest later, and one who insists on it at once was among those who lost most buyers. If our rule sends every fourth buyer away, the owner keeps about \u20b954,000.",
     "At noon our water is not cheaper. An hour in full sun costs \u20b9120 with us and \u20b9100 from a seller by the hour; under cloud ours costs less, and over the year 17% less. Whoever can choose will buy the noon hours there.",
     "An owner who only wants money should sell by the hour and add the mill: that brings about \u20b981,000 a year, a price per m\u00b3 and a plain queue \u20b967,000, ours \u20b962,000, after a fee of \u20b96,000. The rest of the difference to the hourly seller stays with the farmers, who pay less, and 92% of fields are finished instead of 82%.",
-    "We let an hourly seller stop when the sun gives less than 40% of the full flow. One who sells at any flow finishes 5 points more fields, and our lead over them is smaller by that much.",
-    "The solar forecast is worth little over planning on yesterday's sun: it finishes no more fields and the mill grinds 7% more flour. Even a perfect forecast would finish no more either.",
-    "The rules do the work, not the optimiser. Kept in a notebook, with last week's water in place of a forecast, they finish 93% of fields too. The software keeps them for a hundred families by phone, counts the water and gives the mill the sun that is left."
+    "We let an hourly seller stop when the sun gives less than 40% of the full flow. One who sells at any flow finishes 84% of fields instead of 80%, and keeps \u20b968,000 a year without any machine. In the same seven villages and one year ours finishes 90% and leaves the owner \u20b958,000. The farmer pays such a seller the full hour for a trickle.",
+    "The solar forecast is worth little over planning on yesterday's sun: it finishes no more fields and the mill grinds 7% more flour. Even a perfect forecast would finish no more either."
   ]
 }

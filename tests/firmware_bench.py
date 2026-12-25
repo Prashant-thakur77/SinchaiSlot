@@ -205,6 +205,11 @@ class Bench:
             self._loop.close()
 
     # ------------------------------------------------ board
+    def red_button(self, pressed: bool) -> None:
+        """Beside another maker's controller: one contact in the wire of the relay, the other on an input of the board."""
+        self.old.pressed = pressed
+        self.cmd(type="red_button", pressed=pressed)
+
     def power_on(self, limit_s: float = 240.0) -> None:
         """Start the board and wait for its first message. The limit only matters if the emulator hangs."""
         t0 = time.monotonic()

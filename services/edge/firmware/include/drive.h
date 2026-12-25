@@ -66,6 +66,7 @@ static Drive readDrive() {
     d.running = oldRuns();
     d.eta = d.running ? 0x27 : 0x23;  // in the words of a drive, so that the messages read the same
     d.hz = d.running ? oldSpeedHz(d.kw) : 0;
+    d.sto = stopPressed();
     return d;
   }
   uint16_t rfr = 0, opr = 0, hmis = 0;

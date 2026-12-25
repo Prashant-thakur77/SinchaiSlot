@@ -434,9 +434,10 @@ def canonical(p: dict, ev: dict, fw: dict | None = None, consent: dict | None = 
     n["sim_scale"] = _e("Simulation", setup["runs_per_policy"], "years for each way",
                         f"{setup['runs_per_policy']} years for each way of running the pump: {setup['villages']} villages built from {setup['real_pumps']} real pumps, "
                         f"on the real weather of {' and '.join(map(str, setup['years']))}", PROOF)
-    n["forecast_skill"] = _e("Solar forecast against yesterday's sun", p["forecast"]["skill_vs_persistence"], "fraction",
-                             f"{pct(p['forecast']['skill_vs_persistence'])} lower error than using yesterday's sun", PROOF,
-                             f"pinball loss over {p['forecast']['n_test_hours']:,} held-out hours")
+    miss, plain = (p["forecast"][k]["mae_p50_w_m2"] for k in ("sinchaislot_meta", "persistence"))
+    n["forecast_skill"] = _e("Solar forecast against yesterday's sun", round(1 - miss / plain, 3), "fraction",
+                             f"off by {miss:.0f} W/m² on average, {pct(1 - miss / plain)} less than using yesterday's sun ({plain:.0f})", PROOF,
+                             f"mean absolute error of the middle forecast over {p['forecast']['n_test_hours']:,} held-out hours")
     if ev.get("agent"):
         a = ev["agent"]
         n["nlu_latency"] = _e("Reply time of the assistant", a["latency_ms_p50"], "ms",

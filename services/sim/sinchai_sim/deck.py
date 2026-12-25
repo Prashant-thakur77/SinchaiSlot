@@ -358,7 +358,7 @@ The rules matter from about {n['size']['value']:.0f} ha in reach. For {small['fa
 <div class="row" style="margin-top:auto;margin-bottom:auto;gap:70px;align-items:center"><div style="flex:0 0 1040px"><div class="pumps">{_bars(p)}</div>
 <p style="margin-top:22px;font-size:30px"><b style="color:var(--leaf-ink)">Green</b>: hours sold in 2017-18, from the sellers' logs. <b style="color:var(--sun-ink)">Yellow</b>: our simulation.</p></div>
 <div style="flex:1"><div class="big l" style="font-size:92px">{p['field_check']['predicted']['mean_error_per_pump'] * 100:.0f}% off</div><p>on average for a pump, with one number fitted to the total. Counting hectares alone does better for the year's hours ({pct(land['value'])}), but cannot say who gets water on which day.</p>
-<div class="big" style="font-size:92px;margin-top:40px">{pct(sky['at_least_low'])}</div><p>of {sky['days']} real days in 2026 brought at least the water we forecast for a dim day.</p></div></div>""",
+<div class="big" style="font-size:92px;margin-top:40px">{pct(sky['at_least_low'])}</div><p>of {sky['days']} real days in 2026 brought at least the water we forecast for a dim day. The satellite record has gaps on {sky['of_days'] - sky['days']} more, most from {sky['gaps']}.</p></div></div>""",
       note="Logs: published field study, Chakhaji, Samastipur · 2026: archived forecasts against sunlight seen by satellite")
 
     # 11

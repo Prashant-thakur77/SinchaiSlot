@@ -171,7 +171,11 @@ DEAF_S = 10.0  # without a valid answer for this long: one last stop, then silen
 RAMP_DOWN_S = 20.0  # the drive's 5 s, its ramp (DEC, checked before the start: at most 10 s) and 5 s more; then the contactors open
 LISTEN_EVERY_S = 30.0  # one question now and then, to see whether the drive is back
 METER_SILENT_S = 180.0  # the pump runs and the water meter gives no pulse for this long: the drive's estimate takes over
+OLD_KW = 0.05  # another maker's controller that takes less than this does not run its pump
+OLD_DRY_S = 300.0  # it takes power and no water comes for this long, in a sun too weak to say why: the pump rests,
+OLD_DRY_RESTS = 3  # and at the third rest in a row without a drop between them it is taken for a dry well
 OLD_IDLE_S = 600.0  # another maker's controller, told to run and taking nothing for this long: somebody should look at its display
+OLD_RUNS_ON_S = 60.0  # told to stop, and still taking power after this long: a relay that sticks, or an input that works the wrong way round
 METER_DIFFERS = 0.2  # more than this between meter and drive over one run is reported
 SAVE_EVERY_S = 30.0  # the meter is saved to disk this often, and at every event
 
@@ -222,6 +226,7 @@ class EdgeController:
     _saved_at: datetime | None = None
     _low_s: float = 0.0
     _idle_s: float = 0.0  # another maker's controller has been told to run and takes no power
+    _runs_on_s: float = 0.0  # or it has been told to stop and still takes power
     _good_s: float = 0.0  # how long the pump has turned at PUMP_LOW_HZ or more in this run
     _weak_sun_until: dict[str, str] = field(default_factory=dict)  # machine -> the end of the slot it was stopped in; pump -> of its rest
     _turned: bool = False  # the machine that is on now has been seen turning
@@ -235,6 +240,8 @@ class EdgeController:
     _meter_silent: bool = False
     _no_pulse_s: float = 0.0  # the pump has run this long since the last pulse,
     _no_pulse_m3: float = 0.0  # and this is what the drive says came in that time
+    _no_water_s: float = 0.0  # another maker's controller has taken power this long since the last pulse
+    _dry_rests: tuple[str, int] = ("", 0)  # the day, and how often that ended in a rest since the last pulse
     _run_m3: tuple[float, float] = (0.0, 0.0)  # drive and meter over this run, while the meter counted
     _tail: bool = False  # the pump was told to stop, but the pipe may still be running
     tripped: str | None = None
@@ -501,7 +508,7 @@ class EdgeController:
         t = None
         with contextlib.suppress(OSError):
             t = self.drive.read_telemetry() if self._silent_since is None else None
-        if t is not None and t.sto:
+        if t.sto if t is not None else self._button_pressed():
             self._emit("event", {"type": "reset_refused", "why": "the emergency stop is still pressed",
                                  **({"ts": now.isoformat()} if now else {})})
             return
@@ -512,10 +519,22 @@ class EdgeController:
             with contextlib.suppress(OSError):
                 self.drive.reset_fault()
         was, self.tripped, self._underload_s = self.tripped or ("stopped" if self.held else None), None, 0.0
+        self._no_water_s, self._dry_rests = 0.0, ("", 0)
         self.held = False
         self._persist()
         if was:
             self._emit("event", {"type": "acknowledged", "fault": was, **({"ts": now.isoformat()} if now else {})})
+
+    def _button_pressed(self) -> bool:
+        """The red button on an input of our own, beside another maker's controller. An Altivar reports it itself."""
+        pressed = getattr(self.drive, "stop_pressed", None)
+        return pressed is not None and pressed()
+
+    def _see_stop(self, now: datetime) -> None:
+        if not self.stop_seen:
+            self.stop_seen = True
+            self._emit("event", {"type": "stop_seen", "ts": now.isoformat()})
+        self._hold("wire", now)
 
     def _stop_drive(self) -> None:
         """A drive that does not hear this is told again at the next step, which finds it still running."""
@@ -582,12 +601,20 @@ class EdgeController:
         self._close_cut_runs(now)
         t = self._listen(now)
         if t is None:
+            if self._button_pressed():
+                self._see_stop(now)
+                self._stop_drive()
             self._emit("telemetry", {"ts": now.isoformat(), "drive_ok": False, "state": None, **self._now_running()})
             return None
         dt_h = 0.0 if self._last_ts is None else max((now - self._last_ts).total_seconds(), 0) / 3600
         self._last_ts = now
         n_events = len(self.events)
         self._measure(t, now, dt_h)
+        if not getattr(self.drive, "knows_speed", True):
+            before = self._runs_on_s
+            self._runs_on_s = before + dt_h * 3600 if t.state != "operation_enabled" and t.power_kw > OLD_KW else 0.0
+            if before < OLD_RUNS_ON_S <= self._runs_on_s:
+                self._emit("event", {"type": "controller_runs_on", "power_kw": t.power_kw, "ts": now.isoformat()})
 
         if t.fault and t.fault not in (NO_SUN, self.tripped):
             self._trip(t.fault)
@@ -598,10 +625,7 @@ class EdgeController:
             with contextlib.suppress(OSError):
                 t = self.drive.read_telemetry()
         if t.sto:  # seen at any moment, also while nothing runs: letting the button go must not start anything
-            if not self.stop_seen:
-                self.stop_seen = True
-                self._emit("event", {"type": "stop_seen", "ts": now.isoformat()})
-            self._hold("wire", now)
+            self._see_stop(now)
             if self.output is not None:  # the motor has no current any more. The next start looks at all three contactors again
                 self.output.let_go()
         elif self._stands_still(t):
@@ -654,6 +678,8 @@ class EdgeController:
     def _measure(self, t: DriveTelemetry, now: datetime, dt_h: float) -> None:
         """Add what just happened to the running job's totals, and watch for a dry well or a starved mill."""
         counted, runs = self._read_meter(), t.state == "operation_enabled"
+        if counted > 0:
+            self._no_water_s, self._dry_rests = 0.0, ("", 0)
         if self.active is not None and self.active.kind == "water":
             m3 = self._water_m3(self._job(self.active), self.meter.estimate(t).flow_m3h * dt_h if runs else 0.0, counted,
                                 dt_h if runs else 0.0, now)
@@ -678,21 +704,32 @@ class EdgeController:
             before, self._idle_s = self._idle_s, self._idle_s + dt_h * 3600 if t.freq_hz == 0 else 0.0
             if before < OLD_IDLE_S <= self._idle_s:
                 self._emit("event", {"type": "controller_idle", "booking_id": self.active.booking_id, "ts": now.isoformat()})
+            self._no_water_s += dt_h * 3600 if self.flow_meter is not None and t.power_kw > OLD_KW and counted == 0 else 0.0
         self._low_s = self._low_s + dt_h * 3600 if 0 < t.freq_hz < PUMP_LOW_HZ else 0.0
         self._good_s += dt_h * 3600 if t.freq_hz >= PUMP_LOW_HZ else 0.0
-        if self._low_s >= LOW_S:
+        if self.tripped is None and (self._low_s >= LOW_S or self._no_water_s >= OLD_DRY_S):
             self._rest_pump(t, now)
         expected = float(self.meter.pump.power_at_speed(t.freq_hz / 50)) if t.freq_hz > 0 else 0.0
         self._underload_s = self._underload_s + dt_h * 3600 if self.dry_guard.underloaded(expected, t.power_kw) else 0.0
         if self._underload_s >= self.dry_guard.persist_s:
-            self._trip("dry_run")
-            self._stop_drive()
-            self._emit("event", {"type": "dry_run_cutoff", "booking_id": job, "ts": now.isoformat()})
+            self._dry_well(now)
+
+    def _dry_well(self, now: datetime) -> None:
+        self._trip("dry_run")
+        self._stop_drive()
+        self._emit("event", {"type": "dry_run_cutoff", "booking_id": self._job(self.active), "ts": now.isoformat()})
 
     def _rest_pump(self, t: DriveTelemetry, now: datetime) -> None:
         """Too little sun for the pump's motor. It stands for a while and is then tried again, in this slot or in the next one of
-        whoever has paid: only a start shows whether there is enough sun."""
-        self._low_s = 0.0
+        whoever has paid: only a start shows whether there is enough sun. Beside another maker's controller nobody knows the speed, so
+        a dry well looks the same; there only water shows that it was the sun."""
+        self._low_s = self._no_water_s = 0.0
+        if self.flow_meter is not None and not getattr(self.drive, "knows_speed", True):
+            day = f"{now:%Y-%m-%d}"
+            self._dry_rests = (day, self._dry_rests[1] + 1 if self._dry_rests[0] == day else 1)
+            if self._dry_rests[1] >= OLD_DRY_RESTS:
+                self._dry_well(now)
+                return
         self._weak_sun_until["pump"] = until = (now + timedelta(seconds=PUMP_REST_S)).isoformat(timespec="minutes")
         self._emit("event", {"type": "pump_low_sun", "booking_id": self.active.booking_id if self.active else None, "freq_hz": t.freq_hz,
                              "until": until, "ts": now.isoformat()})
@@ -731,9 +768,7 @@ class EdgeController:
             return counted
         if not getattr(self.drive, "knows_speed", True):  # power and no water: a dry well or a broken wire, and nobody can tell which
             self._no_pulse_s = self._no_pulse_m3 = 0.0
-            self._trip("dry_run")
-            self._stop_drive()
-            self._emit("event", {"type": "dry_run_cutoff", "booking_id": job, "ts": now.isoformat()})
+            self._dry_well(now)
             return counted
         self._meter_silent, self.estimated[job] = True, True
         self._run_m3 = (self._run_m3[0] - self._no_pulse_m3, self._run_m3[1])

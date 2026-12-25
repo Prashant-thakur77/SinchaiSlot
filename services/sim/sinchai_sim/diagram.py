@@ -96,7 +96,8 @@ def step_one(s: Sheet, x: float, y: float, w: float, h: float) -> None:
     s.text(x + 379, y + 126, "relay in its", 17, MIST, anchor="middle")
     s.text(x + 379, y + 146, "stop input", 17, MIST, anchor="middle")
     s.box(x + 22, y + 236, 170, 62, BG)
-    s.text(x + 107, y + 274, "Panels, 5 kWp", 20, INK, 600, anchor="middle")
+    s.text(x + 107, y + 262, "Panels, 5 kWp", 20, INK, 600, anchor="middle")
+    s.text(x + 107, y + 285, "isolator, padlock", 17, MIST, anchor="middle")
     s.box(x + 236, y + 236, 164, 62, BG)
     s.text(x + 318, y + 262, "Energy meter", 19, INK, 600, anchor="middle")
     s.text(x + 318, y + 285, "does it run?", 17, MIST, anchor="middle")
@@ -150,7 +151,7 @@ def render() -> str:
     y, w, h = 460, 746, 348
     step_one(s, L - 18, y, w, h)
     step_two(s, W - L + 18 - w, y, w, h)
-    s.text(L + 4, y + h - 16, "The red button opens the stop wire itself, without software.", 18, TERRA, 600)
+    s.text(L + 4, y + h - 16, "The red button opens the stop wire. The pump stays off until a reset.", 18, TERRA, 600)
     s.text(W - L + 40 - w, y + h - 16, "The red button cuts the drive's STO input. Mill and cutter start only after a horn.", 18, TERRA, 600)
     s.text(L, 846, "Running today:", 19, LEAF_INK, 600)
     s.text(L + 136, 846, "everything on the server, on real sun data, and the box's own firmware in an ESP32 emulator, for both steps.", 19)

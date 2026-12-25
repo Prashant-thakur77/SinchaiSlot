@@ -96,11 +96,21 @@ def score(days: pd.DataFrame, lines: dict[str, list[float]]) -> dict:
     ok = p["mid"].notna() & days["seen"].notna()
     p, seen, before = p[ok], days.loc[ok, "seen"], before[ok]
     both = before.notna()
-    return {"days": int(ok.sum()),
+    return {"days": int(ok.sum()), "of_days": len(ok),
             "at_least_low": round(float((seen >= p["low"]).mean()), 3),
             "inside": round(float(((seen >= p["low"]) & (seen <= p["high"])).mean()), 3),
             "off_by_m3": round(float((p["mid"] - seen)[both].abs().mean()), 1),
             "yesterday_off_by_m3": round(float((before - seen)[both].abs().mean()), 1)}
+
+
+def gaps(days: pd.DataFrame) -> str:
+    """The months in which the satellite record misses most days, in words: "May to August"."""
+    missing = days["seen"].isna().groupby([d.month for d in days.index]).mean()
+    months = [m for m, share in missing.items() if share > 0.5]
+    if not months:
+        return ""
+    first, last = (date(2000, m, 1).strftime("%B") for m in (months[0], months[-1]))
+    return first if first == last else f"{first} to {last}"
 
 
 def fit(history: pd.DataFrame, until: date = date(2025, 12, 31)) -> dict:
@@ -114,7 +124,7 @@ def fit(history: pd.DataFrame, until: date = date(2025, 12, 31)) -> dict:
     return {"generated_by": "make sky (sinchai_planner.today)",
             "inputs": ["constant", "mean of the three services", "their spread", "clear-sky water"], "lines": lines,
             "fitted_on": {"from": str(train.index[ok][0]), "to": str(until), "days": int(ok.sum())},
-            "test": {"from": str(test.index[0]), "to": str(test.index[-1]), **score(test, lines)}}
+            "test": {"from": str(test.index[0]), "to": str(test.index[-1]), **score(test, lines), "gaps": gaps(test)}}
 
 
 def report(ahead: pd.DataFrame, today: pd.DataFrame, model: dict) -> dict:

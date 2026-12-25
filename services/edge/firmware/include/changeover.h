@@ -69,14 +69,19 @@ struct Changeover {
       case Step::stop:
         go(Step::zero, "zero", "decelerating from " + String(d.hz, 1) + " Hz");
         break;
-      case Step::zero:
-        if (d.hz == 0.0f && !d.running) {
-          go(Step::open, "open", String("RFR = 0.0 Hz, drive ") + stateName(d.eta) + "; opening " + name(current));
+      case Step::zero: {
+        uint16_t lcr = 0;
+        const bool asked = d.hz == 0.0f && !d.running && readReg(REG_LCR, lcr);
+        const float amps = lcr / 10.0f;
+        if (asked && amps < STILL_A) {
+          go(Step::open, "open", "RFR = 0.0 Hz, " + String(amps, 1) + " A, drive " + stateName(d.eta) + "; opening " + name(current));
           openAll();
         } else if (waited > STOP_TIMEOUT_S) {
-          fail("drive did not reach 0 Hz in 30 s (RFR " + String(d.hz, 1) + " Hz)");
+          fail(asked ? "current still flows 30 s after the stop (LCR " + String(amps, 1) + " A)"
+                     : "drive did not reach 0 Hz in 30 s (RFR " + String(d.hz, 1) + " Hz)");
         }
         break;
+      }
       case Step::open: {
         int stuck = -1;
         for (int i = 0; i < 3; i++)

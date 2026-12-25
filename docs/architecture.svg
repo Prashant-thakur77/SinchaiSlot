@@ -79,7 +79,8 @@
 <text x="405" y="586" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="400" fill="#6a6149" text-anchor="middle">relay in its</text>
 <text x="405" y="606" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="400" fill="#6a6149" text-anchor="middle">stop input</text>
 <rect x="48" y="696" width="170" height="62" rx="14" fill="#fbf5e7" stroke="#d9caa8" stroke-width="1.5"/>
-<text x="133" y="734" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#2b2a1b" text-anchor="middle">Panels, 5 kWp</text>
+<text x="133" y="722" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#2b2a1b" text-anchor="middle">Panels, 5 kWp</text>
+<text x="133" y="745" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="400" fill="#6a6149" text-anchor="middle">isolator, padlock</text>
 <rect x="262" y="696" width="164" height="62" rx="14" fill="#fbf5e7" stroke="#d9caa8" stroke-width="1.5"/>
 <text x="344" y="722" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="600" fill="#2b2a1b" text-anchor="middle">Energy meter</text>
 <text x="344" y="745" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="400" fill="#6a6149" text-anchor="middle">does it run?</text>
@@ -132,7 +133,7 @@
 <polyline points="1260,727 1303,727 1303,686" fill="none" stroke="#8f5200" stroke-width="4" stroke-linejoin="round" marker-end="url(#as)"/>
 <text x="1552" y="722" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="600" fill="#443d2b" text-anchor="end">K1 to K3 locked by wire:</text>
 <text x="1552" y="746" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="600" fill="#443d2b" text-anchor="end">never two are closed</text>
-<text x="48" y="792" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="600" fill="#cf6a43" text-anchor="start">The red button opens the stop wire itself, without software.</text>
+<text x="48" y="792" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="600" fill="#cf6a43" text-anchor="start">The red button opens the stop wire. The pump stays off until a reset.</text>
 <text x="850" y="792" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="600" fill="#cf6a43" text-anchor="start">The red button cuts the drive&#x27;s STO input. Mill and cutter start only after a horn.</text>
 <text x="44" y="846" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="600" fill="#3d6a2c" text-anchor="start">Running today:</text>
 <text x="180" y="846" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">everything on the server, on real sun data, and the box&#x27;s own firmware in an ESP32 emulator, for both steps.</text>

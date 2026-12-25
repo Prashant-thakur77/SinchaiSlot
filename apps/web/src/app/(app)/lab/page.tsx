@@ -17,7 +17,7 @@ import { oneName } from "@/lib/words";
 type Score = { wrong_bookings: number; must_not_book: number; yes_understood: number; real_yes: number };
 type Evals = {
   agent?: { cases: number; case_success: number; wrong_bookings: number; latency_ms_p50: number };
-  first_heldout_run?: { cases: number; case_success: number; wrong_booking_rate: number };
+  first_heldout_run?: { cases: number; case_success: number; booking_success: number; wrong_booking_rate: number };
   consent?: { label: string; first_run: Record<string, Score>; now: Record<string, Score> };
   optimiser_benchmark?: { by_size: Record<string, { solve_s_median: number; solve_s_max: number; gap_max: number; binaries_median: number }> };
 };
@@ -132,12 +132,12 @@ export default function LabPage() {
                   <p className="mt-3 text-[15px] text-fog">Real yeses understood at once: {sum(ev.consent.first_run, "yes_understood")} of {sum(ev.consent.first_run, "real_yes")} at first, {sum(ev.consent.now, "yes_understood")} now. The others are asked again. A second question costs a key press; a wrong booking costs money.</p>
                 </>
               ) : <p className="text-[15px] text-mist">{n.consent?.text}</p>}
-              {ev?.agent && <p className="mt-3 text-[15px] text-fog">Full conversations: {fmt.pct(ev.agent.case_success, 1)} right of {ev.agent.cases}, {ev.agent.wrong_bookings} wrong bookings, {fmt.n(ev.agent.latency_ms_p50)} ms for an answer without internet.{ev.first_heldout_run && <> The first run, before two fixes, had {fmt.pct(ev.first_heldout_run.case_success, 1)} right.</>}</p>}
+              {ev?.agent && <p className="mt-3 text-[15px] text-fog">Full conversations: {fmt.pct(ev.agent.case_success, 1)} right of {ev.agent.cases}, {ev.agent.wrong_bookings} wrong bookings, {fmt.n(ev.agent.latency_ms_p50)} ms for an answer without internet.{ev.first_heldout_run && <> The first run, before two fixes, had {fmt.pct(ev.first_heldout_run.case_success, 1)} right and {fmt.pct(ev.first_heldout_run.booking_success, 1)} of the bookings, also with none wrong.</>}</p>}
             </Panel>
             <FirmwarePanel />
-            <Panel fold id="forecast" title="How good is the solar forecast?" right={`${fmt.pct(p.forecast.skill_vs_persistence)} better than yesterday's sun`}>
-              <p className="text-[16px] leading-relaxed"><b className="num text-[28px] font-semibold">{fmt.pct(p.forecast.skill_vs_persistence)}</b><br />lower error than using yesterday&apos;s sun, over {fmt.n(p.forecast.n_test_hours)} daylight hours of {p.forecast.test_years.join(" and ")}. Trained on {p.forecast.train_years.join(" and ")}.</p>
-              <p className="mt-3 text-[14px] text-mist">The error, as pinball loss in W/m²: ours {p.forecast.sinchaislot_meta.pinball_w_m2}, yesterday&apos;s sun {p.forecast.persistence.pinball_w_m2}, the usual sun for the date {p.forecast.climatology.pinball_w_m2}. The range that should hold eight in ten hours holds {fmt.pct(p.forecast.sinchaislot_meta.p10_p90_coverage)}.</p>
+            <Panel fold id="forecast" title="How good is the solar forecast?" right={n.forecast_skill?.text}>
+              <p className="text-[16px] leading-relaxed"><b className="num text-[28px] font-semibold">{fmt.n(p.forecast.sinchaislot_meta.mae_p50_w_m2)} W/m²</b><br />is how far it is off in an average hour. Using yesterday&apos;s sun is off by {fmt.n(p.forecast.persistence.mae_p50_w_m2)}. Tested on {fmt.n(p.forecast.n_test_hours)} daylight hours of {p.forecast.test_years.join(" and ")}, trained on {p.forecast.train_years.join(" and ")}.</p>
+              <p className="mt-3 text-[14px] text-mist">Scored on its whole range (pinball loss, W/m²): ours {p.forecast.sinchaislot_meta.pinball_w_m2}, yesterday&apos;s sun {p.forecast.persistence.pinball_w_m2}, the usual sun for the date {p.forecast.climatology.pinball_w_m2}. The best single weather service, with the same correction, {p.forecast.base_icon_seamless.pinball_w_m2}. The range that should hold eight in ten hours holds {fmt.pct(p.forecast.sinchaislot_meta.p10_p90_coverage)}.</p>
             </Panel>
             <Panel fold id="weeks" title="One village, week by week" right="sun used, for three ways of running">{p.weekly_example?.D && <Weekly p={p} />}</Panel>
             <Panel fold id="all" title="Every way of running the pump, with its range" right="and how fast the planner is">

@@ -67,7 +67,7 @@ The {C.get('solar_didi_pumps')} women in Muzaffarpur who each run a 5 HP pump of
 | Question | Why it matters | How we find out |
 |---|---|---|
 | Does a 5 HP solar pump stand there and work? | Step one goes beside its controller | We run it for an hour at noon and measure flow and current |
-| Has its controller an input for a remote stop, a float switch for example? This one may be a no | Our relay sits in it. Without one our box stays away and the season runs on the notebook all the way | Its manual, then a wire bridge taken out by the electrician |
+| Has its controller an input for a remote stop, a float switch for example? Does an open wire there mean stop? This one may be a no | Our relay sits in it, and a dead board or a cut wire has to stop the pump. Without such an input our box stays away and the season runs on the notebook all the way | Its manual, then a wire bridge taken out by the electrician while the pump runs |
 | Is there no farm power line within reach of the fields, and none coming this year? | A farm connection is free, and electric water is cheaper than ours | The power company's list of farm feeders and connections for the block, then a walk with the owner |
 | Is the pump out of its supplier's care, or do the supplier and the agency agree in writing? | Suppliers of subsidised pumps have to maintain them for five years ([rules, 5.4]({C.source('mnre_kusum_2024')})), and we put another controller on them | The date on the pump's papers. We start with pumps older than five years |
 | Are there about {n['size']['value']:.0f} ha and 80 families within reach of the pipe? | {t('size')[:1].upper() + t('size')[1:]}. The seven real pumps had {fewest} buyers or more | A list with each field's size and crop. We run the simulation again for it and show the owner the income before anything is ordered |
@@ -84,7 +84,7 @@ The {C.get('solar_didi_pumps')} women in Muzaffarpur who each run a 5 HP pump of
 |---|---|
 | Owner | Lends the pump, keeps the income, may end it on any day |
 | Operator (Saur Mitra) | Opens the valves, takes cash, presses stop, calls us |
-| Electrician with a licence | Fits our box and the energy meter ([parts](schneider/first_kit.yaml)), tests earth and stop, signs |
+| Electrician with a licence | Fits our box and the energy meter, fills in the [test sheet](schneider/step-one.md) and signs |
 | Engineer from Schneider Electric | Reviews the [design of step two](schneider/design-pack.md) and looks at the bench test |
 | Partner on site | Introduces us, sits in the first village meeting, hears complaints about us |
 | We | Run the phone line and the plan, answer when something breaks, publish the numbers |
@@ -108,7 +108,7 @@ The {C.get('solar_didi_pumps')} women in Muzaffarpur who each run a 5 HP pump of
 | 2 weeks before | A plumber fits the mechanical water meter. The [board]({LIVE}/board) with the price, the steps and the rules in Hindi goes up | A bucket of known size and the meter agree within 5% |
 | 1 week before | Ten bookings without money. People speak to the phone line in their own words | The farmer gets what the call promised; wrong words corrected by a speaker of Maithili |
 | Season | {pilot['season']}: paid water. A visit in the first week and then once a month, with the level in the well. The weekly list below | |
-| In the season, when it is ready | Our box beside the controller. Taking our relay out of the remote-stop input gives the old pump back in a minute | Electrician's sheet signed; the stop button, a cut network and a cut supply have each stopped the pump once; the flow worked out from the power is within 10% of the meter over ten hours |
+| In the season, when it is ready | Our box beside the controller. Taking our relay out of the remote-stop input gives the old pump back in a minute | Every line of the [test sheet](schneider/step-one.md) signed, first of all: press the red button, let it go, and the pump stays off; the flow worked out from the power is within 10% of the meter over ten hours |
 | 2 weeks after | Numbers against the table below, in the village first and then in public | The table has a third column |
 
 <img src="img/pump-board.png" width="420" alt="The board for the pump house in Hindi: the number for missed calls, the price of {tariff:.2f} rupees for a cubic metre, four steps, five rules and what to do in danger">
@@ -170,7 +170,7 @@ test, the measure (waterings finished in time) and the number of pumps are fixed
 After each change the first {pilot['days_left_out_after_a_change']} days are not counted, here and in the table. In a village habits may last longer than that; the simulation cannot tell us.
 
 ## Money
-- The first season: a mechanical water meter with its fittings and a plumber, {money(note)}. Then our box for {money(first)}, with a meter it can read by wire ([part by part](schneider/first_kit.yaml)). Together {money(note + first)}. Twelve pumps with the box: about ₹{12 * first / 1e5:.1f} lakh.
+- The first season: a mechanical water meter with its fittings and a plumber, {money(note)}. Then our box for {money(first)}, with a meter it can read by wire ([part by part](schneider/step-one.md)). Together {money(note + first)}. Twelve pumps with the box: about ₹{12 * first / 1e5:.1f} lakh.
   The pipe to the fields has to be there already; to lay one costs {t('pipe')}.
 - The bench test of step two: one Altivar Solar kit of {t('kit')} ([part by part](schneider/design-pack.md)). It is the one we ask Schneider Electric for. It passes when the factory's wire bridge at the drive's
   stop input is out, each of the three stop buttons and two lockable switches has stopped a running motor, and each contactor has been made to fail once.
@@ -185,9 +185,12 @@ After each change the first {pilot['days_left_out_after_a_change']} days are not
 - The owner's page and the farmers' sheet are in Hindi, read aloud before anybody signs or books. Anyone may leave on any day.
 - We store name, phone, field size and crop. Receipts that others see carry a number and not a name.
 - A tenant books like an owner, and anybody in the family may book. We publish what share of their need both get, and how many of the bookings a woman made herself. The simulation says nothing about tenants: it draws them at random, so they fare like everybody else by design.
-- The red button on our box opens the remote-stop wire of the controller on the wall, without any software in between. The operator's phone can stop the pump too. Letting the
-  button go starts nothing: the operator looks first and resets it, and nothing starts before that
-  (`test_the_emergency_stop_holds_after_it_is_released`).
+- The red button on our box opens the remote-stop wire of the controller on the wall, without our software in between. The operator's phone can stop the pump too. Letting the
+  button go starts nothing: a second contact tells our box, and it keeps the pump off until the operator has looked and resets it
+  (`test_the_red_button_beside_another_makers_controller`). That is an ordinary stop on another maker's input and no safety function.
+- So whoever works on the pump, its cable or the box first opens the isolator in the cable from the panels and hangs their own padlock on it.
+- An electromagnetic water meter needs a pipe that stays full; ours goes into a low or rising piece, with its empty-pipe alarm on. A meter by which water is sold may have to be checked and
+  stamped by the state's Legal Metrology office. We ask that office before the first paid litre.
 - Moving pipes and opening the bund is the farmer's own work, as today; nobody works at the electric side but the electrician.
 - When the trial ends the owner chooses: keep our box, or have it taken off the wall.
 

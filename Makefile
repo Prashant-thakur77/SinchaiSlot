@@ -36,7 +36,8 @@ proof: ## Regenerate reports/proof.json and reports/figures from real data
 pilot: ## What the first pump should show in its first season (reports/pilot.json)
 	$(UV) python -W ignore -m sinchai_sim.pilot
 
-publish: ## Render README, form notes and the deck from proof.json and evals.json
+publish: ## Render the design pack, the step-one sheet, README, form notes and the deck from the parts lists, proof.json and evals.json
+	$(UV) python -m sinchai_devices.design
 	$(UV) python -m sinchai_sim.publish
 	@if [ -d apps/web/node_modules ]; then cd apps/web && node scripts/deck-pdf.mjs ../../submission/deck/deck.html ../../submission/deck/deck.pdf; fi
 
@@ -75,8 +76,8 @@ lint: ## ruff + mypy + eslint
 fmt:
 	$(UV) ruff format services packages tests evals
 
-api: ## Run the API locally on :8000
-	$(UV) uvicorn sinchai_api.main:app --port 8000 --reload
+api: ## Run the API locally on :8000 (another port: make api API_PORT=8001)
+	$(UV) uvicorn sinchai_api.main:app --port $(or $(API_PORT),8000) --reload
 
 web: ## Run the web app locally on :3000
 	cd apps/web && pnpm dev

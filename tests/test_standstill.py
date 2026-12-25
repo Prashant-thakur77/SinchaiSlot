@@ -76,7 +76,7 @@ def test_nobody_hears_that_it_runs_before_it_has_run_for_a_minute(day):
     with villages.inside(h["X-Village"]):
         st = state.get_state()
     for ev, until in (({"type": "pump_low_sun", "until": "2024-02-24T16:20"}, "16:20"), ({"type": "stop_not_seen", "load": "mill"}, None),
-                      ({"type": "controller_idle", "booking_id": "B1"}, None)):
+                      ({"type": "controller_idle", "booking_id": "B1"}, None), ({"type": "controller_runs_on", "power_kw": 3.7}, None)):
         with villages.inside(h["X-Village"]):
             st._on_edge_event(ev)
         d = client.get("/api/drive", headers=h).json()

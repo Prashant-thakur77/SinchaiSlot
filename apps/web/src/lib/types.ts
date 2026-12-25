@@ -23,8 +23,9 @@ export type Proof = {
   };
   forecast: {
     sinchaislot_meta: { pinball_w_m2: number; p10_p90_coverage: number; mae_p50_w_m2: number };
-    persistence: { pinball_w_m2: number; p10_p90_coverage: number };
+    persistence: { pinball_w_m2: number; p10_p90_coverage: number; mae_p50_w_m2: number };
     climatology: { pinball_w_m2: number; p10_p90_coverage: number };
+    base_icon_seamless: { pinball_w_m2: number };
     skill_vs_persistence: number;
     skill_vs_climatology: number;
     n_test_hours: number;

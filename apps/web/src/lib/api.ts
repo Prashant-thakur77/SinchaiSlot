@@ -56,7 +56,28 @@ const SAVED: Record<string, string> = {
 const savedName = (path: string) =>
   path.startsWith("/api/ledger?") ? `ledger-${new URLSearchParams(path.split("?")[1]).get("kind") ?? "all"}` : path.startsWith("/api/traces?") ? "traces" : SAVED[path];
 
-export async function getJSON<T>(path: string): Promise<T> {
+async function saved<T>(path: string): Promise<T | null> {
+  const name = savedName(path);
+  if (!name) return null;
+  try {
+    const r = await fetch(`/saved/${name}.json`);
+    return r.ok ? ((await r.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+const SLOW_MS = 4500; // a little longer than the operator app's own copy waits (sw.js), which is the newer one
+
+/** `early` gets the saved answer when the server lets us wait; the real one still comes, up to 20 seconds after the question. */
+export async function getJSON<T>(path: string, early?: (d: T) => void): Promise<T> {
+  let answered = false;
+  const slow = early && setTimeout(async () => {
+    const d = await saved<T>(path);
+    if (d === null || answered) return;
+    setNet("saved");
+    early(d);
+  }, SLOW_MS);
   try {
     const r = await call(path, { cache: "no-store" }, 20_000);
     const d = (await r.json()) as T;
@@ -64,19 +85,16 @@ export async function getJSON<T>(path: string): Promise<T> {
     return d;
   } catch (e) {
     if (!gone(e)) throw e;
-    const name = savedName(path);
-    if (name) {
-      try {
-        const r = await fetch(`/saved/${name}.json`);
-        if (r.ok) {
-          const d = (await r.json()) as T;
-          setNet("saved");
-          return d;
-        }
-      } catch {}
+    const d = await saved<T>(path);
+    if (d !== null) {
+      setNet("saved");
+      return d;
     }
     if (net === "ok") setNet("down");
     throw e;
+  } finally {
+    answered = true;
+    clearTimeout(slow);
   }
 }
 
@@ -95,7 +113,10 @@ export function useApi<T>(path: string | null, refreshMs = 0) {
     if (!path || asking.current) return; // a slow server is asked once at a time
     asking.current = true;
     try {
-      const d = await getJSON<T>(path);
+      const d = await getJSON<T>(path, (old) => {
+        setData((now) => now ?? old); // what is on the screen already is newer
+        setLoading(false);
+      });
       setData(d);
       setError(null);
     } catch (e) {

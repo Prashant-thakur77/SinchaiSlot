@@ -68,7 +68,7 @@ The drive keeps its inputs, relays and fault settings separately for each of the
 | Contactor size for that current | 12 A (LC1D12BD) | at least 9.5 A | yes | Schneider TeSys D, AC-3 rating |
 | Closed-when-off contacts on each contactor | pump 3 (1 built in, 2 on LADN02), mill and cutter 5 (1 built in, 4 on LADN04) | 2 to block the others and 1 to report; mill and cutter 1 more for the reset of the safety relay | yes | Schneider price list, June 2026 |
 | 24 V supply when the sun comes up | on from 147 V | before the drive, 390 V | yes | Mean Well DDRH-60 data sheet, 31 March 2026 |
-| Load on the 24 V supply | about 57 W | at most 60 W | yes | our estimate for each part |
+| Load on the 24 V supply | about 49 W | at most 51 W, 85% of its 60 W | yes | our estimate for each part |
 | Air inside the cabinet on the hottest day, under a shade roof | 50.7 °C, 9.4 A left | at least the motor's 8.9 A | yes | PKR47019.03 p.23 |
 | Voltage lost in the pump cable | 0.6% | at most 3% | yes | design rule |
 | Stops at the machines that are fed by hand | 2 emergency stops, 2 lockable switches | one of each at the mill and at the cutter | yes | PKR47019.03 p.84 |
@@ -153,6 +153,7 @@ As it comes from the factory the drive listens to its terminals and not to Modbu
 | External error condition (LET) | 7090 | each | Active high (HIG) | Active high (HIG) | The monitor's contact closes on a fault | NVE41295 p.341 | yes |
 | Response to it (EPL) | 7006 | each | Freewheel stop (YES) | Freewheel stop (YES) | Ignoring it would keep a motor with an earth fault running | NVE41295 p.341 | yes |
 | Automatic fault reset (ATR) | 7122 | each | No | No | The drive must not clear a fault and start by itself: a person looks first | NVE41295 p.329 | yes |
+| Automatic DC injection (ADC) | 10401 | each | No | Yes | From the factory the drive sends 0.7 times its rated current through the motor for half a second after it has come to 0 Hz. A contactor that opens in that moment draws an arc | NVE41295 p.220-221 | yes, with contactors |
 | Motor law (CTT) | 9607 | pump | Energy saving (NLD) or V/F Quad. (UFQ) | Energy saving (NLD) | Enough for a pump. Choose it first: a change afterwards clears the motor data's tuning | PKR47019 p.96, NVE41295 p.121-122 | yes |
 | Motor law (CTT) | 9607 | mill and cutter | SVC V (VVC) | Energy saving (NLD) | Torque at low speed, for a stone or a knife that has to be started | NVE41295 p.121-122 | yes |
 | Motor voltage, frequency, current, speed (UNS, FRS, NCR, NSP) | 9601, 9602, 9603, 9604 | each | from the motor's plate | the drive's own size | Everything the drive works out about the motor rests on them | NVE41295 p.123-124 | no |
@@ -220,7 +221,7 @@ Then three more: switch the panels off and on again, and mill and cutter must no
 | Contact block 1NO+1NC for that isolator | VZ7 | 2 | ₹2,550 | [price list](https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf) |
 | Ready button | XB5AP31N | 1 | ₹383 | [price list](https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf) |
 | Box for the ready and the reset button | XALD02 | 1 | ₹1,221 | [price list](https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf) |
-| Horn | 230 V / 24 V hooter | 1 | ₹500 | [seller's page](https://m.indiamart.com/electrocontrolengineers/industrial-hooters.html) |
+| Horn | electronic, 24 V DC, at most 5 W | 1 | ₹500 | [seller's page](https://m.indiamart.com/electrocontrolengineers/industrial-hooters.html) |
 | Keypad with 16 keys | 4x4 membrane | 1 | ₹55 | [seller's page](https://m.indiamart.com/proddetail/4x4-membrane-switch-matrix-keypad-22559965512.html) |
 | Port chip for the keypad | PCF8574T module | 1 | ₹121 | [shop price](https://www.dnatechindia.com/modules/pcf8574t-i2c-io-extension-board-module-buy-in-india.html) |
 | Clock chip with battery | DS3231 module | 1 | ₹350 | [seller's page](https://m.indiamart.com/proddetail/ds3231-rtc-module-precise-real-time-clock-22328039191.html) |
@@ -253,7 +254,7 @@ MNRE circulated a draft on 12 August 2026 (313-12/2/2026-S&QC). It is not in for
 | Several outputs, one machine at a time, electrically interlocked | clause 6, p.10 | yes | Three contactors, one closed at a time: checked by the controller through the auxiliary contacts, and by the wiring of all three coils. Pump and mill also have a mechanical interlock; the chaff cutter's contactor has none |
 | No changeover by hand | Annexure II item 2, p.23 | yes | The controller switches; the farmer or owner never touches a contactor |
 | Its own settings for each machine | Annexure II item 3, p.23 | yes | The drive stores three motor configurations and loads the right one before it starts |
-| Runs dry: stop and report | clause 10.3, p.14 | yes | The drive's underload function (ULF), once it is switched on, and a second check in the controller |
+| Runs dry: stop and report | clause 10.3, p.14 | partly | The drive's underload function (ULF), once it is switched on, and a second check in the controller. Both work in the simulation; whether they tell a dry well from weak sun at a real pump is for the bench test |
 | Remote monitoring over GSM, hours and litres | clause 13, p.16 | partly | Readings, energy and litres are sent, and one reading a minute is kept for more than five days without a network. The board's 4G modem is driven by the framework's own PPP support, which is compiled and has never run on a board; Wi-Fi to a 4G router is the other way |
 | 150% torque for 30 seconds for mills and cutters | clause 6, p.10 | partly | The drive gives 14.3 A for up to 60 seconds, 150% of its rated current (PKR47019.03 p.32); still to be shown with a loaded mill |
 | Voltage slope of 10 V/µs at most, or a clean sine | clause 7, p.10 | partly | The pump gets a sine filter; which one is the first question for Schneider, below. The mill and the cutter are fed by the drive without one |

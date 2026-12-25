@@ -312,7 +312,8 @@ test("one drive switches from pump to mill in order, and a stuck contactor stops
   await expect(panel.getByText(/never fed from the drive output|not on the drive at all/)).toBeVisible();
   await panel.getByRole("combobox").selectOption("stuck_closed");
   await panel.getByRole("button", { name: "Switch to chaff cutter" }).click();
-  await expect(panel.getByRole("alert")).toContainText("stuck closed", { timeout: 15000 });
+  await expect(panel.getByRole("alert")).toContainText("K2 stuck closed", { timeout: 15000 });
+  await expect(panel.getByRole("img", { name: /Stuck closed: K2/ })).toBeVisible();
   await page.locator("#retrofit summary").click();
   await expect(page.locator("#retrofit").getByRole("table")).toContainText("another maker's drive");
 });
@@ -349,7 +350,7 @@ test("the 90-second tour quotes the canonical numbers", async ({ page, request }
   await page.goto("/judge");
   await expect(page.getByRole("heading", { name: "Four stops, 90 seconds" })).toBeVisible();
   await expect(page.getByText(n.first_kit.text)).toBeVisible();
-  await expect(page.getByText(n.payback.text)).toBeVisible();
+  await expect(page.getByText(n.slow_start.text)).toBeVisible();
   await expect(page.getByTestId("compare")).toHaveCount(0); // the table stands on the home page and in Proof
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /tour|village|phone|drive|Proof/ })).toHaveCount(5);
 });
@@ -378,7 +379,7 @@ test("the tour leads through four pages; what it says to press is there @mobile"
   await expect(page.getByTestId("compare")).toBeVisible();
   await expect(page.getByTestId("same-machines")).toBeVisible();
   await expect(page.getByTestId("same-machines").getByRole("columnheader")).toHaveText(["Sold by the hour", /whoever asks first/, /in a notebook/, "SinchaiSlot"]);
-  await expect(page.getByTestId("buyers-coming").getByText("never").first()).toBeVisible();
+  await expect(page.getByTestId("buyers-coming").getByRole("row")).toHaveCount(1 + (await (await request.get("/api/proof")).json()).money.slow_start.length);
   await bar.getByRole("link", { name: "Done. Five questions" }).click();
   await expect(page.locator("#questions")).toBeInViewport();
   await expect(bar).toHaveCount(0);
@@ -514,6 +515,22 @@ test("with the server away every page shows its saved answers and says so", asyn
     await expect(what(page), path).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText(path === "/mitra" ? "सर्वर जवाब नहीं दे रहा" : "You are looking at a saved copy"), path).toBeVisible();
   }
+});
+
+test("a server that hangs: the saved copy after a few seconds, the real answer when it comes", async ({ page }) => {
+  let held: (() => void)[] = [];
+  await page.route("**/api/**", async (r) => {
+    await new Promise<void>((go) => held.push(go));
+    await r.continue().catch(() => {});
+  });
+  await page.goto("/rollout");
+  await expect(page.getByText("You are looking at a saved copy")).toBeVisible({ timeout: 8_000 });
+  await expect(page.getByTestId("payback").filter({ hasText: /\d/ })).toBeVisible();
+  await page.unroute("**/api/**");
+  held.forEach((go) => go());
+  held = [];
+  await expect(page.getByText("You are looking at a saved copy")).toHaveCount(0, { timeout: 8_000 });
+  await expect(page.getByTestId("payback").filter({ hasText: /\d/ })).toBeVisible();
 });
 
 test("the operator app keeps its last answers on the phone and says they are old, and no other page does", async ({ page, context }) => {

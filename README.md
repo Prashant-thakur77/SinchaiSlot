@@ -138,11 +138,12 @@ the three pumps in the app has 18 hectares, like the real ones, and 50 household
 **We compared with what people do today,** not with nothing: the owner's land only, and water sold by the hour.
 
 **The rules were chosen on other years.** The planner and the forecast were set on 2022 and 2023, and the comparison runs on 2024 and 2025. We ran it again after every change to
-the model; the changes are in [the decision notes](docs/decisions). On 2024 and 2025 the solar forecast has 35% lower error than using yesterday's sun.
+the model; the changes are in [the decision notes](docs/decisions). On 2024 and 2025 the solar forecast is off by 52 W/m² on average, 26% less than using yesterday's sun (70).
 
 **We check it against the real sky, up to yesterday.** Three weather services say each evening what sun to expect; our model turns that into water.
-On 206 days of 2026, none of them used for the fit, the sun gave at least our dim-day figure on 88%. The middle figure was off by
-20 m³ a day; guessing "the same as yesterday" was off by 27 m³. The home page shows today and the last 30 days, misses included (`make sky`).
+On 206 of the 334 days from 1 January to 30 November 2026, none of them used for the fit, the sun gave at least our dim-day figure on 88%. The middle figure was off by
+20 m³ a day; guessing "the same as yesterday" was off by 27 m³. The other 128 days, most of them from May to August, are left out because
+the satellite record has gaps there, so this says little about the first weeks of the monsoon. The home page shows today and the last 30 days, misses included (`make sky`).
 
 **We changed the assumptions.** What the owner keeps when one of them is wrong. If farmers can wait longer, our lead over a plain queue is 5 points if they wait 3 days, 4 points at 5 days, 3 points at 7 days.
 
@@ -174,7 +175,8 @@ On 206 days of 2026, none of them used for the fit, the sun gave at least our di
 | Battery charging: 6 battery packs a day, charger and packs not counted | 92% | 84% | ₹84,000 |
 
 **We tested the yes.** 0 of 303 sentences that were not a yes led to a booking, in four languages, on first contact with the sentences. Of 134 real yeses it understood 42 on first contact and asked the others again; 92 since we widened the rules on those same sentences. 37 of 64 questions in the farmers' own words got the right answer the first time the phone met them, 2 got the answer to another question and 0 led to a booking. On the set before it was 26 of 64; both sets have since been used to widen the rules. A question it does not know now goes to the operator. On 204 full test conversations, typed, it got 99.5% right with
-0 wrong bookings, after fixes from a first run that is kept in `reports/evals.json`. With 14% of the words misheard on purpose 84% went right, with 25% misheard 78%, and none led to a wrong booking. No real speech service has been tried on these voices.
+0 wrong bookings. That is after fixes; the first run, on sentences we had never tuned for, got 88% of the conversations and
+76% of the bookings right, also with none wrong (`reports/evals.json`). With 14% of the words misheard on purpose 84% went right, with 25% misheard 78%, and none led to a wrong booking. No real speech service has been tried on these voices.
 
 **We ran the controller.** The real ESP32 firmware runs in an emulator against the simulated drive (`make firmware-evidence`):
 - With the link down the paid slot still runs, and its receipt is sent on reconnect with the time the water ran.
@@ -224,7 +226,7 @@ On 206 days of 2026, none of them used for the fit, the sun gave at least our di
 ## What it does not do
 - It has not run in a village. The farmers, the drive and the phone line in the demo are simulated.
 - The rules do the work, not the software. Kept in a notebook, with last week's water in place of a forecast, they finish 93% of fields, ours 92%, and the owner keeps ₹66,000 instead of ₹62,000, because there is no fee. What the fee buys is somebody who answers, writes and calls. Whoever has such a person should take the notebook.
-- Step one lives on its buyers. With every buyer from the first day it is paid back in 1.4 years; with half of them in 3.4 years, and if an operator takes a quarter of the sales as well, in 15.3 years. Against the notebook it is never paid back.
+- Step one lives on its buyers. With every buyer from the first day it is paid back in 1.6 years; with half of them in 3.8 years, and if an operator takes a quarter of the sales as well, in 17.0 years. Against the notebook it is never paid back.
 - Cheap farm power is the biggest risk. The state counts 7.76 lakh farm connections at ₹0.55 a unit, and 1,408 of 1,555 planned farm lines are built (its own page, without a date). If half of the buyers get their own connection the owner keeps about ₹45,000 a year. We would start only where no farm line is in reach.
 - A small group needs no planner. With 3 ha and 17 families a plain queue finishes 100% of fields and we 96%, and water alone does not cover the upkeep. Our rules finish more fields from about 13 ha on.
 - The mill does not pay for the big kit by itself. Step two brings about ₹24,000 a year more for ₹2,88,000: 12 years, or 8 where 85 kg of grain come a day and not 40. And few owners run a second machine from a solar pump: 1 of 51 in a survey of 2023.
@@ -248,16 +250,16 @@ Nobody has to begin with the big kit.
 | | What | Price | What it brings |
 |---|---|---|---|
 | Before any kit | A mechanical water meter that needs no power, a phone, a notebook and [the board](docs/img/pump-board.png) | about ₹16,000, [meter, fittings, plumber](docs/schneider/first_kit.yaml) | The three rules, kept by hand |
-| **Step one** | Our controller beside the one on the wall: it says when that one may run, counts the water and stops a dry pump. No new drive | about ₹53,000 with 18% GST, [part by part](docs/schneider/first_kit.yaml) | Bookings by phone, a receipt for every run, a plan that follows the sky |
+| **Step one** | Our controller beside the one on the wall: it says when that one may run, counts the water and stops a dry pump. No new drive | about ₹59,000 with 18% GST, [drawing, risks, test sheet and parts](docs/schneider/step-one.md) | Bookings by phone, a receipt for every run, a plan that follows the sky |
 | **Step two** | The Altivar Solar drive in place of the old controller, with a flour mill and a chaff cutter | about ₹2,88,000 more, [part by part](docs/schneider/design-pack.md) | The spare sun earns; one drive looks after three motors |
 
 | What is bought | Price | Cash a year | Paid back in | Left a year while a loan for it is paid back |
 |---|---|---|---|---|
 | Before any kit: a water meter, a phone and a notebook, pipe laid | ₹16,000 | ₹44,000 | 5 months | ₹40,000 |
-| Step one where the pipe is laid, water only | ₹53,000 | ₹37,000 | 1.4 years | ₹26,000 |
-| The same, for a group that pays an operator a quarter of the sales | ₹53,000 | ₹18,000 | 3.0 years | ₹7,000 |
-| Step one and 300 m of buried pipe | ₹1,73,000 | ₹37,000 | 4.6 years | ₹2,000 |
-| Step one for a small group, 3 ha and 17 farmers, pipe laid | ₹53,000 | −₹9,000 | never | −₹20,000 |
+| Step one where the pipe is laid, water only | ₹59,000 | ₹37,000 | 1.6 years | ₹25,000 |
+| The same, for a group that pays an operator a quarter of the sales | ₹59,000 | ₹18,000 | 3.4 years | ₹5,000 |
+| Step one and 300 m of buried pipe | ₹1,79,000 | ₹37,000 | 4.8 years | ₹1,000 |
+| Step one for a small group, 3 ha and 17 farmers, pipe laid | ₹59,000 | −₹9,000 | never | −₹22,000 |
 | Both steps at once: full kit, mill and cutter, pipe laid | ₹3,25,000 | ₹62,000 | 5.3 years | −₹5,000 |
 | The same, and 300 m of buried pipe | ₹4,45,000 | ₹62,000 | 7.2 years | −₹30,000 |
 | The same with the pipe, for a group that pays an operator | ₹4,45,000 | ₹42,000 | 10.7 years | −₹50,000 |
@@ -269,9 +271,9 @@ Every buyer comes from the first day in this table, and that will not happen. So
 
 | Step one, when so many buyers come | The owner keeps a year | Paid back in | With an operator, a quarter of the sales | Paid back in |
 |---|---|---|---|---|
-| Every buyer | ₹37,000 | 1.4 years | ₹18,000 | 3.0 years |
-| 70% of the buyers | ₹27,000 | 2.0 years | ₹11,000 | 4.8 years |
-| Half of the buyers | ₹16,000 | 3.4 years | ₹3,000 | 15.3 years |
+| Every buyer | ₹37,000 | 1.6 years | ₹18,000 | 3.4 years |
+| 70% of the buyers | ₹27,000 | 2.2 years | ₹11,000 | 5.3 years |
+| Half of the buyers | ₹16,000 | 3.8 years | ₹3,000 | 17.0 years |
 
 The loan is our assumption: 10% over 7 years, no subsidy. Buried pipe is about ₹1,20,000 at the price of 2016, where none is laid yet. All these years are counted against a pump that earns nothing today.
 **Against the notebook step one is never paid back:** it costs more and earns no more. It is for a group that has nobody to keep the notebook. **Step two does not pay for itself through the mill alone.** It is for a pump whose

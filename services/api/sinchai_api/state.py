@@ -712,7 +712,7 @@ class VillageState:
                 self.stood_since = self.clock
                 self._tell_it_stopped()
             resume.save(self)
-        if typ in ("pump_low_sun", "stop_not_seen", "controller_idle"):
+        if typ in ("pump_low_sun", "stop_not_seen", "controller_idle", "controller_runs_on"):
             self.machine_note = {"what": typ, "until": ev["until"][11:16] if ev.get("until") else None}
         elif typ in ("slot_started", "stop_seen", "acknowledged", "stopped"):
             self.machine_note = None

@@ -58,6 +58,7 @@ LOADS: dict[str, dict] = {
               "start": "Starts with the feed rollers idle"},
 }
 COILS = ("K1", "K2", "K3")
+STILL_A = 0.5  # LCR below this: no current through the motor. At 0 Hz the drive may still send its braking current (ADC)
 NOT_WANTED = "not wanted any more; the motor stays off"
 DC_SIDE = {"battery": {"label": "Battery packs", "device": "DC MPPT charge controller on the PV bus",
                        "rule": "Takes only sun the drive is not using; never fed from the drive output"}}
@@ -192,11 +193,12 @@ class Changeover:
             self.drive.stop()
             self._go("zero", t, f"decelerating from {tel.freq_hz:.1f} Hz")
         elif self.state == "zero":
-            if tel.freq_hz == 0.0 and tel.state != "operation_enabled":
+            if tel.freq_hz == 0.0 and tel.state != "operation_enabled" and tel.current_a < STILL_A:
                 self._open_all()
-                self._go("open", t, f"RFR = 0.0 Hz, drive {tel.state.replace('_', ' ')}; opening {old}")
+                self._go("open", t, f"RFR = 0.0 Hz, {tel.current_a:.1f} A, drive {tel.state.replace('_', ' ')}; opening {old}")
             elif waited > self.stop_timeout_s:
-                self._fail(t, f"drive did not reach 0 Hz in {self.stop_timeout_s:.0f} s (RFR {tel.freq_hz:.1f} Hz)")
+                self._fail(t, f"drive did not reach 0 Hz in {self.stop_timeout_s:.0f} s (RFR {tel.freq_hz:.1f} Hz)" if tel.freq_hz else
+                           f"current still flows {self.stop_timeout_s:.0f} s after the stop (LCR {tel.current_a:.1f} A)")
         elif self.state == "open":
             stuck = [k for k in COILS if self.contactors.feedback(k)]
             if stuck:

@@ -48,6 +48,7 @@ def _u16(v: float) -> int:
     return int(round(v)) & 0xFFFF
 
 
+INJECT_LEVEL, INJECT_S = 0.7, 0.5  # automatic DC injection at the end of the ramp: SDC1 and TDC1 from the factory (NVE41295 p.221)
 STEP_S = 5.0  # longest physics step
 MAX_GAP_S = 600.0  # a simulator left alone for longer than this was paused, not running
 
@@ -80,6 +81,7 @@ class AltivarModel:
     config_req: int = 0
     factory: bool = False  # True = nobody has set it up yet
     di4: bool = False  # the logic input that chooses the command channel on a drive from the factory
+    _inject_s: float = 0.0  # so long the direct current after the stop still flows
     _own: list[dict[int, int]] = field(default_factory=list)  # settings that the drive keeps for each motor (NVE41295 p.290)
     config_kw: tuple[float, ...] = (0.0, 3.7, 1.5)  # rated kW of motor 1 (mill) and motor 2 (chaff); motor 0 is the pump
     _cnf_changing: bool = False
@@ -260,10 +262,16 @@ class AltivarModel:
             target = min(max(self.ref_hz, self.regs.get(M.addr("LSP"), 0) / 10), f_avail)
         elif self.state == "operation_enabled":
             target = min(self.ref_hz, 50.0 * min(pv / self.config_kw[self.config], 1.0))
+        was = self.freq_hz
         if self.freq_hz < target:
             self.freq_hz = min(target, self.freq_hz + self._ramp_hz_per_s("ACC") * dt)
         else:
             self.freq_hz = max(target, self.freq_hz - self._ramp_hz_per_s("DEC") * dt)
+        # At the end of the ramp the drive holds the motor with a direct current, unless ADC is No (NVE41295 p.220).
+        if was > 0 == self.freq_hz and self.regs.get(M.addr("ADC"), 0) == 1 and self.state != "fault" and not self.sto:
+            self._inject_s = INJECT_S
+        else:
+            self._inject_s = max(self._inject_s - dt, 0.0) if self.freq_hz == 0 and not self.sto else 0.0
         n = self.freq_hz / self.pump.f_nom_hz
         if self.config == 0:
             p = float(self.pump.power_at_speed(n)) if n > 0 else 0.0
@@ -315,6 +323,8 @@ class AltivarModel:
             return M.HMIS["FLT"]
         if self.sto:
             return M.HMIS["STO"]
+        if self._inject_s > 0:
+            return M.HMIS["DCB"]
         if self.state != "operation_enabled":
             return M.HMIS["RDY"] if self.state in ("ready_to_switch_on", "switched_on") else M.HMIS["NST"]
         target = min(self.ref_hz, 50)
@@ -331,7 +341,8 @@ class AltivarModel:
             A("HMIS"): self._hmis(),
             A("RFR"): _u16(self.freq_hz * 10),
             A("RFRD"): _u16(self.freq_hz / 50 * NSP_RPM),
-            A("LCR"): _u16(self._current(self.power_kw, self.freq_hz / 50) * 10),
+            A("LCR"): _u16((INJECT_LEVEL * self._current(self.pump.rated_kw, 1.0) if self._inject_s > 0 else
+                            self._current(self.power_kw, self.freq_hz / 50)) * 10),
             A("OPR"): _u16(self.power_kw / (self.config_kw[self.config] or self.pump.rated_kw) * 100),
             A("UOP"): _u16(V_NOM * min(self.freq_hz / 50, 1.0)),
             A("ULN"): _u16(4200),  # mains-equivalent of the DC bus; simulated constant

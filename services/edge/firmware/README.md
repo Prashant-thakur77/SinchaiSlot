@@ -30,19 +30,24 @@ firmware by cable once (`pio run -t upload`).
 
 ## Step one: beside another maker's controller
 Set `old` = true and the board looks for no Altivar. It runs the pump with one relay and sees it through an energy meter in the cable from
-the panels ([parts](../../../docs/schneider/first_kit.yaml)):
+the panels. The drawing, the parts, what can go wrong and the test sheet are in [step-one.md](../../../docs/schneider/step-one.md).
 
-- The relay on pin 25 (the one that would close K1) sits in the controller's remote-stop or float input. The stop button's own contact is in the
-  same wire, so it stops the pump without any software. A board without power lets go of the relay, and the pump stands.
+- The relay on pin 25 (the one that would close K1) sits in the controller's remote-stop or float input, where an open wire has to mean stop. The red
+  button's first contact is in the same wire, so the controller stops without our software. A board without power lets go of the relay, and the pump stands.
+- The button's second contact is on pin 19 (where the feedback of K2 would be; 9 on the ESP32-S3), through an optocoupler: LOW = the button is out, HIGH = pressed or a broken
+  wire. The pump then stays off after the button is let go, also after a power cut, until a reset, and the reset is refused while it is in. This is an ordinary stop and no safety function.
 - The energy meter hangs on the RS-485 pins in place of the drive. Its settings are `oldMeter` (address, 1), `oldPower` (first register, 4100),
   `oldUnit` (what one unit is in kW, 0.001) and `oldBaud` (9600, 8N1). They fit the RISH DC2111 MOD in the parts list, which gives watts as a
   float, high word first. For a meter in kW, `oldUnit` is 1.
 - The meter gives the power and not the speed. The board works the speed out from the pump's curve, only to judge a sun that is too weak.
 - Water is billed by the water meter alone. When that is silent, a pump that takes power may be running dry: after 3 minutes it is stopped (`dry_run_cutoff`).
-- Such a controller reports no faults. Told to run and taking nothing for 10 minutes gives `controller_idle`: somebody should look at its display.
+- In weak sun a dry pump takes less than a pump needs to lift water, so its power proves nothing. After 5 minutes without a pulse it rests for 10 (`pump_low_sun`), and at the third time in a
+  row it is taken for a dry well. A pulse in between shows that it was only the sun.
+- Such a controller reports no faults. Told to run and taking nothing for 10 minutes gives `controller_idle`: somebody should look at its display. Told to stop and still taking
+  power after a minute gives `controller_runs_on`: the relay sticks, or the input works the wrong way round. The red button still stops it.
 - There is no second motor: `contactors` counts as false, and mill and chaff hours are ignored.
 
-None of this has run on a real pump. In the emulator it is `test_another_makers_controller_is_run_by_a_relay_and_paid_by_the_water_meter` and the two tests after it.
+None of this has run on a real pump. In the emulator it is `test_another_makers_controller_is_run_by_a_relay_and_paid_by_the_water_meter` and the tests after it.
 
 ## Wiring
 
@@ -110,6 +115,7 @@ drive's keypad, once, with every motor stopped. "each" means for each of the thr
 | External error condition (LET) | 7090 | each | Active high (HIG) | Active high (HIG) | The monitor's contact closes on a fault | NVE41295 p.341 | yes |
 | Response to it (EPL) | 7006 | each | Freewheel stop (YES) | Freewheel stop (YES) | Ignoring it would keep a motor with an earth fault running | NVE41295 p.341 | yes |
 | Automatic fault reset (ATR) | 7122 | each | No | No | The drive must not clear a fault and start by itself: a person looks first | NVE41295 p.329 | yes |
+| Automatic DC injection (ADC) | 10401 | each | No | Yes | From the factory the drive sends 0.7 times its rated current through the motor for half a second after it has come to 0 Hz. A contactor that opens in that moment draws an arc | NVE41295 p.220-221 | yes, with contactors |
 | Motor law (CTT) | 9607 | pump | Energy saving (NLD) or V/F Quad. (UFQ) | Energy saving (NLD) | Enough for a pump. Choose it first: a change afterwards clears the motor data's tuning | PKR47019 p.96, NVE41295 p.121-122 | yes |
 | Motor law (CTT) | 9607 | mill and cutter | SVC V (VVC) | Energy saving (NLD) | Torque at low speed, for a stone or a knife that has to be started | NVE41295 p.121-122 | yes |
 | Motor voltage, frequency, current, speed (UNS, FRS, NCR, NSP) | 9601, 9602, 9603, 9604 | each | from the motor's plate | the drive's own size | Everything the drive works out about the motor rests on them | NVE41295 p.123-124 | no |

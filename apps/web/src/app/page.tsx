@@ -55,8 +55,8 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    getJSON<Constants>("/api/constants").then(setC).catch(() => {});
-    getJSON<Story>("/api/story").then(setStory).catch(() => {});
+    getJSON<Constants>("/api/constants", setC).then(setC).catch(() => {});
+    getJSON<Story>("/api/story", setStory).then(setStory).catch(() => {});
   }, []);
 
   // Smooth scroll (off for reduced motion), driven by GSAP's ticker so ScrollTrigger stays in sync.

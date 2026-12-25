@@ -66,6 +66,10 @@ static int askedStop = -1;    // the machine that was refused because of that, s
 static uint32_t stopN = 0;    // counts the stops and faults: a signed reset names the one it ends, so an old one ends nothing
 static String startedJob;    // the job the last run command was for, until it runs
 static float underloadS = 0, lowS = 0, idleS = 0;
+static float noWaterS = 0;   // another maker's controller has taken power this long since the last pulse of the water meter,
+static float runsOnS = 0;    // it has been told to stop and still takes power
+static int dryRests = 0;     // and this often on dryDay that ended in a rest
+static String dryDay;
 static int underloadLooks = 0;
 static float goodS = 0;      // how long the pump has turned at PUMP_LOW_HZ or more in this run
 static bool turned = false;  // the machine that is on now has been seen turning
@@ -468,6 +472,16 @@ static void hold(const char *by) {
   enqueue(ev);
 }
 
+// The red button, seen at any moment, also while nothing runs: letting it go must not start anything.
+static void seeStop() {
+  if (!stopSeen) {
+    stopSeen = true;
+    nvs.putBool("stopSeen", true);
+    event("stop_seen");
+  }
+  hold("wire");
+}
+
 // Something is wrong and a person has to look at it. The drive forgets most of its faults without power, and a contactor that
 // sticks now and then looks healthy in the morning, so the reason is kept in flash like a hold.
 static void trip(const char *why) {
@@ -506,7 +520,7 @@ static void forgetReady() {
 // Someone has looked at the machine and fixed the cause: clear the fault or the stop and let the plan go on.
 static void acknowledge() {
   const Drive d = silent ? Drive() : readDrive();
-  if (d.ok && d.sto) {
+  if ((d.ok && d.sto) || stopPressed()) {  // our own input is known also while the energy meter does not answer
     JsonDocument ev;
     ev["type"] = "reset_refused"; ev["why"] = "the emergency stop is still pressed";
     enqueue(ev);
@@ -531,7 +545,8 @@ static void acknowledge() {
   nvs.putString("tripped", tripped);
   held = false;
   nvs.putBool("held", false);
-  underloadS = lowS = 0;
+  underloadS = lowS = noWaterS = 0;
+  dryRests = 0;
 }
 
 static void refuse(const char *command, const char *why) {
@@ -582,6 +597,8 @@ static void onCommand(JsonDocument &doc) {
 #ifdef SINCHAI_SERIAL_UPLINK
   } else if (type == "ready") {  // the button is at the machine, so on a real board no message can press it
     pressReady();
+  } else if (type == "red_button") {  // nor this one
+    simStop = doc["pressed"] | false;
   } else if (type == "keys") {  // and none can type on the keypad
     for (const char *k = doc["keys"] | ""; *k; k++) onKey(*k);
   } else if (type == "link") {
@@ -753,8 +770,15 @@ static void closeJob() {
   cleared = -1;
 }
 
+static void dryWell() {
+  trip("dry_run");
+  event("dry_run_cutoff", active.id);
+}
+
 static void measureWater(const Drive &d, float dtH) {
   const float counted = water.counted();
+  if (counted > 0) noWaterS = dryRests = 0;
+  else if (old.fitted && litresPerPulse > 0 && active.motor == 0 && d.running && d.kw > OLD_IDLE_KW) noWaterS += dtH * 3600;
   if (active.motor != 0) {  // the last water of the farmer before: nobody pays for it, but it came out of the ground
     if (water.tail) budgetUsed += counted;
     water.tail = water.tail && (d.running || d.hz > 0);
@@ -768,24 +792,28 @@ static void measureWater(const Drive &d, float dtH) {
   totals[active.id]["estimated"] = estimated;
   budgetUsed += m3;
   if (!fellSilent) return;
-  if (old.fitted) {
-    trip("dry_run");
-    return event("dry_run_cutoff", active.id);
-  }
+  if (old.fitted) return dryWell();
   JsonDocument ev;
   ev["type"] = "meter_silent"; ev["booking_id"] = active.id; ev["since_s"] = (int)water.noPulseS;
   enqueue(ev);
 }
 
 // Too little sun for the pump's motor. It stands for a while and is then tried again, in this slot or in the next one of whoever
-// has paid: only a start shows whether there is enough sun.
+// has paid: only a start shows whether there is enough sun. Beside another maker's controller nobody knows the speed, so a dry well
+// looks the same; there only water shows that it was the sun.
 static void restPump(const Drive &d) {
   const time_t end = localNow() + PUMP_REST_S;
   struct tm tmv;
   char until[17];
   gmtime_r(&end, &tmv);
   strftime(until, sizeof(until), "%Y-%m-%dT%H:%M", &tmv);
-  lowS = 0;
+  lowS = noWaterS = 0;
+  if (old.fitted && litresPerPulse > 0) {
+    const String day = String(until).substring(0, 10);
+    dryRests = day == dryDay ? dryRests + 1 : 1;
+    dryDay = day;
+    if (dryRests >= OLD_DRY_RESTS) return dryWell();
+  }
   weakSunUntil[0] = until;
   JsonDocument ev;
   ev["type"] = "pump_low_sun"; ev["freq_hz"] = rounded(d.hz, 1); ev["until"] = until;
@@ -815,15 +843,12 @@ static void measure(const Drive &d, float dtH) {
     }
     lowS = d.hz > 0 && d.hz < PUMP_LOW_HZ ? lowS + dtH * 3600 : 0;
     if (d.hz >= PUMP_LOW_HZ) goodS += dtH * 3600;
-    if (lowS >= LOW_S) restPump(d);
+    if (!tripped.length() && (lowS >= LOW_S || noWaterS >= OLD_DRY_S)) restPump(d);
     const float expected = powerAtSpeed(d.hz / 50.0f);
     const bool dry = expected > 0.3f && d.kw < 0.6f * expected;
     underloadS = dry ? underloadS + dtH * 3600 : 0;
     underloadLooks = dry ? underloadLooks + 1 : 0;  // one reading may have been cut in two by a fault: speed from before, power from after
-    if (underloadS >= DRY_RUN_PERSIST_S && underloadLooks > 1 && !tripped.length()) {
-      trip("dry_run");
-      event("dry_run_cutoff", active.id);
-    }
+    if (underloadS >= DRY_RUN_PERSIST_S && underloadLooks > 1 && !tripped.length()) dryWell();
   }
   if (millis() - lastCheckpoint > CHECKPOINT_MS) saveMeter();  // a power cut loses at most this much metering
 }
@@ -913,6 +938,15 @@ static void charge(const Drive &d, const Job &want, float dtH) {
 static void control(const Drive &reading, bool startFailed, float dtH, const char *now) {
   Drive d = reading;
   measure(d, dtH);
+  if (old.fitted) {
+    const float before = runsOnS;
+    runsOnS = !d.running && d.kw > OLD_IDLE_KW ? runsOnS + dtH * 3600 : 0;
+    if (before < OLD_RUNS_ON_S && runsOnS >= OLD_RUNS_ON_S) {
+      JsonDocument ev;
+      ev["type"] = "controller_runs_on"; ev["power_kw"] = rounded(d.kw, 3);
+      enqueue(ev);
+    }
+  }
   if (d.fault && !d.noSun && !tripped.length()) tripOnFault(d);
   const bool lost = contactorsFitted && active.motor >= 0 && !output.switching() && contactLost(active.motor);
   if (lost && !d.sto) {  // K2 and K3 also drop through the stop relay: was it a red button, pressed just after that reading?
@@ -920,12 +954,7 @@ static void control(const Drive &reading, bool startFailed, float dtH, const cha
     d.sto = again.ok && again.sto;
   }
   if (d.sto) {  // seen at any moment, also while nothing runs: letting the button go must not start anything
-    if (!stopSeen) {
-      stopSeen = true;
-      nvs.putBool("stopSeen", true);
-      event("stop_seen");
-    }
-    hold("wire");
+    seeStop();
     if (contactorsFitted) {  // the motor has no current any more. The next start looks at all three contactors again
       output.giveUp();
       openAll();
@@ -1117,6 +1146,7 @@ void loop() {
   flush();
   keepClock();
   if (readyPressed()) pressReady();
+  if (stopPressed()) { seeStop(); driveStop(); }  // at once, also while the energy meter does not answer
   if (const char k = keyTyped()) onKey(k);
   const bool busy = output.switching() || startPhase != Start::none || hornOn;
   if (last && millis() - last < (busy ? BUSY_PERIOD_MS : CONTROL_PERIOD_MS)) { delay(1); return; }

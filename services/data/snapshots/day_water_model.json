@@ -35,9 +35,11 @@
   "from": "2026-01-01",
   "to": "2026-11-30",
   "days": 206,
+  "of_days": 334,
   "at_least_low": 0.879,
   "inside": 0.762,
   "off_by_m3": 19.5,
-  "yesterday_off_by_m3": 26.8
+  "yesterday_off_by_m3": 26.8,
+  "gaps": "May to August"
  }
 }

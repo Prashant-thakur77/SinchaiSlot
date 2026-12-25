@@ -3,6 +3,7 @@
 import json
 
 from sinchai_devices import design as D
+from sinchai_devices import step_one
 
 
 def test_every_check_of_the_published_design_holds():
@@ -164,3 +165,26 @@ def test_every_part_has_a_price_and_listed_ones_have_a_source():
     for p in D.bom()["parts"]:
         assert p["rs"] > 0 and p["qty"] > 0
         assert p["kind"] in ("listed", "allowance") and (p["source"].startswith("https://") and p["seen"] or p["kind"] == "allowance")
+
+
+def test_the_step_one_sheet_is_the_one_the_code_gives_and_its_sum_is_the_published_price():
+    sheet = step_one.markdown()
+    assert (D.ROOT / "docs" / "schneider" / "step-one.md").read_text() == sheet, "run python -m sinchai_devices.design"
+    k = step_one.parts()
+    total = sum(p["qty"] * p["rs"] for p in k["parts"]) * (1 + k["gst"])
+    said = json.loads((D.ROOT / "reports" / "proof.json").read_text())["bom"]["first"]["total_rs"]
+    assert round(total) == said and D.inr(total) in sheet
+    for p in k["parts"]:
+        assert p["kind"] in ("listed", "allowance") and (p["kind"] == "allowance" or (p["source"].startswith("http") and p["seen"])), p["part"]
+
+
+def test_the_step_one_supply_carries_its_load_and_the_shunt_the_panels():
+    assert sum(step_one.LOAD_W.values()) < 0.85 * D.SUPPLY_W
+    for panel, strings in ((D.Panel(), 2), (D.PANEL_550, 1)):
+        assert strings * panel.isc * 1.25 < step_one.SHUNT_A
+
+
+def test_the_step_one_sheet_says_what_the_red_button_is_not():
+    sheet = step_one.markdown()
+    assert "no safety function" in sheet and "Open means stop" in sheet and "padlock" in sheet
+    assert "Nothing here has run at a real pump yet" in sheet

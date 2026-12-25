@@ -154,7 +154,7 @@ def render_readme(canon: dict, p: dict, ev: dict, fw: dict) -> str:
     shown = [r for start in FIRST_RULES for r in passed if r.startswith(f"- {start}")]
     rest = [r for r in passed if r not in shown]
     rules = "\n".join(shown) + f"\n\n<details><summary>The other {len(rest)} of the {len(passed)} rules it passed</summary>\n\n" + "\n".join(rest) + "\n\n</details>"
-    agent = ev.get("agent", {})
+    agent, first = ev.get("agent", {}), ev["first_heldout_run"]
     sky = sky_test()
     then, now = (ev.get("consent", {}).get(k, {}) for k in ("first_run", "now"))
     yes = lambda runs: sum(x["yes_understood"] for x in runs.values())  # noqa: E731
@@ -271,18 +271,20 @@ the three pumps in the app has {C.get('command_area_ha'):.0f} hectares, like the
 **We compared with what people do today,** not with nothing: the owner's land only, and water sold by the hour.
 
 **The rules were chosen on other years.** The planner and the forecast were set on 2022 and 2023, and the comparison runs on 2024 and 2025. We ran it again after every change to
-the model; the changes are in [the decision notes](docs/decisions). On 2024 and 2025 the solar forecast has {t('forecast_skill')}.
+the model; the changes are in [the decision notes](docs/decisions). On 2024 and 2025 the solar forecast is {t('forecast_skill')}.
 
 **We check it against the real sky, up to yesterday.** Three weather services say each evening what sun to expect; our model turns that into water.
-On {sky['days']} days of 2026, none of them used for the fit, the sun gave at least our dim-day figure on {pct(sky['at_least_low'])}. The middle figure was off by
-{sky['off_by_m3']:.0f} m³ a day; guessing "the same as yesterday" was off by {sky['yesterday_off_by_m3']:.0f} m³. The home page shows today and the last 30 days, misses included (`make sky`).
+On {sky['days']} of the {sky['of_days']} days from 1 January to 30 November 2026, none of them used for the fit, the sun gave at least our dim-day figure on {pct(sky['at_least_low'])}. The middle figure was off by
+{sky['off_by_m3']:.0f} m³ a day; guessing "the same as yesterday" was off by {sky['yesterday_off_by_m3']:.0f} m³. The other {sky['of_days'] - sky['days']} days, most of them from {sky['gaps']}, are left out because
+the satellite record has gaps there, so this says little about the first weeks of the monsoon. The home page shows today and the last 30 days, misses included (`make sky`).
 
 **We changed the assumptions.** What the owner keeps when one of them is wrong. If farmers can wait longer, {t('waits')}.
 
 {what_if_table(p)}
 
 **We tested the yes.** {t('consent')}.{asked} On {agent.get('cases', 0)} full test conversations, typed, it got {pct(agent.get('case_success', 0), 1)} right with
-{agent.get('wrong_bookings', 0)} wrong bookings, after fixes from a first run that is kept in `reports/evals.json`.{speech(noise)}
+{agent.get('wrong_bookings', 0)} wrong bookings. That is after fixes; the first run, on sentences we had never tuned for, got {pct(first['case_success'])} of the conversations and
+{pct(first['booking_success'])} of the bookings right, also with none wrong (`reports/evals.json`).{speech(noise)}
 
 **We ran the controller.** The real ESP32 firmware runs in an emulator against the simulated drive (`make firmware-evidence`):
 {rules}
@@ -296,7 +298,7 @@ Nobody has to begin with the big kit.
 | | What | Price | What it brings |
 |---|---|---|---|
 | Before any kit | A mechanical water meter that needs no power, a phone, a notebook and [the board](docs/img/pump-board.png) | about {inr(round(n['first_kit']['notebook'], -3))}, [meter, fittings, plumber](docs/schneider/first_kit.yaml) | The three rules, kept by hand |
-| **Step one** | Our controller beside the one on the wall: it says when that one may run, counts the water and stops a dry pump. No new drive | {t('first_kit')}, [part by part](docs/schneider/first_kit.yaml) | Bookings by phone, a receipt for every run, a plan that follows the sky |
+| **Step one** | Our controller beside the one on the wall: it says when that one may run, counts the water and stops a dry pump. No new drive | {t('first_kit')}, [drawing, risks, test sheet and parts](docs/schneider/step-one.md) | Bookings by phone, a receipt for every run, a plan that follows the sky |
 | **Step two** | The Altivar Solar drive in place of the old controller, with a flour mill and a chaff cutter | {t('step_two')}, [part by part](docs/schneider/design-pack.md) | The spare sun earns; one drive looks after three motors |
 
 {payback_table(canon)}
@@ -489,8 +491,8 @@ copied from `reports/numbers.json` (proof of {canon['proof_generated_at'][:16]})
 - At scale: {t('at_scale')}. {n['at_scale']['how']}.
 - What the fee buys: {t('fee_buys')}. {n['fee_buys']['how']}.
 - A seller by the hour at any flow: {t('any_flow')}.
-- Forecast: {t('forecast_skill')}.
-- On the real sky of 2026, {sky['days']} days: at least the dim-day water on {pct(sky['at_least_low'])}; the middle figure off by {sky['off_by_m3']:.0f} m³ a day, "same as
+- Solar forecast: {t('forecast_skill')}.
+- On the real sky of 2026, {sky['days']} of {sky['of_days']} days (the satellite record has gaps on the others, most of them from {sky['gaps']}): at least the dim-day water on {pct(sky['at_least_low'])}; the middle figure off by {sky['off_by_m3']:.0f} m³ a day, "same as
   yesterday" by {sky['yesterday_off_by_m3']:.0f} m³. The home page shows today and the last 30 days.
 - Limits, in our own published words:
 {limits}
@@ -502,7 +504,7 @@ copied from `reports/numbers.json` (proof of {canon['proof_generated_at'][:16]})
 ## Cost to build and to scale
 - Build: software only, no hardware bought. [Exact rupees: from the team's bills.]
 - Before any kit: {n['payback']['notebook_text']}.
-- Step one: {t('first_kit')}, part by part in `docs/schneider/first_kit.yaml`. Step two: {t('step_two')}, part by part in `docs/schneider/design-pack.md`. Pipe {t('pipe')}.
+- Step one: {t('first_kit')}, drawing, risks, test sheet and parts in `docs/schneider/step-one.md`. Step two: {t('step_two')}, part by part in `docs/schneider/design-pack.md`. Pipe {t('pipe')}.
 - Kit of step two alone, with nothing reused: {t('kit')}. {n['kit']['how']}. Mill and cutter {t('machines')}.
 - Running: ₹{C.get('om_fixed_rs_per_year'):,} a year and ₹{C.get('om_rs_per_hour')} an hour of pumping for upkeep; our fee {t('platform_fee')}.
 
