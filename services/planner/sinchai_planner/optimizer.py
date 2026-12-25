@@ -80,7 +80,7 @@ class PlanInput:
     requests: list[Request]
     loads: Loads = field(default_factory=Loads)
     budget_remaining_m3: float = float("inf")
-    operator_slots: list[int] | None = None  # slots in Saur Mitra working hours
+    operator_slots: list[int] | None = None  # slots in operator working hours
     fair_m3: dict[str, float] | None = None  # household -> fair volume today
     frozen: dict[int, str] | None = None  # slot -> "req:<id>" | "mill" | "chaff" | "idle"
     changeover_rs: float = 0.0  # cost of each time a machine starts: contactor wear and the operator's minutes

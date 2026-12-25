@@ -406,7 +406,7 @@ constants:
     value: 0.25
     unit: fraction of sales
     kind: assumption
-    note: Where a group hires an operator (Saur Mitra) instead of the owner running the pump. The share then covers the
+    note: Where a group hires an operator instead of the owner running the pump. The share then covers the
       helper at the machines too, and the rule is the same for every way of selling.
   platform_fee_rs_per_month:
     value: 500
@@ -832,7 +832,7 @@ constants:
     value: 0.5
     unit: fraction of the booking
     kind: assumption
-    note: Share of a booking that can be paid after harvest. The rest is paid at booking so the Saur Mitra has cash.
+    note: Share of a booking that can be paid after harvest. The rest is paid at booking so the operator has cash.
   harvest_credit_limit_rs:
     value: 1500
     unit: Rs per farmer

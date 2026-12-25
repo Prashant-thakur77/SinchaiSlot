@@ -1,10 +1,10 @@
 """`make demo` / `make soak`: the scripted demo scenario, in-process, no server or keys needed.
 
   1. Ramesh gives a missed call; Saathi calls back in Maithili, offers a slot sized to his wheat's need
-  2. Ramesh says yes; the booking is read back; he pays the Saur Mitra (cash); unlock code issued
+  2. Ramesh says yes; the booking is read back; he pays the operator (cash); unlock code issued
   3. The day runs on the real held-out sun; the edge controller runs slots on the Altivar drive model
   4. At 11:30 a cloud: the last half hour gave half the sun it should have. New plan, reasons, callbacks
-  5. A drive fault (OHF) is injected; the Copilot walks the Saur Mitra through the fix
+  5. A drive fault (OHF) is injected; the Copilot walks the operator through the fix
   6. Rasid: receipts verified, audit run, claim pack totals
 
 `--soak N` repeats the whole scenario N times and checks that every run gives the same plan

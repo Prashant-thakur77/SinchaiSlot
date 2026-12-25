@@ -114,6 +114,18 @@ def _locked():
 ISSUE = {"args": {"farmer_id": "H05", "kind": "leak"}}
 
 
+def test_the_readings_of_a_village_do_not_pile_up_over_the_days(client):
+    from sinchai_api import villages
+    from sinchai_api.state import KEEP_REPORTS
+
+    who = {"X-Village": "longvisit"}
+    for _ in range(2):
+        assert client.post("/api/demo/run_to", json={"hhmm": "17:30"}, headers=who).status_code == 200
+        assert client.post("/api/demo/next-morning", headers=who).status_code == 200
+    st = villages._open["longvisit"].state
+    assert 0 < len(st.edge.events) < 2 * KEEP_REPORTS and len(st.uplink.sent) < KEEP_REPORTS
+
+
 def test_a_short_lock_is_waited_out(client):
     if db.engine().dialect.name != "sqlite":
         pytest.skip("SQLite only")

@@ -174,7 +174,7 @@ def _seed_history_extras(s, day: date) -> None:
     for pid, fl in faults.items():
         for j, (code, dh) in enumerate(fl):
             when = datetime.combine(day - timedelta(days=30 + 41 * j + rng.randint(0, 20)), datetime.min.time())
-            s.add(db.Maintenance(pump_id=pid, action="fault cleared", note=f"{code} cleared by the Saur Mitra (simulated history)",
+            s.add(db.Maintenance(pump_id=pid, action="fault cleared", note=f"{code} cleared by the operator (simulated history)",
                                  fault=code, downtime_h=dh, created_at=when + timedelta(hours=11)))
     farmers = s.query(db.Farmer).filter(db.Farmer.tenant.is_(True)).all()
     for f in farmers:
@@ -192,9 +192,9 @@ def _seed_history_extras(s, day: date) -> None:
 
 
 PUMPS = [  # (pump id, village seed, name, operator)
-    ("P1", 0, "Chakhaji Saur Pump 1 (simulated)", "Sunita Kumari (Saur Mitra)"),
-    ("P2", 1, "Chakhaji Saur Pump 2 (simulated)", "Renu Kumari (Saur Mitra)"),
-    ("P3", 2, "Chakhaji Saur Pump 3 (simulated)", "Pinki Kumari (Saur Mitra)"),
+    ("P1", 0, "Chakhaji solar pump 1 (simulated)", "Sunita Kumari (operator)"),
+    ("P2", 1, "Chakhaji solar pump 2 (simulated)", "Renu Kumari (operator)"),
+    ("P3", 2, "Chakhaji solar pump 3 (simulated)", "Pinki Kumari (operator)"),
 ]
 MACHINES_AT = "P1"  # the mill, the cutter and the charger stand at one pump, in the past as on the demo day; the others give water
 

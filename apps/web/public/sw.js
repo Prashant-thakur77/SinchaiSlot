@@ -1,4 +1,4 @@
-// Saur Mitra offline support: app shell cache-first, API network-first with the last good response.
+// Offline support for the operator app: app shell cache-first, API network-first with the last good response.
 // A server that does not answer within SLOW_MS counts as away for this one question; its answer is kept for the next.
 // It serves the operator app only. An old answer is marked X-Saved, so the page says it is old.
 const SHELL = "sinchai-shell-v3";

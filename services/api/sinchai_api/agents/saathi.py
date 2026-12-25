@@ -1,4 +1,4 @@
-"""Saathi: the farmer agent behind the missed-call IVR, WhatsApp, USSD and Saur Mitra-assisted mode.
+"""Saathi: the farmer agent behind the missed-call IVR, WhatsApp, USSD and operator-assisted mode.
 
 Guards
   * never books more than the plot's FAO-56 crop-water cap (enforced in the tools)
@@ -7,7 +7,7 @@ Guards
   * a farmer can only act on their own account (tool layer forces farmer_id)
   * suspicious input (prompt-injection patterns) is never passed to the LLM; the rules path handles it
   * a complaint is written down before anything else is said, and a longer sentence with a "not" in it is not a "no"
-  * after two turns it cannot understand, it hands over to the Saur Mitra
+  * after two turns it cannot understand, it hands over to the operator
 """
 
 from __future__ import annotations

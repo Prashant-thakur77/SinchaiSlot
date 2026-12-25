@@ -103,7 +103,7 @@ def run_agent_eval(cases: list[dict], asr=None) -> dict:
                 with db.session() as s:
                     r = s.get(db.AgentRun, out["run_id"])
                     if r.status != "escalated":
-                        failures.append(f"t{k}: expected hand-over to Saur Mitra")
+                        failures.append(f"t{k}: expected hand-over to operator")
             if said and not case.get("opening"):
                 lang_turns += 1
                 got_lang = nlu.detect_language(out["reply"], "hi")

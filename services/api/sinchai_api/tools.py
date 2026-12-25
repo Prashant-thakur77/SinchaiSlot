@@ -2,7 +2,7 @@
 
 Each tool has a Pydantic input model, the roles allowed to call it, and a `confirm` flag. A tool
 with `confirm=True` spends money, water or energy: when an agent calls it, the runtime does not run
-it but returns a confirmation request; it runs only after the farmer or Saur Mitra says yes.
+it but returns a confirmation request; it runs only after the farmer or operator says yes.
 """
 
 from __future__ import annotations
@@ -569,7 +569,7 @@ def report_issue(ctx: ToolContext, inp: IssueIn) -> dict:
         s.commit()
         iid = i.id
     get_state().bus.publish(get_state().clock.isoformat(), "issue", {"id": iid, "kind": inp.kind})
-    return {"issue_id": iid, "status": "open", "assigned_to": "pump owner" if inp.kind == "overcharge" else "Saur Mitra"}
+    return {"issue_id": iid, "status": "open", "assigned_to": "pump owner" if inp.kind == "overcharge" else "operator"}
 
 
 @tool("explain_plan_change", "Why the farmer's water time changed in the latest plan.", ("farmer", "operator", "system"))
@@ -645,7 +645,7 @@ def explain_diff_tool(ctx: ToolContext, inp: Empty) -> dict:
 
 
 # ===========================================================================
-# Saur Mitra Copilot tools
+# Operator copilot tools
 # ===========================================================================
 
 @tool("today_plan", "Today's slots, bookings and expected energy use.", ("operator", "planner", "system", "funder"))
@@ -655,7 +655,7 @@ def today_plan(ctx: ToolContext, inp: Empty) -> dict:
             "slots": [{k: v for k, v in s.items() if k in ("start", "action", "farmer", "booking_id")} for s in snap["slots"]]}
 
 
-@tool("cash_book", "Today's money: paid, due, by method, and the Saur Mitra's share.", ("operator", "system"))
+@tool("cash_book", "Today's money: paid, due, by method, and the operator's share.", ("operator", "system"))
 def cash_book(ctx: ToolContext, inp: Empty) -> dict:
     st = get_state()
     with db.session() as s:

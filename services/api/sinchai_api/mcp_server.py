@@ -23,7 +23,7 @@ def _register(t: tools.Tool) -> None:
         args = args or {}
         if t.confirm and not confirmed:
             return json.dumps({"needs_confirmation": True, "tool": t.name, "args": args,
-                               "message": "Read this back to the farmer or Saur Mitra; call again with confirmed=true."})
+                               "message": "Read this back to the farmer or operator; call again with confirmed=true."})
         res, ms, err = tools.timed_call(t.name, args, tools.ToolContext(role="operator", channel="mcp"))
         return json.dumps(res, default=str)
 

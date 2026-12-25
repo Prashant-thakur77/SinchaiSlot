@@ -1,7 +1,7 @@
 """Harvest-linked repayment: "book now, pay a share after harvest".
 
 A tenant often has no cash in the weeks before harvest, which is exactly when wheat needs its last watering.
-The offer splits a booking into a part paid now (so the Saur Mitra still collects cash) and a part due a week
+The offer splits a booking into a part paid now (so the operator still collects cash) and a part due a week
 after the plot's expected harvest. The fee is priced at the published Kisan Credit Card rate, so deferring
 is never dearer than a crop loan. The limit starts small and grows only with on-time repayment recorded in
 the ledger; anyone with an overdue after-harvest balance is not offered more.

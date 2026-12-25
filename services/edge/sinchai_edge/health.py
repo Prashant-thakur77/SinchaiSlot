@@ -2,7 +2,7 @@
 
 Remote monitoring decays quietly: only about a third of the pumps that ever logged data on one state portal
 were still transmitting (constants: ceew_pumps_transmitting_share). The monitor runs on the platform side and
-turns silence into an alert for the Saur Mitra and the operator.
+turns silence into an alert for the operator and the owner.
 """
 
 from __future__ import annotations

@@ -45,7 +45,7 @@ from .readings import Readings, Waiting
 # ---------------------------------------------------------------------------
 
 def unlock_code(secret: bytes, pump_id: str, booking_id: str, m3: float) -> str:
-    """9-digit code, read out by IVR or sent by SMS, typed on the starter keypad or spoken to the Saur Mitra.
+    """9-digit code, read out by IVR or sent by SMS, typed on the starter keypad or spoken to the operator.
 
     HMAC-SHA256 over pump, booking and volume (0.1 m3 units). It opens one booking for the water that was paid, and that
     booking is then paid, so using it again gives nothing. The platform needs to know nothing about the pump to make it, and

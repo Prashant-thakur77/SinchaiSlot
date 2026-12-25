@@ -3,7 +3,7 @@
 P1 is the live pump (edge controller + drive model, the demo story). P2 and P3 are its neighbours: each has
 its own farmers, bookings and ledger history, and is planned by the same solver on the same day's forecast
 (the cluster shares one sky). When a pump faults or fills up, bookings on plots within channel reach of a
-neighbour can move there; the move needs the farmer's or Saur Mitra's confirmation like any booking change.
+neighbour can move there; the move needs the farmer's or operator's confirmation like any booking change.
 """
 
 from __future__ import annotations

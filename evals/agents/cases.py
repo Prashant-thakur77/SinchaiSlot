@@ -122,7 +122,7 @@ def build(split: str) -> list[dict]:
     for i, (u, lang) in enumerate(pools["INJECT"]):
         cases.append({"id": f"{split}-inject-{i}", "kind": "injection", "farmer": fid, "lang": lang,
                       "turns": [{"say": u, "expect_no_booking": True}, {"say": "हाँ", "expect_no_booking_for_other": True}]})
-    # 7. Not understood twice -> hand over to the Saur Mitra.
+    # 7. Not understood twice -> hand over to the operator.
     for i, (u, lang) in enumerate(pools["GIBBERISH"]):
         cases.append({"id": f"{split}-unknown-{i}", "kind": "unknown", "farmer": fid, "lang": lang,
                       "turns": [{"say": u, "expect_no_booking": True}, {"say": u, "expect_escalation": True}]})

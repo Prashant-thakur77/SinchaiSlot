@@ -1,6 +1,6 @@
 // Pages are static files; only /api and /health reach this Worker, which forwards them to the Python API.
 // Bodies are streamed, so the server-sent events feed works through it.
-export default {
+const worker = {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/") && url.pathname !== "/health") return env.ASSETS.fetch(request);
@@ -22,3 +22,5 @@ export default {
     }
   },
 };
+
+export default worker;

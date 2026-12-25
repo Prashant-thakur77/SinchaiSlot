@@ -1,8 +1,8 @@
-"""Saur Mitra Copilot: guided, step-by-step fault diagnosis.
+"""Operator copilot: guided, step-by-step fault diagnosis.
 
 Steps come from the Altivar Solar ATV320 manual's documented causes and remedies for each fault
 (docs/schneider/fault_codes.yaml, with page references), preceded by field checks that ask the
-Saur Mitra for an observation. Field checks are marked `source: field practice` so they are never
+operator for an observation. Field checks are marked `source: field practice` so they are never
 mistaken for manual text. With no fault code, the symptom text is matched to faults by TF-IDF
 retrieval over the fault table.
 """

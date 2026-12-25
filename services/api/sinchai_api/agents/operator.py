@@ -1,4 +1,4 @@
-"""Saur Mitra Copilot chat, Surya Planner agent and Rasid Auditor: thin conversational layers over
+"""Operator copilot chat, Surya Planner agent and Rasid Auditor: thin conversational layers over
 the typed tools. Every call is traced; confirm-tools go through the same gate as Saathi."""
 
 from __future__ import annotations

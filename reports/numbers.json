@@ -1351,9 +1351,9 @@
     },
     "nlu_latency": {
       "label": "Reply time of the assistant",
-      "value": 53.7,
+      "value": 61.2,
       "unit": "ms",
-      "text": "54 ms in the middle case, with no internet, on 204 test conversations",
+      "text": "61 ms in the middle case, with no internet, on 204 test conversations",
       "source": "reports/evals.json",
       "how": ""
     },

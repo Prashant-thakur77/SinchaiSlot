@@ -14,8 +14,8 @@
     "wrong_booking_rate": 0.0,
     "wrong_bookings": 0,
     "reply_language_match": 0.8991,
-    "latency_ms_p50": 53.7,
-    "latency_ms_p95": 89.4,
+    "latency_ms_p50": 61.2,
+    "latency_ms_p95": 104.3,
     "by_kind": {
       "balance": {
         "n": 8,
@@ -88,7 +88,7 @@
         "kind": "unknown",
         "ok": false,
         "failures": [
-          "t1: expected hand-over to Saur Mitra"
+          "t1: expected hand-over to operator"
         ]
       }
     ]
@@ -175,32 +175,32 @@
     "setting": "24 half-hour slots, 3 solar scenarios, mill + chaff + battery; production: gap 0.1%, 8 s limit; reference: gap 0, 120 s",
     "by_size": {
       "5": {
-        "solve_s_median": 1.897,
-        "solve_s_max": 8.004,
+        "solve_s_median": 1.766,
+        "solve_s_max": 8.006,
         "gap_max": 0.001028,
         "binaries_median": 129
       },
       "10": {
-        "solve_s_median": 8.002,
+        "solve_s_median": 8.003,
         "solve_s_max": 8.007,
         "gap_max": 0.001047,
         "binaries_median": 234
       },
       "20": {
-        "solve_s_median": 1.002,
-        "solve_s_max": 6.523,
+        "solve_s_median": 1.457,
+        "solve_s_max": 8.005,
         "gap_max": 0.000693,
         "binaries_median": 431
       },
       "40": {
-        "solve_s_median": 0.639,
-        "solve_s_max": 1.722,
+        "solve_s_median": 0.928,
+        "solve_s_max": 2.514,
         "gap_max": 7.7e-05,
         "binaries_median": 833
       },
       "60": {
-        "solve_s_median": 1.047,
-        "solve_s_max": 1.197,
+        "solve_s_median": 1.19,
+        "solve_s_max": 2.359,
         "gap_max": 0.0,
         "binaries_median": 1233
       }
@@ -210,7 +210,7 @@
         "requests": 5,
         "rep": 0,
         "solve_s": 0.015,
-        "ref_solve_s": 0.389,
+        "ref_solve_s": 0.406,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.0,
@@ -220,8 +220,8 @@
       {
         "requests": 5,
         "rep": 1,
-        "solve_s": 0.186,
-        "ref_solve_s": 5.572,
+        "solve_s": 0.179,
+        "ref_solve_s": 4.965,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 1.6e-05,
@@ -231,8 +231,8 @@
       {
         "requests": 5,
         "rep": 2,
-        "solve_s": 3.607,
-        "ref_solve_s": 21.288,
+        "solve_s": 3.353,
+        "ref_solve_s": 20.005,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.0,
@@ -242,8 +242,8 @@
       {
         "requests": 5,
         "rep": 3,
-        "solve_s": 8.004,
-        "ref_solve_s": 120.005,
+        "solve_s": 8.006,
+        "ref_solve_s": 120.01,
         "status": "Time limit reached",
         "ref_status": "Time limit reached",
         "gap_vs_reference": 0.001028,
@@ -253,8 +253,8 @@
       {
         "requests": 10,
         "rep": 0,
-        "solve_s": 8.007,
-        "ref_solve_s": 68.757,
+        "solve_s": 8.004,
+        "ref_solve_s": 92.656,
         "status": "Time limit reached",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.000424,
@@ -264,8 +264,8 @@
       {
         "requests": 10,
         "rep": 1,
-        "solve_s": 2.164,
-        "ref_solve_s": 10.607,
+        "solve_s": 2.558,
+        "ref_solve_s": 13.228,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 7.1e-05,
@@ -275,8 +275,8 @@
       {
         "requests": 10,
         "rep": 2,
-        "solve_s": 8.002,
-        "ref_solve_s": 47.028,
+        "solve_s": 8.007,
+        "ref_solve_s": 50.861,
         "status": "Time limit reached",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.001047,
@@ -287,7 +287,7 @@
         "requests": 10,
         "rep": 3,
         "solve_s": 8.002,
-        "ref_solve_s": 120.006,
+        "ref_solve_s": 120.009,
         "status": "Time limit reached",
         "ref_status": "Time limit reached",
         "gap_vs_reference": 0.000234,
@@ -297,9 +297,9 @@
       {
         "requests": 20,
         "rep": 0,
-        "solve_s": 6.523,
-        "ref_solve_s": 17.841,
-        "status": "Optimal",
+        "solve_s": 8.005,
+        "ref_solve_s": 28.192,
+        "status": "Time limit reached",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.000693,
         "binaries": 432,
@@ -308,8 +308,8 @@
       {
         "requests": 20,
         "rep": 1,
-        "solve_s": 1.344,
-        "ref_solve_s": 6.336,
+        "solve_s": 1.98,
+        "ref_solve_s": 9.389,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 3.5e-05,
@@ -319,8 +319,8 @@
       {
         "requests": 20,
         "rep": 2,
-        "solve_s": 0.66,
-        "ref_solve_s": 11.136,
+        "solve_s": 0.933,
+        "ref_solve_s": 64.858,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.000101,
@@ -330,8 +330,8 @@
       {
         "requests": 20,
         "rep": 3,
-        "solve_s": 0.147,
-        "ref_solve_s": 5.623,
+        "solve_s": 0.266,
+        "ref_solve_s": 37.662,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 3.9e-05,
@@ -341,8 +341,8 @@
       {
         "requests": 40,
         "rep": 0,
-        "solve_s": 1.722,
-        "ref_solve_s": 5.896,
+        "solve_s": 2.514,
+        "ref_solve_s": 9.454,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 7.7e-05,
@@ -352,8 +352,8 @@
       {
         "requests": 40,
         "rep": 1,
-        "solve_s": 0.47,
-        "ref_solve_s": 1.874,
+        "solve_s": 0.616,
+        "ref_solve_s": 3.285,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 7.3e-05,
@@ -363,8 +363,8 @@
       {
         "requests": 40,
         "rep": 2,
-        "solve_s": 0.802,
-        "ref_solve_s": 1.873,
+        "solve_s": 1.24,
+        "ref_solve_s": 2.47,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.0,
@@ -374,8 +374,8 @@
       {
         "requests": 40,
         "rep": 3,
-        "solve_s": 0.475,
-        "ref_solve_s": 1.148,
+        "solve_s": 0.529,
+        "ref_solve_s": 1.348,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.0,
@@ -385,8 +385,8 @@
       {
         "requests": 60,
         "rep": 0,
-        "solve_s": 1.197,
-        "ref_solve_s": 2.282,
+        "solve_s": 1.341,
+        "ref_solve_s": 2.673,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.0,
@@ -396,8 +396,8 @@
       {
         "requests": 60,
         "rep": 1,
-        "solve_s": 0.968,
-        "ref_solve_s": 1.417,
+        "solve_s": 1.038,
+        "ref_solve_s": 1.551,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.0,
@@ -407,8 +407,8 @@
       {
         "requests": 60,
         "rep": 2,
-        "solve_s": 0.785,
-        "ref_solve_s": 1.376,
+        "solve_s": 0.763,
+        "ref_solve_s": 3.715,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.0,
@@ -418,8 +418,8 @@
       {
         "requests": 60,
         "rep": 3,
-        "solve_s": 1.126,
-        "ref_solve_s": 1.902,
+        "solve_s": 2.359,
+        "ref_solve_s": 1.95,
         "status": "Optimal",
         "ref_status": "Optimal",
         "gap_vs_reference": 0.0,
@@ -707,5 +707,5 @@
       }
     }
   },
-  "runtime_s": 1274.8
+  "runtime_s": 1514.1
 }

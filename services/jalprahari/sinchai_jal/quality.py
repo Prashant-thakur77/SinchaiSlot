@@ -2,7 +2,7 @@
 
 The starter's TDS/EC probe reports electrical conductivity of the pumped water (ECw). The card applies the
 FAO-29 salinity guideline (degree of restriction on use) and the crop salt-tolerance thresholds at 100% yield
-potential, so the Saur Mitra can tell a farmer whether this well's water is safe for the crop on the plot.
+potential, so the operator can tell a farmer whether this well's water is safe for the crop on the plot.
 """
 
 from __future__ import annotations

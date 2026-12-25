@@ -4,7 +4,7 @@ Providers:
   hosted  - a vision-capable hosted LLM (LLM_PROVIDER=anthropic) returns the card's fields as JSON under a
             fixed schema; values the model cannot read come back null, never guessed.
   sample  - offline simulator: recognises the bundled sample card (by hash) and returns its printed values.
-            Any other photo offline returns needs_manual_entry, and the Saur Mitra types the values in.
+            Any other photo offline returns needs_manual_entry, and the operator types the values in.
 """
 
 from __future__ import annotations

@@ -51,6 +51,7 @@ N_SLOTS = 24  # 06:00 - 18:00
 OPERATOR_SLOTS = [k for k in range(N_SLOTS) if 7 * 60 <= DAY_START_H * 60 + k * SLOT_MIN < 17 * 60]  # somebody is at the pump
 PIECE_M3 = 10.0  # carrying the pipe to another field and back takes 20 minutes; at full flow that is ten cubic metres
 NOTICE_MIN = 20  # a farmer who is moved forward needs this long to reach the field; the machines use the sun until then
+KEEP_REPORTS = 200  # the latest readings and events of the box that stay in memory; the events are in the receipts and the log
 RUNS_FOR_S = 60  # a machine that was reset must run this long before anybody is told that it runs
 STOOD_STILL = ("the pump stood still", "पंप रुका हुआ था")  # why a time changed, in English and Hindi
 
@@ -558,6 +559,8 @@ class VillageState:
             for ev in self.edge.events[n_before:]:
                 if ev["kind"] == "event":
                     self._on_edge_event(ev)
+            del self.edge.events[:-KEEP_REPORTS]  # a reading a minute, for each visitor's village: over days that filled the server
+            self.uplink.sent.clear()
             if self._replan_for:
                 why, self._replan_for = self._replan_for, ""
                 self.solve_plan(reason=why, freeze_from_now=True, cause="sun")
