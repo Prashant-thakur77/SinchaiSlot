@@ -18,6 +18,7 @@ const EXAMPLES = [
   "Revenue by service",
   "Energy for the mill and the cutter",
   "Daily water in January 2024",
+  "Who was told no today?",
   "पानी कितना दिया?",
 ];
 
@@ -110,12 +111,12 @@ function OwnerComplaints() {
   return (
     <section aria-label="Complaints for the owner" className="mt-6 border-t border-soil pt-5">
       <h2 className="text-[18px] font-semibold">Complaints for the owner</h2>
-      <p className="mt-1 max-w-[62ch] text-[15px] text-fog">When a farmer says that the operator took too much money, the operator does not see it. It comes here, to the owner of the pump.</p>
+      <p className="mt-1 max-w-[62ch] text-[15px] text-fog">When a farmer says that the operator took too much money, only the owner of the pump sees it, here. Paid water that did not all reach the field is shown to both.</p>
       {data.length === 0 ? <p className="mt-3 text-[15px] text-mist">No complaints today.</p> : (
         <ul className="mt-3 flex flex-col gap-2">
           {data.map((c) => (
             <li key={c.id} className="rounded-xl border border-soil bg-night-2 px-4 py-3 text-[15px]">
-              <b className="font-semibold">{(c.farmer_id && names.get(c.farmer_id)) || "A farmer"}</b> <span className="text-mist">· {shortDate(c.at)} · {c.status}</span>
+              <b className="font-semibold">{(c.farmer_id && names.get(c.farmer_id)) || "A farmer"}</b> <span className="text-mist">· {c.kind === "short_water" ? "water did not all reach the field" : "asked for more money"} · {shortDate(c.at)} · {c.status}</span>
               {c.note && <span className="deva mt-0.5 block break-words text-fog">{c.note}</span>}
             </li>
           ))}

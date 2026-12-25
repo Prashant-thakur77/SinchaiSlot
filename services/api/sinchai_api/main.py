@@ -305,7 +305,8 @@ def get_state() -> dict:
 def village(pump: str = "P1") -> dict:
     with db.session() as s:
         farmers = {f.id: f for f in s.query(db.Farmer).all()}
-        told_no = {fid for (fid,) in s.query(db.Plot.farmer_id).filter(db.Plot.id.in_(state.get_state().no_place))}
+        left_out = s.query(db.Plot).filter(db.Plot.id.in_(state.get_state().no_place)).order_by(db.Plot.need_m3).all()
+        told_no = {p.farmer_id for p in left_out}
         q = s.query(db.Plot)
         plots = (q if pump == "all" else q.filter(db.Plot.pump_id == pump)).all()
         pumps = s.query(db.Pump).all()
@@ -327,6 +328,7 @@ def village(pump: str = "P1") -> dict:
                       for x in pumps],
             "sellers": [{"id": x.id, "name": x.display_name, "kind": x.kind, "lon": x.lon, "lat": x.lat,
                          "rate_rs_per_h": x.rate_rs_per_h} for x in sellers],
+            "refused": left_out[0].farmer_id if left_out else None,  # the smallest field that hears no today
             "farmers": [{"id": f.id, "name": f.display_name, "tenant": f.tenant, "owner": f.owner,
                          "language": f.language, "told_no": f.id in told_no} for f in farmers.values()],
             "label": "SIMULATED village on REAL weather",
@@ -355,7 +357,7 @@ def bookings(day: str | None = None) -> list[dict]:
                         "m3": b.m3_requested, "price_rs": b.price_rs,
                         "m3_delivered": round(run["m3"] if run.get("booking_id") == b.id else b.m3_delivered, 1),
                         "running": run.get("booking_id") == b.id,
-                        "status": b.status, "paid": b.paid, "channel": b.channel, "finish_by": b.finish_by, "terms": b.terms,
+                        "status": b.status, "paid": b.paid, "channel": b.channel, "booked_by": b.booked_by, "finish_by": b.finish_by, "terms": b.terms,
                         "kattha": in_kattha(m3_per_kattha(p, b.m3_requested), b.m3_requested)[0] if p else None,
                         "place": _place(p, pumps.get(b.pump_id)) if p else None})
         return out
@@ -373,10 +375,12 @@ def _place(p: db.Plot, pump: db.Pump | None) -> dict | None:
 
 @app.get("/api/issues")
 def issues(owner: bool = False) -> list[dict]:
-    """Complaints for the operator, or those about the operator, which only the pump's owner sees."""
+    """Complaints for the operator, or those for the pump's owner: water that was paid and did not reach the field, which the
+    operator sees too, and extra money that was asked for, which only the owner sees."""
     with db.session() as s:
-        q = s.query(db.Issue).filter(db.Issue.kind == "overcharge" if owner else db.Issue.kind != "overcharge")
-        return [{"id": i.id, "farmer_id": i.farmer_id, "kind": i.kind, "note": i.note, "status": i.status,
+        q = s.query(db.Issue).filter(db.Issue.kind.in_(("overcharge", "short_water")) if owner else db.Issue.kind != "overcharge")
+        names = {f.id: f.display_name for f in s.query(db.Farmer)}
+        return [{"id": i.id, "farmer_id": i.farmer_id, "farmer": names.get(i.farmer_id), "booking_id": i.booking_id, "kind": i.kind, "note": i.note, "status": i.status,
                  "at": i.created_at.isoformat()} for i in q.order_by(db.Issue.id.desc()).limit(30).all()]
 
 
@@ -1115,7 +1119,7 @@ def _ramesh_offer() -> dict | None:
             offer = {"mai": _offer_text("mai", r, "Ramesh"), "en": _offer_text("en", r, "Ramesh"),
                      "greet": i18n.say("greet", "mai", name="Ramesh"), "numbers": {k: r[k] for k in (
                          "need_m3", "expected_m3_p50", "carry_over_m3", "window_start", "window_end", "price_rs",
-                         "diesel_equivalent_rs", "kattha", "today_kattha", "rest_kattha", "finish_by")}}
+                         "other_pump_rs", "kattha", "today_kattha", "rest_kattha", "finish_by")}}
         _STORY[st.day] = offer
     return _STORY[st.day]
 

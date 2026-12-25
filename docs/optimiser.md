@@ -35,7 +35,7 @@ uses 2024 and 2025.
 <!-- end of tuning table -->
 
 Without a yes or no about one more field in a hundred is finished, because no sun is held back, and twice as many end half
-watered. We kept the promise all the same: a farmer who hears no in the morning can hire a pump the same day.
+watered. We kept the promise all the same: a farmer who hears no hears it in time to hire another pump.
 
 The share is not chosen for the most fields. At 80, 90 and 100% the number of finished fields differs by less than half a
 point, which these 14 village-years cannot tell apart. We took the most careful of the three, because a broken promise costs

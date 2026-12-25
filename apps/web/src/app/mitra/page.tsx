@@ -7,18 +7,20 @@ import { fmt, OPERATOR_TOKEN, postJSON, useApi, useNet } from "@/lib/api";
 import { faultInWords } from "@/lib/faults";
 import { inHindi } from "@/lib/names";
 
-type Booking = { id: string; pump_id: string; farmer_id: string; farmer: string; tenant: boolean; crop: string | null; slot_start: string | null; slot_end: string | null; m3: number; m3_delivered: number; price_rs: number; status: string; paid: boolean; channel: string; kattha: number | null; place: { m: number; way: string } | null };
+type Booking = { id: string; pump_id: string; farmer_id: string; farmer: string; tenant: boolean; crop: string | null; slot_start: string | null; slot_end: string | null; m3: number; m3_delivered: number; price_rs: number; status: string; paid: boolean; channel: string; booked_by?: string | null; kattha: number | null; place: { m: number; way: string } | null };
 type Cash = { paid_rs: number; due_rs: number; bookings: number; saur_mitra_share_rs: number };
 type Budget = { season: string; season_cap_m3: number; used_m3: number; used_fraction: number; alert: boolean };
 type Drive = { state: string; fault: string | null; fault_name: string | null; freq_hz: number; power_kw: number; held?: boolean; stood_since?: string | null; note?: { what: "pump_low_sun" | "stop_not_seen" | "controller_idle" | "controller_runs_on"; until: string | null } | null };
-type Issue = { id: number; kind: string; note: string; status: string; at: string };
+type Issue = { id: number; farmer?: string | null; booking_id?: string | null; kind: string; note: string; status: string; at: string };
+/** A field that heard a no. The last three are missing in answers that were saved before the server gave them. */
+type ToldNo = { plot_id: string; farmer: string; pump_id: string; kattha: number; need_by: string; crop?: string; at?: string | null; outcome?: string };
 type Offer = { eligible: boolean; pay_now_rs: number; after_harvest_rs: number; fee_rs: number; due: string | null; reason_hi: string; reason_en: string };
 type SoilRes = { taw_mm_per_m: number; taw_basis: string; texture_hi: string | null; irrigate_when_depleted_mm: number; default_irrigate_when_depleted_mm: number; interval_change: number; ratings: Record<string, string | null>; ph_class: string | null; flags: { en: string; hi: string }[]; card: Record<string, number | string | null> };
 type Diag = { step?: number; of?: number; instruction_en: string; instruction_hi: string | null; done: boolean };
 
 const T = {
-  hi: { today: "आज", cash: "पैसा", alerts: "अलर्ट", fix: "मरम्मत", water: "पानी", collect: "नकद लिया", paid: "भुगतान हो गया", noSlot: "आज समय नहीं", confirm: "पक्का करें", cancel: "रहने दें", code: "कोड", due: "बाकी", got: "जमा", share: "आपका हिस्सा", offline: "इंटरनेट नहीं है: पिछला डेटा दिखा रहे हैं", away: "सर्वर जवाब नहीं दे रहा: पिछला डेटा दिखा रहे हैं", nofault: "ड्राइव ठीक चल रहा है", start: "मरम्मत शुरू करें", next: "हो गया, आगे", reset: "ड्राइव रीसेट करें", budget: "भूजल की सीमा", fault: "ख़राबी", back: "साइट पर वापस", noIssues: "कोई शिकायत नहीं।", states: { held: "रुकी है", fault: "ख़राबी", running: "चल रही है", ready: "तैयार" }, was: "पहले", sample: "यह नमूने का कार्ड है।", m3: "घन मीटर", rs: "₹", tenant: "बटाईदार", lang: "English", issues: "शिकायतें", harvest: "आधा अभी, बाकी फ़सल के बाद", later: "फ़सल के बाद", soil: "मिट्टी", scan: "नमूना कार्ड पढ़ें", upload: "कार्ड की फ़ोटो लें", farmerPick: "किसान", useCard: "खेत पर लागू करें", applied: "लागू हो गया", water_every: "पानी तब दें जब इतना सूखे", manual: "फ़ोटो नहीं पढ़ी जा सकी: मान हाथ से भरें", board: "पंप पर लगाने का बोर्ड छापें", stop: "मशीन रोकें", held: "मशीन रुकी है", heldSince: "{at} से रुकी है।", heldNote: "अपने आप नहीं चलेगी, अगले किसान के लिए भी नहीं। जिनका पानी बाकी है, उन्हें फ़ोन कर दिया है।", again: "फिर चालू करें", againAsk: "क्या सब लोग मशीन से दूर हैं और ढक्कन बंद है?", againYes: "हाँ, चालू करें", missed: "बात मशीन तक नहीं पहुँची। पंप का लाल बटन दबाएँ।", notes: { pump_low_sun: "धूप कम है। पंप {at} तक रुका है, फिर अपने आप चलेगा।", stop_not_seen: "चक्की और कुट्टी मशीन तब तक बंद रहेंगी जब तक लाल बटन एक बार जाँचा न जाए: दबाएँ, बाहर खींचें, फिर चालू करें।", controller_idle: "पंप को चलने को कहा गया, पर वह बिजली नहीं ले रहा। पुराने कंट्रोलर की स्क्रीन देखें।", controller_runs_on: "पंप को रुकने को कहा गया, पर वह अब भी बिजली ले रहा है। ताले वाला स्विच बंद करें और हमें फ़ोन करें।" } },
-  en: { today: "Today", cash: "Cash", alerts: "Alerts", fix: "Repair", water: "water", collect: "Cash received", paid: "Paid", noSlot: "no slot today", confirm: "Confirm", cancel: "Cancel", code: "Code", due: "Due", got: "Collected", share: "Your share", offline: "Offline: showing the last saved data", away: "The server is not answering: showing the last saved data", nofault: "Drive is running normally", start: "Start the guided fix", next: "Done, next", reset: "Reset the drive", budget: "Groundwater limit", fault: "Fault", back: "Back to the site", noIssues: "No complaints.", states: { held: "Stopped", fault: "Fault", running: "Running", ready: "Ready" }, was: "was", sample: "This is a sample card.", m3: "m³", rs: "₹", tenant: "tenant", lang: "हिंदी", issues: "Complaints", harvest: "Half now, rest after harvest", later: "after harvest", soil: "Soil", scan: "Read the sample card", upload: "Photograph a card", farmerPick: "Farmer", useCard: "Apply to the plot", applied: "Applied", water_every: "Water when the root zone has dried by", manual: "Photo could not be read: type the values", board: "Print the board for the pump house", stop: "Stop the machine", held: "The machine is stopped", heldSince: "Stopped since {at}.", heldNote: "It will not start by itself, not even for the next farmer. Whoever is waiting for water has been called.", again: "Start it again", againAsk: "Is everybody away from the machine and the cover closed?", againYes: "Yes, start it", missed: "The machine did not get this. Press the red button at the pump.", notes: { pump_low_sun: "Too little sun. The pump rests until {at} and then tries again by itself.", stop_not_seen: "The mill and the cutter stay off until the red button has been tried once: press it, pull it out, then start again.", controller_idle: "The pump was told to run and takes no power. Look at the display of the old controller.", controller_runs_on: "The pump was told to stop and still takes power. Turn off the switch with the padlock and call us." } },
+  hi: { today: "आज", cash: "पैसा", alerts: "अलर्ट", fix: "मरम्मत", water: "पानी", collect: "नकद लिया", paid: "भुगतान हो गया", noSlot: "आज समय नहीं", confirm: "पक्का करें", cancel: "रहने दें", code: "कोड", due: "बाकी", got: "जमा", share: "आपका हिस्सा", offline: "इंटरनेट नहीं है: पिछला डेटा दिखा रहे हैं", away: "सर्वर जवाब नहीं दे रहा: पिछला डेटा दिखा रहे हैं", nofault: "ड्राइव ठीक चल रहा है", start: "मरम्मत शुरू करें", next: "हो गया, आगे", reset: "ड्राइव रीसेट करें", budget: "भूजल की सीमा", fault: "ख़राबी", back: "साइट पर वापस", noIssues: "कोई शिकायत नहीं।", toldNo: "आज जिन्हें मना किया", toldNoNote: "जगह खाली होते ही उस पहले किसान को फ़ोन जाता है जिसका पूरा खेत भर सके।", toldAt: "{at} बजे बताया", latest: "पानी {day} तक चाहिए", bookedBy: "किसने बुक किया?", unknown: "पता नहीं", states: { held: "रुकी है", fault: "ख़राबी", running: "चल रही है", ready: "तैयार" }, was: "पहले", sample: "यह नमूने का कार्ड है।", m3: "घन मीटर", rs: "₹", tenant: "बटाईदार", lang: "English", issues: "शिकायतें", harvest: "आधा अभी, बाकी फ़सल के बाद", later: "फ़सल के बाद", soil: "मिट्टी", scan: "नमूना कार्ड पढ़ें", upload: "कार्ड की फ़ोटो लें", farmerPick: "किसान", useCard: "खेत पर लागू करें", applied: "लागू हो गया", water_every: "पानी तब दें जब इतना सूखे", manual: "फ़ोटो नहीं पढ़ी जा सकी: मान हाथ से भरें", board: "पंप पर लगाने का बोर्ड छापें", stop: "मशीन रोकें", held: "मशीन रुकी है", heldSince: "{at} से रुकी है।", heldNote: "अपने आप नहीं चलेगी, अगले किसान के लिए भी नहीं। जिनका पानी बाकी है, उन्हें फ़ोन कर दिया है।", again: "फिर चालू करें", againAsk: "क्या सब लोग मशीन से दूर हैं और ढक्कन बंद है?", againYes: "हाँ, चालू करें", missed: "बात मशीन तक नहीं पहुँची। पंप का लाल बटन दबाएँ।", notes: { pump_low_sun: "धूप कम है। पंप {at} तक रुका है, फिर अपने आप चलेगा।", stop_not_seen: "चक्की और कुट्टी मशीन तब तक बंद रहेंगी जब तक लाल बटन एक बार जाँचा न जाए: दबाएँ, बाहर खींचें, फिर चालू करें।", controller_idle: "पंप को चलने को कहा गया, पर वह बिजली नहीं ले रहा। पुराने कंट्रोलर की स्क्रीन देखें।", controller_runs_on: "पंप को रुकने को कहा गया, पर वह अब भी बिजली ले रहा है। ताले वाला स्विच बंद करें और हमें फ़ोन करें।" } },
+  en: { today: "Today", cash: "Cash", alerts: "Alerts", fix: "Repair", water: "water", collect: "Cash received", paid: "Paid", noSlot: "no slot today", confirm: "Confirm", cancel: "Cancel", code: "Code", due: "Due", got: "Collected", share: "Your share", offline: "Offline: showing the last saved data", away: "The server is not answering: showing the last saved data", nofault: "Drive is running normally", start: "Start the guided fix", next: "Done, next", reset: "Reset the drive", budget: "Groundwater limit", fault: "Fault", back: "Back to the site", noIssues: "No complaints.", toldNo: "Told no today", toldNoNote: "When a place becomes free, the first one whose whole field can be filled is called.", toldAt: "told at {at}", latest: "needs water by {day}", bookedBy: "Who booked?", unknown: "Not known", states: { held: "Stopped", fault: "Fault", running: "Running", ready: "Ready" }, was: "was", sample: "This is a sample card.", m3: "m³", rs: "₹", tenant: "tenant", lang: "हिंदी", issues: "Complaints", harvest: "Half now, rest after harvest", later: "after harvest", soil: "Soil", scan: "Read the sample card", upload: "Photograph a card", farmerPick: "Farmer", useCard: "Apply to the plot", applied: "Applied", water_every: "Water when the root zone has dried by", manual: "Photo could not be read: type the values", board: "Print the board for the pump house", stop: "Stop the machine", held: "The machine is stopped", heldSince: "Stopped since {at}.", heldNote: "It will not start by itself, not even for the next farmer. Whoever is waiting for water has been called.", again: "Start it again", againAsk: "Is everybody away from the machine and the cover closed?", againYes: "Yes, start it", missed: "The machine did not get this. Press the red button at the pump.", notes: { pump_low_sun: "Too little sun. The pump rests until {at} and then tries again by itself.", stop_not_seen: "The mill and the cutter stay off until the red button has been tried once: press it, pull it out, then start again.", controller_idle: "The pump was told to run and takes no power. Look at the display of the old controller.", controller_runs_on: "The pump was told to stop and still takes power. Turn off the switch with the padlock and call us." } },
 };
 
 const WAY_HI: Record<string, string> = { north: "उत्तर", "north-east": "उत्तर-पूरब", east: "पूरब", "south-east": "दक्खिन-पूरब", south: "दक्खिन", "south-west": "दक्खिन-पश्चिम", west: "पश्चिम", "north-west": "उत्तर-पश्चिम" };
@@ -29,6 +31,14 @@ const CHANNEL_HI: Record<string, string> = { ivr: "मिस्ड कॉल", w
 const ISSUE: Record<string, [string, string]> = {
   no_water: ["पानी नहीं आ रहा", "No water"], low_flow: ["पानी कम आ रहा है", "Little water"], leak: ["पाइप से पानी रिस रहा है", "A leak"], payment: ["पैसे की बात", "About a payment"],
   field: ["खेत की नाप", "The size of a field"], overcharge: ["ज़्यादा पैसे माँगे", "Asked for more money"], other: ["दूसरी बात", "Something else"],
+  short_water: ["खेत में पूरा पानी नहीं पहुँचा", "The field did not get all its water"], machine: ["मशीन की शिकायत", "About the machine"], crop: ["फ़सल खराब हुई", "The crop was damaged"],
+};
+const OUTCOME: Record<string, [string, string]> = {
+  "no water yet": ["जगह का इंतज़ार", "Waiting for a place"], "called back": ["जगह मिली, फ़ोन किया", "Called, a place is free"], "solar water": ["सोलर पंप से पानी", "Has a place now"], "other pump": ["दूसरे पंप से पानी", "Went to another pump"],
+};
+const BOOKED_BY: Record<string, [string, string]> = {
+  woman: ["किसान, महिला", "The farmer, a woman"], man: ["किसान, पुरुष", "The farmer, a man"], wife: ["पत्नी", "Wife"], mother: ["माँ", "Mother"], daughter: ["बेटी", "Daughter"], sister: ["बहन", "Sister"],
+  husband: ["पति", "Husband"], father: ["पिता", "Father"], son: ["बेटा", "Son"], brother: ["भाई", "Brother"],
 };
 const CARD: Record<string, [string, string]> = {
   texture: ["मिट्टी की किस्म", "Kind of soil"], ph: ["पीएच", "pH"], ec_dsm: ["खारापन", "Salt (EC)"], oc_pct: ["जैविक कार्बन, %", "Organic carbon, %"], n_kg_ha: ["नाइट्रोजन", "Nitrogen"], p_kg_ha: ["फ़ॉस्फ़ोरस", "Phosphorus"], k_kg_ha: ["पोटाश", "Potash"],
@@ -55,8 +65,9 @@ export default function MitraPage() {
   const bookings = useMemo(() => allBookings?.filter((b) => (b.pump_id ?? "P1") === "P1"), [allBookings]);
   const { data: budget } = useApi<Budget>("/api/budget", 8000);
   const { data: drive, reload: reloadDrive } = useApi<Drive>("/api/drive", 3000);
-  const { data: snap } = useApi<{ clock: string }>("/api/state", 3000);
+  const { data: snap } = useApi<{ clock: string; told_no?: ToldNo[] }>("/api/state", 3000);
   const { data: issues } = useApi<Issue[]>("/api/issues", 8000);
+  const toldNo = (snap?.told_no ?? []).filter((x) => x.pump_id === "P1");
   const [cashBook, setCashBook] = useState<Cash | null>(null);
   const [confirm, setConfirm] = useState<Booking | null>(null);
   const [codes, setCodes] = useState<Record<string, string>>({});
@@ -93,6 +104,10 @@ export default function MitraPage() {
     const r = await postJSON<{ unlock_code: string }>("/api/tools/record_payment", { args: { booking_id: b.id, method: "cash" }, confirm: true }, OPERATOR_TOKEN);
     setCodes((c) => ({ ...c, [b.id]: r.unlock_code }));
     setConfirm(null);
+    reload();
+  };
+  const bookedBy = async (b: Booking, who: string) => {
+    await postJSON("/api/tools/who_booked", { args: { booking_id: b.id, booked_by: who || null } }, OPERATOR_TOKEN).catch(() => {});
     reload();
   };
   const openConfirm = async (b: Booking) => {
@@ -232,8 +247,35 @@ export default function MitraPage() {
                   </button>
                 )}
               </div>
+              <label className="deva mt-2 flex items-center justify-between gap-3 text-[15px]">
+                {t.bookedBy}
+                <select value={b.booked_by ?? ""} onChange={(e) => bookedBy(b, e.target.value)} className="min-h-11 rounded-xl border border-ink/20 bg-paper px-3">
+                  <option value="">{t.unknown}</option>
+                  {Object.entries(BOOKED_BY).map(([who, words]) => <option key={who} value={who}>{pick(words)}</option>)}
+                </select>
+              </label>
             </article>
           ))}
+        {tab === "today" && toldNo.length > 0 && (
+          <section data-testid="told-no" className="flex flex-col gap-3">
+            <div>
+              <h2 className="deva mt-2 text-[17px] font-semibold">{t.toldNo}</h2>
+              <p className="deva text-[14px] text-fog">{t.toldNoNote}</p>
+            </div>
+            {toldNo.map((x) => (
+              <div key={x.plot_id} className="deva rounded-xl border border-soil bg-night-2 p-3 text-[15px]">
+                <div className="flex items-baseline justify-between gap-3">
+                  <b className="text-[17px] font-semibold">{called(x.farmer)}</b>
+                  <span className="text-right text-[14px] text-water-ink">{pick(OUTCOME[x.outcome ?? "no water yet"])}</span>
+                </div>
+                <div className="text-fog">
+                  {x.kattha} {lang === "hi" ? "कट्ठा" : "kattha"} {lang === "hi" ? CROP_HI[x.crop ?? ""] ?? x.crop : x.crop}{x.at && ` · ${t.toldAt.replace("{at}", x.at)}`}
+                </div>
+                <div>{t.latest.replace("{day}", new Date(`${x.need_by}T12:00:00`).toLocaleDateString(lang === "hi" ? "hi-IN" : "en-GB", { weekday: "long", day: "numeric", month: "short" }))}</div>
+              </div>
+            ))}
+          </section>
+        )}
 
         {tab === "cash" && cashBook && (
           <section className="grid grid-cols-2 gap-3">
@@ -260,7 +302,7 @@ export default function MitraPage() {
             {(issues ?? []).length === 0 && <p className="deva rounded-xl border border-dashed border-soil p-4 text-[15px] text-fog">{t.noIssues}</p>}
             {(issues ?? []).map((i) => (
               <div key={i.id} className="deva rounded-xl border border-soil bg-night-2 p-3 text-[15px]">
-                <b className="font-semibold">{pick(ISSUE[i.kind]) ?? i.kind}</b>{i.note && <span className="block break-words text-fog">{i.note}</span>}
+                <b className="font-semibold">{pick(ISSUE[i.kind]) ?? i.kind}</b>{i.farmer && ` · ${called(i.farmer)}`}{i.note && <span className="block break-words text-fog">{i.note}</span>}
               </div>
             ))}
           </section>

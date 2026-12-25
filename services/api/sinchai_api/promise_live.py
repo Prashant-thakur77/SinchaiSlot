@@ -2,7 +2,7 @@
 
 A field gets a yes only when the sun of today and of the days its crop can still wait, counted at 80%, fills it after
 every field that was promised before. The coming days are judged by the last seven. Everybody else hears a clear no while
-there is still time to hire a diesel pump, and is called when a place becomes free.
+there is still time to hire another pump, and is called when a place becomes free.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from sinchai_devices.physics import default_pump
-from sinchai_planner.promise import SURE, Field, promises, ready_in
+from sinchai_planner.promise import SURE, Field, promises, ready_in, room
 from sinchai_schemas import constants as C
 
 from . import db
@@ -23,6 +23,8 @@ if TYPE_CHECKING:
     from .state import VillageState
 
 DAY_H = 8  # hours a hired pump works at one field in a day
+EVENING_H = 18  # and nobody waters after it
+LOOK_AHEAD = 6  # days for which "and later?" is answered: as far as the name of a weekday is clear
 NO_PLACE = "__no_place__"  # Memory key: fields that were told no and are called when a place becomes free
 
 
@@ -79,16 +81,47 @@ def promised_fields(st: VillageState, s: Any, pump_id: str) -> list[Field]:
 
 def answer(st: VillageState, s: Any, plot: db.Plot, m3: float) -> Answer:
     """Yes or no to this much water on this field, asked now."""
-    held, water, cap = promised_fields(st, s, plot.pump_id), water_ahead(st), _cap(st)
-    new = Field("NEW", m3, days_left(plot.need_by, st.day), left_out_before=plot.id in st.no_place)
-    ready = ready_in(new, held, water) if new.id in promises([*held, new], water, cap) else None
-    return Answer(ready is not None, ready or 0, new.days_left)
+    left = days_left(plot.need_by, st.day)
+    ready = _ready(st, s, plot, m3, left)
+    return Answer(ready is not None, ready or 0, left)
 
 
-def most_by_then(st: VillageState, plot: db.Plot) -> tuple[str, float]:
-    """The last day of the field, and the water we would promise until then if no other field were waiting."""
+def _ready(st: VillageState, s: Any, plot: db.Plot, m3: float, wait: int) -> int | None:
+    """In how many days this much water is on the field if it could wait `wait` days, or None."""
+    held, water = promised_fields(st, s, plot.pump_id), water_ahead(st)
+    new = Field("NEW", m3, wait, left_out_before=plot.id in st.no_place)
+    return ready_in(new, held, water) if new.id in promises([*held, new], water, _cap(st)) else None
+
+
+def too_late(st: VillageState, s: Any, plot: db.Plot, m3: float) -> str | None:
+    """The first day on which a field that hears no could be full, after its crop needed the water."""
+    days = range(days_left(plot.need_by, st.day) + 1, LOOK_AHEAD + 1)
+    return next((day_name(ready, st.day) for d in days if (ready := _ready(st, s, plot, m3, d)) is not None), None)
+
+
+@dataclass(frozen=True)
+class Room:
+    """Why a field hears no, in m3: what the sun gives until its last day, and what is promised to others by then."""
+
+    by: str
+    sun: float
+    promised: float
+
+    @property
+    def free(self) -> float:
+        return max(self.sun - self.promised, 0.0)
+
+
+def room_for(st: VillageState, s: Any, plot: db.Plot) -> Room:
     n, water = days_left(plot.need_by, st.day), water_ahead(st)
-    return day_name(n, st.day), sum(SURE * water[min(i, len(water) - 1)] for i in range(n + 1))
+    before = [f for f in promised_fields(st, s, plot.pump_id) if f.days_left <= n]
+    return Room(day_name(n, st.day), min(room(n, water), _cap(st)), sum(f.m3 for f in before))
+
+
+def part_in_time(st: VillageState, s: Any, plot: db.Plot, m3: float) -> int:
+    """How many whole kattha of a field that hears no can still be promised."""
+    per = m3_per_kattha(plot, m3)
+    return next((k for k in range(math.ceil(m3 / per) - 1, 0, -1) if answer(st, s, plot, k * per).yes), 0)
 
 
 def outlook(st: VillageState, s: Any, pump_id: str) -> dict[str, int | None]:
@@ -119,13 +152,27 @@ def day_name(days: int, today: str) -> str:
     return (date.fromisoformat(today) + timedelta(days=days)).isoformat()
 
 
-def diesel_seller(s: Any, m3: float) -> dict | None:
-    """The cheapest diesel or electric seller nearby for this much water."""
-    xs = [x for x in s.query(db.Seller).filter(db.Seller.available.is_(True)).all() if x.flow_m3h > 0]
-    if not xs:
-        return None
-    x = min(xs, key=lambda x: (x.rate_rs_per_h / x.flow_m3h, x.id))
-    hours = max(math.ceil(m3 / x.flow_m3h * 2) / 2, 0.5)
-    if hours > DAY_H:
-        hours = float(math.ceil(hours))  # nobody says "twenty-seven and a half hours"
-    return {"seller_id": x.id, "name": x.display_name.split(" (")[0], "kind": x.kind, "hours": hours, "days": math.ceil(hours / DAY_H), "price_rs": round(x.rate_rs_per_h * hours)}
+def hours_today(st: VillageState) -> float:
+    """How long a pump that is hired now can still work today."""
+    return min(max(EVENING_H - st.clock.hour - st.clock.minute / 60, 0.0), DAY_H)
+
+
+def water_rs_per_m3(x: db.Seller) -> float:
+    return x.rate_rs_per_h / x.flow_m3h
+
+
+def other_pumps(s: Any) -> list[db.Seller]:
+    """The pumps for hire in reach, the one with the cheapest water first."""
+    return sorted((x for x in s.query(db.Seller).filter(db.Seller.available.is_(True)) if x.flow_m3h > 0), key=lambda x: (water_rs_per_m3(x), x.id))
+
+
+def diesel_seller(s: Any, m3: float, within_h: float = math.inf) -> dict | None:
+    """The cheapest other pump for this much water that needs no more than `within_h` hours for it."""
+    for x in other_pumps(s):
+        hours = max(math.ceil(m3 / x.flow_m3h * 2) / 2, 0.5)
+        if hours > DAY_H:
+            hours = float(math.ceil(hours))  # nobody says "twenty-seven and a half hours"
+        if hours <= within_h:
+            return {"seller_id": x.id, "name": x.display_name.split(" (")[0], "kind": x.kind, "hours": hours, "days": math.ceil(hours / DAY_H),
+                    "price_rs": round(x.rate_rs_per_h * hours)}
+    return None

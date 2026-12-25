@@ -83,6 +83,12 @@ NO = _words(
     "nahi nahin nahee nhi nai naikhe nay na naa no nope not never mat rehne rahne rahe chhodo chodo chhoro chhod dont wont "
     "cannot cant didnt",
 )
+# What else people say when all they say is no: "I need no water today", "no, not now, thank you".
+NO_TALK = _words(
+    "जरूरत दरकार काम काज लगेगा लगाना लगवाना लेना लेंगे लेब लूंगा लूंगी करना करवाना देना दबाया दिया अब अखन एखन एहन फिर फेर बाद रहे रहय देत दे दऽ दs बा नइखीं हम मैं हमें हमको मुझको इसकी एकर कोई कोनो कवनो कुछ किछु मन इच्छा",
+    "jarurat zarurat darkar kaam kaaj lagega lagana lena lenge leb lunga lungi karna karwana dena ab akhan ekhan phir fir baad hum ham main mai hame hamko mujhko iski ekar koi kono kavno kuch kichu man",
+    "want need take have interested leave drop skip today now later any anything we us don",
+)
 _TAIL_NA = _words("ना न na naa")  # "kar do na": please do it
 # "No problem", "don't delay": a negative word that does not refuse.
 _NOT_A_NO = re.compile(_fold(
@@ -146,3 +152,13 @@ def consent(text: str, about: str = "book_slot", numbers: Iterable[int] = (), en
         elif heard == {1} and "1" in words and not any(w in AROUND_NUMBER for w in words):
             allowed |= {"1"}  # "haan, 1": the key, not one o'clock
     return "yes" if all(w in allowed or w == "1" and len(set(words)) == 1 for w in words) else "unclear"
+
+
+def plain_no(text: str) -> bool:
+    """A no and nothing else: it starts or ends with the no, or holds no word that we do not know. "The water did not all
+    reach my field" also holds a "not", but it says something else."""
+    words = re.findall(r"[\w\u0900-\u0963\u0966-\u097f]+", _fold(text))
+    if not any(w in NO for w in words):
+        return words == ["2"]
+    known = NO | WEAK | DO | BOOK | TELL | THEM | SMALL | TOPIC | MINE | CANCEL | NO_TALK
+    return words[0] in NO and words[1:2] != ["water"] or all(w in known for w in words)

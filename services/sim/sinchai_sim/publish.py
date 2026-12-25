@@ -164,6 +164,9 @@ def render_readme(canon: dict, p: dict, ev: dict, fw: dict) -> str:
                  "those same sentences.")
     if "questions" in n:
         asked += f" {t('questions')}. {n['questions']['how'].split('. ')[1]}. A question it does not know now goes to the operator."
+    bad = json.loads((ROOT / "evals" / "agents" / "bad_day_first_runs.json").read_text())["bad_day_blind_3.json"]
+    asked += (f" On a bad day, when the water was short or the crop is dead, it was right at the first try with {bad['right']} of {bad['sentences']} sentences by a writer who had seen no "
+              f"rule, and booked {bad['booked'] or 'nothing'} by mistake.")
     noise = ev.get("asr_robustness", {})
     return f"""# SinchaiSlot
 
@@ -215,8 +218,8 @@ The helper, the operator and the upkeep cost the same in all columns. An hourly 
 
 **The three rules make the difference, and not the software.** Finish the field that has started. Then water the one that dries out first. Say no at once when the sun is short.
 The result: {t('planner_fields')}, more in {n['planner_fields']['better_in']}; and {t('half_watered')}. A notebook does this as well as we do and has no fee.
-The yes or no by itself finishes no extra field, and it has a price: {t('without_yes')}. It is there because whoever hears no in the morning
-can look for another pump the same day, and whoever hears yes can count on it: {t('promises_kept')}.
+The yes or no by itself finishes no extra field, and it has a price: {t('without_yes')}. It is there because whoever hears no hears it
+in time to hire another pump, and whoever hears yes can count on it: {t('promises_kept')}.
 
 **What the fee buys is the person who keeps the rules.** {cap(t('fee_buys'))}. {n['fee_buys']['how']}. The phone answers at five in the morning, in four languages, tells each a time
 ({t('told_time')}), calls again when a cloud comes, counts the water and gives the mill what is left. If the server and the forecast are gone, the operator goes on from the list on the board. A group that has a
@@ -244,12 +247,13 @@ sell water well already. We would offer them the three rules and the board, and 
 1. **Missed call.** The farmer rings and hangs up; it costs nothing. Saathi calls back in Hindi, Maithili, Bhojpuri or English, works out the
    water the crop needs (FAO-56) and offers a time and a price for the field, in kattha.
 2. **A promise that can be kept, or a clear no.** A field gets a yes only if the sun can finish it before the crop needs the water, inside the
-   groundwater cap. Everyone else hears no at once, with the price of the nearest diesel pump, and gets a call when a place becomes free.
+   groundwater cap. Everyone else hears no at once, with the reason and, when another pump can finish in time, its hours and its price. When a place becomes free we call.
    {cap(t('promises_kept'))}.
 3. **The pump runs, the water is counted.** A meter on the pipe counts the cubic metres. The Altivar Solar drive's speed, or the power meter of step one,
    gives the same figure a second time, and stands in when the meter is silent. When a cloud comes the day is planned again, and every farmer whose time moves gets a call.
 4. **Spare sun works.** The same drive switches to the flour mill, or to the chaff cutter when the sun is too weak for the mill, one motor at a time.
-5. **A receipt for every run.** Water, energy, price and diesel saved, chained so that a changed receipt shows.
+5. **A receipt for every run.** Water, energy, price and diesel saved, chained so that a changed receipt shows. Whoever says the field stayed dry is
+   written down first, with what the meter counted, and the operator or the owner rings back.
 
 ![Who pays whom, what the server does, and what stands at the pump: step one beside the old controller, step two with the Altivar Solar drive](docs/architecture.png)
 

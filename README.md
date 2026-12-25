@@ -65,8 +65,8 @@ The helper, the operator and the upkeep cost the same in all columns. An hourly 
 
 **The three rules make the difference, and not the software.** Finish the field that has started. Then water the one that dries out first. Say no at once when the sun is short.
 The result: 92% of fields finished in time, against 87% with the same machines and a plain queue, more in 27 of 28 village-years; and 1% of fields left half watered, against 5% with the same machines and a plain queue. A notebook does this as well as we do and has no fee.
-The yes or no by itself finishes no extra field, and it has a price: without the yes or no the same planner finishes 92% of fields, leaves 4% half watered and 4% without solar water; with it 92%, 1% and 6%. It is there because whoever hears no in the morning
-can look for another pump the same day, and whoever hears yes can count on it: 99% of the fields it promised were finished in time.
+The yes or no by itself finishes no extra field, and it has a price: without the yes or no the same planner finishes 92% of fields, leaves 4% half watered and 4% without solar water; with it 92%, 1% and 6%. It is there because whoever hears no hears it
+in time to hire another pump, and whoever hears yes can count on it: 99% of the fields it promised were finished in time.
 
 **What the fee buys is the person who keeps the rules.** A year brings about 340 requests and 210 new plans because of the sky; for a person that would be some 130 hours, and our fee of ₹6,000 comes to ₹47 for each of them. 10 minutes a request and 20 a new plan are our guess. The pilot will count them. The phone answers at five in the morning, in four languages, tells each a time
 (94% of fields get their water within an hour of the time told that morning; 3% do not get it that day), calls again when a cloud comes, counts the water and gives the mill what is left. If the server and the forecast are gone, the operator goes on from the list on the board. A group that has a
@@ -103,12 +103,13 @@ sell water well already. We would offer them the three rules and the board, and 
 1. **Missed call.** The farmer rings and hangs up; it costs nothing. Saathi calls back in Hindi, Maithili, Bhojpuri or English, works out the
    water the crop needs (FAO-56) and offers a time and a price for the field, in kattha.
 2. **A promise that can be kept, or a clear no.** A field gets a yes only if the sun can finish it before the crop needs the water, inside the
-   groundwater cap. Everyone else hears no at once, with the price of the nearest diesel pump, and gets a call when a place becomes free.
+   groundwater cap. Everyone else hears no at once, with the reason and, when another pump can finish in time, its hours and its price. When a place becomes free we call.
    99% of the fields it promised were finished in time.
 3. **The pump runs, the water is counted.** A meter on the pipe counts the cubic metres. The Altivar Solar drive's speed, or the power meter of step one,
    gives the same figure a second time, and stands in when the meter is silent. When a cloud comes the day is planned again, and every farmer whose time moves gets a call.
 4. **Spare sun works.** The same drive switches to the flour mill, or to the chaff cutter when the sun is too weak for the mill, one motor at a time.
-5. **A receipt for every run.** Water, energy, price and diesel saved, chained so that a changed receipt shows.
+5. **A receipt for every run.** Water, energy, price and diesel saved, chained so that a changed receipt shows. Whoever says the field stayed dry is
+   written down first, with what the meter counted, and the operator or the owner rings back.
 
 ![Who pays whom, what the server does, and what stands at the pump: step one beside the old controller, step two with the Altivar Solar drive](docs/architecture.png)
 
@@ -174,7 +175,7 @@ the satellite record has gaps there, so this says little about the first weeks o
 | More demand: every watering asked for at our pump | 63% | 70% | ₹83,000 |
 | Battery charging: 6 battery packs a day, charger and packs not counted | 92% | 84% | ₹84,000 |
 
-**We tested the yes.** 0 of 303 sentences that were not a yes led to a booking, in four languages, on first contact with the sentences. Of 134 real yeses it understood 42 on first contact and asked the others again; 92 since we widened the rules on those same sentences. 37 of 64 questions in the farmers' own words got the right answer the first time the phone met them, 2 got the answer to another question and 0 led to a booking. On the set before it was 26 of 64; both sets have since been used to widen the rules. A question it does not know now goes to the operator. On 204 full test conversations, typed, it got 99.5% right with
+**We tested the yes.** 0 of 303 sentences that were not a yes led to a booking, in four languages, on first contact with the sentences. Of 134 real yeses it understood 42 on first contact and asked the others again; 92 since we widened the rules on those same sentences. 37 of 64 questions in the farmers' own words got the right answer the first time the phone met them, 2 got the answer to another question and 0 led to a booking. On the set before it was 26 of 64; both sets have since been used to widen the rules. A question it does not know now goes to the operator. On a bad day, when the water was short or the crop is dead, it was right at the first try with 60 of 80 sentences by a writer who had seen no rule, and booked nothing by mistake. On 204 full test conversations, typed, it got 99.5% right with
 0 wrong bookings. That is after fixes; the first run, on sentences we had never tuned for, got 88% of the conversations and
 76% of the bookings right, also with none wrong (`reports/evals.json`). With 14% of the words misheard on purpose 84% went right, with 25% misheard 78%, and none led to a wrong booking. No real speech service has been tried on these voices.
 
@@ -188,7 +189,7 @@ the satellite record has gaps there, so this says little about the first weeks o
 - The water meter decides what is billed; when it is silent for 3 minutes the drive's estimate takes over, and a difference of more than 20% is reported.
 - Plans, resets and the time are taken only with the right signature, for this pump and not an old one again; a stop needs none.
 
-<details><summary>The other 30 of the 38 rules it passed</summary>
+<details><summary>The other 35 of the 43 rules it passed</summary>
 
 - With no clock the pump stays off.
 - An unpaid slot does not run; a code works once; the pump stops at the booked volume.
@@ -197,6 +198,7 @@ the satellite record has gaps there, so this says little about the first weeks o
 - The groundwater limit stops the pump even inside a paid slot.
 - A dry well stops the pump.
 - A full 24-slot day plan is accepted, an older version is ignored, and a payment survives a re-plan.
+- A contactor opens only when the motor stands and the drive sends no current, so not during the braking current that the drive gives from the factory.
 - A water slot nobody has paid for gives its sun to the mill; when the farmer enters the code the pump takes over.
 - The mill stops at its energy for the day, also with the link down, and for the rest of its slot when the sun is too weak to grind.
 - After a power cut the limits and the day's energy are read from flash, all contactors are open, and the mill gets only the rest.
@@ -217,8 +219,12 @@ the satellite record has gaps there, so this says little about the first weeks o
 - A pump wired straight to the drive is run without a changeover, and mill hours are ignored.
 - On a pump that keeps another maker's controller a relay runs it and an energy meter watches it: the paid volume comes by the water meter, also after a power cut, and mill hours are ignored.
 - Without the speed of the pump power does not prove that water comes: after 3 minutes of power and no pulse from the water meter the pump stops, and nothing is billed for them.
+- In 1.3 kW of sun a dry pump takes less than a pump needs to lift water, so power alone proves nothing: it rests after at most 5 minutes without water, and after the third time it stays off until somebody has looked.
+- In 0.8 kW of sun a dry pump takes less than a pump needs to lift water, so power alone proves nothing: it rests after at most 5 minutes without water, and after the third time it stays off until somebody has looked.
+- Beside another maker's controller the red button opens the wire of the relay, and the board sees it on an input of its own: the pump stays off after the button is let go, after a power cut and while the energy meter is silent, until somebody resets it.
 - When the energy meter beside another maker's controller goes silent the relay drops, and the pump goes on when it answers again.
 - A controller that was told to run and takes no power for 10 minutes is reported once; the pump goes on by itself when the sun is there.
+- A relay that sticks beside another maker's controller is reported when the pump still takes power a minute after the stop; the red button stops it all the same.
 - Bad JSON, missing fields, wrong types, unknown commands and oversized plans are ignored: the pump keeps running and the board does not restart.
 
 </details>
@@ -234,7 +240,7 @@ the satellite record has gaps there, so this says little about the first weeks o
 <details><summary>8 more things we found out against ourselves</summary>
 
 - The biggest fields lose. Of the biggest quarter 17% get no solar water, against 7% in a queue, because a big field seldom fits between the others in three days. Of the smallest quarter 99% are finished, against 91%.
-- Saying no costs something. 6% of requests get no solar water, in the busiest weeks; without the yes or no it would be 4%. In return 1% are left half watered and not 4%, and whoever hears a no can hire a pump the same day.
+- Saying no costs something. 6% of requests get no solar water, in the busiest weeks; without the yes or no it would be 4%. In return 1% are left half watered and not 4%, and whoever hears a no hears it in time to hire another pump.
 - Pumps compete. In the village of the field paper seven solar pumps sell water and most buyers changed the seller from one year to the next. Our simulation gives every pump its own buyers and sends whoever we refuse to a diesel pump.
 - We ask for the money before the water, or after the harvest for a small fee. Most sellers in the field paper take about 30% at the watering and the rest later, and one who insists on it at once was among those who lost most buyers. If our rule sends every fourth buyer away, the owner keeps about ₹54,000.
 - At noon our water is not cheaper. An hour in full sun costs ₹120 with us and ₹100 from a seller by the hour; under cloud ours costs less, and over the year 17% less. Whoever can choose will buy the noon hours there.

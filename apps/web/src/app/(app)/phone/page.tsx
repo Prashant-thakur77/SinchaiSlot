@@ -30,11 +30,11 @@ const QUICK: Record<string, [string, string][]> = {
 const NEEDS_SERVER = "The farmer phone needs the server, and it is not answering now. Please try again in a moment.";
 
 export default function PhonePage() {
-  const { data: village } = useApi<{ farmers: Farmer[] }>("/api/village");
+  const { data: village } = useApi<{ farmers: Farmer[]; refused?: string | null }>("/api/village");
   const nums = useNumbers();
   const [fid, setFid] = useState("H01");
   const farmer = village?.farmers.find((f) => f.id === fid);
-  const refused = village?.farmers.find((f) => f.told_no);
+  const refused = village?.farmers.find((f) => (village.refused ? f.id === village.refused : f.told_no));
   const [call, setCall] = useState<{ session: string; turns: Turn[]; closed: boolean } | null>(null);
   const [last, setLast] = useState<AgentReply | null>(null);
   const [say, setSay] = useState("");

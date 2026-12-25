@@ -5,13 +5,14 @@
 * the demo morning: who rang, and who of them was told yes by the rule of the yearly comparison (promise_live.py)
 * the Rasid ledger history from running policy D (SinchaiSlot) on 2023-03-01 .. the day before the demo, with the buying
   habits fitted to the logs of seven real pumps (sinchai_sim.field)
-* Paani Khata sellers (diesel / electric pump owners) around the cluster
+* Paani Khata sellers (owners of diesel pumps) around the cluster
 """
 
 from __future__ import annotations
 
 import hashlib
 import math
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 
 from sinchai_devices.flow_meter import SimFlowMeter
@@ -57,10 +58,13 @@ def name_of(i: int, k_pump: int) -> str:
 
 RAMESH_ID = "H01"
 RAMESH_KATTHA = 6  # a little over a quarter of an acre
-# Who rang each pump before the demo morning, of the fields that need water. Around the seven logged pumps about a third
-# of the irrigations are bought from the shared pump (reports/field_check.json); the rest have their own source.
+# Who rang each pump, of the fields that need water: first those of the days before, then those of the demo morning. Whoever
+# rang before keeps the place, so also a small field can come too late. Around the seven logged pumps about a third of the
+# irrigations are bought from the shared pump (reports/field_check.json); the rest have their own source.
 # Like Ramesh they are made up: all water wheat at grain filling, and the number is the days it can still wait.
-RANG = {"P1": {"H21": 0, "H31": 0, "H42": 0}, "P2": {"H08": 2, "H12": 2, "H28": 2, "H48": 2}, "P3": {"H01": 2, "H15": 2, "H41": 0, "H49": 2}}
+RANG = {"P1": ({"H21": 0}, {"H20": 1, "H31": 3}),
+        "P2": ({"H06": 2, "H12": 2, "H48": 2}, {"H08": 2, "H28": 2}),
+        "P3": ({"H41": 0, "H49": 2}, {"H01": 2, "H15": 2})}
 LANG_NAMES = {"mai": "Maithili", "hi": "Hindi", "bho": "Bhojpuri", "en": "English"}
 
 
@@ -94,7 +98,12 @@ def crop_on(plot, day: date) -> tuple[str, str]:
 
 
 SNAPSHOT_COLS = ("id", "farmer_id", "plot_id", "pump_id", "day", "m3_requested", "price_rs", "status", "channel", "paid",
-                 "finish_by", "terms")
+                 "finish_by", "terms", "booked_by")
+
+
+def rang(pid: str) -> list[dict[str, int]]:
+    """Who rang this pump and how many days their field can wait, by household, the calls of the days before first."""
+    return [{f"{'' if pid == 'P1' else pid}{h}": wait for h, wait in calls.items()} for calls in RANG[pid]]
 
 
 def save_snapshot(s) -> None:
@@ -257,10 +266,10 @@ def _minute(t: datetime) -> str:
 
 def _ask(vil, pid: str, weather, day: date) -> list[IrrRequest]:
     """The waterings that the crops around one pump ask for in the days around the demo day, and those of the farmers who rang."""
-    rang = {f"{'' if pid == 'P1' else pid}{h}": wait for h, wait in RANG[pid].items()}
-    reqs = [r for r in demand_trace(vil, weather, day - timedelta(days=4), day + timedelta(days=3)) if r.household not in rang]
+    waits = {h: wait for calls in rang(pid) for h, wait in calls.items()}
+    reqs = [r for r in demand_trace(vil, weather, day - timedelta(days=4), day + timedelta(days=3)) if r.household not in waits]
     for p in vil.plots:
-        if (wait := rang.get(p.household)) is not None:
+        if (wait := waits.get(p.household)) is not None:
             m3 = C.get("buyer_depth_mm") * 10 * p.area_ha
             reqs.append(IrrRequest(f"R-{p.id}", p.id, p.household, False, False, "wheat", "mid", day, day + timedelta(days=wait), m3 / 10 / p.area_ha, m3))
     return reqs
@@ -274,13 +283,15 @@ def _morning(s, pid: str, vil, reqs: list, demo: dict, used_m3: float) -> list[s
     later = sum(demo["recent_days_m3"]) / len(demo["recent_days_m3"])
     cap = WaterBudget.for_cluster().season_cap(season_of(date.fromisoformat(day))) - used_m3
     prefix = "" if pid == "P1" else pid
-    rang = {f"{prefix}{h}" for h in RANG[pid]}
-    asked = [r for r in reqs if r.household in rang and r.day.isoformat() <= day <= r.deadline.isoformat()]
+    before, this_morning = rang(pid)
+    asked = [r for r in reqs if r.household in {**before, **this_morning} and r.day.isoformat() <= day <= r.deadline.isoformat()]
     fields = [Field(r.plot, round(r.gross_m3, 1), days_left(r.deadline.isoformat(), day)) for r in asked]
     if pid == "P1":  # Ramesh rings during the demo; the rule counts his field like the others, so his place is not given away
         p = s.query(db.Plot).filter(db.Plot.farmer_id == RAMESH_ID).one()
         fields.append(Field(p.id, p.need_m3, days_left(p.need_by, day)))
-    yes = choose(fields, today, later, cap)
+    early = {r.plot for r in asked if r.household in before}
+    kept = choose([f for f in fields if f.id in early], today, later, cap)
+    yes = choose([replace(f, promised=f.id in kept) for f in fields if f.id in kept or f.id not in early], today, later, cap)
     promised = [f for f in fields if f.id in yes]
     n = 0
     for r, f in zip(asked, fields, strict=False):
@@ -332,11 +343,11 @@ def seed(ledger_from: date = date(2023, 3, 1), verbose: bool = True) -> dict:
                                 phone_hash=phone_hash(i + 100 * k_pump),
                                 language="mai" if is_r else h.language, tenant=True if is_r else h.tenant,
                                 owner=h.owner, balance_rs=0.0))
-            rang = {f"{'' if pid == 'P1' else pid}{h}" for h in RANG[pid]}
+            called = {h for calls in rang(pid) for h in calls}
             for p in vil.plots:
                 crop, stage = crop_on(p, day)
                 # What still needs water from this pump: the fields that rang, and those that fall due from today on.
-                due = next((r for r in reqs if r.plot == p.id and r.deadline >= day and (r.household in rang or r.day >= day)), None)
+                due = next((r for r in reqs if r.plot == p.id and r.deadline >= day and (r.household in called or r.day >= day)), None)
                 need, need_by = (due.gross_m3, due.deadline) if due else (0.0, day + timedelta(days=int(C.get("request_window_days"))))
                 if due:  # farmers sow some days apart, so the crop that asks is the one that counts, not the calendar's
                     crop, stage = due.crop, due.stage
@@ -356,9 +367,9 @@ def seed(ledger_from: date = date(2023, 3, 1), verbose: bool = True) -> dict:
         s.merge(db.Memory(farmer_id="H00", key=NO_PLACE, value=told_no))
         s.commit()
 
-        # Paani Khata sellers.
+        # Paani Khata sellers. All burn diesel: we start only where no farm power is in reach (docs/pilot.md).
         sellers = [("S1", "Bhola Yadav (diesel)", "diesel", 120, 20), ("S2", "Raju Sahni (diesel)", "diesel", 130, 21),
-                   ("S3", "Gopal Paswan (diesel)", "diesel", 120, 19), ("S4", "Ashok Mahto (electric)", "electric", 90, 22)]
+                   ("S3", "Gopal Paswan (diesel)", "diesel", 120, 19)]
         for k, (sid, nm, kind, rate, flow) in enumerate(sellers):
             ang = k * 1.6
             s.add(db.Seller(id=sid, display_name=nm, kind=kind, rate_rs_per_h=rate, flow_m3h=flow,

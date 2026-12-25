@@ -76,7 +76,7 @@ def narrate(proof: dict) -> list[str]:
                       f"smallest quarter {pct(p50('D', 'smallest_quarter_full_share'))} are finished, against {pct(p50('C+loads', 'smallest_quarter_full_share'))}.")
         out["peak"] = (f"Saying no costs something. {pct(p50('D', 'no_solar_share'))} of requests get no solar water, in the busiest weeks; without the yes or no it would be "
                        f"{pct(p50('D-no-promise', 'no_solar_share'))}. In return {pct(p50('D', 'half_watered_share'))} are left half watered and not {pct(p50('D-no-promise', 'half_watered_share'))}, "
-                       "and whoever hears a no can hire a pump the same day.")
+                       "and whoever hears a no hears it in time to hire another pump.")
         out["money"] = (f"An owner who only wants money should sell by the hour and add the mill: that brings about {near(p50('B+loads', 'owner_cash_rs'))} a year, a price per m³ and a plain queue "
                         f"{near(p50('C+loads', 'owner_cash_rs'))}, ours {near(p50('D', 'owner_cash_rs'))}, after a fee of {inr(12 * C.get('platform_fee_rs_per_month'))}. The rest of the difference to the "
                         f"hourly seller stays with the farmers, who pay less, and {pct(p50('D', 'full_service_share'))} of fields are finished instead of {pct(p50('B+loads', 'full_service_share'))}.")

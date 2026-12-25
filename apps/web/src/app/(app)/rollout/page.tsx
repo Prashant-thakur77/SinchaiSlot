@@ -95,7 +95,7 @@ export default function RolloutPage() {
                   {both ? "The Altivar Solar drive in place of the old controller, with a flour mill and a chaff cutter for the spare sun." : `The controller on the wall stays. Our box beside it books the water, counts it and stops a dry pump. No mill yet. Even before that, a mechanical water meter and a notebook for ${rs(Math.round(p.bom.first.notebook_rs / 1000) * 1000)} keep the same rules.`}
                 </p>
               </fieldset>
-              <Slider key={both ? "both" : "one"} label={both ? "Cost of the kit" : "Cost of step one"} value={i.kit} set={setKit} min={both ? 100000 : 30000} max={both ? 350000 : 120000} step={both ? 5000 : 1000} show={fmt.rs(i.kit)} note={<>Our <a className="underline underline-offset-2" href={`https://github.com/Prashant-thakur77/SinchaiSlot/blob/main/docs/schneider/${both ? "design-pack.md" : "first_kit.yaml"}`} target="_blank" rel="noreferrer">parts list</a>, with tax. No supplier quote yet.</>} />
+              <Slider key={both ? "both" : "one"} label={both ? "Cost of the kit" : "Cost of step one"} value={i.kit} set={setKit} min={both ? 100000 : 30000} max={both ? 350000 : 120000} step={both ? 5000 : 1000} show={fmt.rs(i.kit)} note={<>Our <a className="underline underline-offset-2" href={`https://github.com/Prashant-thakur77/SinchaiSlot/blob/main/docs/schneider/${both ? "design-pack.md" : "step-one.md"}`} target="_blank" rel="noreferrer">parts list</a>, with tax. No supplier quote yet.</>} />
               <fieldset>
                 <legend className="text-[14px]">What else has to be bought?</legend>
                 <div className="mt-1 flex flex-col">

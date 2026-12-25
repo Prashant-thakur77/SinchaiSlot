@@ -75,6 +75,8 @@ class Pump(Base):
     operator: Mapped[str] = mapped_column(String(64))
 
 
+WOMEN = ("wife", "mother", "daughter", "sister", "woman")  # "woman" and "man": the farmer, or somebody who did not say who
+BOOKED_BY = (*WOMEN, "husband", "father", "son", "brother", "man")
 OPEN = ("confirmed", "paid", "running")  # bookings that still hold a place at the pump
 OPEN_SQL = "status IN ('confirmed', 'paid', 'running')"
 
@@ -97,6 +99,7 @@ class Booking(Base):
     unlock_counter: Mapped[int | None] = mapped_column(Integer, nullable=True)
     finish_by: Mapped[str | None] = mapped_column(String(10), nullable=True)  # the day the farmer was promised a full field
     terms: Mapped[str] = mapped_column(String(12), default="now")  # "harvest": part of the price is due after harvest
+    booked_by: Mapped[str | None] = mapped_column(String(12), nullable=True)  # one of BOOKED_BY, or None when nobody said
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     __table_args__ = (Index("one_open_booking_per_field", "plot_id", "day", unique=True,
@@ -200,6 +203,7 @@ class Issue(Base):
     __tablename__ = "issues"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     farmer_id: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    booking_id: Mapped[str | None] = mapped_column(String(24), nullable=True)
     pump_id: Mapped[str] = mapped_column(String(16))
     kind: Mapped[str] = mapped_column(String(24))
     note: Mapped[str] = mapped_column(Text)
@@ -263,7 +267,7 @@ LOCK_WAIT_S = 5.0  # how long SQLite waits for another writer before it gives up
 VILLAGE: ContextVar[str | None] = ContextVar("village", default=None)
 
 # Tables the read-only analyst may query (Hisaab).
-ANALYST_TABLES = {"ledger", "bookings", "plots", "pumps", "sellers", "refusals"}
+ANALYST_TABLES = {"ledger", "bookings", "plots", "pumps", "sellers", "refusals", "credits"}
 
 
 def _private():

@@ -19,7 +19,7 @@ from .number_words import NumberWords
 INTENTS: dict[str, list[str]] = {
     "yes": ["हाँ", "हां", "हाँ जी", "जी हाँ", "जी", "हँ", "हं", "ठीक", "ठीक है", "ठीक अछि", "बेस", "करू", "कर दीं", "कर दो",
             "haan", "han", "ha", "haa", "ji", "theek", "thik", "yes", "ok", "okay", "sure", "confirm"],
-    "no": ["नहीं", "नही", "ना", "नै", "नइ", "मत", "nahi", "nahin", "na", "nai", "no", "not", "dont", "don't"],
+    "no": ["नहीं", "नही", "नहि", "ना", "नै", "नइ", "मत", "nahi", "nahin", "na", "nai", "no", "not", "dont", "don't"],
     "cancel": ["रद्द", "कैंसल", "कैन्सल", "नहीं चाहिए", "नै चाही", "ना चाहीं", "बुकिंग हटा", "cancel", "radd"],
     "price": ["कितना", "कितने", "कतेक", "केतना", "दाम", "रेट", "भाव", "पैसा लगेगा", "खर्च", "price", "rate",
               "cost", "kitna", "katek", "ketna", "daam", "how much"],
@@ -88,7 +88,7 @@ def clean(text: str, limit: int = 500) -> str:
     return t.strip()[:limit]
 
 
-DEVA = "\u0900-\u097F"
+DEVA = "\u0900-\u0963\u0966-\u097F"  # letters and digits; "।" ends a sentence and belongs to no word
 DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 
@@ -122,10 +122,13 @@ def detect_language(text: str, default: str = "hi") -> str:
         hinglish = ("hai", "chahiye", "kitna", "kab", "paani", "pani", "haan", "nahi", "mera", "meri", "mere", "kal", "fasal", "baad",
                     "kyon", "paisa", "ghante", "zameen", "khet", "bijli", "sasta", "mahanga", "mehnga", "nalkoop", "nalkup", "padosi", "zyada", "jyada", "pahle", "pehle",
                     "shaam", "raat", "baki", "baaki", "batao", "bataiye", "hisab", "hisaab", "aadha", "adha", "sarson", "tambaku", "ganna", "haldi", "masoor")
-        return "hi" if any(_has(tl, w) for w in hinglish) else "en"
+        return "hi" if any(_has(tl, w) for w in hinglish) else "en" if default == "en" or any(_has(tl, w) for w in ENGLISH) else default
     return default
 
 
+# Without one of these, Latin letters are Maithili or Bhojpuri typed on a phone, and the farmer's own language is kept.
+ENGLISH = ("the", "is", "are", "was", "my", "you", "your", "what", "how", "when", "why", "where", "who", "will", "can", "water", "field", "please", "have", "has", "yes", "no", "not", "and", "for", "of", "it", "money", "pay",
+           "price", "book", "cancel", "today", "tomorrow", "want", "need", "with", "from", "this", "that", "help", "thank", "thanks", "wheat", "maize", "again", "cost", "much", "got", "did", "i'm", "i am", "wrong")
 MOST_M3 = 100_000.0  # nobody means more than this; the crop's need is the real cap
 MOST_KATTHA = 2000.0
 

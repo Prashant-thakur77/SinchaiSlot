@@ -55,16 +55,16 @@ T: dict[str, dict[str, str]] = {
         "en": "Hello {name}, this is SinchaiSlot Saathi.",
     },
     "offer": {
-        "hi": "आपके {kattha} कट्ठा {crop} के लिए आज {start} से {end} बजे तक पूरा पानी हो सकता है। दाम {price} रुपये, डीज़ल से {saving} रुपये सस्ता। बुक करूँ? हाँ के लिए 1, नहीं के लिए 2 दबाएँ।",
-        "mai": "अहाँक {kattha} कट्ठा {crop} लेल आइ {start} सँ {end} बजे धरि पूरा पानि भऽ सकैत अछि। दाम {price} टाका, डीजल सँ {saving} टाका सस्त। बुक करी? हँ लेल 1, नै लेल 2 दबाउ।",
-        "bho": "राउर {kattha} कट्ठा {crop} खातिर आज {start} से {end} बजे ले पूरा पानी हो सकेला। दाम {price} रुपया, डीजल से {saving} रुपया सस्ता। बुक कर दीं? हाँ खातिर 1, ना खातिर 2 दबाईं।",
-        "en": "Your {kattha} kattha of {crop} can get all their water today, from {start} to {end}. Price Rs {price}, Rs {saving} cheaper than diesel. Shall I book it? Press 1 for yes, 2 for no.",
+        "hi": "आपके {kattha} कट्ठा {crop} के लिए आज {start} से {end} बजे तक पूरा पानी हो सकता है। दाम {price} रुपये{saved}। बुक करूँ? हाँ के लिए 1, नहीं के लिए 2 दबाएँ।",
+        "mai": "अहाँक {kattha} कट्ठा {crop} लेल आइ {start} सँ {end} बजे धरि पूरा पानि भऽ सकैत अछि। दाम {price} टाका{saved}। बुक करी? हँ लेल 1, नै लेल 2 दबाउ।",
+        "bho": "राउर {kattha} कट्ठा {crop} खातिर आज {start} से {end} बजे ले पूरा पानी हो सकेला। दाम {price} रुपया{saved}। बुक कर दीं? हाँ खातिर 1, ना खातिर 2 दबाईं।",
+        "en": "Your {kattha} kattha of {crop} can get all their water today, from {start} to {end}. Price Rs {price}{saved}. Shall I book it? Press 1 for yes, 2 for no.",
     },
     "offer_partial": {
-        "hi": "आपके {kattha} कट्ठा {crop} में से आज {start} से {end} बजे तक लगभग {today} कट्ठा भरेगा, बाकी {rest} कट्ठा {day} तक। पूरे खेत का दाम {price} रुपये, डीज़ल से {saving} रुपये सस्ता। बुक करूँ? हाँ के लिए 1, नहीं के लिए 2।",
-        "mai": "अहाँक {kattha} कट्ठा {crop} मे सँ आइ {start} सँ {end} बजे धरि करीब {today} कट्ठा भरत, बाँकी {rest} कट्ठा {day} धरि। पूरा खेतक दाम {price} टाका, डीजल सँ {saving} टाका सस्त। बुक करी? हँ लेल 1, नै लेल 2।",
-        "bho": "राउर {kattha} कट्ठा {crop} में से आज {start} से {end} बजे ले करीब {today} कट्ठा भरी, बाकी {rest} कट्ठा {day} ले। पूरा खेत के दाम {price} रुपया, डीजल से {saving} रुपया सस्ता। बुक कर दीं? हाँ खातिर 1, ना खातिर 2।",
-        "en": "Of your {kattha} kattha of {crop}, about {today} get water today from {start} to {end}, and the other {rest} by {day}. Rs {price} for the whole field, Rs {saving} cheaper than diesel. Shall I book it? Press 1 for yes, 2 for no.",
+        "hi": "आपके {kattha} कट्ठा {crop} में से आज {start} से {end} बजे तक लगभग {today} कट्ठा भरेगा, बाकी {rest} कट्ठा {day} तक। पूरा दाम {price} रुपये{saved}। बुक करूँ? हाँ के लिए 1, नहीं के लिए 2।",
+        "mai": "अहाँक {kattha} कट्ठा {crop} मे सँ आइ {start} सँ {end} बजे धरि करीब {today} कट्ठा भरत, बाँकी {rest} कट्ठा {day} धरि। कुल दाम {price} टाका{saved}। बुक करी? हँ लेल 1, नै लेल 2।",
+        "bho": "राउर {kattha} कट्ठा {crop} में से आज {start} से {end} बजे ले करीब {today} कट्ठा भरी, बाकी {rest} कट्ठा {day} ले। कुल दाम {price} रुपया{saved}। बुक कर दीं? हाँ खातिर 1, ना खातिर 2।",
+        "en": "Of your {kattha} kattha of {crop}, about {today} get water today from {start} to {end}, and the other {rest} by {day}. Rs {price} in all{saved}. Shall I book it? Press 1 for yes, 2 for no.",
     },
     "booked": {
         "hi": "बुक हो गया। बुकिंग नंबर {booking_id}, आज {start} से {end} बजे, {price} रुपये। पैसा {operator} को नकद दें या यूपीआई से भेजें, फिर कोड मिलेगा।",
@@ -107,10 +107,10 @@ T: dict[str, dict[str, str]] = {
         "en": "On my list nothing is sown on your field, so there is nothing to water. If you have sown something, tell me.",
     },
     "price": {
-        "hi": "आपके {kattha} कट्ठा का {price} रुपये, यानी {per} रुपये कट्ठा। डीज़ल से लगभग {diesel} रुपये लगते।",
-        "mai": "अहाँक {kattha} कट्ठाक {price} टाका, माने {per} टाका कट्ठा। डीजल सँ करीब {diesel} टाका लगितय।",
-        "bho": "राउर {kattha} कट्ठा के {price} रुपया, माने {per} रुपया कट्ठा। डीजल से करीब {diesel} रुपया लागित।",
-        "en": "Your {kattha} kattha cost Rs {price}, that is Rs {per} a kattha (Rs {tariff} per cubic metre). Diesel would be about Rs {diesel}.",
+        "hi": "आपके {kattha} कट्ठा का {price} रुपये, यानी {per} रुपये कट्ठा। पास के सबसे सस्ते दूसरे पंप से लगभग {other} रुपये लगते।",
+        "mai": "अहाँक {kattha} कट्ठाक {price} टाका, माने {per} टाका कट्ठा। लगक सब सँ सस्त दोसर पंप सँ करीब {other} टाका लगितय।",
+        "bho": "राउर {kattha} कट्ठा के {price} रुपया, माने {per} रुपया कट्ठा। लगे के सबसे सस्ता दोसर पंप से करीब {other} रुपया लागित।",
+        "en": "Your {kattha} kattha cost Rs {price}, that is Rs {per} a kattha (Rs {tariff} per cubic metre). The cheapest other pump nearby would take about Rs {other}.",
     },
     "balance": {
         "hi": "आपका बकाया {due} रुपये है और जमा {credit} रुपये।",
@@ -185,6 +185,12 @@ T: dict[str, dict[str, str]] = {
         "mai": "{at} बजे एकटा समय खाली भेल, तैं आब अहाँकेँ {new} बजे पानि भेटत। पहिने {old} छल।",
         "bho": "{at} बजे एगो समय खाली भइल, एही से अब रउरा के {new} बजे पानी मिली। पहिले {old} रहे।",
         "en": "At {at} a time became free, so your water is now {new}. Before that it was {old}.",
+    },
+    "why_first": {
+        "hi": "आपको {at} बजे यह समय मिला: {new} बजे। तब से बदला नहीं है।",
+        "mai": "अहाँकेँ {at} बजे ई समय भेटल: {new} बजे। तखन सँ बदलल नै अछि।",
+        "bho": "रउरा के {at} बजे ई समय मिलल: {new} बजे। तब से बदलल नइखे।",
+        "en": "You got this time at {at}: {new}. It has not changed since.",
     },
     "why_unpaid": {
         "hi": "{old} बजे का समय आपके लिए रोका था, पर समय से आधा घंटा पहले तक पैसा नहीं मिला, इसलिए वह अगले को मिला।",
@@ -345,28 +351,28 @@ T: dict[str, dict[str, str]] = {
         "en": "Hello {name}. Your water time is set for {new}.",
     },
     "offer_later": {
-        "hi": "आज का समय भर चुका है। आपके {kattha} कट्ठा {crop} को {day} तक पूरा पानी मिलेगा। घंटे का समय कल सुबह 6 बजे फ़ोन पर बताऊँगा। दाम {price} रुपये, डीज़ल से {saving} रुपये सस्ता। बुक करूँ? हाँ के लिए 1, नहीं के लिए 2।",
-        "mai": "आइ समय भरि गेल अछि। अहाँक {kattha} कट्ठा {crop} केँ {day} धरि पूरा पानि भेटत। घंटाक समय काल्हि भोरे 6 बजे फोन पर कहब। दाम {price} टाका, डीजल सँ {saving} टाका सस्त। बुक करी? हँ लेल 1, नै लेल 2।",
-        "bho": "आज के समय भर गइल बा। राउर {kattha} कट्ठा {crop} के {day} ले पूरा पानी मिली। घंटा के समय काल्ह बिहाने 6 बजे फोन पर बताइब। दाम {price} रुपया, डीजल से {saving} रुपया सस्ता। बुक कर दीं? हाँ खातिर 1, ना खातिर 2।",
-        "en": "Today is full. Your {kattha} kattha of {crop} will have all their water by {day}. I will call at 6 tomorrow morning with the hour. Rs {price}, Rs {saving} cheaper than diesel. Shall I book it? Press 1 for yes, 2 for no.",
+        "hi": "आज का समय भर चुका है। आपके {kattha} कट्ठा {crop} को {day} तक पूरा पानी मिलेगा। घंटे का समय कल सुबह 6 बजे फ़ोन पर बताऊँगा। दाम {price} रुपये{saved}। बुक करूँ? हाँ के लिए 1, नहीं के लिए 2।",
+        "mai": "आइ समय भरि गेल अछि। अहाँक {kattha} कट्ठा {crop} केँ {day} धरि पूरा पानि भेटत। घंटाक समय काल्हि भोरे 6 बजे फोन पर कहब। दाम {price} टाका{saved}। बुक करी? हँ लेल 1, नै लेल 2।",
+        "bho": "आज के समय भर गइल बा। राउर {kattha} कट्ठा {crop} के {day} ले पूरा पानी मिली। घंटा के समय काल्ह बिहाने 6 बजे फोन पर बताइब। दाम {price} रुपया{saved}। बुक कर दीं? हाँ खातिर 1, ना खातिर 2।",
+        "en": "Today is full. Your {kattha} kattha of {crop} will have all their water by {day}. I will call at 6 tomorrow morning with the hour. Rs {price}{saved}. Shall I book it? Press 1 for yes, 2 for no.",
     },
     "cannot": {
-        "hi": "माफ़ कीजिए, सोलर पंप आपके {kattha} कट्ठा {crop} को {by} पूरा पानी नहीं दे पाएगा, इसलिए अभी बता रहा हूँ। {seller} का पंप {hours} में, लगभग {price} रुपये में पटा देगा। उन्हें बोल दूँ? हाँ के लिए 1, नहीं के लिए 2।",
-        "mai": "माफ करू, सोलर पंप अहाँक {kattha} कट्ठा {crop} केँ {by} पूरा पानि नै दऽ सकत, तैं एखने कहि रहल छी। {seller} केर पंप {hours} मे, करीब {price} टाका मे पटा देत। हुनका कहि दियनि? हँ लेल 1, नै लेल 2।",
-        "bho": "माफ करीं, सोलर पंप राउर {kattha} कट्ठा {crop} के {by} पूरा पानी ना दे पाई, एही से अभिए बता रहल बानी। {seller} के पंप {hours} में, करीब {price} रुपया में पटा दी। उनका से कह दीं? हँ खातिर 1, ना खातिर 2।",
-        "en": "Sorry, the solar pump cannot give your {kattha} kattha of {crop} all their water {by}, so I am telling you now. The pump of {seller} can do it in {hours} for about Rs {price}. Shall I ask them? Press 1 for yes, 2 for no.",
+        "hi": "माफ़ कीजिए, सोलर पंप आपके {kattha} कट्ठा {crop} को {by} पूरा पानी नहीं दे पाएगा, इसलिए अभी बता रहा हूँ। दूसरा पंप, {seller} का, {hours} में पटा देगा, लगभग {price} रुपये में। सोलर पर जगह खाली हुई तो फ़ोन करूँगा। {seller} को बोल दूँ? हाँ के लिए 1, नहीं के लिए 2।",
+        "mai": "माफ करू, सोलर पंप अहाँक {kattha} कट्ठा {crop} केँ {by} पूरा पानि नै दऽ सकत, तैं एखने कहि रहल छी। दोसर पंप, {seller} केर, {hours} मे पटा देत, करीब {price} टाका मे। सोलर पर जगह खाली भेल तँ फोन करब। {seller} केँ कहि दियनि? हँ लेल 1, नै लेल 2।",
+        "bho": "माफ करीं, सोलर पंप राउर {kattha} कट्ठा {crop} के {by} पूरा पानी ना दे पाई, एही से अभिए बता रहल बानी। दोसर पंप, {seller} के, {hours} में पटा दी, करीब {price} रुपया में। सोलर पर जगह खाली भइल त फोन करब। {seller} से कह दीं? हँ खातिर 1, ना खातिर 2।",
+        "en": "Sorry, the solar pump cannot fill your {kattha} kattha of {crop} {by}, so I am telling you now. Another pump, the one of {seller}, can do it in {hours}, for about Rs {price}. I will call if a place becomes free. Shall I ask {seller}? Press 1 for yes, 2 for no.",
     },
     "cannot_alone": {
-        "hi": "माफ़ कीजिए, सोलर पंप आपके {kattha} कट्ठा {crop} को {by} पूरा पानी नहीं दे पाएगा, इसलिए अभी बता रहा हूँ। जगह खाली होते ही फ़ोन करूँगा।",
-        "mai": "माफ करू, सोलर पंप अहाँक {kattha} कट्ठा {crop} केँ {by} पूरा पानि नै दऽ सकत, तैं एखने कहि रहल छी। जगह खाली होइते फोन करब।",
-        "bho": "माफ करीं, सोलर पंप राउर {kattha} कट्ठा {crop} के {by} पूरा पानी ना दे पाई, एही से अभिए बता रहल बानी। जगह खाली होते फोन करब।",
-        "en": "Sorry, the solar pump cannot give your {kattha} kattha of {crop} all their water {by}, so I am telling you now. I will call as soon as a place becomes free.",
+        "hi": "माफ़ कीजिए, सोलर पंप आपके {kattha} कट्ठा {crop} को {by} पूरा पानी नहीं दे पाएगा, और पास का कोई दूसरा पंप भी इतनी जल्दी नहीं, इसलिए अभी बता रहा हूँ। जगह खाली हुई तो फ़ोन करूँगा।",
+        "mai": "माफ करू, सोलर पंप अहाँक {kattha} कट्ठा {crop} केँ {by} पूरा पानि नै दऽ सकत, आ लगक कोनो दोसर पंप सेहो एतेक जल्दी नै, तैं एखने कहि रहल छी। जगह खाली भेल तँ फोन करब।",
+        "bho": "माफ करीं, सोलर पंप राउर {kattha} कट्ठा {crop} के {by} पूरा पानी ना दे पाई, आ लगे के कवनो दोसर पंप भी एतना जल्दी ना, एही से अभिए बता रहल बानी। जगह खाली भइल त फोन करब।",
+        "en": "Sorry, the solar pump cannot fill your {kattha} kattha of {crop} {by}, and no other pump near you can do it that fast either, so I am telling you now. I will call if a place becomes free.",
     },
     "seller_stands": {
-        "hi": "{seller} का पंप आपके {kattha} कट्ठा को {hours} में, लगभग {price} रुपये में पटा देगा। उन्हें बोल दूँ? हाँ के लिए 1, नहीं के लिए 2।",
-        "mai": "{seller} केर पंप अहाँक {kattha} कट्ठा केँ {hours} मे, करीब {price} टाका मे पटा देत। हुनका कहि दियनि? हँ लेल 1, नै लेल 2।",
-        "bho": "{seller} के पंप राउर {kattha} कट्ठा के {hours} में, करीब {price} रुपया में पटा दी। उनका से कह दीं? हँ खातिर 1, ना खातिर 2।",
-        "en": "The pump of {seller} can water your {kattha} kattha in {hours} for about Rs {price}. Shall I ask them? Press 1 for yes, 2 for no.",
+        "hi": "{seller} का पंप आपके {kattha} कट्ठा को {hours} में पटा देगा, लगभग {price} रुपये में। {seller} को बोल दूँ? हाँ के लिए 1, नहीं के लिए 2।",
+        "mai": "{seller} केर पंप अहाँक {kattha} कट्ठा केँ {hours} मे पटा देत, करीब {price} टाका मे। {seller} केँ कहि दियनि? हँ लेल 1, नै लेल 2।",
+        "bho": "{seller} के पंप राउर {kattha} कट्ठा के {hours} में पटा दी, करीब {price} रुपया में। {seller} से कह दीं? हँ खातिर 1, ना खातिर 2।",
+        "en": "The pump of {seller} can water your {kattha} kattha in {hours}, for about Rs {price}. Shall I ask {seller}? Press 1 for yes, 2 for no.",
     },
     "no_place_price": {
         "hi": "सोलर से {price} रुपये लगते, पर अभी वहाँ जगह नहीं है। मेरी सूची में पास का सबसे सस्ता दूसरा पंप यही है।",
@@ -375,16 +381,16 @@ T: dict[str, dict[str, str]] = {
         "en": "Solar water would cost Rs {price}, but there is no place now. This is the cheapest other pump near you on my list.",
     },
     "seller_done": {
-        "hi": "{seller} को बता दिया: {hours}, लगभग {price} रुपये। पैसा उन्हीं को दें।",
-        "mai": "{seller} केँ कहि देलियनि: {hours}, करीब {price} टाका। पाइ हुनके दिअ।",
-        "bho": "{seller} के बता देनी: {hours}, करीब {price} रुपया। पइसा उनके दीं।",
-        "en": "I have told {seller}: {hours}, about Rs {price}. Pay them directly.",
+        "hi": "{seller} को बता दिया: {hours}, लगभग {price} रुपये। पैसा सीधे {seller} को दें।",
+        "mai": "{seller} केँ कहि देलियनि: {hours}, करीब {price} टाका। पाइ सोझे {seller} केँ दिअ।",
+        "bho": "{seller} के बता देनी: {hours}, करीब {price} रुपया। पइसा सीधे {seller} के दीं।",
+        "en": "I have told {seller}: {hours}, about Rs {price}. Pay {seller} directly.",
     },
     "seller_declined": {
-        "hi": "ठीक है। सोलर पंप पर जगह खाली होते ही सबसे पहले आपको फ़ोन करूँगा।",
-        "mai": "ठीक अछि। सोलर पंप पर जगह खाली होइते सब सँ पहिने अहाँकेँ फोन करब।",
-        "bho": "ठीक बा। सोलर पंप पर जगह खाली होते सबसे पहिले रउरा के फोन करब।",
-        "en": "All right. As soon as a place becomes free at the solar pump, you will be the first I call.",
+        "hi": "ठीक है। सोलर पंप पर जगह खाली होते ही आपको फ़ोन करूँगा।",
+        "mai": "ठीक अछि। सोलर पंप पर जगह खाली होइते अहाँकेँ फोन करब।",
+        "bho": "ठीक बा। सोलर पंप पर जगह खाली होते रउरा के फोन करब।",
+        "en": "All right. I will call you when a place becomes free at the solar pump.",
     },
     "callback_place": {
         "hi": "नमस्ते {name} जी। सोलर पंप पर जगह खाली हुई है। आपका {kattha} कट्ठा {day} तक भर सकता है। चाहिए तो मिस्ड कॉल दें।",
@@ -489,11 +495,11 @@ T: dict[str, dict[str, str]] = {
         "bho": "एगो बात बता दीं: {seller} के पंप राउर खेत करीब {price} रुपया में भर दी, जे हमनी से सस्ता बा।",
         "en": "One thing first: the pump of {seller} would fill your field for about Rs {price}, which is cheaper than ours.",
     },
-    "why_not_me": {
-        "hi": "इस पंप की आने वाले दिनों की धूप पहले से दूसरे खेतों को बोली जा चुकी है (अभी इंतज़ार में: {n}), और बोला हुआ पानी वापस नहीं लिया जाता। ज़्यादा पैसे देकर या बड़ा खेत होने से कोई आगे नहीं जाता। जगह खाली होते ही आपको फ़ोन करूँगा।",
-        "mai": "एहि पंपक आबऽ वला दिनक रौद पहिने सँ {n} खेत केँ कहल जा चुकल अछि, आ कहल पानि घुराओल नै जाइत अछि। बेसी पाइ दऽ कऽ वा पैघ खेत सँ केओ आगाँ नै जाइत अछि। जगह खाली होइते अहाँकेँ फोन करब।",
-        "bho": "एह पंप के आवे वाला दिन के घाम पहिलहीं से {n} खेत के कहल जा चुकल बा, आ कहल पानी वापस ना लिहल जाला। जादे पइसा देके भा बड़ खेत से केहू आगे ना जाला। जगह खाली होते रउरा के फोन करब।",
-        "en": "The sun of the coming days is already promised at this pump (fields waiting now: {n}), and a promise is not taken back. Paying more or having a big field moves nobody ahead. I will call you as soon as a place is free.",
+    "no_room": {
+        "hi": "आपके {crop} को {day} तक पानी चाहिए। तब तक की धूप से यह पंप लगभग {sun} कट्ठा भर सकता है, और {promised} कट्ठा पहले ही दूसरों को बोला जा चुका है। बचा लगभग {free} कट्ठा, आपको {kattha} चाहिए। बोला हुआ पानी वापस नहीं लिया जाता, और ज़्यादा पैसे देकर कोई आगे नहीं जाता।",
+        "mai": "अहाँक {crop} केँ {day} धरि पानि चाही। ताधरिक रौद सँ ई पंप करीब {sun} कट्ठा भरि सकैत अछि, आ {promised} कट्ठा पहिने सँ दोसर लोक केँ कहल जा चुकल अछि। बचल करीब {free} कट्ठा, अहाँकेँ {kattha} चाही। कहल पानि घुराओल नै जाइत अछि, आ बेसी पाइ दऽ कऽ केओ आगाँ नै जाइत अछि।",
+        "bho": "राउर {crop} के {day} ले पानी चाहीं। तब ले के घाम से ई पंप करीब {sun} कट्ठा भर सकेला, आ {promised} कट्ठा पहिलहीं से दोसर लोग के कहल जा चुकल बा। बचल करीब {free} कट्ठा, रउरा के {kattha} चाहीं। कहल पानी वापस ना लिहल जाला, आ जादे पइसा देके केहू आगे ना जाला।",
+        "en": "Your {crop} needs its water by {day}. Until then the sun gives this pump about {sun} kattha, and {promised} kattha are promised to others already. That leaves about {free}, and you need {kattha}. A promise is not taken back, and paying more moves nobody ahead.",
     },
     "too_big": {
         "hi": "आपके {kattha} कट्ठा को जितना पानी चाहिए, उतनी धूप ही नहीं है: {by} यह पंप सिर्फ़ आपका खेत भरे, तब भी लगभग {can} कट्ठा भरेगा। ज़्यादा पैसे देकर कोई आगे नहीं जाता।",
@@ -518,6 +524,156 @@ T: dict[str, dict[str, str]] = {
         "mai": "हमर सूची मे अहाँक खेत मे {crop} लिखल अछि, {operator} ठीक कऽ देतीह। एक बेर पानिक दाम सब फसलक एक्के अछि: {per} टाका कट्ठा।",
         "bho": "हमरा सूची में राउर खेत में {crop} लिखल बा, {operator} ठीक कर दिहें। एक बेर पानी के दाम सब फसल के एके बा: {per} रुपया कट्ठा।",
         "en": "My list says {crop} for your field; {operator} will correct it. One watering costs the same for every crop: Rs {per} a kattha.",
+    },
+    "saved_diesel": {
+        "hi": ", डीज़ल से {saving} रुपये सस्ता",
+        "mai": ", डीजल सँ {saving} टाका सस्त",
+        "bho": ", डीजल से {saving} रुपया सस्ता",
+        "en": ", Rs {saving} cheaper than diesel",
+    },
+    "saved_electric": {
+        "hi": ", पास के बिजली वाले पंप से {saving} रुपये सस्ता",
+        "mai": ", लगक बिजलीबला पंप सँ {saving} टाका सस्त",
+        "bho": ", लगे के बिजली वाला पंप से {saving} रुपया सस्ता",
+        "en": ", Rs {saving} cheaper than the electric pump nearby",
+    },
+    "cannot_part": {
+        "hi": "माफ़ कीजिए, सोलर पंप आपके पूरे {kattha} कट्ठा {crop} को {by} पानी नहीं दे पाएगा, और पास का कोई दूसरा पंप भी इतनी जल्दी नहीं। इसलिए अभी बता रहा हूँ। पर {part} कट्ठा समय पर हो सकता है।",
+        "mai": "माफ करू, सोलर पंप अहाँक पूरा {kattha} कट्ठा {crop} केँ {by} पानि नै दऽ सकत, आ लगक कोनो दोसर पंप सेहो एतेक जल्दी नै। तैं एखने कहि रहल छी। मुदा {part} कट्ठा समय पर भऽ सकैत अछि।",
+        "bho": "माफ करीं, सोलर पंप राउर पूरा {kattha} कट्ठा {crop} के {by} पानी ना दे पाई, आ लगे के कवनो दोसर पंप भी एतना जल्दी ना। एही से अभिए बता रहल बानी। बाकिर {part} कट्ठा समय पर हो सकेला।",
+        "en": "Sorry, the solar pump cannot fill all your {kattha} kattha of {crop} {by}, and no other pump near you can do it that fast either, so I am telling you now. But {part} kattha are possible in time.",
+    },
+    "why_not_me": {
+        "hi": "इस पंप की आने वाले दिनों की धूप पहले से दूसरे खेतों को बोली जा चुकी है (अभी इंतज़ार में: {n}), और बोला हुआ पानी वापस नहीं लिया जाता। ज़्यादा पैसे देकर या बड़ा खेत होने से कोई आगे नहीं जाता।",
+        "mai": "एहि पंपक आबऽ वला दिनक रौद पहिने सँ दोसर खेत केँ कहल जा चुकल अछि (एखन प्रतीक्षा मे: {n}), आ कहल पानि घुराओल नै जाइत अछि। बेसी पाइ दऽ कऽ वा पैघ खेत सँ केओ आगाँ नै जाइत अछि।",
+        "bho": "एह पंप के आवे वाला दिन के घाम पहिलहीं से दोसर खेत के कहल जा चुकल बा (अभी इंतजार में: {n}), आ कहल पानी वापस ना लिहल जाला। जादे पइसा देके भा बड़ खेत से केहू आगे ना जाला।",
+        "en": "The sun of the coming days is already promised to other fields at this pump (waiting now: {n}), and a promise is not taken back. Paying more or having a big field moves nobody ahead.",
+    },
+    "too_late": {
+        "hi": "सोलर पंप आपके {kattha} कट्ठा को {ready} से पहले नहीं भर सकता। {crop} के लिए यह देर है, उसे {day} तक पानी चाहिए।",
+        "mai": "सोलर पंप अहाँक {kattha} कट्ठा केँ {ready} सँ पहिने नै भरि सकत। {crop} लेल ई देरी अछि, ओकरा {day} धरि पानि चाही।",
+        "bho": "सोलर पंप राउर {kattha} कट्ठा के {ready} से पहिले ना भर पाई। {crop} खातिर ई देरी बा, ओकरा {day} ले पानी चाहीं।",
+        "en": "The solar pump cannot fill your {kattha} kattha before {ready}. That is too late for your {crop}, which needs its water by {day}.",
+    },
+    "written": {
+        "hi": "लिख लिया, शिकायत नंबर {issue_id}।",
+        "mai": "लिखि लेलहुँ, शिकायत नम्बर {issue_id}।",
+        "bho": "लिख लेनी, शिकायत नंबर {issue_id}।",
+        "en": "I have written it down, complaint number {issue_id}.",
+    },
+    "counted_all": {
+        "hi": "मीटर में आपके पूरे {all} कट्ठा का पानी गिना गया, पर नाली कटे या रिसे तो खेत सूखा रह सकता है।",
+        "mai": "मीटर मे अहाँक पूरा {all} कट्ठाक पानि गनल गेल, मुदा नाली कटय वा रिसय तँ खेत सुखले रहि सकैत अछि।",
+        "bho": "मीटर में राउर पूरा {all} कट्ठा के पानी गिनाइल, बाकिर नाली कटे भा रिसे त खेत सूखले रह सकेला।",
+        "en": "The meter counted the water for all your {all} kattha, but when a channel is cut or leaks a field can still stay dry.",
+    },
+    "counted_part": {
+        "hi": "मीटर में {all} में से {done} कट्ठा का पानी गिना गया। बाकी पानी या उसका पैसा आपका है।",
+        "mai": "मीटर मे {all} मे सँ {done} कट्ठाक पानि गनल गेल। बाँकी पानि वा ओकर पाइ अहाँक अछि।",
+        "bho": "मीटर में {all} में से {done} कट्ठा के पानी गिनाइल। बाकी पानी भा ओकर पइसा राउर बा।",
+        "en": "The meter counted water for {done} of your {all} kattha. The rest is owed to you, as water or as money.",
+    },
+    "counted_none": {
+        "hi": "मीटर में आपका पानी अभी शुरू नहीं हुआ है। आपका समय: {when}।",
+        "mai": "मीटर मे अहाँक पानि एखन शुरू नै भेल अछि। अहाँक समय: {when}।",
+        "bho": "मीटर में राउर पानी अभी शुरू नइखे भइल। राउर समय: {when}।",
+        "en": "By the meter your water has not started yet. Your time: {when}.",
+    },
+    "still_dry": {
+        "hi": "क्या खेत का कोई हिस्सा अभी भी सूखा है? हाँ के लिए 1, नहीं के लिए 2।",
+        "mai": "की खेतक कोनो हिस्सा एखनो सुखले अछि? हँ लेल 1, नै लेल 2।",
+        "bho": "का खेत के कवनो हिस्सा अबहियो सूखल बा? हाँ खातिर 1, ना खातिर 2।",
+        "en": "Is a part of the field still dry? Press 1 for yes, 2 for no.",
+    },
+    "looks_at_field": {
+        "hi": "{operator} आपको फ़ोन करेंगी और खेत देखेंगी। पंप के मालिक को भी यह दिखता है।",
+        "mai": "{operator} अहाँकेँ फोन करतीह आ खेत देखतीह। पंपक मालिक केँ सेहो ई देखाइत छनि।",
+        "bho": "{operator} रउरा के फोन करिहें आ खेत देखिहें। पंप के मालिक के भी ई दिखेला।",
+        "en": "{operator} will phone you and look at the field. The pump's owner sees it too.",
+    },
+    "operator_rings": {
+        "hi": "{operator} आपको फ़ोन करेंगी।",
+        "mai": "{operator} अहाँकेँ फोन करतीह।",
+        "bho": "{operator} रउरा के फोन करिहें।",
+        "en": "{operator} will phone you.",
+    },
+    "keep_away": {
+        "hi": "मोटर और तारों से दूर रहिए।",
+        "mai": "मोटर आ तार सँ दूर रहू।",
+        "bho": "मोटर आ तार से दूर रहीं।",
+        "en": "Keep away from the motor and the wires.",
+    },
+    "sorry_crop": {
+        "hi": "यह सुनकर दुख हुआ।",
+        "mai": "ई सुनि कऽ दुख भेल।",
+        "bho": "ई सुन के दुख भइल।",
+        "en": "I am sorry to hear that.",
+    },
+    "sorry_angry": {
+        "hi": "माफ़ कीजिए कि आपको परेशानी हुई।",
+        "mai": "माफ करू जे अहाँकेँ परेशानी भेल।",
+        "bho": "माफ करीं कि रउरा के परेशानी भइल।",
+        "en": "I am sorry for the trouble you had.",
+    },
+    "sick": {
+        "hi": "जल्दी ठीक हो जाइए। {operator} को बता दिया है। घर का कोई भी आपकी जगह बुक कर सकता है और खेत खोल सकता है।",
+        "mai": "जल्दी ठीक भऽ जाउ। {operator} केँ कहि देलियनि। घरक केओ अहाँक बदला बुक कऽ सकैत छथि आ खेत खोलि सकैत छथि।",
+        "bho": "जल्दी ठीक हो जाईं। {operator} के बता देनी। घर के केहू राउर जगह बुक कर सकेला आ खेत खोल सकेला।",
+        "en": "Get well soon. I have told {operator}. Anybody of your family can book for you and open the field.",
+    },
+    "wrong_number": {
+        "hi": "माफ़ कीजिए, आपको परेशानी हुई। कुछ बुक नहीं हुआ है, और {operator} यह नंबर जाँच लेंगी।",
+        "mai": "माफ करू, अहाँकेँ परेशानी भेल। किछु बुक नै भेल अछि, आ {operator} ई नम्बर जाँचि लेतीह।",
+        "bho": "माफ करीं, रउरा के परेशानी भइल। कुछ बुक नइखे भइल, आ {operator} ई नंबर जाँच लिहें।",
+        "en": "Sorry for the trouble. Nothing has been booked, and {operator} will check this number.",
+    },
+    "glad": {
+        "hi": "अच्छा लगा सुनकर। फिर पानी चाहिए तो मिस्ड कॉल दीजिए।",
+        "mai": "सुनि कऽ नीक लागल। फेर पानि चाही तँ मिस्ड कॉल दिअ।",
+        "bho": "सुन के अच्छा लागल। फेर पानी चाहीं त मिस्ड कॉल दीं।",
+        "en": "Good to hear. Give a missed call when you need water again.",
+    },
+    "say_again": {
+        "hi": "मैं फिर से बोलता हूँ।",
+        "mai": "हम फेर सँ कहैत छी।",
+        "bho": "हम फेर से कहत बानी।",
+        "en": "I will say it again.",
+    },
+    "passed_on": {
+        "hi": "यह मैं पूरा समझ नहीं पाया। {operator} को लिख दिया है, वे आपको फ़ोन करेंगी।",
+        "mai": "ई हम पूरा नै बुझि सकलहुँ। {operator} केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।",
+        "bho": "ई हम पूरा ना समझ पवनी। {operator} के लिख देले बानी, ऊ रउरा के फोन करिहें।",
+        "en": "I did not fully understand that. I have written it down for {operator}, who will phone you.",
+    },
+    "money_back": {
+        "hi": "हाँ। जितना पानी नहीं आएगा, उतना आपका बाकी रहेगा: अगली सुबह सबसे पहले पानी, या पैसा वापस। कितना आया, यह मीटर बताता है।",
+        "mai": "हँ। जतेक पानि नै आओत, ओतेक अहाँक बाँकी रहत: अगिला भोर सब सँ पहिने पानि, वा पाइ वापस। कतेक आयल, से मीटर कहैत अछि।",
+        "bho": "हँ। जेतना पानी ना आई, ओतना राउर बाकी रही: अगिला बिहाने सबसे पहिले पानी, भा पइसा वापस। केतना आइल, ई मीटर बतावेला।",
+        "en": "Yes. Water that does not come stays yours: it comes first the next morning, or the money goes back. The meter says how much came.",
+    },
+    "share_crop": {
+        "hi": "बटाई के खेत में जो बुक करे, वही पैसा देता है। रसीद पर पानी और पैसा दोनों लिखा रहता है, उसे दिखाकर खेत के मालिक से हिसाब कर लीजिए।",
+        "mai": "बटाइक खेत मे जे बुक करथि, सैह पाइ दैत छथि। रसीद पर पानि आ पाइ दुनू लिखल रहैत अछि, ओ देखा कऽ खेतक मालिक सँ हिसाब कऽ लिअ।",
+        "bho": "बटाई के खेत में जे बुक करे, उहे पइसा देला। रसीद पर पानी आ पइसा दुनू लिखल रहेला, ऊ देखा के खेत के मालिक से हिसाब कर लीं।",
+        "en": "On a sharecropped field whoever books pays. The receipt shows the water and the money, so you can settle it with the owner of the land.",
+    },
+    "meter": {
+        "hi": "पाइप में लगा मीटर आपके खेत में जाने वाला पानी लीटर में गिनता है। पैसा उसी पानी का लगता है, घंटे का नहीं, और रसीद पर दोनों लिखे रहते हैं।",
+        "mai": "पाइप मे लागल मीटर अहाँक खेत मे जाए वला पानि लीटर मे गनैत अछि। पाइ ओही पानिक लगैत अछि, घंटाक नै, आ रसीद पर दुनू लिखल रहैत अछि।",
+        "bho": "पाइप में लागल मीटर राउर खेत में जाए वाला पानी लीटर में गिनेला। पइसा ओही पानी के लागेला, घंटा के ना, आ रसीद पर दुनू लिखल रहेला।",
+        "en": "The meter in the pipe counts the water that goes to your field, in litres. You pay for that water and not for hours, and the receipt shows both.",
+    },
+    "pipe": {
+        "hi": "खेतों तक की पाइप पंप के साथ है। अपने खेत में पाइप घुमाना और मेंड़ खोलना आपका काम है, जैसे अभी होता है।",
+        "mai": "खेत धरिक पाइप पंपक संग अछि। अपन खेत मे पाइप घुमाएब आ आरि खोलब अहाँक काज अछि, जेना एखन होइत अछि।",
+        "bho": "खेत ले के पाइप पंप के साथे बा। अपना खेत में पाइप घुमावल आ मेंड़ खोलल राउर काम ह, जइसे अभी होला।",
+        "en": "The pipe up to the fields belongs to the pump. Moving the pipe on your own field and opening the bund is your work, as it is today.",
+    },
+    "family": {
+        "hi": "हाँ, घर का कोई भी बुक कर सकता है, औरत हो या मर्द। पैसा भी कोई भी दे सकता है।",
+        "mai": "हँ, घरक केओ बुक कऽ सकैत छथि, जनी होथि वा पुरुष। पाइ सेहो केओ दऽ सकैत छथि।",
+        "bho": "हँ, घर के केहू बुक कर सकेला, मेहरारू होखे भा मरद। पइसा भी केहू दे सकेला।",
+        "en": "Yes, anybody of the family can book, woman or man. Anybody can pay, too.",
     },
     "harvest_first": {
         "hi": "हाँ, आधा अभी और आधा फसल के बाद दे सकते हैं। पहले समय बुक कर लें, फिर कहें: फसल के बाद।",
@@ -598,7 +754,7 @@ def by_day(day: str, today: str, lang: str) -> Line:
 def hours(h: float, days: int, lang: str) -> Line:
     """A number of hours as people say it: half an hour, one and a half, and beyond a day also the days."""
     whole, half = int(h), h % 1 >= 0.5
-    en = ("half an hour" if h < 1 else f"{h:g} hour{'' if h == 1 else 's'}") + (f", so about {days} days," if days > 1 else "")
+    en = ("half an hour" if h < 1 else f"{h:g} hour{'' if h == 1 else 's'}") + (f", so about {days} days" if days > 1 else "")
     if lang not in HALF_PAST:
         return Line(en, en)
     said = {0: {"hi": "आधा", "mai": "आधा", "bho": "आधा"}[lang], **HALF_PAST[lang]}.get(whole, f"साढ़े {whole}") if half else str(whole)
@@ -641,6 +797,13 @@ def span(start: str, end: str, lang: str, now: str = "") -> Line:
     same = part_of_day(start, lang) == part_of_day(end, lang)
     first = NOW[lang] if now and start <= now else clock(start, lang)
     return Line(f"{first} {TO[lang]} {clock(end, lang, part=not same or first == NOW[lang])}", plain)
+
+
+def when(r: dict, today: str, lang: str) -> Line:
+    """Today's hours of an offer or a booking, or the day the field is full when it has none today."""
+    if r.get("window_start") or r.get("slot_start"):
+        return say("when_today", lang, start=clock(r.get("window_start") or r["slot_start"], lang), end=clock(r.get("window_end") or r["slot_end"], lang))
+    return say("when_by", lang, day=day_word(r.get("finish_by") or today, today, lang))
 
 
 def say(key: str, lang: str, **kw) -> Line:

@@ -24,10 +24,13 @@ SETS = ["questions_blind.json", "questions_blind_2.json"]
 FARMER = "H01"  # Ramesh, whose wheat needs water and who is told yes
 
 
+PART_OF = {"money_back": "pay_first"}  # since the sets were written this question got a shorter answer of its own
+
+
 def _topic(reply: str, topics: list[str]) -> str | None:
     from sinchai_api.agents import i18n
 
-    return next((t for t in topics for line in i18n.T[t].values() if reply.startswith(line.split("{")[0].strip())), None)
+    return next((PART_OF.get(t, t) for t in (*topics, *PART_OF) for line in i18n.T[t].values() if reply.startswith(line.split("{")[0].strip())), None)
 
 
 def score(name: str) -> dict:

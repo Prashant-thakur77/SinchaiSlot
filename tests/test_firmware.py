@@ -135,10 +135,10 @@ def record(rule: str, **numbers) -> None:
 
 
 @pytest.fixture(scope="module", autouse=True)
-def evidence():
+def evidence(request):
     yield
     out = os.getenv("FIRMWARE_EVIDENCE")
-    if out and RESULTS:
+    if out and RESULTS and not request.session.testsfailed:  # a run with a failed rule leaves the last complete one in place
         Path(out).write_text(json.dumps({
             "what": "ESP32 firmware binary run in the ESP32 emulator, Modbus RTU to the simulated Altivar drive",
             "not_shown": "No physical board, drive or contactor. The emulator has no radio, so messages use the serial port instead "
@@ -575,8 +575,8 @@ def test_a_drive_that_is_not_set_up_starts_nothing():
                 named.append((said["load"], said["setting"]))
                 b.model.set_by_hand(said["setting"], right[said["setting"]], None if said["setting"] in ("CHM", "CNF1", "CNF2") else config)
                 reset(b)
-        assert named == [("water", s) for s in ("CHM", "CNF1", "CNF2", "CHCF", "FR1", "RFC", "OPL", "ETF", "ACC", "DEC", "LSP", "ULT")] + [
-            ("mill", s) for s in ("CHCF", "FR1", "RFC", "OPL", "ETF", "CTT")]
+        assert named == [("water", s) for s in ("CHM", "CNF1", "CNF2", "CHCF", "FR1", "RFC", "OPL", "ETF", "ADC", "ACC", "DEC", "LSP", "ULT")] + [
+            ("mill", s) for s in ("CHCF", "FR1", "RFC", "OPL", "ETF", "ADC", "CTT")]
         assert not b.crashes()
         py = PythonEdge(plan(slots=[slot(paid=True)]), contactors=True)
         py.ec.drive.model.set_by_hand("CHCF", 2)

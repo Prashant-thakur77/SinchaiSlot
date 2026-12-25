@@ -298,7 +298,7 @@ def build_deck(canon: dict, p: dict, out_dir: Path) -> Path:
     late = lambda k: round(m(k, "half_watered_share") * 100) + round(m(k, "no_solar_share") * 100)  # noqa: E731  the two bars of slide 9
     s(f"""{art("art-parrot.png", "right:-40px;top:-60px;width:330px")}<h2 style="max-width:1480px">What is new: a yes only when the sun can finish the field.</h2>
 <div class="say"><div class="bub yes"><h3>Yes</h3><p>“Your 6 kattha of wheat can get all their water today. ₹284. Shall I book it?”</p></div>
-<div class="bub no"><h3>No, and at once</h3><p>“The solar pump cannot fill your field in time, so I am telling you now. Another pump can do it in four hours. I will call if a place becomes free.”</p></div></div>
+<div class="bub no"><h3>No, and at once</h3><p>“The solar pump cannot fill your 9 kattha of wheat by Monday, so I am telling you now. Another pump can do it in 6 hours, for about ₹720. I will call if a place becomes free.”</p></div></div>
 <p class="point">Today nobody says no. When water is sold by the hour {late('B')} of 100 waterings end without enough of it, and the farmer finds out too late. With us it is {late('D')},
 and {round(m('D', 'no_solar_share') * 100)} of them <b>hear no in time to hire another pump</b>.</p>""",
       note=f"What Saathi says on the phone, shortened. Fields: simulated, {n['sim_scale']['value']} years for each way of selling")

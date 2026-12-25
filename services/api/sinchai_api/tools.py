@@ -106,6 +106,12 @@ def _diesel_rs_per_m3() -> float:
     return C.get("diesel_water_rs_per_hour") / C.get("diesel_pump_flow_m3h")
 
 
+def _other_water(s, m3: float) -> dict:
+    """What this much water costs from the cheapest other pump in reach; from diesel when no pump is on the list."""
+    x = next(iter(promise_live.other_pumps(s)), None)
+    return {"other_pump_rs": round(m3 * (promise_live.water_rs_per_m3(x) if x else _diesel_rs_per_m3()), 0), "other_pump": x.kind if x else "diesel"}
+
+
 def _farmer_plot(s, farmer_id: str, plot_id: str | None) -> db.Plot:
     q = s.query(db.Plot).filter(db.Plot.farmer_id == farmer_id)
     if plot_id:
@@ -137,6 +143,30 @@ def _booking_view(s, b: db.Booking) -> dict:
             "status": b.status, "paid": b.paid, "plot_id": b.plot_id, "finish_by": b.finish_by, "terms": b.terms}
 
 
+RECENT_DAYS = 7  # as long after a watering, "it did not all come" is about that water
+
+
+def last_water(farmer_id: str) -> dict | None:
+    """The newest water this farmer paid for in the last days, and how much of it the meter counted, in kattha."""
+    st = get_state()
+    since = promise_live.day_name(-RECENT_DAYS, st.day)
+    with db.session() as s:
+        b = s.query(db.Booking).filter(db.Booking.farmer_id == farmer_id, db.Booking.paid.is_(True), db.Booking.day >= since,
+                                       db.Booking.status != "cancelled").order_by((db.Booking.m3_delivered > 0.05).desc(), db.Booking.day.desc(),
+                                                                                    db.Booking.created_at.desc()).first()
+        r = None if b else s.query(db.LedgerRow).filter(db.LedgerRow.farmer_ref == farmer_id, db.LedgerRow.kind == "water",
+                                                        db.LedgerRow.start >= since).order_by(db.LedgerRow.seq.desc()).first()
+        x = b or r
+        p = s.get(db.Plot, x.plot_id) if x else None
+        if x is None or p is None:
+            return None
+        came, asked = (b.m3_delivered, b.m3_requested) if b else (ledger_service.receipted(s, r.booking_id)[0],) * 2
+        per = promise_live.m3_per_kattha(p, asked) if b else C.get("buyer_depth_mm") * 10 / C.get("katha_per_ha")
+        done, rest = promise_live.in_kattha(per, came, asked - came if asked - came > 1 else 0.0)
+        when = {"slot_start": b.slot_start, "slot_end": b.slot_end, "finish_by": b.finish_by} if b else {}
+        return {"booking_id": x.booking_id if r else x.id, "day": b.day if b else r.start[:10], "kattha": done + rest, "came_kattha": done, **when}
+
+
 def _cannot(s, st: VillageState, p: db.Plot, m3: float, days_left: int) -> dict:
     """The clear no: told now, while there is still time to hire another pump, and called when a place becomes free."""
     if p.id not in st.no_place:
@@ -146,9 +176,11 @@ def _cannot(s, st: VillageState, p: db.Plot, m3: float, days_left: int) -> dict:
         s.add(db.Refusal(day=st.day, at=st.clock.strftime("%H:%M"), farmer_id=p.farmer_id, plot_id=p.id, pump_id=p.pump_id, crop=p.crop, m3=round(m3, 1),
                          kattha=promise_live.in_kattha(per, m3)[0], need_by=promise_live.day_name(days_left, st.day)))
         s.commit()
+    seller = promise_live.diesel_seller(s, m3, promise_live.hours_today(st) + promise_live.DAY_H * days_left)
     return {"available": False, "reason": "cannot_finish", "need_m3": round(m3, 1), "plot_id": p.id, "crop": p.crop,
             "kattha": promise_live.in_kattha(per, m3)[0], "days_left": days_left,
-            "need_by": promise_live.day_name(days_left, st.day), "seller": promise_live.diesel_seller(s, m3)}
+            "need_by": promise_live.day_name(days_left, st.day), "seller": seller,
+            "part_kattha": 0 if seller else promise_live.part_in_time(st, s, p, m3)}
 
 
 # ===========================================================================
@@ -199,7 +231,7 @@ def find_slots(ctx: ToolContext, inp: FindSlotsIn) -> dict:
             plan_inp = st.build_input(s, freeze_from_now=st.slot_index() > 0, extra=[new]) if here else \
                 nb.plan_input(st, s, extra=[new]) if nb else None
             display, version = st._display_scen, st.plan_version if here else nb.version if nb else 0
-        other, tariff = promise_live.diesel_seller(s, m3), _tariff(f)
+        other, tariff, compared = promise_live.diesel_seller(s, m3), _tariff(f), _other_water(s, m3)
     plan = None if stands or plan_inp is None or st.slot_index() >= N_SLOTS else solve(plan_inp)
     ks = [sp.slot for sp in plan.slots if sp.action == "req:NEW"] if plan else []
     today = plan.served_m3["NEW"]["P50"] if plan and ks else 0.0
@@ -219,8 +251,24 @@ def find_slots(ctx: ToolContext, inp: FindSlotsIn) -> dict:
             "expected_m3_p50": round(today, 1), "expected_m3_p10": round(plan.served_m3["NEW"]["P10"], 1) if plan else 0.0,
             "carry_over_m3": round(rest, 1), "finish_by": finish_by, "day": st.day,
             "kattha": today_k + rest_k, "today_kattha": today_k, "rest_kattha": rest_k,
-            "price_rs": round(m3 * tariff, 0), "diesel_equivalent_rs": round(m3 * _diesel_rs_per_m3(), 0), "own_pump": tariff == 0,
+            "price_rs": round(m3 * tariff, 0), **compared, "own_pump": tariff == 0,
             "cheaper": other if other and other["price_rs"] < round(m3 * tariff) else None}
+
+
+class WhoBookedIn(BaseModel):
+    booking_id: str
+    booked_by: Literal[db.BOOKED_BY] | None = Field(None, description="Empty when nobody knows")
+
+
+@tool("who_booked", "Note who of the family made a booking, so that the bookings women make themselves can be counted.", ("operator", "system"))
+def who_booked(ctx: ToolContext, inp: WhoBookedIn) -> dict:
+    with db.session() as s:
+        b = s.get(db.Booking, inp.booking_id)
+        if b is None:
+            raise ToolError("no such booking")
+        b.booked_by = inp.booked_by
+        s.commit()
+        return {"booking_id": b.id, "booked_by": b.booked_by}
 
 
 class QuoteIn(BaseModel):
@@ -229,17 +277,16 @@ class QuoteIn(BaseModel):
     m3: float | None = Field(None, gt=0, le=MOST_M3)
 
 
-@tool("quote_price", "Quote the price of solar water per m3 and compare with diesel.", ("farmer", "operator", "system"))
+@tool("quote_price", "Quote the price of solar water per m3 and compare with the cheapest other pump nearby.", ("farmer", "operator", "system"))
 def quote_price(ctx: ToolContext, inp: QuoteIn) -> dict:
     with db.session() as s:
         p = _farmer_plot(s, inp.farmer_id, inp.plot_id) if inp.farmer_id else None
         usual = C.get("buyer_depth_mm") * 10  # m3 per hectare in one watering
         m3 = inp.m3 or (p.need_m3 or usual * p.area_ha if p else usual / C.get("katha_per_ha"))
         per = promise_live.m3_per_kattha(p, m3) if p and p.need_m3 else usual / C.get("katha_per_ha")
-        tariff = _tariff(s.get(db.Farmer, p.farmer_id) if p else None)
+        tariff, other = _tariff(s.get(db.Farmer, p.farmer_id) if p else None), _other_water(s, m3)
     return {"m3": round(m3, 1), "kattha": promise_live.in_kattha(per, m3)[0], "tariff_rs_per_m3": tariff, "price_rs": round(m3 * tariff, 0),
-            "diesel_rs_per_m3": round(_diesel_rs_per_m3(), 2), "diesel_price_rs": round(m3 * _diesel_rs_per_m3(), 0),
-            "saving_rs": round(m3 * (_diesel_rs_per_m3() - tariff), 0)}
+            **other, "saving_rs": round(other["other_pump_rs"] - m3 * tariff, 0)}
 
 
 class BookIn(BaseModel):
@@ -247,6 +294,7 @@ class BookIn(BaseModel):
     plot_id: str | None = None
     m3: float | None = Field(None, gt=0, le=MOST_M3)
     offer_token: str | None = Field(None, description="Token from find_slots; books exactly the offered slots")
+    booked_by: Literal[db.BOOKED_BY] | None = Field(None, description="Who of the family asked, when they said it")
 
 
 @tool("book_slot", "Book solar water for a field (needs the farmer's confirmation). Refused when the field cannot be finished in time.",
@@ -277,7 +325,7 @@ def book_slot(ctx: ToolContext, inp: BookIn) -> dict:
         while s.get(db.Booking, f"{prefix}{n:03d}") is not None:
             n += 1
         b = db.Booking(id=f"{prefix}{n:03d}", farmer_id=p.farmer_id, plot_id=p.id, pump_id=p.pump_id, day=st.day, m3_requested=m3,
-                       price_rs=round(m3 * _tariff(s.get(db.Farmer, p.farmer_id)), 0), status="confirmed", channel=ctx.channel,
+                       price_rs=round(m3 * _tariff(s.get(db.Farmer, p.farmer_id)), 0), status="confirmed", channel=ctx.channel, booked_by=inp.booked_by,
                        finish_by=offer["finish_by"] if same_plan and offer else promise_live.day_name(ans.days, st.day))
         s.add(b)
         try:
@@ -499,15 +547,16 @@ def check_schemes(ctx: ToolContext, inp: FarmerRef) -> dict:
 
 class IssueIn(BaseModel):
     farmer_id: str | None = None
-    kind: Literal["no_water", "low_flow", "leak", "payment", "field", "overcharge", "other"] = "other"
+    kind: Literal["no_water", "short_water", "low_flow", "leak", "payment", "field", "overcharge", "machine", "crop", "other"] = "other"
     note: str = ""
 
 
-@tool("report_issue", "Report a problem with the pump, water or payment.", ("farmer", "operator", "system"))
+@tool("report_issue", "Report a problem with the pump, water or payment. short_water: paid water that did not all reach the field.", ("farmer", "operator", "system"))
 def report_issue(ctx: ToolContext, inp: IssueIn) -> dict:
+    water = last_water(inp.farmer_id) if inp.kind == "short_water" and inp.farmer_id else None
     with db.session() as s:
         p = s.query(db.Plot).filter(db.Plot.farmer_id == inp.farmer_id).first() if inp.farmer_id else None
-        i = db.Issue(farmer_id=inp.farmer_id, pump_id=p.pump_id if p else "P1", kind=inp.kind, note=inp.note[:500])
+        i = db.Issue(farmer_id=inp.farmer_id, booking_id=water["booking_id"] if water else None, pump_id=p.pump_id if p else "P1", kind=inp.kind, note=inp.note[:500])
         s.add(i)
         s.commit()
         iid = i.id

@@ -46,6 +46,7 @@ class Session:
     channel: str = "api"
     pending: Pending | None = None
     misses: int = 0
+    speaker: str | None = None  # who of the family holds the phone, when they said it
     history: list[dict] = field(default_factory=list)  # provider conversation (anthropic)
     last: dict = field(default_factory=dict)
 

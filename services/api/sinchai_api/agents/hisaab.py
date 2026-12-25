@@ -26,9 +26,10 @@ SCHEMA = (
     "ledger(seq, receipt_id, kind[water|mill|chaff|battery], booking_id, pump_id, plot_id, farmer_ref, tenant, "
     "start ISO text, end, kwh, m3, amount_rs, diesel_l_avoided, co2_kg_avoided); "
     "bookings(id, farmer_id, plot_id, pump_id, day, slot_start, slot_end, m3_requested, m3_delivered, price_rs, "
-    "status, channel, paid); plots(id, farmer_id, area_ha, crop, stage, need_m3); pumps(id, name, kwp); "
+    "status, channel, paid, booked_by[wife|mother|daughter|sister|woman|husband|father|son|brother|man, NULL when nobody noted who booked]); plots(id, farmer_id, area_ha, crop, stage, need_m3); pumps(id, name, kwp); "
     "sellers(id, kind, rate_rs_per_h, flow_m3h, agent_bookings); "
-    "refusals(id, day, at, plot_id, pump_id, crop, m3, kattha, need_by, outcome[no water yet|called back|solar water|other pump]): fields told no"
+    "refusals(id, day, at, farmer_id, plot_id, pump_id, crop, m3, kattha, need_by, outcome[no water yet|called back|solar water|other pump]): fields told no; "
+    "credits(farmer_id, booking_id, pump_id, amount_rs, fee_rs, due, paid_on, NULL while it is owed): the part of a price that is paid after harvest"
 )
 
 
@@ -59,7 +60,7 @@ _SPELT = {**{m.lower(): i for i, m in enumerate(EN_MONTHS, 1)}, **{m[:3].lower()
           **{m: i for i, m in enumerate(HI_MONTHS, 1)}, "sept": 9, "सितम्बर": 9, "अक्तूबर": 10, "नवम्बर": 11, "दिसम्बर": 12}
 _M = "(?P<m>" + "|".join(sorted(_SPELT, key=len, reverse=True)) + ")"
 _Y = r"(?:\s*,?\s*(?P<y>20\d\d))?"
-_B, _E = r"(?<![0-9a-z\u0900-\u097f])", r"(?![0-9a-z\u0900-\u097f])"  # \b does not know the vowel signs of Hindi
+_B, _E = r"(?<![0-9a-z\u0900-\u0963\u0966-\u097f])", r"(?![0-9a-z\u0900-\u0963\u0966-\u097f])"  # \b does not know the vowel signs of Hindi
 _ORD = r"(?:st|nd|rd|th)?"
 
 
@@ -241,6 +242,13 @@ PUMP = re.compile(rf"{_B}(?:(?:pump|पंप|पम्प) ?(?:no|number|नं
 TOLD_NO = _word("(?:were |was |are |been |be |got |hear|heard )?(?:told|said) no", "(?:were |was |are |been )?(?:refused|turned away|turned down)", "(?:heard|hear|got) (?:a )?no", "refusals?",
                 "(?:मना|इनकार) (?:किया|हुआ|हुई|हुए|किए|कर दिया|कर दिए|सुने|सुना)", "मना", "(?:नहीं|ना) (?:सुना|सुनी|सुने|बोला|कहा)", "mana (?:kiya|hua|hue|kar diya)", "mana")
 
+WHO = _word("who(?:m)?", "which (?:farmer|person|household|field|plot)s?", "कौन(?: कौन)?(?: से)?(?: किसान| खेत)?", "किस(?:ने|को)?(?: किसान| खेत)?", "किसका", "किसे", "किन(?:को| किसानों को| किसानों)?", "kaun", "kis(?:ne|ko|ka)?", "kinko")
+WOMEN = _word("(?:by )?(?:women|woman|ladies|wives)", "औरत(?:ें|ों)?(?: ने)?", "महिला(?:एं|एँ|ओं)?(?: ने)?", "aurat(?:on|en)?(?: ne)?", "mahila(?:on|en|yen)?(?: ne)?")
+BOOKED = _word("book(?:ed|ing|ings|s)?(?: by)?(?: themselves| herself| on their own)?", "बुक(?:िंग)?(?: की| किया| किए)?")
+HARVEST = _word("(?:after|until|till) (?:the )?harvest", "after-harvest", "(?:फसल|कटनी|कटाई) (?:के )?बाद", "fasal (?:ke )?baad", "harvest")
+OWES = _word("(?:still )?(?:owes?|owed|owing|unpaid|outstanding|due)", "(?:has|have) (?:still )?(?:not|to) (?:yet )?(?:paid|pay)", "बाकी", "बकाया", "उधार", "(?:देना|नहीं दिया|नहीं दिए)", "baki", "baaki", "bakaya", "udhar")
+ON_LISTS = _set("pump pumps field fields खेत खेतों लोग लोगों khet logo log today आज aaj still yet money पैसा पैसे रुपये paisa paise until till now season share shares part अभी abhi can खुद ख़ुद")
+
 CAN = ("I can add up, for one pump or all of them, by day, month or year: water, diesel and CO2 avoided, income, what the owner keeps after costs, "
        "the tenants' share and the machines. Try: 'What did pump P1 earn in January 2024?'",
        "मैं रसीदों का जोड़ बता सकता हूँ, हर पंप का, दिन, महीने या साल का: पानी, बचा डीज़ल और CO2, कमाई, खर्च के बाद मालिक के पास क्या बचा, "
@@ -411,52 +419,117 @@ def _no(why: tuple[str, str], hindi: bool) -> dict:
     return {"answer": f"{why[hindi]} {CAN[hindi]}", "sql": None}
 
 
+def _scope(t: str, table: str, day: str, allowed: frozenset[str], latest: bool = False) -> tuple[Period, str, str] | tuple[str, str] | None:
+    """The period of a question about one of our lists, its pumps as SQL and as words. None when the list is empty, and the
+    reason when something is left over that we do not understand. `latest`: without a period the newest day is meant."""
+    days = _all(f"SELECT min({day}), max({day}) FROM {table}")
+    if not days or not days[0][0]:
+        return None
+    a, b = (date.fromisoformat(x) for x in days[0])
+    try:
+        period, t = _period(t, (a, b))
+    except NotAsked as e:
+        return e.args[0], e.args[1]
+    if latest and period.how == "all":
+        period = Period(b, b, b, b)
+    pumps = tuple(dict.fromkeys(f"P{x or y}" for x, y in PUMP.findall(t)))
+    words = set(PUMP.sub(" . ", t).replace(".", " ").split())
+    if words - NEUTRAL - SUBJECTS["farmers"] - allowed or any([x] not in _all("SELECT id FROM pumps") for x in pumps):
+        return NO_SUM
+    return period, f" AND pump_id IN ({', '.join(repr(x) for x in pumps)})" if pumps else "", f" ({', '.join(pumps)})" if pumps else ""
+
+
+def _reply(said: str, res: dict, period: Period | None = None) -> dict:
+    if "error" in res:
+        return {"answer": f"Query rejected: {res['error']}", "sql": res.get("sql")}
+    return {"answer": said, "sql": res["sql"], "columns": res["columns"], "rows": res["rows"], "chart": False,
+            **({"period": [period.a.isoformat(), period.b.isoformat()]} if period else {})}
+
+
 def _told_no(question: str, hindi: bool) -> dict | None:
-    """How many fields were turned away, and what became of them. The receipts cannot know this: they only hold water that was sold.
-    None when the question is about something else."""
+    """How many fields were turned away and what became of them, or which ones. The receipts cannot know this: they only hold
+    water that was sold. None when the question is about something else."""
     t = plain(question)
     if not TOLD_NO.search(t):
         return None
-    days = _all("SELECT min(day), max(day) FROM refusals")
-    if not days or not days[0][0]:
-        return {"answer": "अभी तक किसी को मना नहीं किया गया।" if hindi else "Nobody has been told no so far.", "sql": None}
-    if PERSON.search(t):
+    if PERSON.search(WHO.sub(" ", t)):
         return _no(NO_PERSON, hindi)
-    try:
-        period, t = _period(t, (date.fromisoformat(days[0][0]), date.fromisoformat(days[0][1])))
-    except NotAsked as e:
-        return _no((e.args[0], e.args[1]), hindi)
-    pumps = tuple(dict.fromkeys(f"P{a or b}" for a, b in PUMP.findall(t)))
-    words = set(PUMP.sub(" . ", TOLD_NO.sub(" . ", t)).replace(".", " ").split())
-    if words - NEUTRAL - SUBJECTS["farmers"] - SUBJECTS["water"] - _set("pump pumps field fields खेत खेतों लोग लोगों khet logo today आज aaj"):
-        return _no(NO_SUM, hindi)
-    known = tuple(r[0] for r in _all("SELECT id FROM pumps ORDER BY id"))
-    if any(x not in known for x in pumps):
-        return _no(NO_SUM, hindi)
-    at = f" AND pump_id IN ({', '.join(repr(x) for x in pumps)})" if pumps else ""
+    who = WHO.search(t) is not None
+    scope = _scope(WHO.sub(" . ", TOLD_NO.sub(" . ", t)), "refusals", "day", SUBJECTS["water"] | ON_LISTS, latest=who)
+    if scope is None:
+        return {"answer": "अभी तक किसी को मना नहीं किया गया।" if hindi else "Nobody has been told no so far.", "sql": None}
+    if len(scope) == 2:
+        return _no(scope, hindi)
+    period, at, where = scope
+    when = period.said(hindi)
+    if who:
+        res = run_readonly_sql(f"SELECT farmer_id, pump_id, need_by, outcome, kattha FROM refusals WHERE day BETWEEN '{period.a}' AND '{period.b}'{at} ORDER BY need_by, kattha")
+        said = [f"{f} ({k} कट्ठा, {_day(date.fromisoformat(d), True, False)} तक पानी चाहिए)" if hindi else f"{f} ({k} kattha, needs water by {_day(date.fromisoformat(d), year=False)})" for f, _, d, _, k in res.get("rows", [])]
+        if not said:
+            return _reply(f"{when}{where} किसी को मना नहीं किया गया।" if hindi else f"Nobody was told no {when}{where}.", res, period)
+        return _reply(f"{when}{where} मना किया गया: {_and(said, True)}। नाम और फ़ोन का क्रम ऑपरेटर के ऐप में है।" if hindi else
+                      f"Told no {when}{where}: {_and(said)}. The names, and whom to call next, are in the operator's app.", res, period)
     res = run_readonly_sql("SELECT count(*) AS told_no, sum(kattha) AS kattha, sum(CASE WHEN outcome = 'solar water' THEN 1 ELSE 0 END) AS solar_water_later, "
                            "sum(CASE WHEN outcome = 'other pump' THEN 1 ELSE 0 END) AS other_pump FROM refusals "
                            f"WHERE day BETWEEN '{period.a}' AND '{period.b}'{at}")
-    if "error" in res:
-        return {"answer": f"Query rejected: {res['error']}", "sql": res.get("sql")}
-    n, kattha, solar, other = (int(x or 0) for x in res["rows"][0])
-    when = period.said(hindi)
-    where = f" ({', '.join(pumps)})" if pumps else ""
+    n, kattha, solar, other = (int(x or 0) for x in (res.get("rows") or [[0] * 4])[0])
     if hindi:
-        said = f"{when}{where}: {n} खेतों को पानी के लिए साफ़ मना किया गया, कुल {kattha} कट्ठा। {solar} को बाद में सोलर पानी मिला, {other} ने दूसरा पंप बुलाया। यह गिनती मना करने की सूची से है, रसीदों से नहीं।"
+        said_ = f"{when}{where}: {n} खेतों को पानी के लिए साफ़ मना किया गया, कुल {kattha} कट्ठा। {solar} को बाद में सोलर पानी मिला, {other} ने दूसरा पंप बुलाया। यह गिनती मना करने की सूची से है, रसीदों से नहीं।"
     else:
-        said = (f"{n} field{'s were' if n != 1 else ' was'} told no {when}{where}, {kattha} kattha in all. {solar} got solar water later and {other} "
-                "asked for another pump. This is counted from the list of refusals, not from receipts.")
-    return {"answer": said, "sql": res["sql"], "columns": res["columns"], "rows": res["rows"], "chart": False,
-            "period": [period.a.isoformat(), period.b.isoformat()], "pumps": list(pumps)}
+        said_ = (f"{n} field{'s were' if n != 1 else ' was'} told no {when}{where}, {kattha} kattha in all. {solar} got solar water later and {other} "
+                 "asked for another pump. This is counted from the list of refusals, not from receipts.")
+    return _reply(said_, res, period)
+
+
+def _booked_by_women(question: str, hindi: bool) -> dict | None:
+    """How many bookings women made themselves, as far as somebody noted who booked."""
+    t = plain(question)
+    if not WOMEN.search(t) or not BOOKED.search(t):
+        return None
+    scope = _scope(BOOKED.sub(" . ", WOMEN.sub(" . ", t)), "bookings", "day", ON_LISTS)
+    if scope is not None and len(scope) == 2:
+        return _no(scope, hindi)
+    period, at, where = scope or (None, "", "")
+    between = f" AND day BETWEEN '{period.a}' AND '{period.b}'" if period else ""
+    res = run_readonly_sql(f"SELECT sum(CASE WHEN booked_by IN ({', '.join(repr(x) for x in db.WOMEN)}) THEN 1 ELSE 0 END) AS by_women, count(booked_by) AS noted, "
+                           f"count(*) AS bookings FROM bookings WHERE status <> 'cancelled'{between}{at}")
+    women, noted, n = (int(x or 0) for x in (res.get("rows") or [[0] * 3])[0])
+    if not noted:
+        said = (f"यह मैं अभी नहीं बता सकता: {n} बुकिंग में से किसी में नहीं लिखा है कि किसने बुक किया।" if hindi else
+                f"I cannot say yet: for none of the {n} bookings{where} is it noted who booked.")
+    else:
+        said = (f"{noted} बुकिंग में लिखा है कि किसने बुक किया; उनमें से {women} औरतों ने ख़ुद की। कुल बुकिंग {n} हैं।" if hindi else
+                f"Women made {women} of the {noted} booking{'s' if noted != 1 else ''}{where} for which it is noted who booked. There are {n} bookings in all; for {n - noted} nobody noted it.")
+    return _reply(said, res, period)
+
+
+def _after_harvest(question: str, hindi: bool) -> dict | None:
+    """Who still owes the part that was left until after the harvest."""
+    t = plain(question)
+    if not HARVEST.search(t) or not OWES.search(t):
+        return None
+    if PERSON.search(WHO.sub(" ", t)):
+        return _no(NO_PERSON, hindi)
+    scope = _scope(WHO.sub(" . ", OWES.sub(" . ", HARVEST.sub(" . ", t))), "credits", "created_on", ON_LISTS)
+    if scope is not None and (len(scope) == 2 or scope[0].how != "all"):
+        return _no(scope if len(scope) == 2 else NO_SUM, hindi)
+    at, where = scope[1:] if scope else ("", "")
+    res = run_readonly_sql(f"SELECT farmer_id, due, sum(amount_rs + fee_rs) AS rs FROM credits WHERE paid_on IS NULL{at} GROUP BY farmer_id, due ORDER BY due, farmer_id")
+    rows = res.get("rows", [])
+    if not rows:
+        return _reply(f"फसल के बाद वाला पैसा{where} किसी का बाकी नहीं है।" if hindi else f"Nobody owes money after the harvest{where}: every share that was agreed is paid.", res)
+    said = [f"{f} {round(rs)} रुपये, {_day(date.fromisoformat(d), True)} तक" if hindi else f"{f} Rs {round(rs):,}, due {_day(date.fromisoformat(d))}" for f, d, rs in rows]
+    total = round(sum(r[2] for r in rows))
+    return _reply(f"फसल के बाद का कुल {total} रुपये बाकी है{where}: {'; '.join(said)}।" if hindi else f"Rs {total:,} are still owed after the harvest{where}: {'; '.join(said)}.", res)
 
 
 def answer(question: str) -> dict:
     from . import runtime
 
     hindi = bool(re.search(r"[\u0900-\u097f]", question))
-    if (no := _told_no(question, hindi)) is not None:
-        return no
+    for ours in (_told_no, _booked_by_women, _after_harvest):  # our own lists; everything else comes from the receipts
+        if (said := ours(question, hindi)) is not None:
+            return said
     first = run_readonly_sql("SELECT min(substr(start, 1, 10)), max(substr(start, 1, 10)) FROM ledger")
     if "error" in first:
         return {"answer": f"Query rejected: {first['error']}", "sql": first.get("sql")}

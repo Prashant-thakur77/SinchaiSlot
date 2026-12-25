@@ -4,7 +4,7 @@ import pytest
 
 pytestmark = pytest.mark.usefixtures("fresh")
 
-BIG = "H31"  # 50 kattha of wheat that had to be full today
+BIG = "H31"  # 50 kattha of wheat that needs its water by Tuesday, told on Saturday
 
 
 @pytest.fixture()
@@ -44,13 +44,13 @@ def test_everyone_who_is_told_no_can_ask_for_the_other_pump():
     for farmer in told_no:
         first, then = _ring(farmer, "1")
         assert first["pending"]["tool"] == "book_seller" and then["pending"] is None
-        assert "2520" in then["reply"] if farmer == BIG else True
+        assert "3600" in then["reply"] if farmer == BIG else True
         assert "less than or equal" not in then["reply"] and _refusal(farmer)[0][0] == "other pump"
 
 
 def test_a_big_field_is_told_the_days_it_takes():
     first = _ring(BIG)[0]
-    assert "28 घंटे, यानी लगभग 4 दिन" in first["reply"] and "आज पूरा पानी नहीं" in first["reply"]
+    assert "30 घंटे, यानी लगभग 4 दिन" in first["reply"] and "मंगलवार तक पूरा पानी नहीं" in first["reply"]
 
 
 @pytest.mark.parametrize("said", ["हाँ", "हाँ बोल दो", "उन्हें बोल दो", "yes, ask them", "haan bol do", "हँ, कहि दियनि"])
@@ -64,17 +64,17 @@ def test_no_to_the_other_pump_keeps_the_place_in_the_queue(said):
     assert r["pending"] is None and _refusal(BIG)[0][0] == "no water yet"
 
 
-@pytest.mark.parametrize("said", ["2 बजे के बाद मिलत?", "at 2 o'clock?", "कल मिलेगा क्या?", "थोड़ा सा भी पानी नहीं मिलेगा?", "मुझे ही क्यों मना किया", "why can you not give it?"])
+@pytest.mark.parametrize("said", ["2 बजे के बाद मिलत?", "at 2 o'clock?", "थोड़ा सा भी पानी नहीं मिलेगा?", "मुझे ही क्यों मना किया", "why can you not give it?"])
 def test_a_question_is_answered_with_the_reason_and_the_offer_stays(said):
     r = _ring(BIG, said)[1]
     assert r["pending"]["tool"] == "book_seller"
-    assert ("50" in r["reply"] and "10" in r["reply"]) and "2520" in r["reply"], r["reply"]
+    assert ("50" in r["reply"] and "46" in r["reply"]) and "3600" in r["reply"], r["reply"]
 
 
 @pytest.mark.parametrize("said", ["कितना रुपया लगेगा?", "डीजल वाला महंगा है", "how much is it?"])
 def test_the_price_after_a_no_is_the_price_of_the_other_pump(said):
     r = _ring(BIG, said)[1]
-    assert r["pending"]["tool"] == "book_seller" and "2520" in r["reply"]
+    assert r["pending"]["tool"] == "book_seller" and "3600" in r["reply"]
     assert "जगह नहीं" in r["reply"] or "no place" in r["reply"]
 
 
@@ -115,7 +115,10 @@ def test_the_no_is_written_down_and_counted():
     one = hisaab.answer("How many farmers were told no at pump P1?")
     assert one["rows"][0][0] == sum(p == "P1" for p, _ in rows)
     assert "मना" in hisaab.answer("कितने किसानों को मना किया गया?")["answer"]
-    assert hisaab.answer("Who was told no?")["sql"] is None  # no names
+    who = hisaab.answer("Who was told no today?")
+    assert {r[0] for r in who["rows"]} >= {BIG, "P2H08"} and "Shanti" not in who["answer"]  # the number of the field, never a name
+    assert "P2H08 (9 kattha, needs water by 26 February)" in who["answer"] and hisaab.answer("आज किसको मना किया गया?")["rows"] == who["rows"]
+    assert hisaab.answer(f"Was {BIG} told no?")["sql"] is None
     assert hisaab.answer("told no because of the caste")["sql"] is None
     _ring(BIG, "1")
     assert hisaab.answer("How many farmers were told no?")["rows"][0][3] == 1

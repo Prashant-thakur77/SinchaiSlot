@@ -620,9 +620,9 @@ test("a link into a page lands on its target, also when the data above it comes 
 test("a farmer who hears no is one press away, and can have the other pump asked", async ({ page }) => {
   await page.goto("/phone");
   await page.getByRole("button", { name: /Ring as .+, who hears no/ }).click();
-  await expect(page.getByText(/the solar pump cannot give your \d+ kattha/).first()).toBeVisible();
+  await expect(page.getByText(/the solar pump cannot fill your \d+ kattha .+ I will call if a place becomes free/).first()).toBeVisible();
   await page.getByRole("group", { name: "Keypad" }).getByRole("button", { name: "1", exact: true }).click();
-  await expect(page.getByText(/I have told .+: \d+ hours, so about \d+ days/).first()).toBeVisible();
+  await expect(page.getByText(/I have told .+: \d+ hours, about ₹[\d,]+\. Pay/).first()).toBeVisible();
   await expect(page.getByText(/validation|less than or equal|did not work/i)).toHaveCount(0);
 });
 
@@ -630,4 +630,14 @@ test("the operator sees kattha and where the field lies", async ({ page }) => {
   await page.goto("/mitra");
   await expect(page.getByText(/\d+ (कट्ठा|kattha) /).first()).toBeVisible();
   await expect(page.getByText(/पंप से \d+ मीटर|\d+ m (north|south|east|west)/).first()).toBeVisible();
+});
+
+test("the operator sees who was told no today and until when they need water @mobile", async ({ page, request }) => {
+  await request.post("/api/demo/reset");
+  await page.goto("/mitra");
+  const list = page.getByTestId("told-no");
+  await expect(list.getByRole("heading", { name: "आज जिन्हें मना किया" })).toBeVisible();
+  await expect(list.getByText("जगह का इंतज़ार").first()).toBeVisible();
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(list.getByText(/^needs water by \w+day/).first()).toBeVisible();
 });

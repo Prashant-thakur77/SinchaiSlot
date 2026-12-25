@@ -432,7 +432,7 @@ def figures(proof: dict, out_dir) -> list[str]:
     import matplotlib.pyplot as plt
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "axes.spines.top": False, "axes.spines.right": False})
+    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "axes.spines.top": False, "axes.spines.right": False, "svg.hashsalt": "sinchaislot"})
     files: list[str] = []
     pol = proof["policies"]
     names = {"A": "Owner's own land only", "B": "Sold by the hour", "C": "Per-m³ operator", "D": "SinchaiSlot"}
@@ -441,7 +441,7 @@ def figures(proof: dict, out_dir) -> list[str]:
     def save(fig, name: str) -> None:
         fig.tight_layout()
         for ext in ("png", "svg"):
-            fig.savefig(out_dir / f"{name}.{ext}", dpi=160)
+            fig.savefig(out_dir / f"{name}.{ext}", dpi=160, metadata={"Date": None} if ext == "svg" else None)
         plt.close(fig)
         files.append(name)
 

@@ -170,7 +170,7 @@ export default function ClusterPage() {
                   {p.fault && <div className="text-[14px] text-fault">Stopped: {faultInWords(p.fault) ?? "a fault"} ({p.fault})</div>}
                   {p.full_later.length > 0 && <div className="text-[14px] text-mist">{p.full_later.length} get{p.full_later.length === 1 ? "s" : ""} the rest tomorrow or later, in time for the crop</div>}
                   {p.short_today.length > 0 && <div className="text-[14px] text-sun-ink">{p.short_today.length} will get less than promised</div>}
-                  {p.told_no > 0 && <div className="text-[14px] text-mist">{p.told_no} told no this morning, and first to be called if a place is free</div>}
+                  {p.told_no > 0 && <div className="text-[14px] text-mist">{p.told_no} told no this morning, and called when a place becomes free</div>}
                 </div>
                 <div className="flex flex-col gap-0.5">
                   <div className="text-[14px] text-mist">Salt in the borewell</div>

@@ -811,14 +811,22 @@ class VillageState:
         self.callbacks.append(cb)
         self.bus.publish(self.clock.isoformat(), "callback", cb)
 
+    def _told_no(self, s: Any, farmers: dict[str, db.Farmer]) -> list[dict]:
+        """Who heard a no today: first those who still wait, in the order in which place_free rings them, then what became of the
+        others. `outcome` is the one of db.Refusal."""
+        last = {r.plot_id: r for r in s.query(db.Refusal).filter(db.Refusal.day == self.day).order_by(db.Refusal.id)}
+        ids = [*self.no_place, *(i for i in last if i not in self.no_place)]
+        return [{"plot_id": x.id, "farmer_id": x.farmer_id, "farmer": farmers[x.farmer_id].display_name, "pump_id": x.pump_id, "crop": x.crop, "need_m3": x.need_m3,
+                 "kattha": in_kattha(m3_per_kattha(x, x.need_m3), x.need_m3)[0], "need_by": x.need_by, "waits": i in self.no_place,
+                 "at": last[i].at if i in last else None, "outcome": last[i].outcome if i in last else "no water yet"}
+                for i in ids if (x := s.get(db.Plot, i)) is not None]
+
     def snapshot(self) -> dict[str, Any]:
         p = self.plan
         with db.session() as s:
             bookings = {b.id: b for b in s.query(db.Booking).filter(db.Booking.day == self.day).all()}
             farmers = {f.id: f for f in s.query(db.Farmer).all()}
-            told_no = [{"plot_id": x.id, "farmer": farmers[x.farmer_id].display_name, "pump_id": x.pump_id, "need_m3": x.need_m3,
-                        "kattha": in_kattha(m3_per_kattha(x, x.need_m3), x.need_m3)[0], "need_by": x.need_by}
-                       for i in self.no_place if (x := s.get(db.Plot, i)) is not None]
+            told_no = self._told_no(s, farmers)
         slots = []
         if p:
             for sp in p.slots:

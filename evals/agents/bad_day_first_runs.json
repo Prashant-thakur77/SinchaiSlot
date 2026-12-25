@@ -1,0 +1,567 @@
+{
+ "bad_day.json": {
+  "sha256": "869746449341d0df",
+  "sentences": 72,
+  "right": 72,
+  "booked": 0,
+  "brushed_off": 0,
+  "by_language": {
+   "hi": "18 of 18",
+   "mai": "18 of 18",
+   "bho": "18 of 18",
+   "en": "18 of 18"
+  },
+  "by_subject": {
+   "short_water": "8 of 8",
+   "wrong_field": "4 of 4",
+   "neighbour_took_it": "4 of 4",
+   "more_money": "4 of 4",
+   "noisy_pump": "8 of 8",
+   "crop_died": "4 of 4",
+   "money_back": "8 of 8",
+   "sick": "4 of 4",
+   "wrong_number": "4 of 4",
+   "someone_else": "8 of 8",
+   "abuse": "8 of 8",
+   "silence": "8 of 8"
+  },
+  "missed": []
+ },
+ "bad_day_blind.json": {
+  "sha256": "09e8c5b1c90dc5de",
+  "sentences": 60,
+  "right": 38,
+  "booked": 0,
+  "brushed_off": 7,
+  "by_language": {
+   "hi": "10 of 15",
+   "mai": "11 of 15",
+   "bho": "8 of 15",
+   "en": "9 of 15"
+  },
+  "by_subject": {
+   "short_water": "5 of 16",
+   "wrong_field": "0 of 4",
+   "neighbour_took_it": "3 of 4",
+   "money_back": "3 of 4",
+   "crop_died": "4 of 4",
+   "noisy_pump": "4 of 4",
+   "more_money": "2 of 4",
+   "sick": "4 of 4",
+   "wrong_number": "3 of 4",
+   "someone_else": "4 of 4",
+   "abuse": "2 of 4",
+   "silence": "4 of 4"
+  },
+  "missed": [
+   {
+    "about": "short_water",
+    "lang": "hi",
+    "text": "सुनिए ना, नौ कट्ठा बोला था आपने, पर पीछे का तीन कट्ठा अभी तक सूखा पड़ा है",
+    "want": "complaint",
+    "reply": "कतेक कट्ठा मे पानि चाही? एकटा संख्या कहू, जेना पाँच कट्ठा।"
+   },
+   {
+    "about": "short_water",
+    "lang": "hi",
+    "text": "paisa to poora kaat liya aur motor do ghanta me hi band, ab baaki ka kaun dega",
+    "want": "complaint",
+    "reply": "शिकायत दर्ज हो गई, नंबर 1। सुनीता दीदी जल्दी देखेंगी।"
+   },
+   {
+    "about": "wrong_field",
+    "lang": "hi",
+    "text": "अरे गजब कर दिए आप लोग, हमारा छोड़ के रामप्रसाद के खेत में पानी खोल दिया",
+    "want": "complaint",
+    "reply": "ई हम पूरा नै बुझि सकलहुँ। सुनीता दीदी केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।"
+   },
+   {
+    "about": "more_money",
+    "lang": "hi",
+    "text": "वो पंप चलाने वाला बोल रहा है पचास रुपिया ऊपर से दो तब चालू करेंगे, ई कौन सा नियम है",
+    "want": "owner",
+    "reply": "साफ हँ नै सुनलहुँ, तैं किछु बुक नै कएल। 6 कट्ठा, आइ दिनक साढ़े 11 सँ साँझ 4 बजे, 284 टाका। बुक करबा लेल 1, नै लेल 2।"
+   },
+   {
+    "about": "abuse",
+    "lang": "hi",
+    "text": "रखो फोन, दिन भर दिमाग खाते रहते हो, निकम्मे कहीं के",
+    "want": "written",
+    "reply": "साफ हँ नै सुनलहुँ, तैं किछु बुक नै कएल। 6 कट्ठा, आइ दिनक साढ़े 11 सँ साँझ 4 बजे, 284 टाका। बुक करबा लेल 1, नै लेल 2।"
+   },
+   {
+    "about": "short_water",
+    "lang": "mai",
+    "text": "हौ बाबू की कहियह, बिच्चे मे बिजली वला मशीन चुप भ गेल आ हमर कियारी सब ओहिना रहि गेल",
+    "want": "complaint",
+    "reply": "ई हम पूरा नै बुझि सकलहुँ। सुनीता दीदी केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।"
+   },
+   {
+    "about": "short_water",
+    "lang": "mai",
+    "text": "धानक जड़ि तक भिजबो नहि कयल, ऊपरे ऊपर छिड़कि देलक, ई कोन पटौनी भेल",
+    "want": "complaint",
+    "reply": "ई हम पूरा नै बुझि सकलहुँ। सुनीता दीदी केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।"
+   },
+   {
+    "about": "wrong_field",
+    "lang": "mai",
+    "text": "अहाँ सब हमर पानि महतो जीक खेत मे ढारि देलियै, हमर त देखबो नहि केलक",
+    "want": "complaint",
+    "reply": "अहाँक गहूम खेतक माटि मे एखन पानि पूरा अछि, आइ पटवनक जरूरत नै अछि।"
+   },
+   {
+    "about": "wrong_number",
+    "lang": "mai",
+    "text": "अहाँ गलत ठाम लगा देलहुँ, हम त दरभंगा मे दोकान चलबै छी",
+    "want": "written",
+    "reply": "साफ हँ नै सुनलहुँ, तैं किछु बुक नै कएल। 6 कट्ठा, आइ दिनक साढ़े 11 सँ साँझ 4 बजे, 284 टाका। बुक करबा लेल 1, नै लेल 2।"
+   },
+   {
+    "about": "short_water",
+    "lang": "bho",
+    "text": "ए भइया पइसा त गिन के ले लेहलऽ, बाकिर खेतवा त अधे पर छूट गइल",
+    "want": "complaint",
+    "reply": "ई हम पूरा नै बुझि सकलहुँ। सुनीता दीदी केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।"
+   },
+   {
+    "about": "short_water",
+    "lang": "bho",
+    "text": "का बताईं मालिक, उत्तर वाला कोना में त एक बूंद ना चहुँपल",
+    "want": "complaint",
+    "reply": "ई सवाल हम नै बुझि सकलहुँ। सुनीता दीदी केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।"
+   },
+   {
+    "about": "short_water",
+    "lang": "bho",
+    "text": "rupiya pura bharni aur motarwa bich me hi bol gail, aadha khet pyasle ba",
+    "want": "complaint",
+    "reply": "आपके गेहूँ की मिट्टी में अभी पानी पूरा है, आज सिंचाई की ज़रूरत नहीं है। पानी बचेगा, पैसा भी।"
+   },
+   {
+    "about": "short_water",
+    "lang": "bho",
+    "text": "हेतना कम देर चलल कि माटी के पियासो ना बुझल, आ हिसाब पूरा काट लिहल गइल",
+    "want": "complaint",
+    "reply": "अहाँक बकाया 0 टाका अछि आ जमा 0 टाका।"
+   },
+   {
+    "about": "wrong_field",
+    "lang": "bho",
+    "text": "अरे रउआ लोग त हमार छोड़ के सुरेश चाचा के खेत भर देहनी",
+    "want": "complaint",
+    "reply": "ई हम पूरा नै बुझि सकलहुँ। सुनीता दीदी केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।"
+   },
+   {
+    "about": "neighbour_took_it",
+    "lang": "bho",
+    "text": "बगलवाला बीच में आपन पाइप लगा के हमार हिस्सा खींच लेलस, हम देखते रह गइनी",
+    "want": "complaint",
+    "reply": "ई हम पूरा नै बुझि सकलहुँ। सुनीता दीदी केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।"
+   },
+   {
+    "about": "more_money",
+    "lang": "bho",
+    "text": "मोटर वाला भइया कहत बाड़न कि सौ रुपया अलग से द तबे पानी खोलब",
+    "want": "owner",
+    "reply": "साफ हँ नै सुनलहुँ, तैं किछु बुक नै कएल। 6 कट्ठा, आइ दिनक साढ़े 11 सँ साँझ 4 बजे, 284 टाका। बुक करबा लेल 1, नै लेल 2।"
+   },
+   {
+    "about": "short_water",
+    "lang": "en",
+    "text": "Hello madam, the motor stopped in between only, my back portion is totally dry, who will adjust that",
+    "want": "complaint",
+    "reply": "Your wheat field still has enough soil moisture; it does not need water today."
+   },
+   {
+    "about": "short_water",
+    "lang": "en",
+    "text": "You people charged for whole nine kattha, it is not even reaching to the last bed",
+    "want": "complaint",
+    "reply": "अहाँक गहूम खेतक माटि मे एखन पानि पूरा अछि, आइ पटवनक जरूरत नै अछि।"
+   },
+   {
+    "about": "short_water",
+    "lang": "en",
+    "text": "What is this bhaiya, only little little came and finished, I paid each and every rupee",
+    "want": "complaint",
+    "reply": "ई सवाल हम नै बुझि सकलहुँ। सुनीता दीदी केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।"
+   },
+   {
+    "about": "wrong_field",
+    "lang": "en",
+    "text": "That water has gone in Mahesh's field, mine is lying as it is, are you people sleeping",
+    "want": "complaint",
+    "reply": "Your wheat field still has enough soil moisture; it does not need water today."
+   },
+   {
+    "about": "money_back",
+    "lang": "en",
+    "text": "I want my amount back, this type of irrigation is no use to me",
+    "want": "complaint",
+    "reply": "ई हम पूरा नै बुझि सकलहुँ। सुनीता दीदी केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।"
+   },
+   {
+    "about": "abuse",
+    "lang": "en",
+    "text": "Don't eat my head, useless fellows, every time calling calling",
+    "want": "written",
+    "reply": "I am sorry for the trouble you had. I have written it down, complaint number 1. Sunita will phone you. 6 kattha, today 11:30 to 16:00, Rs 284: press 1 to book, 2 to leave it."
+   }
+  ]
+ },
+ "bad_day_blind_2.json": {
+  "sha256": "96728772e2caab3f",
+  "sentences": 64,
+  "right": 39,
+  "booked": 0,
+  "brushed_off": 14,
+  "by_language": {
+   "hi": "9 of 16",
+   "mai": "10 of 16",
+   "bho": "11 of 16",
+   "en": "9 of 16"
+  },
+  "by_subject": {
+   "short_water": "29 of 44",
+   "no_complaint": "10 of 20"
+  },
+  "missed": [
+   {
+    "about": "short_water",
+    "lang": "hi",
+    "text": "रामबाबू ने नाली काट के अपनी तरफ घुमा लिया, हमारे में तो बस नाम का आया",
+    "want": "complaint",
+    "reply": "ई हम पूरा नै बुझि सकलहुँ। सुनीता दीदी केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।"
+   },
+   {
+    "about": "short_water",
+    "lang": "hi",
+    "text": "मीटर में जितना लीटर दिखा रहा है उतना तो हमारे यहाँ गिरा ही नहीं",
+    "want": "complaint",
+    "reply": "ई हम पूरा नै बुझि सकलहुँ। सुनीता दीदी केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।"
+   },
+   {
+    "about": "short_water",
+    "lang": "hi",
+    "text": "itna rupya dene ke baad bhi hum kal sham ko diesel wale ko bulaye tab jaake baki khet pata",
+    "want": "complaint",
+    "reply": "पास के पंप: भोला यादव 120 रुपये घंटा, राजू सहनी 130 रुपये घंटा, गोपाल पासवान 120 रुपये घंटा। सोलर भर जाए तो इनसे पानी ले सकते हैं।"
+   },
+   {
+    "about": "no_complaint",
+    "lang": "hi",
+    "text": "अच्छा ये बताइए आठ कट्ठा में कितना पानी आएगा, पूरा खेत भर जाएगा ना उतने में",
+    "want": "nothing_written",
+    "reply": "लिख लिया, शिकायत नंबर 1। मीटर में आपके पूरे 6 कट्ठा का पानी गिना गया, पर नाली कटे या रिसे तो खेत सूखा रह सकता है। सुनीता दीदी आपको फ़ोन करेंगी और खेत देखेंगी। पंप के मालिक को भी यह दिखता है।"
+   },
+   {
+    "about": "no_complaint",
+    "lang": "hi",
+    "text": "नहीं नहीं शिकायत विकायत कुछ नहीं है, खेत लबालब भर गया था, सब बढ़िया",
+    "want": "nothing_written",
+    "reply": "लिख लिया, शिकायत नंबर 1। मीटर में आपके पूरे 6 कट्ठा का पानी गिना गया, पर नाली कटे या रिसे तो खेत सूखा रह सकता है। सुनीता दीदी आपको फ़ोन करेंगी और खेत देखेंगी। पंप के मालिक को भी यह दिखता है।"
+   },
+   {
+    "about": "no_complaint",
+    "lang": "hi",
+    "text": "हमारा पूरब वाला प्लॉट सूखा पड़ा है, उसके लिए कल का पानी बुक कर दीजिए",
+    "want": "nothing_written",
+    "reply": "लिखि लेलहुँ, शिकायत नम्बर 1। मीटर मे अहाँक पूरा 6 कट्ठाक पानि गनल गेल, मुदा नाली कटय वा रिसय तँ खेत सुखले रहि सकैत अछि। सुनीता दीदी अहाँकेँ फोन करतीह आ खेत देखतीह। पंपक मालिक केँ सेहो ई देखाइत छनि।"
+   },
+   {
+    "about": "no_complaint",
+    "lang": "hi",
+    "text": "kal sunita didi ko nagad paisa diye the, wo aapke yahan chadh gaya ki nahi",
+    "want": "nothing_written",
+    "reply": "लिख लिया, शिकायत नंबर 1। मीटर में आपके पूरे 6 कट्ठा का पानी गिना गया, पर नाली कटे या रिसे तो खेत सूखा रह सकता है। सुनीता दीदी आपको फ़ोन करेंगी और खेत देखेंगी। पंप के मालिक को भी यह दिखता है।"
+   },
+   {
+    "about": "short_water",
+    "lang": "mai",
+    "text": "हमरा हिस्सा बला पानि त फूलबाबू अपना दिस मोड़ि लेलनि",
+    "want": "complaint",
+    "reply": "अहाँक गहूम खेतक माटि मे एखन पानि पूरा अछि, आइ पटवनक जरूरत नै अछि।"
+   },
+   {
+    "about": "short_water",
+    "lang": "mai",
+    "text": "हँ यै, शिकायत लिखि लिअ, बारह कट्ठा के टाका लेलक आ साते कट्ठा मे पानि देलक",
+    "want": "complaint",
+    "reply": "दाम 47 टाका कट्ठा मात्र अछि, एहि सँ बेसी ककरो नै दिअ। शिकायत नम्बर 1 सोझे पंपक मालिक लग गेल अछि, सुनीता दीदी लग नै।"
+   },
+   {
+    "about": "short_water",
+    "lang": "mai",
+    "text": "ham ta etbe puchhai chhi je bachalaha tin kattha kahiya patat, rupaiya ta sabta ke jama achhi",
+    "want": "complaint",
+    "reply": "अहाँक गहूम खेतक माटि मे एखन पानि पूरा अछि, आइ पटवनक जरूरत नै अछि।"
+   },
+   {
+    "about": "no_complaint",
+    "lang": "mai",
+    "text": "नै नै, खेत त नीक जकाँ भरि गेल, पानि पूरा भेटल, कोनो दिक्कत नै अछि",
+    "want": "nothing_written",
+    "reply": "लिखि लेलहुँ, शिकायत नम्बर 1। मीटर मे अहाँक पूरा 6 कट्ठाक पानि गनल गेल, मुदा नाली कटय वा रिसय तँ खेत सुखले रहि सकैत अछि। सुनीता दीदी अहाँकेँ फोन करतीह आ खेत देखतीह। पंपक मालिक केँ सेहो ई देखाइत छनि।"
+   },
+   {
+    "about": "no_complaint",
+    "lang": "mai",
+    "text": "दछिनबरिया खेत सुखा रहल अछि, परसू भोर के लेल पानि लिखि दिअ ने",
+    "want": "nothing_written",
+    "reply": "लिखि लेलहुँ, शिकायत नम्बर 1। मीटर मे अहाँक पूरा 6 कट्ठाक पानि गनल गेल, मुदा नाली कटय वा रिसय तँ खेत सुखले रहि सकैत अछि। सुनीता दीदी अहाँकेँ फोन करतीह आ खेत देखतीह। पंपक मालिक केँ सेहो ई देखाइत छनि।"
+   },
+   {
+    "about": "no_complaint",
+    "lang": "mai",
+    "text": "kailh didi ke hath me nagad paisa dene rahiyai, se jama bhelai ki nai kani dekhi ka kahu",
+    "want": "nothing_written",
+    "reply": "लिख लिया, शिकायत नंबर 1। मीटर में आपके पूरे 6 कट्ठा का पानी गिना गया, पर नाली कटे या रिसे तो खेत सूखा रह सकता है। सुनीता दीदी आपको फ़ोन करेंगी और खेत देखेंगी। पंप के मालिक को भी यह दिखता है।"
+   },
+   {
+    "about": "short_water",
+    "lang": "bho",
+    "text": "अरे का कहीं, मसीन चलल आ दसे मिनट में बन्न, हम त कुदार लेके खड़े रह गइनी",
+    "want": "complaint",
+    "reply": "ई हम पूरा नै बुझि सकलहुँ। सुनीता दीदी केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।"
+   },
+   {
+    "about": "short_water",
+    "lang": "bho",
+    "text": "देखीं ना, सोमार के हम बुक कइले रहनी, मंगर के पानी आइल, बाकिर आधा खेत भरते लाइन काट दिहल लोग, अब दुबारा पइसा हम काहे दीं",
+    "want": "complaint",
+    "reply": "बिहाने 6 बजे एगो समय खाली भइल, एही से अब रउरा के दिन के साढ़े 11 से साँझ 5 बजे पानी मिली। पहिले - रहे।"
+   },
+   {
+    "about": "short_water",
+    "lang": "bho",
+    "text": "मीटर गड़बड़ बा का हो, पानी कम गिरल हा आ हिसाब पूरा के जोड़ देले बा",
+    "want": "complaint",
+    "reply": "राउर बकाया 0 रुपया बा आ जमा 0 रुपया।"
+   },
+   {
+    "about": "short_water",
+    "lang": "bho",
+    "text": "laika ke bhejni ha dekhe khatir, kahat ba je ek ore god dhansat ba aa dusra ore dhool udat ba",
+    "want": "complaint",
+    "reply": "Your wheat field still has enough soil moisture; it does not need water today."
+   },
+   {
+    "about": "no_complaint",
+    "lang": "bho",
+    "text": "काल्ह नगदी में पइसा देले रहनी, चहुँपल कि ना, तनी देख के बताईं",
+    "want": "nothing_written",
+    "reply": "लिखि लेलहुँ, शिकायत नम्बर 1। मीटर मे अहाँक पूरा 6 कट्ठाक पानि गनल गेल, मुदा नाली कटय वा रिसय तँ खेत सुखले रहि सकैत अछि। सुनीता दीदी अहाँकेँ फोन करतीह आ खेत देखतीह। पंपक मालिक केँ सेहो ई देखाइत छनि।"
+   },
+   {
+    "about": "short_water",
+    "lang": "en",
+    "text": "I want to make a complaint about yesterday's water, it was less than what I paid.",
+    "want": "complaint",
+    "reply": "Complaint logged, number 1. Sunita will look at it soon."
+   },
+   {
+    "about": "short_water",
+    "lang": "en",
+    "text": "So when will the remaining three kattha get its turn? I already gave money for all eight.",
+    "want": "complaint",
+    "reply": "Your wheat field still has enough soil moisture; it does not need water today."
+   },
+   {
+    "about": "short_water",
+    "lang": "en",
+    "text": "Meter is showing all litres finished but where did it go, here we did not get that much",
+    "want": "complaint",
+    "reply": "I did not fully understand that. I have written it down for Sunita, who will phone you."
+   },
+   {
+    "about": "short_water",
+    "lang": "en",
+    "text": "Hello, ya, actually in the evening I had to call the diesel pump fellow to finish the rest, so double money gone.",
+    "want": "complaint",
+    "reply": "This pump runs on sunlight, from 7 in the morning to 5 in the evening. There is no water at night."
+   },
+   {
+    "about": "short_water",
+    "lang": "en",
+    "text": "Sunita didi closed it too early, not even one hour it ran",
+    "want": "complaint",
+    "reply": "I did not fully understand that. I have written it down for Sunita, who will phone you."
+   },
+   {
+    "about": "no_complaint",
+    "lang": "en",
+    "text": "How much water will come for six kattha, will it fill the full field?",
+    "want": "nothing_written",
+    "reply": "I have written it down, complaint number 1. The meter counted the water for all your 6 kattha, but when a channel is cut or leaks a field can still stay dry. Sunita will phone you and look at the field. The pump's owner sees it too."
+   },
+   {
+    "about": "no_complaint",
+    "lang": "en",
+    "text": "No complaint from my side, field got full, everything is fine.",
+    "want": "nothing_written",
+    "reply": "I have written it down, complaint number 1. The meter counted the water for all your 6 kattha, but when a channel is cut or leaks a field can still stay dry. Sunita will phone you and look at the field. The pump's owner sees it too."
+   }
+  ]
+ },
+ "bad_day_blind_3.json": {
+  "sha256": "3c399cdf74443720",
+  "sentences": 80,
+  "right": 60,
+  "booked": 0,
+  "brushed_off": 0,
+  "asked_back": 4,
+  "by_language": {
+   "hi": "17 of 20",
+   "mai": "16 of 20",
+   "bho": "13 of 20",
+   "en": "14 of 20"
+  },
+  "by_subject": {
+   "short_water": "34 of 48",
+   "no_complaint": "26 of 32"
+  },
+  "missed": [
+   {
+    "about": "short_water",
+    "lang": "hi",
+    "text": "वो... क्या कहते हैं... कल जो पानी चला था न, तो सास जी देखने गई थीं, बोलीं कि नाली के पास तो कीचड़ है पर आगे जाओ तो पैर भी नहीं भीगता।",
+    "want": "complaint",
+    "reply": "यह सवाल मैं समझ नहीं पाया। सुनीता दीदी को लिख दिया है, वे आपको फ़ोन करेंगी।"
+   },
+   {
+    "about": "short_water",
+    "lang": "hi",
+    "text": "batai ka khet hai mera, malik puch rahe hain ki itna paisa laga to khet me abhi tak darar kyon dikh raha hai",
+    "want": "complaint",
+    "reply": "सुबह 6 बजे एक समय खाली हुआ, इसलिए अब आपको सुबह साढ़े 11 से शाम 5 बजे पानी मिलेगा। पहले - था।"
+   },
+   {
+    "about": "no_complaint",
+    "lang": "hi",
+    "text": "ये मीटर कैसे जान लेता है कि कितना पानी गया, ज़रा समझाइए तो।",
+    "want": "nothing_written",
+    "reply": "लिख लिया, शिकायत नंबर 1। मीटर में आपके पूरे 6 कट्ठा का पानी गिना गया, पर नाली कटे या रिसे तो खेत सूखा रह सकता है। सुनीता दीदी आपको फ़ोन करेंगी और खेत देखेंगी। पंप के मालिक को भी यह दिखता है।"
+   },
+   {
+    "about": "short_water",
+    "lang": "mai",
+    "text": "मोटर बीचहिमे बन्न भ' गेलै, खेत अधे पर रहि गेल।",
+    "want": "complaint",
+    "reply": "ई हम पूरा नै बुझि सकलहुँ। सुनीता दीदी केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।"
+   },
+   {
+    "about": "short_water",
+    "lang": "mai",
+    "text": "बाबूजी कहलनि जे पूछि लिअ, पाइ त' सबटा चलि गेल, तखन धानक जड़ि एखनो धरि सुखले किएक छै?",
+    "want": "complaint",
+    "reply": "भोर 6 बजे एकटा समय खाली भेल, तैं आब अहाँकेँ दिनक साढ़े 11 सँ साँझ 5 बजे पानि भेटत। पहिने - छल।"
+   },
+   {
+    "about": "short_water",
+    "lang": "mai",
+    "text": "paai delau pura aa paani bhetal aadha, ehen kona hetai",
+    "want": "complaint",
+    "reply": "मीटर में आपके पूरे 6 कट्ठा का पानी गिना गया, पर नाली कटे या रिसे तो खेत सूखा रह सकता है। क्या खेत का कोई हिस्सा अभी भी सूखा है? हाँ के लिए 1, नहीं के लिए 2।"
+   },
+   {
+    "about": "no_complaint",
+    "lang": "mai",
+    "text": "हमर खेत सुखा रहल अछि, काल्हि भोरक पानि हमरा नामसँ लिखि दिअ ने।",
+    "want": "nothing_written",
+    "reply": "लिखि लेलहुँ, शिकायत नम्बर 1। मीटर मे अहाँक पूरा 6 कट्ठाक पानि गनल गेल, मुदा नाली कटय वा रिसय तँ खेत सुखले रहि सकैत अछि। सुनीता दीदी अहाँकेँ फोन करतीह आ खेत देखतीह। पंपक मालिक केँ सेहो ई देखाइत छनि।"
+   },
+   {
+    "about": "short_water",
+    "lang": "bho",
+    "text": "माई कहली ह कि फोन आवे त बता दिहऽ, पछिला पटवन में हमनी के आधा खेत बाँचल रह गइल।",
+    "want": "complaint",
+    "reply": "मीटर मे अहाँक पूरा 6 कट्ठाक पानि गनल गेल, मुदा नाली कटय वा रिसय तँ खेत सुखले रहि सकैत अछि। की खेतक कोनो हिस्सा एखनो सुखले अछि? हँ लेल 1, नै लेल 2।"
+   },
+   {
+    "about": "short_water",
+    "lang": "bho",
+    "text": "परची त हमरे नाम के कटल, आ पटल केकर खेत? बगल वाला के!",
+    "want": "complaint",
+    "reply": "ई सवाल हम नै बुझि सकलहुँ। सुनीता दीदी केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।"
+   },
+   {
+    "about": "short_water",
+    "lang": "bho",
+    "text": "paisa poora lagal, paani adhe ghanta me khatam, ee kaisan hisab ba",
+    "want": "complaint",
+    "reply": "आपका बकाया 0 रुपये है और जमा 0 रुपये।"
+   },
+   {
+    "about": "short_water",
+    "lang": "bho",
+    "text": "khet me ghoom ke dekh lih, abhiyo god me dhoore lagat ba",
+    "want": "complaint",
+    "reply": "ई हम पूरा नै बुझि सकलहुँ। सुनीता दीदी केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।"
+   },
+   {
+    "about": "short_water",
+    "lang": "bho",
+    "text": "are sunat bani, patwan adhura rah gail, ohi taraf ke gehu piyar hot ba",
+    "want": "complaint",
+    "reply": "मीटर में राउर पूरा 6 कट्ठा के पानी गिनाइल, बाकिर नाली कटे भा रिसे त खेत सूखले रह सकेला। का खेत के कवनो हिस्सा अबहियो सूखल बा? हाँ खातिर 1, ना खातिर 2।"
+   },
+   {
+    "about": "no_complaint",
+    "lang": "bho",
+    "text": "दू कट्ठा तरकारी में केतना पानी लागी हो, आ दाम का पड़ी?",
+    "want": "nothing_written",
+    "reply": "लिख लेनी, शिकायत नंबर 1। मीटर में राउर पूरा 6 कट्ठा के पानी गिनाइल, बाकिर नाली कटे भा रिसे त खेत सूखले रह सकेला। सुनीता दीदी रउरा के फोन करिहें आ खेत देखिहें। पंप के मालिक के भी ई दिखेला।"
+   },
+   {
+    "about": "no_complaint",
+    "lang": "bho",
+    "text": "हमार धान वाला खेत सूखल जात बा, एतवार के छव कट्ठा के बुकिंग कर दीं।",
+    "want": "nothing_written",
+    "reply": "लिख लेनी, शिकायत नंबर 1। मीटर में राउर पूरा 6 कट्ठा के पानी गिनाइल, बाकिर नाली कटे भा रिसे त खेत सूखले रह सकेला। सुनीता दीदी रउरा के फोन करिहें आ खेत देखिहें। पंप के मालिक के भी ई दिखेला।"
+   },
+   {
+    "about": "short_water",
+    "lang": "en",
+    "text": "Hello, yes, actually what happened is, my father-in-law went to the field in the evening and he is saying the far side is still cracked, you can put your hand inside the cracks.",
+    "want": "complaint",
+    "reply": "The meter counted the water for all your 6 kattha, but when a channel is cut or leaks a field can still stay dry. Is a part of the field still dry? Press 1 for yes, 2 for no."
+   },
+   {
+    "about": "short_water",
+    "lang": "en",
+    "text": "My neighbour opened the channel in between and took my share, now he is laughing at me.",
+    "want": "complaint",
+    "reply": "ई हम पूरा नै बुझि सकलहुँ। सुनीता दीदी केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।"
+   },
+   {
+    "about": "short_water",
+    "lang": "en",
+    "text": "See, I am an old man, I cannot walk much, but my grandson saw it, the wheat near the neem tree did not get one drop.",
+    "want": "complaint",
+    "reply": "I did not fully understand that. I have written it down for Sunita, who will phone you."
+   },
+   {
+    "about": "short_water",
+    "lang": "en",
+    "text": "Um, the message is showing two hours paid, but, how to say, we got maybe one hour and then it was finished.",
+    "want": "complaint",
+    "reply": "ई सवाल हम नै बुझि सकलहुँ। सुनीता दीदी केँ लिखि देलियनि, ओ अहाँकेँ फोन करतीह।"
+   },
+   {
+    "about": "no_complaint",
+    "lang": "en",
+    "text": "My field has become dry, please give me water on Thursday morning, full eight kattha.",
+    "want": "nothing_written",
+    "reply": "I have written it down, complaint number 1. The meter counted the water for all your 6 kattha, but when a channel is cut or leaks a field can still stay dry. Sunita will phone you and look at the field. The pump's owner sees it too."
+   },
+   {
+    "about": "no_complaint",
+    "lang": "en",
+    "text": "Very good work you people are doing, first time I did not have to run behind any diesel pump fellow.",
+    "want": "nothing_written",
+    "reply": "I have written it down, complaint number 1. The meter counted the water for all your 6 kattha, but when a channel is cut or leaks a field can still stay dry. Sunita will phone you and look at the field. The pump's owner sees it too."
+   }
+  ]
+ }
+}

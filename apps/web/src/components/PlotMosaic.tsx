@@ -223,7 +223,6 @@ export function CropLegend({ features }: { features: PlotFeature[] }) {
         <span key={k} className={item}><span className="h-3 w-3 rounded-sm" style={{ background: c }} /> {CROP_NAME[k] ?? k}</span>
       ))}
       <span className={item}><b className="font-semibold text-ink">D</b> diesel pump for hire</span>
-      <span className={item}><b className="font-semibold text-ink">E</b> electric pump for hire</span>
     </div>
   );
 }
