@@ -41,6 +41,19 @@ export function Steps({ rows }: { rows: Payback[] }) {
   return <WaysTable ways={{ rs: "Price", cash: "Kept in a year", years: "Paid back in" }} order={["rs", "cash", "years"]} rows={cells as unknown as Row[]} caption="What each step costs and brings" id="steps" />;
 }
 
+export type Choice = { key: string; what: string; price: string; kit_rs: number; finished: number | null; group_text: string; farmers_save_rs: number | null };
+
+/** What a group can do with its pump: the figures that decide the purchase stand together. */
+export function Choices({ rows }: { rows: Choice[] }) {
+  const k = (x: number) => fmt.rs(Math.round(x / 1000) * 1000);
+  const cells = rows.map((r) => ({
+    label: r.what, note: r.key === "contract" ? "agreed in 2017-18" : `${r.price}${r.kit_rs ? `; it buys ${k(r.kit_rs)} of equipment` : "; it buys nothing"}`,
+    finished: { text: r.finished === null ? "–" : fmt.pct(r.finished) }, group: { text: r.group_text.split(",").slice(0, r.key === "contract" ? 2 : undefined).join(",") },
+    save: { text: r.farmers_save_rs === null ? "–" : k(r.farmers_save_rs) },
+  }));
+  return <WaysTable ways={{ finished: "Fields finished", group: "The group keeps a year", save: "The families save" }} order={["finished", "group", "save"]} rows={cells as unknown as Row[]} caption="What a group can do with its pump, and what it keeps" id="choices" />;
+}
+
 /** Step one again, while the buyers are still coming. */
 export function Buyers({ rows }: { rows: SlowStart[] }) {
   const back = (y: number | null) => (y === null || y > 30 ? "never" : `${y.toFixed(1)} years`);
@@ -88,8 +101,8 @@ function WaysTable({ ways, order: wanted, rows, caption, id, big = false }: { wa
   );
 }
 
-// A half goes down, as in the README: 990.5 is 990 in both.
-const hours = (v: number) => fmt.n(Math.ceil(v - 0.5));
+// A half goes to the even number, as in the README: 990.5 is 990 and 813.5 is 814 in both.
+const hours = (v: number) => fmt.n(Math.abs(v % 1) === 0.5 ? 2 * Math.round(v / 2) : Math.round(v));
 
 /** Hours sold by seven real pumps, next to what the simulation says for the same year. */
 export function RealPumps({ p }: { p: Proof }) {

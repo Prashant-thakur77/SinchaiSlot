@@ -8,8 +8,9 @@ and dry-run cut-off, and the changeover of the one drive between the pump, the f
 Build: `pio run` (needs PlatformIO). Provision the keys `secret` (`EDGE_SECRET` of the platform; without it the board refuses every
 plan and code), `ssid`, `wpa`, `broker`, `mquser` and `mqpass` (the broker's name and password) at install, in namespace `sinchai` of
 the flash partition `edge` (`partitions.csv`), `apn` to go online through the 4G modem (only in the `esp32s3` build), `ca`, the broker's CA certificate as PEM text (with
-it the board speaks TLS on port 8883 and refuses any other broker; without it plain MQTT on 1883), `contactors` = false on a site where the pump is wired straight to the drive (mill and chaff hours are then ignored), and `litres`, the
-volume of one pulse of the water meter (100 if it is not set, 0 = no meter). The partition table has changed with the readings, so load the
+it the board speaks TLS on port 8883 and refuses any other broker; without it plain MQTT on 1883), `contactors` = false on a site where the pump is wired straight to the drive (mill and chaff hours are then ignored), `litres`, the
+volume of one pulse of the water meter (100 if it is not set, 0 = no meter), and what stands on the plates of this site's machines: `pumpKw`,
+`pumpM3h` and `pumpM` (3.7 kW, 30 m³/h and 20 m if they are not set), `millKw` and `chaffKw`. Without the right pump the estimate that stands in for a silent water meter is wrong. The partition table has changed with the readings, so load the
 firmware by cable once (`pio run -t upload`).
 
 | File | What it does |
@@ -38,13 +39,14 @@ the panels. The drawing, the parts, what can go wrong and the test sheet are in 
   wire. The pump then stays off after the button is let go, also after a power cut, until a reset, and the reset is refused while it is in. This is an ordinary stop and no safety function.
 - The energy meter hangs on the RS-485 pins in place of the drive. Its settings are `oldMeter` (address, 1), `oldPower` (first register, 4100),
   `oldUnit` (what one unit is in kW, 0.001) and `oldBaud` (9600, 8N1). They fit the RISH DC2111 MOD in the parts list, which gives watts as a
-  float, high word first. For a meter in kW, `oldUnit` is 1.
+  float, high word first. For a meter in kW, `oldUnit` is 1. `oldIdle` (0.05 kW) is
+  the power below which its pump counts as standing: read the meter while the pump stands and take twice of it.
 - The meter gives the power and not the speed. The board works the speed out from the pump's curve, only to judge a sun that is too weak.
 - Water is billed by the water meter alone. When that is silent, a pump that takes power may be running dry: after 3 minutes it is stopped (`dry_run_cutoff`).
 - In weak sun a dry pump takes less than a pump needs to lift water, so its power proves nothing. After 5 minutes without a pulse it rests for 10 (`pump_low_sun`), and at the third time in a
   row it is taken for a dry well. A pulse in between shows that it was only the sun.
-- Such a controller reports no faults. Told to run and taking nothing for 10 minutes gives `controller_idle`: somebody should look at its display. Told to stop and still taking
-  power after a minute gives `controller_runs_on`: the relay sticks, or the input works the wrong way round. The red button still stops it.
+- Such a controller reports no faults. Told to run and taking nothing for 10 minutes gives `controller_idle`: somebody should look at its display. Told to stop and still taking more than `oldIdle`
+  after a minute gives `controller_runs_on`: the relay sticks, or the input works the wrong way round. The red button still stops it.
 - There is no second motor: `contactors` counts as false, and mill and chaff hours are ignored.
 
 None of this has run on a real pump. In the emulator it is `test_another_makers_controller_is_run_by_a_relay_and_paid_by_the_water_meter` and the tests after it.
@@ -112,7 +114,7 @@ drive's keypad, once, with every motor stopped. "each" means for each of the thr
 | Output phase loss (OPL) | 9611 | each | No error triggered (OAC) | Yes | The manual asks for it with a contactor behind the drive. The drive then no longer reports a motor that is cut off, so the controller watches the contactor | PKR47019 p.173, NVE41295 p.336 | yes, with contactors |
 | Relay R2 (R2) | 5002 | each | Drive running (RUN) | Drive running (RUN) | Holds a contactor in until its motor stands | PKR47019 p.128 | yes, with contactors |
 | External error (ETF) | 7131 | each | DI2 | No | The insulation monitor stops the motor (EPF1). Any free input will do; DI2 has no other use on the solar drive | NVE41295 p.341 | yes |
-| External error condition (LET) | 7090 | each | Active high (HIG) | Active high (HIG) | The monitor's contact closes on a fault | NVE41295 p.341 | yes |
+| External error condition (LET) | 7090 | each | Active low (LO) | Active high (HIG) | The monitor's contact is closed while all is well and opens on a fault. A cut wire and a monitor without power then stop the motor too | NVE41295 p.341 | yes |
 | Response to it (EPL) | 7006 | each | Freewheel stop (YES) | Freewheel stop (YES) | Ignoring it would keep a motor with an earth fault running | NVE41295 p.341 | yes |
 | Automatic fault reset (ATR) | 7122 | each | No | No | The drive must not clear a fault and start by itself: a person looks first | NVE41295 p.329 | yes |
 | Automatic DC injection (ADC) | 10401 | each | No | Yes | From the factory the drive sends 0.7 times its rated current through the motor for half a second after it has come to 0 Hz. A contactor that opens in that moment draws an arc | NVE41295 p.220-221 | yes, with contactors |

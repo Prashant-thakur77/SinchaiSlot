@@ -66,6 +66,23 @@ def payback_table(canon: dict) -> str:
     return "| What is bought | Price | Cash a year | Paid back in | Left a year while a loan for it is paid back |\n|---|---|---|---|---|\n" + rows
 
 
+def choices_table(canon: dict) -> str:
+    """The figures that decide the purchase, together: what a group keeps with each way of running the pump."""
+    out = ["| | It buys | Price of water | Fields finished | The group keeps a year | The families save |", "|---|---|---|---|---|---|"]
+    for r in canon["numbers"]["group_choices"]["rows"]:
+        ours = r["key"].startswith("step_one")
+        cells = [r["what"], inr(round(r["kit_rs"], -3)) if r["kit_rs"] else "nothing", r["price"], pct(r["finished"]) if r["finished"] else "not counted", r["group_text"],
+                 inr(round(r["farmers_save_rs"], -3)) if r["farmers_save_rs"] else "not counted"]
+        out.append("| " + " | ".join(f"**{c}**" if ours else c for c in cells) + " |")
+    return "\n".join(out)
+
+
+def _minutes_milled() -> int:
+    """How long the mill ran on the replayed day, from its receipts."""
+    clock = lambda s: int(s[11:13]) * 60 + int(s[14:16])  # noqa: E731
+    return sum(clock(r["end"]) - clock(r["start"]) for r in read("story_replay.json")["receipts"] if r["kind"] == "mill")
+
+
 def years(y: float | None) -> str:
     return "never" if y is None or y > 30 else f"{y:.1f} years"
 
@@ -172,10 +189,10 @@ def render_readme(canon: dict, p: dict, ev: dict, fw: dict) -> str:
 
 **A farmers' group in Samastipur, Bihar, had a solar pump. In a whole year it ran {C.get('group_pump_hours_employee')} hours. The pumps around it, the same size, ran {beside[0]} to {beside[-1]}.**
 
-The sun was the same. What was missing was somebody who knows whose field comes next, and who earns when it is watered ([field paper]({src('group_pump_hours_employee')}), p. 7).
-SinchaiSlot is ride-sharing for solar pumps: water rides first, and the empty seats go to the flour mill. Neighbours book water with a
-missed call. The planner says yes only to fields the sun can finish. Every run leaves a receipt, and whoever runs the pump earns from every cubic metre.
-We begin with a small box beside the controller on the wall. Then a Schneider Electric Altivar Solar drive runs the pump, the mill and the cutter.
+The sun was the same. What was missing was somebody who earns when a field is watered ([field paper]({src('group_pump_hours_employee')}), p. 7) and, we think, somebody who knows whose field comes next.
+SinchaiSlot is ride-sharing for solar pumps. Neighbours book water with a missed call. They hear yes only if the sun can finish the field, and no while there is still time to hire
+another pump. Every run leaves a receipt, and whoever runs the pump earns from every cubic metre. We begin with a small box beside the controller on the wall. Later a
+Schneider Electric Altivar Solar drive can run the pump, a flour mill and a chaff cutter: water rides first, and the empty seats go to the mill.
 
 | | |
 |---|---|
@@ -187,7 +204,7 @@ We begin with a small box beside the controller on the wall. Then a Schneider El
 
 ![One day at the pump, from the running app: the morning plan, a missed call, the new plan, the drive, the cloud, the receipt](docs/img/one-day.gif)
 
-The day was not picked by hand. It is the dry day of {' and '.join(map(str, p['setup']['years']))} that lost the most water to a cloud the forecast had missed. So the flour mill waits on this day; in the
+The day was not picked by hand. It is the dry day of {' and '.join(map(str, p['setup']['years']))} that lost the most water to a cloud the forecast had missed. So the flour mill got only {_minutes_milled()} minutes on this day; in the
 comparison below it grinds on {round(p['policies']['D']['mill_days_share']['p50'] * 10)} days of 10.
 
 ## The problem
@@ -204,7 +221,7 @@ comparison below it grinds on {round(p['policies']['D']['mill_days_share']['p50'
 ## What changes
 {compare_table(canon)}
 
-**What it is worth, where the pump stood still before.** {cap(t('village_saves'))}, and whoever runs the pump keeps {t('owner_income')}. {cap(t('at_scale'))}.
+**What it is worth, where the pump stood still before.** {cap(t('village_saves'))}, and whoever runs the pump keeps {t('without_machines')}, or {t('owner_income')} with the mill and the cutter. {cap(t('at_scale'))}.
 
 The middle of {n['sim_scale']['value']} simulated years for each way of running the pump. The villages are built from the logs of seven
 real pumps in Samastipur, and run on the real weather of {' and '.join(map(str, p['setup']['years']))}. Diesel not burned: {t('diesel_avoided')},
@@ -272,7 +289,8 @@ table shows that the simulation is not far off, and no more. The real test is th
 **The app runs the rule we tested.** The yes or no on the phone, the water for each field, the cloud rule and the price come from the code of the comparison, and a test fails when they differ. Each of
 the three pumps in the app has {C.get('command_area_ha'):.0f} hectares, like the real ones, and {C.get('households_per_pump')} households, about half as many.
 
-**We compared with what people do today,** not with nothing: the owner's land only, and water sold by the hour.
+**We compared with what people do today,** not with nothing: the owner's land only, and water sold by the hour. The prices are the village's own from 2016 to 2018, when its pumps were logged:
+₹{C.get('solar_water_rs_per_hour')} for an hour of solar water and ₹{C.get('diesel_water_rs_per_hour')} for an hour of diesel water, on the phone too. The kit is at the prices of 2026. Diesel water cost ₹{C.get('diesel_water_rs_per_hour_2021')} five years later, which only makes the solar pump look better.
 
 **The rules were chosen on other years.** The planner and the forecast were set on 2022 and 2023, and the comparison runs on 2024 and 2025. We ran it again after every change to
 the model; the changes are in [the decision notes](docs/decisions). On 2024 and 2025 the solar forecast is {t('forecast_skill')}.
@@ -305,12 +323,21 @@ Nobody has to begin with the big kit.
 | **Step one** | Our controller beside the one on the wall: it says when that one may run, counts the water and stops a dry pump. No new drive | {t('first_kit')}, [drawing, risks, test sheet and parts](docs/schneider/step-one.md) | Bookings by phone, a receipt for every run, a plan that follows the sky |
 | **Step two** | The Altivar Solar drive in place of the old controller, with a flour mill and a chaff cutter | {t('step_two')}, [part by part](docs/schneider/design-pack.md) | The spare sun earns; one drive looks after three motors |
 
+**What a group can do with its pump.** An operator gets a quarter of the sales in every row but the first. The pipe is laid, and there is no mill.
+
+{choices_table(canon)}
+
+So money is no reason to buy our box. At the price the hourly seller gets, the three rules in a notebook take nothing from the group once the water meter is paid, and {pct(n['group_choices']['rows'][2]['finished'])} of fields are finished instead of {pct(n['group_choices']['rows'][1]['finished'])}. The box
+costs a group about its fee, and does the asking, writing and calling. The lower price moves money from the group to the farmers, and the group decides on it. A contract is not
+safe money either. {n['group_choices']['how']}.
+
 {payback_table(canon)}
 
 Every buyer comes from the first day in this table, and that will not happen. So this is step one again while the buyers are still coming:
 
 {buyers_table(p)}
 
+Of the kit, {t('schneider_parts')}.
 The loan is our assumption: {pct(p['money']['loan']['rate'])} over {p['money']['loan']['years']} years, no subsidy. Buried pipe is {t('pipe')}. All these years are counted against a pump that earns nothing today.
 **Against the notebook step one is never paid back:** it costs more and earns no more. It is for a group that has nobody to keep the notebook. **Step two does not pay for itself through the mill alone.** It is for a pump whose
 controller has to be replaced, for a village where much grain comes, and for pumps not bought yet.
@@ -322,7 +349,7 @@ controller has to be replaced, for a village where much grain comes, and for pum
 | If a group hires an operator | {t('hired_operator')} |
 | Our fee | {t('platform_fee')}; calls, SIM and server cost us about ₹{C.get('service_cost_rs_per_month')} of it |
 
-Farmers save {t('farmers_save')}. {t('break_even').capitalize()}, if neither has a mill.
+Farmers save {t('farmers_save')}. {cap(t('break_even'))}. {n['break_even']['how']}.
 
 **A pump that still has its supplier's care.** Suppliers of subsidised pumps must maintain them for five years ([ministry rules, 5.4]({C.source('mnre_kusum_2024')})). We start with
 older pumps, or with the supplier's and the agency's written consent. In step one the old controller stays in use; in step two it stays on the wall and can be connected again in an hour.
@@ -522,7 +549,8 @@ copied from `reports/numbers.json` (proof of {canon['proof_generated_at'][:16]})
 - The {C.get('solar_didi_pumps')} women in Muzaffarpur each own their 5 HP pump and sell water already (about {C.get('solar_didi_ha_per_pump'):g} ha a pump): we offer them the rules and the board, not the box.
 - Not our customer: {t('extra_over_hourly')}. {n['extra_over_hourly']['how']}.
 - A plain queue with the same mill leaves the owner {t('queue_owner')}; most of the difference to us is our fee.
-- {t('break_even').capitalize()}. Without machines: {t('without_machines')}.
+- {cap(t('break_even'))}. {n['break_even']['how']}. Without machines: {t('without_machines')}.
+- What a group can do with its pump: {t('group_choices')}. {n['group_choices']['how']}.
 - With a hired operator: {t('hired_operator')}.
 - We earn {t('platform_fee')}; calls, SIM and server cost about ₹{C.get('service_cost_rs_per_month')} of it, so a hundred pumps leave about ₹{(C.get('platform_fee_rs_per_month') - C.get('service_cost_rs_per_month')) * 100:,} a month for the team. Buyers of the kit: farmers' groups and FPOs with a pump of their own, owners of subsidised pumps, state programmes.
 

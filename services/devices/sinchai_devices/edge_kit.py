@@ -57,7 +57,7 @@ class EdgeKitAdapter:
     relay: RunRelay
     flow: FlowMeter | None = None
     pump: PumpModel = field(default_factory=default_pump)
-    min_kw: float = 0.05
+    min_kw: float = 0.05  # what the controller takes while its pump stands is less than this: a setting of the site
     label: str = "Our controller beside another maker's"
     stop_button: StopButton | None = None
     knows_speed = False  # so its power cannot stand in for a silent water meter: a dry pump takes power too
@@ -148,6 +148,7 @@ class SimThirdPartyController:
     stuck: bool = False  # the contact of the relay is welded
     silent: bool = False  # the energy meter does not answer
     starts_at_kw: float | None = None
+    idle_kw: float = 0.0  # what its display and its fan take while the pump stands
     kwh: float = 0.0
     m3: float = 0.0
     powered_s: float = 0.0
@@ -177,7 +178,7 @@ class SimThirdPartyController:
     def read_kw(self) -> float:
         if self.silent:
             raise TimeoutError("the energy meter does not answer")
-        return self._tick()[0]
+        return self._tick()[0] or self.idle_kw
 
     def read_kwh(self) -> float:
         self._tick()

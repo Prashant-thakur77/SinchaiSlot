@@ -39,6 +39,36 @@ def test_step_one_with_fewer_buyers_is_never_told_better_than_with_all():
     assert rows[0]["hired_cash_rs"] == paid["first_hired"]["cash_rs"]
 
 
+def test_a_group_sees_every_way_to_use_its_pump_side_by_side():
+    """The figures that decide the purchase stand in one table, and the ways that beat our box are in it."""
+    n = CANON["numbers"]["group_choices"]
+    rows = {r["key"]: r for r in n["rows"]}
+    assert set(rows) == {"contract", "hourly", "notebook", "notebook_at_hourly_price", "step_one", "step_one_at_hourly_price"}
+    assert rows["hourly"]["group_cash_rs"] == pytest.approx(PROOF["policies"]["B"]["hired_operator_cash_rs"]["p50"], abs=1)
+    assert rows["step_one"]["group_cash_rs"] == pytest.approx(PROOF["policies"]["D-water-only"]["hired_operator_cash_rs"]["p50"], abs=1)
+    assert rows["hourly"]["group_cash_rs"] > rows["step_one_at_hourly_price"]["group_cash_rs"] > rows["step_one"]["group_cash_rs"]
+    assert rows["notebook_at_hourly_price"]["price_rs_per_m3"] == rows["hourly"]["price_rs_per_m3"], "only the way of selling differs"
+    assert n["gives_up_rs"] == pytest.approx(n["fee_rs"], rel=0.15), "we say: the box costs a group about our fee"
+    hours, price = C.get("group_pump_hours_contract"), C.get("solar_water_rs_per_hour")
+    assert n["contractor_earned_rs"] == pytest.approx(hours * price - 20 * hours - 10_000, abs=1)
+
+
+def test_the_owner_row_says_which_equipment_it_needs():
+    rows = {r["label"]: r for r in CANON["compare"]}
+    alone, helped = rows["The owner keeps, from water alone"], rows["The owner keeps, with a mill and a cutter as well"]
+    assert alone["B"]["value"] > alone["D"]["value"], "without a mill the hourly seller keeps more than ours, and the table says so"
+    assert helped["B"]["value"] > helped["D"]["value"] and helped["A"]["text"] == "–"
+    assert "equipment" in helped["note"]
+
+
+def test_the_price_that_equals_hourly_selling_is_worked_out_without_a_mill_on_either_side():
+    m, n = PROOF["money"], CANON["numbers"]["break_even"]
+    alone = next(c for c in m["choices"] if c["key"] == "step_one")
+    sold = PROOF["policies"]["D-water-only"]["buyers_solar_m3"]["p50"]
+    by_hand = alone["price_rs_per_m3"] + (m["hourly_seller_cash_rs"] - alone["owner_cash_rs"]) / sold
+    assert n["value"] == pytest.approx(by_hand, abs=0.1) and n["with_machines"] < n["value"]
+
+
 def test_the_worth_of_the_wheat_is_not_more_than_the_wheat():
     n = CANON["numbers"]["wheat_worth"]
     per_ha = C.get("wheat_t_per_ha_for_one_more_watering") * 10 * C.get("wheat_rs_per_quintal_2018")

@@ -10,7 +10,7 @@ const mukta = Mukta({ variable: "--font-mukta", subsets: ["latin", "devanagari"]
 export const metadata: Metadata = {
   title: { default: "SinchaiSlot: ride-sharing for solar pumps", template: "%s · SinchaiSlot" },
   description:
-    "Ride-sharing for solar pumps: water rides first, for any farmer who books it by phone, and the empty seats go to the flour mill.",
+    "Ride-sharing for solar pumps: farmers book water by missed call and hear yes only if the sun can finish the field. Water rides first; the empty seats go to a flour mill.",
   manifest: "/manifest.webmanifest",
 };
 

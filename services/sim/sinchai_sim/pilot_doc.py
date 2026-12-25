@@ -64,6 +64,8 @@ Every line has to be a yes before anything is ordered. We look for a pump that b
 {t('pumps_that_fit')[:1].upper() + t('pumps_that_fit')[1:]}. So the first weeks go into finding one, by phone. After groups we ask owners whose pump waters only their own land.
 The {C.get('solar_didi_pumps')} women in Muzaffarpur who each run a 5 HP pump of their own ([report]({C.source('solar_didi_2026')})) water about {C.get('solar_didi_ha_per_pump'):g} ha for {C.get('solar_didi_farmers_per_pump')} farmers and sell their water already. We ask them for advice, and offer the rules and the board; they do not need our box.
 
+**What we tell a group before it signs.** {t('group_choices')[:1].upper() + t('group_choices')[1:]}. {n['group_choices']['how']}. So whoever sells well by the hour, or has a farmer who pays the {inr(n['group_choices']['contract_rs'])}, should go on with that.
+
 | Question | Why it matters | How we find out |
 |---|---|---|
 | Does a 5 HP solar pump stand there and work? | Step one goes beside its controller | We run it for an hour at noon and measure flow and current |

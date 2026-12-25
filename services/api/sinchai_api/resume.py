@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("sinchai.resume")
 CLOCK, ROWS = "__running_day__", "__rows_of_the_day__"
-EDGE = ("delivered_m3", "kwh_by_booking", "run_start", "drive_m3", "estimated", "budget_used_m3", "held", "tripped", "stop_n", "last_counter")
+EDGE = ("delivered_m3", "told_m3", "kwh_by_booking", "run_start", "drive_m3", "estimated", "budget_used_m3", "held", "tripped", "stop_n")
 
 
 def save(st: VillageState) -> None:

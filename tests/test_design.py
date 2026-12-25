@@ -184,6 +184,23 @@ def test_the_step_one_supply_carries_its_load_and_the_shunt_the_panels():
         assert strings * panel.isc * 1.25 < step_one.SHUNT_A
 
 
+def test_limits_of_the_makers_stand_apart_from_our_own_rules():
+    text = D.markdown(D.pack())
+    limits, own = text.split("Against the limits in the makers' papers:")[1].split("## ")[0].split("And rules of our own")
+    assert "Highest voltage from the panels" in limits and "design rule" not in limits
+    assert "design rule" in own and "Highest voltage" not in own
+    assert all(c.own or any(w in c.source for w in (D.MANUAL, "Schneider", "p.", "sum below", "our estimate", "data sheet")) for c in D.checks())
+
+
+def test_a_few_milliamperes_run_over_gold_contacts():
+    """An ordinary 10 A contact wants 100 mA. In a stop input and at the charger only a few flow."""
+    first = {p["part"]: p["ref"] for p in step_one.parts()["parts"]}
+    assert first["Relay 24 V DC with gold contacts and socket"].startswith("RXM4GB")
+    assert any(p["ref"].startswith("RXM4GB") for p in D.bom()["parts"])
+    assert not any(k.startswith("Emergency") for k in first), "that button only opens an input of another maker's controller"
+    assert "3 mA" in step_one.markdown() and "oldIdle" in step_one.markdown() and "pumpM3h" in step_one.markdown()
+
+
 def test_the_step_one_sheet_says_what_the_red_button_is_not():
     sheet = step_one.markdown()
     assert "no safety function" in sheet and "Open means stop" in sheet and "padlock" in sheet

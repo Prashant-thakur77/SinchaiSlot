@@ -295,6 +295,36 @@ test("rollout matches the published proof and reacts to a site with no machine",
   expect(await years()).toBeGreaterThan(before);
 });
 
+test("a loss is called a loss, and a hired operator stands on both sides of the comparison", async ({ page, request }) => {
+  const { money, policies } = await (await request.get("/api/proof")).json();
+  const near = (x: number) => `₹${(Math.round(x / 100) * 100).toLocaleString("en-IN")}`;
+  await page.goto("/rollout");
+  await page.getByRole("button", { name: "Sells water by the hour" }).click();
+  const main = page.getByRole("main");
+  await expect(main).toContainText(`keeps about ${near(money.hourly_seller_cash_rs)} a year`);
+  await expect(main).toContainText(/which is ₹[\d,]+ less/);
+  await expect(main).not.toContainText("gain is small");
+  await expect(page.getByTestId("payback")).toHaveText("never");
+  await page.getByRole("button", { name: "A hired Saur Mitra" }).click();
+  await expect(main).toContainText(`keeps about ${near(policies.B.hired_operator_cash_rs.p50)} a year`);
+  // The calculator and the published table agree, with fewer buyers and an operator as well.
+  await page.getByRole("button", { name: "Waters the owner's land" }).click();
+  for (const [share, who] of [["0.7", "70% of the buyers"], ["0.5", "half of the buyers"]]) {
+    await page.getByRole("slider", { name: /Buyers, against the simulated village/ }).fill(share);
+    const paid = money.slow_start.find((r: { buyers: string }) => r.buyers === who).hired_years as number;
+    await expect(page.getByTestId("payback")).toHaveText(`${paid.toFixed(1)} years`);
+  }
+});
+
+test("what a group can do with its pump stands in one table, the ways that beat us included", async ({ page, request }) => {
+  const { numbers } = await (await request.get("/api/numbers")).json();
+  await page.goto("/lab");
+  const table = page.getByTestId("choices");
+  for (const r of numbers.group_choices.rows) await expect(table).toContainText(r.what);
+  await expect(table).toContainText("₹50,000");
+  await expect(page.getByTestId("compare")).toContainText("of equipment");
+});
+
 test("the fault finder names the cause of each slow fault", async ({ page }) => {
   await page.goto("/drive#doctor");
   for (const [btn, text] of [["Dust builds up", "Wash them"], ["Bearing wears", "bearing"], ["Water drops", "getting deeper"], ["Nothing wrong", "when it was new"]]) {

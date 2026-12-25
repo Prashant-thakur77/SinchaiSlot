@@ -12,6 +12,7 @@ One no in this table and the box stays away. The season then runs on the noteboo
 | What does an open wire at this input mean? Take the bridge out while the pump runs | **Open means stop.** The pump stands within the time in the manual and stays off for as long as the wire is open | Where open means run, a dead board, a cut wire and a pressed button would all leave the pump running. Change the setting if the controller has one; if not, do not fit the box |
 | Does the pump start by itself when the bridge goes back in? | Yes, within a few minutes and without a key on the controller being pressed | Otherwise our box can stop it but not start it |
 | What is the voltage at this input, and does it belong to the panels' side? | At most 24 V, with its own ground. Nothing else may be connected to the two wires | The relay keeps our side apart from it, but the button and the cable carry whatever is there |
+| What current flows through the bridge? Put a meter in its place | Between 3 mA and 2 A | Below that a contact may not conduct after some months, not even the gold one on our list, and the pump would not start |
 | Panels in a string, their voltage with nothing connected, strings side by side | At most 1000 V on the coldest morning, and at most 30 A in short circuit with a quarter added for strong sun | The meter, its fuses and the isolator are made for that |
 | Is the pump a submersible one? | Yes, down in the borewell where no hand gets to it | A pump with an open shaft or a belt counts as a mill: it needs guards, a safety relay and the work of step two |
 | Is there a straight piece of pipe that stays full of water? | Five pipe widths before the meter and three after it, or what the meter's own manual asks, at a low point or in a rising pipe | An electromagnetic meter in a half-empty pipe counts wrongly. Switch on its empty-pipe alarm |
@@ -43,7 +44,7 @@ The 24 V supply starts at 147 V from the panels. It carries about 25 W (controll
 
 | What | What is in place | What is left to do |
 |---|---|---|
-| Somebody works on the pump, its cable or the controller, and the pump starts by plan or by phone | The isolator in the cable from the panels, with their own padlock on it | Open it, lock it, wait for the time on the controller's label, measure that there is no voltage. **The red button is not enough for this**: it is an ordinary stop on an input of another maker's controller, and no safety function |
+| Somebody works on the pump, its cable or the controller, and the pump starts by plan or by phone | The isolator in the cable from the panels, with their own padlock on it | Open it, lock it, wait for the time on the controller's label, measure that there is no voltage. **The red button is not enough for this and is no emergency stop**: it only opens an input of another maker's controller, which is no safety function |
 | Water comes where nobody wants it, a pipe jumps off, somebody shouts stop | The red button on the box. Its first contact opens the wire at the controller without our software. Its second contact tells our board, and the pump stays off after the button is let go, also after a power cut, until somebody resets it | Staying off is the work of our board, which is ordinary software |
 | Our board dies, hangs or loses its supply | The relay lets go and the pump stands. A board that hangs restarts itself within 30 seconds | The season goes on with the bridge back in the input and the notebook |
 | The relay's contact welds, or the input has been set the wrong way round | The red button still stops the pump. When it still takes power a minute after the stop, the operator is told (`controller_runs_on`) | The operator opens the isolator |
@@ -53,6 +54,15 @@ The 24 V supply starts at 147 V from the panels. It carries about 25 W (controll
 | Up to 1000 V DC in the box, for as long as the sun shines | A closed plastic box, two fuses for the meter's voltage wires, one for the supply, glands for the cables, the isolator before all of it | No fuse is pulled and no plug opened under load: direct current draws an arc. Isolator first |
 | Somebody else sends the pump a message | Plans, codes, resets and the time are taken only with the right signature. A stop needs none |  |
 
+## What the board has to know about this site
+
+| Setting | Where to read it | Without it the board takes | Value here |
+|---|---|---|---|
+| `pumpKw`, `pumpM3h`, `pumpM` | The pump's plate: motor in kW, water in m³/h and head in metres at 50 Hz | 3.7, 30, 20 | |
+| `litres` | The water meter: litres for one pulse | 100 | |
+| `oldIdle` | The energy meter while the pump stands and the sun shines: twice what it shows, in kW, and never less than 0.05 | 0.05 | |
+| `oldMeter`, `oldPower`, `oldUnit`, `oldBaud` | The energy meter's booklet: address, register of the power, its unit in kW, speed | 1, 4100, 0.001, 9600 | |
+
 ## Test sheet
 
 Every line once after fitting and once a year, with somebody at the pump. Without all of them the box does not stay on the wall.
@@ -60,6 +70,7 @@ Every line once after fitting and once a year, with somebody at the pump. Withou
 | Do | Must happen | Seen | Initials |
 |---|---|---|---|
 | Isolator open and locked | No voltage at the controller and in the box | | |
+| Pump stands, sun out. Read the energy meter | ... W. More than 50: write twice of it into `oldIdle`, or the board reports a pump that will not stop | | |
 | Pump runs. Press the red button | The pump stands within ... seconds | | |
 | Turn the button and let it go. Wait five minutes | **The pump stays off.** The phone shows that the machine is stopped | | |
 | Reset at the keypad (0 and #) with the button pressed, then with the button out | Refused the first time. The pump starts the second time | | |
@@ -80,7 +91,7 @@ To take the box away, open the isolator, put the bridge back in the controller's
 
 ## Parts
 
-₹50,098 without tax, **₹59,115 with 18% GST**. ₹25,610 of it are prices we found, ₹24,488 are our estimates. No supplier has quoted yet.
+₹51,026 without tax, **₹60,210 with 18% GST**. ₹25,038 of it are prices we found, ₹25,988 are our estimates. No supplier has quoted yet.
 
 | Part | Type | Pieces | Each | Price | Used again in step two | Why |
 |---|---|---|---|---|---|---|
@@ -89,8 +100,8 @@ To take the box away, open the isolator, put the bridge back in the controller's
 | DC energy meter 1000 V with Modbus | RISH DC2111 MOD | 1 | ₹4,688 | estimate | no | In the cable from the panels: shows whether the pump really runs, and a dry well. Its maker publishes the registers (DMAN-00IM-1669 p. 8, power at 4X 0x1004) and it takes 24 V (DMAN-00IM-1668 p. 25). No price found; a meter of the same class, Elmeasure EDC2150, is on sale for this much |
 | Shunt 30 A, 75 mV, on a base | - | 1 | ₹250 | [seller's page](https://m.indiamart.com/impcat/dc-shunts.html) | no | The energy meter measures the current over it. Two strings of 335 W panels give 23.7 A in the strongest sun. The meter has to be set to 30 A |
 | 24 V supply from the panels (150 to 1500 V DC) with 4 A fuse | DDRH-60-24 | 1 | ₹8,000 | estimate | yes | Controller, relay and both meters. There is no mains at the pump |
-| Relay 24 V DC with socket | RXG16BD + RGZE05E | 1 | ₹572 | [price list](https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf) | yes | Its contact sits in the remote-stop input of the controller on the wall. Open has to mean stop there, so that a dead board stops the pump; where it does not, the box is not fitted |
-| Emergency stop | XB5AS542N | 1 | ₹476 | [price list](https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf) | yes | On the box. Its first contact is in the wire of the relay, so the controller on the wall stops without our software. An ordinary stop button, not a safety function: before anybody touches the pump or its cable, the isolator below is opened and locked |
+| Relay 24 V DC with gold contacts and socket | RXM4GB2BD + RXZE2M114M | 1 | ₹1,500 | estimate | yes | Its contact sits in the remote-stop input of the controller on the wall, where only a few milliamperes flow. This contact is made for that, from 3 mA at 5 V (data sheet RXM4GB2BD); the ordinary one wants 100 mA. The socket is 421 on the price list, for the relay we found no Indian price. Open has to mean stop there, so that a dead board stops the pump; where it does not, the box is not fitted |
+| Red stop button, stays in until it is turned | XB5AS542N | 1 | ₹476 | [price list](https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf) | yes | On the box, with a label that says STOP PUMP and without a yellow plate. The part is sold as an emergency button, and **here it is none**: it only opens an input of another maker's controller. Its first contact is in the wire of the relay, so that controller stops without our software. Before anybody touches the pump or its cable, the isolator below is opened and locked |
 | Contact block 1NC, the second contact of that button | ZBE102N | 1 | ₹166 | [price list](https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf) | yes | Tells our controller that the button was pressed, so the pump stays off after it is let go, until somebody resets it |
 | Four isolated inputs for 24 V signals | PC817 module | 1 | ₹176 | [shop price](https://www.dnatechindia.com/pc817-4-channel-optocoupler-isolation-module-buy-in-india.html) | yes | Between that contact at 24 V and the controller's pin at 3.3 V. A broken wire reads as pressed |
 | Isolator for 1000 V DC, 32 A, 4 poles, in its own IP66 box, takes a padlock | - | 1 | ₹4,500 | estimate | no | In the cable from the panels, before the controller on the wall. Whoever works on the pump, its cable or the box opens it and hangs a lock on it. Imported ones are on sale for about 4,000; ask for one that takes a padlock |

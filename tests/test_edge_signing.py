@@ -125,8 +125,8 @@ def test_every_kind_of_standstill_has_its_own_number(cause):
 
 def test_half_a_litre_does_not_make_two_codes():
     """Python rounds 102.5 down to the even number and C rounds it up; with whole numbers both give the same code."""
-    assert unlock_code(SECRET, "P1", "B1", 10.25, 0) == unlock_code(SECRET, "P1", "B1", 10.3, 0)
-    assert unlock_code(SECRET, "P1", "B1", 10.24, 0) == unlock_code(SECRET, "P1", "B1", 10.2, 0)
+    assert unlock_code(SECRET, "P1", "B1", 10.25) == unlock_code(SECRET, "P1", "B1", 10.3)
+    assert unlock_code(SECRET, "P1", "B1", 10.24) == unlock_code(SECRET, "P1", "B1", 10.2)
 
 
 def test_the_village_signs_the_plan_it_gives_its_own_edge(seeded):

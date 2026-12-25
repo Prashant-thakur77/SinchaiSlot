@@ -23,7 +23,7 @@ static const Setting SETTINGS[] = {
     {"OPL", 9611, 2, 2, EACH, true, "No error triggered (OAC)"},
     {"R2", 5002, 2, 2, EACH, true, "Drive running (RUN)"},
     {"ETF", 7131, 129, 134, EACH, false, "DI2"},
-    {"LET", 7090, 1, 1, EACH, false, "Active high (HIG)"},
+    {"LET", 7090, 0, 0, EACH, false, "Active low (LO)"},
     {"EPL", 7006, 1, 1, EACH, false, "Freewheel stop (YES)"},
     {"ATR", 7122, 0, 0, EACH, false, "No"},
     {"ADC", 10401, 0, 0, EACH, true, "No"},

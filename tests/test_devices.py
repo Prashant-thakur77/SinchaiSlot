@@ -217,6 +217,7 @@ def test_the_firmware_has_the_limits_of_the_python_controller():
     for name in ("LOW_S", "PUMP_LOW_HZ", "PUMP_REST_S", "READY_S", "HORN_S", "RETRY_START_S", "METER_SILENT_S", "METER_DIFFERS"):
         assert has[name] == getattr(E, name), name
     assert has["RAMP_DOWN_MS"] / 1000 == E.RAMP_DOWN_S and has["DEAF_MS"] / 1000 == E.DEAF_S
+    assert (has["WRONG_CODES"], has["CODE_WAIT_S"]) == (E.WRONG_CODES, E.CODE_WAIT_S)
     longest_ramp = max(C.limits(s)[1] / 10 for s in C.settings() if s["set"] == "DEC")
     assert COMM_TIMEOUT_DS / 10 + longest_ramp + 5 <= E.RAMP_DOWN_S, "no motor turns any more when the contactors open"
 

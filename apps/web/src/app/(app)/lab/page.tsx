@@ -5,7 +5,7 @@ import { scaleLinear } from "d3-scale";
 import { line } from "d3-shape";
 import type { ReactNode } from "react";
 import { FirmwarePanel } from "@/components/DesignPack";
-import { Buyers, CompareTable, RealPumps, SameMachines, Served, Sizes, Steps, WhatIf } from "@/components/Evidence";
+import { Buyers, type Choice, Choices, CompareTable, RealPumps, SameMachines, Served, Sizes, Steps, WhatIf } from "@/components/Evidence";
 import { FirstPump } from "@/components/FirstPump";
 import { Shell } from "@/components/Shell";
 import { ErrorNote, Panel, SourceTag } from "@/components/ui";
@@ -77,7 +77,7 @@ export default function LabPage() {
             <div className="grid gap-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
               <Served p={p} rows={STEPS} />
               <div className="flex flex-col gap-4 text-[16px] leading-relaxed text-fog">
-                <p>Half an irrigation is no use to a farmer, who still has to hire a diesel pump for the rest. So the planner promises only what the coming sun can finish, and says no early to the others, who go first next time.</p>
+                <p>Half an irrigation is no use to a farmer, who still has to hire a diesel pump for the rest. So the planner promises only what the coming sun can finish, and says no at once to the others, who can still hire another pump in time.</p>
                 <p><b className="num text-[22px] font-semibold text-ink">{fmt.pct(n.promises_kept.value as number)}</b> of its promises were kept.</p>
                 <p>{cap(n.planner_fields.text)}. That was so in {n.planner_fields.better_in}. It is not done with more water: {n.planner_vs_queue.text}.</p>
                 <p>{cap(n.gain_from_loads.text)}.</p>
@@ -93,6 +93,9 @@ export default function LabPage() {
 
           <section aria-labelledby="p-cost">
             <Head id="p-cost" kicker="What it costs to begin">Start with a notebook, then our box, then the Altivar Solar drive</Head>
+            {n.group_choices && <><Choices rows={n.group_choices.rows as Choice[]} />
+              <p className="mb-10 mt-4 max-w-[75ch] text-[16px] leading-relaxed text-fog">For a group whose operator gets a quarter of the sales; the pipe is laid and there is no mill. Money is no reason to buy our box: at the same price the rules in a notebook cost the group nothing, and the box costs it about our fee. The lower price moves money from the group to the farmers. {n.group_choices.how}.</p></>}
+            <h3 className="mb-4 text-[20px] font-semibold leading-snug">Against a pump that stands still today</h3>
             <Steps rows={p.money.payback} />
             <p className="mt-4 max-w-[75ch] text-[14px] text-mist">Where the pipe is laid, with every buyer from the first day and no loan. No supplier quote yet. <Link href="/rollout" className="underline underline-offset-4">Put in your own numbers</Link>.</p>
             {p.money.slow_start && <><h3 className="mt-10 mb-4 text-[20px] font-semibold leading-snug">Not every buyer comes on the first day. Step one is then paid back in</h3><Buyers rows={p.money.slow_start} /></>}

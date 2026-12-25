@@ -1,6 +1,6 @@
 {
   "generated_by": "make proof (services/sim/sinchai_sim/proof.py)",
-  "generated_at": "2026-12-25T06:46:03+05:30",
+  "generated_at": "2026-12-25T07:44:52+05:30",
   "runtime_s": 756.2,
   "labels": {
     "weather": "REAL: NASA POWER hourly, Samastipur, 2016-2025",
@@ -5694,7 +5694,7 @@
     }
   },
   "money": {
-    "kit_rs": 241920,
+    "kit_rs": 259292,
     "payback": [
       {
         "key": "notebook",
@@ -5707,82 +5707,82 @@
       {
         "key": "first",
         "what": "Step one where the pipe is laid, water only",
-        "rs": 59115,
+        "rs": 60210,
         "cash_rs": 37320,
         "years": 1.6,
-        "after_loan_rs": 25178
+        "after_loan_rs": 24953
       },
       {
         "key": "first_hired",
         "what": "The same, for a group that pays an operator a quarter of the sales",
-        "rs": 59115,
+        "rs": 60210,
         "cash_rs": 17621,
         "years": 3.4,
-        "after_loan_rs": 5479
+        "after_loan_rs": 5254
       },
       {
         "key": "first_piped",
         "what": "Step one and 300 m of buried pipe",
-        "rs": 179115,
+        "rs": 180210,
         "cash_rs": 37320,
         "years": 4.8,
-        "after_loan_rs": 529
+        "after_loan_rs": 304
       },
       {
         "key": "first_small",
         "what": "Step one for a small group, 3 ha and 17 farmers, pipe laid",
-        "rs": 59115,
+        "rs": 60210,
         "cash_rs": -9434,
         "years": null,
-        "after_loan_rs": -21577
+        "after_loan_rs": -21801
       },
       {
         "key": "laid",
         "what": "Both steps at once: full kit, mill and cutter, pipe laid",
-        "rs": 324520,
+        "rs": 341892,
         "cash_rs": 61508,
-        "years": 5.3,
-        "after_loan_rs": -5150
+        "years": 5.6,
+        "after_loan_rs": -8718
       },
       {
         "key": "piped",
         "what": "The same, and 300 m of buried pipe",
-        "rs": 444520,
+        "rs": 461892,
         "cash_rs": 61508,
-        "years": 7.2,
-        "after_loan_rs": -29799
+        "years": 7.5,
+        "after_loan_rs": -33367
       },
       {
         "key": "hired",
         "what": "The same with the pipe, for a group that pays an operator",
-        "rs": 444520,
+        "rs": 461892,
         "cash_rs": 41656,
-        "years": 10.7,
-        "after_loan_rs": -49651
+        "years": 11.1,
+        "after_loan_rs": -53219
       },
       {
         "key": "together",
         "what": "The same group, counting also what its farmers save on water",
-        "rs": 444520,
+        "rs": 461892,
         "cash_rs": 81231,
-        "years": 5.5,
-        "after_loan_rs": -10076
+        "years": 5.7,
+        "after_loan_rs": -13645
       },
       {
         "key": "step_two",
         "what": "Step two alone: what it costs and brings on top of step one",
-        "rs": 287988,
+        "rs": 304265,
         "cash_rs": 24188,
-        "years": 11.9,
-        "after_loan_rs": -34967
+        "years": 12.6,
+        "after_loan_rs": -38310
       },
       {
         "key": "small",
         "what": "Both steps for a small group, 3 ha and 17 farmers, pipe laid",
-        "rs": 324520,
+        "rs": 341892,
         "cash_rs": 24683,
-        "years": 13.1,
-        "after_loan_rs": -41975
+        "years": 13.9,
+        "after_loan_rs": -45544
       }
     ],
     "extra_over_hourly_rs": 2411,
@@ -5795,7 +5795,7 @@
         "cheaper_than_hourly_solar": 0.379,
         "owner_cash_rs": 41656,
         "vs_hourly_seller_rs": -17441,
-        "everything_paid_back_years": 10.7
+        "everything_paid_back_years": 11.1
       },
       {
         "tariff": 3.5,
@@ -5803,7 +5803,7 @@
         "cheaper_than_hourly_solar": 0.275,
         "owner_cash_rs": 51581,
         "vs_hourly_seller_rs": -7516,
-        "everything_paid_back_years": 8.6
+        "everything_paid_back_years": 9.0
       },
       {
         "tariff": 4.0,
@@ -5811,10 +5811,63 @@
         "cheaper_than_hourly_solar": 0.171,
         "owner_cash_rs": 61508,
         "vs_hourly_seller_rs": 2411,
-        "everything_paid_back_years": 7.2
+        "everything_paid_back_years": 7.5
       }
     ],
     "tariff_that_equals_hourly_selling": 3.9,
+    "water_only_tariff_that_equals_hourly_selling": 5.15,
+    "choices": [
+      {
+        "key": "hourly",
+        "what": "Sell by the hour",
+        "price_rs_per_m3": 4.83,
+        "kit_rs": 0,
+        "finished": 0.8184,
+        "owner_cash_rs": 59097,
+        "group_cash_rs": 36278,
+        "farmers_save_rs": 22286
+      },
+      {
+        "key": "notebook",
+        "what": "Our three rules, in a notebook",
+        "price_rs_per_m3": 4.0,
+        "kit_rs": 16285,
+        "finished": 0.9266,
+        "owner_cash_rs": 43736,
+        "group_cash_rs": 23804,
+        "farmers_save_rs": 39864
+      },
+      {
+        "key": "notebook_at_hourly_price",
+        "what": "Our three rules, in a notebook",
+        "price_rs_per_m3": 4.83,
+        "kit_rs": 16285,
+        "finished": 0.9266,
+        "owner_cash_rs": 60280,
+        "group_cash_rs": 36212,
+        "farmers_save_rs": 23321
+      },
+      {
+        "key": "step_one",
+        "what": "Step one: the rules, the phone and our box",
+        "price_rs_per_m3": 4.0,
+        "kit_rs": 60210,
+        "finished": 0.9211,
+        "owner_cash_rs": 37320,
+        "group_cash_rs": 17621,
+        "farmers_save_rs": 39574
+      },
+      {
+        "key": "step_one_at_hourly_price",
+        "what": "Step one: the rules, the phone and our box",
+        "price_rs_per_m3": 4.83,
+        "kit_rs": 60210,
+        "finished": 0.9211,
+        "owner_cash_rs": 53744,
+        "group_cash_rs": 29851,
+        "farmers_save_rs": 23151
+      }
+    ],
     "hourly_seller_cash_rs": 59097,
     "diesel": [
       {
@@ -5906,14 +5959,14 @@
         "owner_cash_rs": 27302,
         "owner_years": 2.2,
         "hired_cash_rs": 11087,
-        "hired_years": 5.3
+        "hired_years": 5.4
       },
       {
         "buyers": "half of the buyers",
         "owner_cash_rs": 15540,
-        "owner_years": 3.8,
+        "owner_years": 3.9,
         "hired_cash_rs": 3482,
-        "hired_years": 17.0
+        "hired_years": 17.3
       }
     ]
   },
@@ -5968,12 +6021,22 @@
         "part": "Relay 24 V DC with socket",
         "ref": "RXG16BD + RGZE05E",
         "make": "Schneider Electric",
-        "qty": 5,
+        "qty": 4,
         "rs": 572,
         "kind": "listed",
         "seen": "price list",
         "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
-        "why": "Between the controller's outputs and the three coils, the horn and the charger's enable input"
+        "why": "Between the controller's outputs and the three coils and the horn"
+      },
+      {
+        "part": "Relay 24 V DC with gold contacts and socket",
+        "ref": "RXM4GB2BD + RXZE2M114M",
+        "make": "Schneider Electric",
+        "qty": 1,
+        "rs": 1500,
+        "kind": "allowance",
+        "source": "",
+        "why": "For the charger's enable input, where only a few milliamperes flow: its contact is made for 3 mA at 5 V and up, the ordinary one wants 100 mA. No Indian price found for the relay"
       },
       {
         "part": "Mechanical interlock",
@@ -6213,14 +6276,35 @@
         "why": "Finds the first earth fault, which a residual current device cannot see on panels that are not earthed. A monitor on sale in India costs about this much; whether it takes 778 V DC is not verified"
       },
       {
-        "part": "DC isolator 25 A gR/gS fuses and surge protection",
-        "ref": "A9N61690 + fuses",
+        "part": "DC isolator",
+        "ref": "A9N61690",
         "make": "Schneider Electric",
         "qty": 1,
-        "rs": 7500,
+        "rs": 5500,
         "kind": "allowance",
         "source": "",
-        "why": "Fuse size PKR47019 p.46, isolator p.48"
+        "why": "The one the manual names for this drive (PKR47019 p.48). About 50 euros without tax at a European shop; no Indian price found"
+      },
+      {
+        "part": "Surge arrester for panels up to 800 V DC",
+        "ref": "A9L40271 (iPRD 40r)",
+        "make": "Schneider Electric",
+        "qty": 1,
+        "rs": 14294,
+        "kind": "listed",
+        "seen": "price list",
+        "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+        "why": "On the panels' side. The string reaches at most 778 V on the coldest morning"
+      },
+      {
+        "part": "Two string fuses 25 A gR/gS for 1000 V DC in holders",
+        "ref": "",
+        "make": "other",
+        "qty": 1,
+        "rs": 1500,
+        "kind": "allowance",
+        "source": "",
+        "why": "Fuse size PKR47019 p.46"
       },
       {
         "part": "Blocking diode 1600 V 47 A on an insulated base",
@@ -6275,9 +6359,9 @@
       }
     ],
     "gst": 0.18,
-    "listed_rs": 99617,
-    "allowance_rs": 105400,
-    "total_rs": 241920,
+    "listed_rs": 113339,
+    "allowance_rs": 106400,
+    "total_rs": 259292,
     "beside_the_kit": [
       {
         "item": "mill",
@@ -6309,7 +6393,7 @@
     ],
     "machines_rs": 82600,
     "pipe_rs": 120000,
-    "everything_rs": 444520,
+    "everything_rs": 461892,
     "first": {
       "parts": [
         {
@@ -6371,19 +6455,18 @@
           "why": "Controller, relay and both meters. There is no mains at the pump"
         },
         {
-          "part": "Relay 24 V DC with socket",
-          "ref": "RXG16BD + RGZE05E",
+          "part": "Relay 24 V DC with gold contacts and socket",
+          "ref": "RXM4GB2BD + RXZE2M114M",
           "make": "Schneider Electric",
           "qty": 1,
-          "rs": 572,
-          "kind": "listed",
+          "rs": 1500,
+          "kind": "allowance",
           "stays": true,
-          "seen": "price list",
-          "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
-          "why": "Its contact sits in the remote-stop input of the controller on the wall. Open has to mean stop there, so that a dead board stops the pump; where it does not, the box is not fitted"
+          "source": "",
+          "why": "Its contact sits in the remote-stop input of the controller on the wall, where only a few milliamperes flow. This contact is made for that, from 3 mA at 5 V (data sheet RXM4GB2BD); the ordinary one wants 100 mA. The socket is 421 on the price list, for the relay we found no Indian price. Open has to mean stop there, so that a dead board stops the pump; where it does not, the box is not fitted"
         },
         {
-          "part": "Emergency stop",
+          "part": "Red stop button, stays in until it is turned",
           "ref": "XB5AS542N",
           "make": "Schneider Electric",
           "qty": 1,
@@ -6392,7 +6475,7 @@
           "stays": true,
           "seen": "price list",
           "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
-          "why": "On the box. Its first contact is in the wire of the relay, so the controller on the wall stops without our software. An ordinary stop button, not a safety function: before anybody touches the pump or its cable, the isolator below is opened and locked"
+          "why": "On the box, with a label that says STOP PUMP and without a yellow plate. The part is sold as an emergency button, and **here it is none**: it only opens an input of another maker's controller. Its first contact is in the wire of the relay, so that controller stops without our software. Before anybody touches the pump or its cable, the isolator below is opened and locked"
         },
         {
           "part": "Contact block 1NC, the second contact of that button",
@@ -6523,13 +6606,13 @@
           "why": "Two people, one day"
         }
       ],
-      "total_rs": 59115,
-      "stays_rs": 36532,
-      "listed_rs": 25610,
-      "allowance_rs": 24488,
+      "total_rs": 60210,
+      "stays_rs": 37627,
+      "listed_rs": 25038,
+      "allowance_rs": 25988,
       "notebook_rs": 16285
     },
-    "step_two_rs": 287988
+    "step_two_rs": 304265
   },
   "by_year": {
     "2024": {
@@ -11158,7 +11241,7 @@
     "diesel_l_avoided_D": 989.4,
     "co2_kg_avoided_D": 2616.3,
     "farmers_save_rs_per_ha": 2418.0,
-    "kit_rs": 241920,
+    "kit_rs": 259292,
     "forecast_skill_vs_persistence": 0.353
   },
   "what_if": [
@@ -11317,10 +11400,10 @@
   "limits": [
     "It has not run in a village. The farmers, the drive and the phone line in the demo are simulated.",
     "The rules do the work, not the software. Kept in a notebook, with last week's water in place of a forecast, they finish 93% of fields, ours 92%, and the owner keeps \u20b966,000 instead of \u20b962,000, because there is no fee. What the fee buys is somebody who answers, writes and calls. Whoever has such a person should take the notebook.",
-    "Step one lives on its buyers. With every buyer from the first day it is paid back in 1.6 years; with half of them in 3.8 years, and if an operator takes a quarter of the sales as well, in 17.0 years. Against the notebook it is never paid back.",
+    "Step one lives on its buyers. With every buyer from the first day it is paid back in 1.6 years; with half of them in 3.9 years, and if an operator takes a quarter of the sales as well, in 17.3 years. Against the notebook it is never paid back.",
     "Cheap farm power is the biggest risk. The state counts 7.76 lakh farm connections at \u20b90.55 a unit, and 1,408 of 1,555 planned farm lines are built (its own page, without a date). If half of the buyers get their own connection the owner keeps about \u20b945,000 a year. We would start only where no farm line is in reach.",
     "A small group needs no planner. With 3 ha and 17 families a plain queue finishes 100% of fields and we 96%, and water alone does not cover the upkeep. Our rules finish more fields from about 13 ha on.",
-    "The mill does not pay for the big kit by itself. Step two brings about \u20b924,000 a year more for \u20b92,88,000: 12 years, or 8 where 85 kg of grain come a day and not 40. And few owners run a second machine from a solar pump: 1 of 51 in a survey of 2023.",
+    "The mill does not pay for the big kit by itself. Step two brings about \u20b924,000 a year more for \u20b93,04,000: 13 years, or 8 where 85 kg of grain come a day and not 40. And few owners run a second machine from a solar pump: 1 of 51 in a survey of 2023.",
     "The biggest fields lose. Of the biggest quarter 17% get no solar water, against 7% in a queue, because a big field seldom fits between the others in three days. Of the smallest quarter 99% are finished, against 91%.",
     "Saying no costs something. 6% of requests get no solar water, in the busiest weeks; without the yes or no it would be 4%. In return 1% are left half watered and not 4%, and whoever hears a no hears it in time to hire another pump.",
     "Pumps compete. In the village of the field paper seven solar pumps sell water and most buyers changed the seller from one year to the next. Our simulation gives every pump its own buyers and sends whoever we refuse to a diesel pump.",

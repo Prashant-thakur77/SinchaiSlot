@@ -41,6 +41,7 @@ from sinchai_devices import altivar_map as M
 from sinchai_devices.altivar_model import AltivarModel
 from sinchai_devices.edge_kit import SimThirdPartyController
 from sinchai_devices.flow_meter import SimFlowMeter
+from sinchai_devices.physics import PumpModel, default_pump
 from sinchai_devices.sim_server import build_device, dc_meter_device
 from sinchai_edge.signing import sign_command
 
@@ -121,13 +122,13 @@ class Bench:
 
     false_starts = 0  # of all benches: starts that ended in the framework's start-up, before the firmware ran
 
-    def __init__(self, pv_kw: float = 4.0, image: bytes | None = None, factory: bool = False, old: bool = False):
+    def __init__(self, pv_kw: float = 4.0, image: bytes | None = None, factory: bool = False, old: bool = False, pump: PumpModel | None = None):
         self.pv_kw = pv_kw
         t0 = time.monotonic()
         # `old`: another maker's controller in place of the drive. The relay runs it, and the energy meter is alone on the cable.
         self.old = SimThirdPartyController(pv_kw=lambda t: self.pv_kw, clock=lambda: (time.monotonic() - t0) * SCALE) if old else None
         self.model = AltivarModel(pv_kw=lambda t: self.pv_kw, clock=lambda: t0 + (time.monotonic() - t0) * SCALE,
-                                  factory=factory)
+                                  factory=factory, pump=pump or default_pump())
         self.model.regs[M.addr("ADD")] = 1
         self.flow_meter = SimFlowMeter(lambda: self.old.read_m3() if self.old else self.model.water_m3)
         self.chip = Chip()

@@ -6,7 +6,7 @@ import { oneName } from "@/lib/words";
 
 type Design = {
   panels: { count: number; wp: number; kwp: number };
-  checks: { name: string; value: string; limit: string; ok: boolean; source: string }[];
+  checks: { name: string; value: string; limit: string; ok: boolean; source: string; own: boolean }[];
   mnre: { asks: string; where: string; met: "yes" | "partly" | "no"; how: string }[];
   bom: { part: string; ref: string; qty: number; rs: number; kind: "listed" | "allowance"; seen?: string; source: string; why: string }[];
   bom_total_rs: number;
@@ -21,14 +21,15 @@ const MET = { yes: ["Met", "text-leaf-ink"], partly: ["Partly", "text-sun-ink"],
 export function DesignPack() {
   const { data: d } = useApi<Design>("/api/design");
   if (!d) return null;
-  const holds = d.checks.filter((c) => c.ok).length;
+  const limits = d.checks.filter((c) => !c.own);
+  const holds = limits.filter((c) => c.ok).length;
   const met = d.mnre.filter((m) => m.met === "yes").length;
   return (
     <>
-      <Panel fold id="design" title="Do the panels and motors suit this drive?" right={`${holds} of ${d.checks.length} checks hold`}>
-        <p className="text-[15px] leading-relaxed text-fog">{d.panels.count} panels of {d.panels.wp} W in one string on the 4 kW Altivar Solar. Limits are from Schneider&apos;s own manuals, page by page.</p>
+      <Panel fold id="design" title="Do the panels and motors suit this drive?" right={`${holds} of ${limits.length} limits hold`}>
+        <p className="text-[15px] leading-relaxed text-fog">{d.panels.count} panels of {d.panels.wp} W in one string on the 4 kW Altivar Solar. The limits are from the makers&apos; own manuals and data sheets, page by page. The last {d.checks.length - limits.length} lines are rules of our own, or parts we counted.</p>
         <ul className="mt-3" role="list">
-          {d.checks.map((c) => (
+          {[...limits, ...d.checks.filter((c) => c.own)].map((c) => (
             <li key={c.name} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 border-t border-soil py-2.5 text-[15px]">
               <span>{c.name}</span>
               <b className={`num text-right font-semibold ${c.ok ? "text-leaf-ink" : "text-fault"}`}>{c.value}</b>

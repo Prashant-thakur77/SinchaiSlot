@@ -12,126 +12,144 @@
    "value": "753 V",
    "limit": "at most 778 V",
    "ok": true,
-   "source": "PKR47019.03 p.121"
+   "source": "PKR47019.03 p.121",
+   "own": false
   },
   {
    "name": "Working voltage, hottest noon",
    "value": "454 V",
    "limit": "at least 390 V",
    "ok": true,
-   "source": "PKR47019.03 p.121"
+   "source": "PKR47019.03 p.121",
+   "own": false
   },
   {
    "name": "Current from the panels in short circuit",
    "value": "11.8 A",
    "limit": "below the 25 A gR/gS fuse, which the sun alone must not open",
    "ok": true,
-   "source": "PKR47019.03 p.46"
+   "source": "PKR47019.03 p.46",
+   "own": false
   },
   {
    "name": "Pump motor current, on the plate of our example",
    "value": "8.9 A",
    "limit": "at most 9.3 A",
    "ok": true,
-   "source": "PKR47019.03 p.23, p.32"
+   "source": "PKR47019.03 p.23, p.32",
+   "own": false
   },
   {
    "name": "Mill motor current, on the plate of our example",
    "value": "8.2 A",
    "limit": "at most 9.3 A",
    "ok": true,
-   "source": "PKR47019.03 p.23, p.32"
+   "source": "PKR47019.03 p.23, p.32",
+   "own": false
   },
   {
    "name": "Power at the hottest noon, motor held at its rated current",
    "value": "3.0 kW at 321 V",
    "limit": "at least 90% of the 3.0 kW the sun gives then",
    "ok": true,
-   "source": "sum below the table"
+   "source": "sum below the table",
+   "own": false
   },
   {
    "name": "Contactor size for that current",
    "value": "12 A (LC1D12BD)",
    "limit": "at least 9.5 A",
    "ok": true,
-   "source": "Schneider TeSys D, AC-3 rating"
+   "source": "Schneider TeSys D, AC-3 rating",
+   "own": false
   },
   {
    "name": "Closed-when-off contacts on each contactor",
    "value": "pump 3 (1 built in, 2 on LADN02), mill and cutter 5 (1 built in, 4 on LADN04)",
    "limit": "2 to block the others and 1 to report; mill and cutter 1 more for the reset of the safety relay",
    "ok": true,
-   "source": "Schneider price list, June 2026"
+   "source": "Schneider price list, June 2026",
+   "own": true
   },
   {
    "name": "24 V supply when the sun comes up",
    "value": "on from 147 V",
    "limit": "before the drive, 390 V",
    "ok": true,
-   "source": "Mean Well DDRH-60 data sheet, 31 March 2026"
+   "source": "Mean Well DDRH-60 data sheet, 31 March 2026",
+   "own": false
   },
   {
    "name": "Load on the 24 V supply",
    "value": "about 49 W",
    "limit": "at most 51 W, 85% of its 60 W",
    "ok": true,
-   "source": "our estimate for each part"
+   "source": "our estimate for each part",
+   "own": false
   },
   {
    "name": "Air inside the cabinet on the hottest day, under a shade roof",
    "value": "50.7 °C, 9.4 A left",
    "limit": "at least the motor's 8.9 A",
    "ok": true,
-   "source": "PKR47019.03 p.23"
+   "source": "PKR47019.03 p.23",
+   "own": false
   },
   {
    "name": "Voltage lost in the pump cable",
    "value": "0.6%",
    "limit": "at most 3%",
    "ok": true,
-   "source": "design rule"
+   "source": "design rule",
+   "own": true
   },
   {
    "name": "Stops at the machines that are fed by hand",
    "value": "2 emergency stops, 2 lockable switches",
    "limit": "one of each at the mill and at the cutter",
    "ok": true,
-   "source": "PKR47019.03 p.84"
+   "source": "PKR47019.03 p.84",
+   "own": true
   },
   {
    "name": "Second way to stop the mill and the cutter",
    "value": "1 safety relay with 1 reset button, 6 contacts in 3 buttons",
    "limit": "one relay, one reset, two contacts in each button",
    "ok": true,
-   "source": "NVE50467 p.72, EIO0000003465 p.24"
+   "source": "NVE50467 p.72, EIO0000003465 p.24",
+   "own": true
   },
   {
    "name": "Lockable switch at a machine",
    "value": "16 A (VCF01GE)",
    "limit": "at least the 14.3 A of a start",
    "ok": true,
-   "source": "Schneider price list, June 2026"
+   "source": "Schneider price list, June 2026",
+   "own": false
   },
   {
    "name": "A press of the ready button counts for",
    "value": "2 minutes",
    "limit": "at most 2 minutes: whoever pressed is still there",
    "ok": true,
-   "source": "design rule"
+   "source": "design rule",
+   "own": true
   },
   {
    "name": "Longest motor cable",
    "value": "40 m",
    "limit": "for the drive: output filter needed beyond 50 m",
    "ok": true,
-   "source": "PKR47019.03 p.73"
+   "source": "PKR47019.03 p.73",
+   "own": false
   },
   {
    "name": "Voltage peaks at the pump motor",
    "value": "up to 908 V between two phases without a filter; a sine filter is in the kit",
    "limit": "at most 850 V, so the filter is needed",
    "ok": true,
-   "source": "NVE41295 p.140, Grundfos MS6000 booklet p.12"
+   "source": "NVE41295 p.140, Grundfos MS6000 booklet p.12",
+   "own": false
   }
  ],
  "mnre": [
@@ -240,12 +258,22 @@
    "part": "Relay 24 V DC with socket",
    "ref": "RXG16BD + RGZE05E",
    "make": "Schneider Electric",
-   "qty": 5,
+   "qty": 4,
    "rs": 572,
    "kind": "listed",
    "seen": "price list",
    "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
-   "why": "Between the controller's outputs and the three coils, the horn and the charger's enable input"
+   "why": "Between the controller's outputs and the three coils and the horn"
+  },
+  {
+   "part": "Relay 24 V DC with gold contacts and socket",
+   "ref": "RXM4GB2BD + RXZE2M114M",
+   "make": "Schneider Electric",
+   "qty": 1,
+   "rs": 1500,
+   "kind": "allowance",
+   "source": "",
+   "why": "For the charger's enable input, where only a few milliamperes flow: its contact is made for 3 mA at 5 V and up, the ordinary one wants 100 mA. No Indian price found for the relay"
   },
   {
    "part": "Mechanical interlock",
@@ -485,14 +513,35 @@
    "why": "Finds the first earth fault, which a residual current device cannot see on panels that are not earthed. A monitor on sale in India costs about this much; whether it takes 778 V DC is not verified"
   },
   {
-   "part": "DC isolator 25 A gR/gS fuses and surge protection",
-   "ref": "A9N61690 + fuses",
+   "part": "DC isolator",
+   "ref": "A9N61690",
    "make": "Schneider Electric",
    "qty": 1,
-   "rs": 7500,
+   "rs": 5500,
    "kind": "allowance",
    "source": "",
-   "why": "Fuse size PKR47019 p.46, isolator p.48"
+   "why": "The one the manual names for this drive (PKR47019 p.48). About 50 euros without tax at a European shop; no Indian price found"
+  },
+  {
+   "part": "Surge arrester for panels up to 800 V DC",
+   "ref": "A9L40271 (iPRD 40r)",
+   "make": "Schneider Electric",
+   "qty": 1,
+   "rs": 14294,
+   "kind": "listed",
+   "seen": "price list",
+   "source": "https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf",
+   "why": "On the panels' side. The string reaches at most 778 V on the coldest morning"
+  },
+  {
+   "part": "Two string fuses 25 A gR/gS for 1000 V DC in holders",
+   "ref": "",
+   "make": "other",
+   "qty": 1,
+   "rs": 1500,
+   "kind": "allowance",
+   "source": "",
+   "why": "Fuse size PKR47019 p.46"
   },
   {
    "part": "Blocking diode 1600 V 47 A on an insulated base",
@@ -546,8 +595,8 @@
    "why": "Two people, two days"
   }
  ],
- "bom_total_rs": 241920,
- "bom_listed_rs": 99617,
- "bom_allowance_rs": 105400,
+ "bom_total_rs": 259292,
+ "bom_listed_rs": 113339,
+ "bom_allowance_rs": 106400,
  "gst": 0.18
 }

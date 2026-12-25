@@ -6,9 +6,9 @@ One protocol for the Python edge simulator (`services/edge/sinchai_edge`) and th
 | Topic | Direction | Retained | Payload |
 |---|---|---|---|
 | `sinchai/<pump>/plan` | cloud → edge | yes | `{pump_id, version, budget_remaining_m3, load_kwh: {mill, chaff, battery}, slots: [{start, end, kind, booking_id, m3, paid}], mac}`; `kind` is `water`, `mill`, `chaff`, `battery` or `idle` |
-| `sinchai/<pump>/cmd` | cloud → edge | no | `{type: "unlock", booking_id, code}` (without `booking_id`: any booking not paid yet) · `{type: "stop"}` · `{type: "reset_fault", stop_n, mac}` · `{type: "time", local_epoch, mac}` (firmware only) |
+| `sinchai/<pump>/cmd` | cloud → edge | no | `{type: "unlock", booking_id, code}` (without `booking_id`: whichever booking the code was made for) · `{type: "stop"}` · `{type: "reset_fault", stop_n, mac}` · `{type: "time", local_epoch, mac}` (firmware only) |
 | `sinchai/<pump>/telemetry` | edge → cloud | no | drive telemetry (state, freq_hz, power_kw, energy_kwh, fault, ...) + `active_booking`, `load`, `budget_left_m3`, `drive_ok`, `held`, `tripped`, `stop_n`, `stop_seen`, `waiting_ready`; the firmware adds `contactors: {K1, K2, K3}`, `charger_on`. `stored: true` marks a reading taken while there was no network. While the drive does not answer, `drive_ok` is false and the readings of the drive are null (Python) or missing (firmware) |
-| `sinchai/<pump>/event` | edge → cloud | no | `plan_accepted {version}`, `plan_refused {why, version}`, `command_refused {command, why}`, `unlocked`, `unlock_rejected` (`booking_id` is null for a code that came alone), `slot_started`, `slot_completed {start, ts, m3, kwh, method, drive_m3}`, `meter_silent {booking_id, since_s}`, `meter_mismatch {booking_id, meter_m3, drive_m3}`, `load_completed {load, day, start, ts, kwh}`, `changeover {from, to, seconds}`, `changeover_failed {why}`, `drive_not_set_up {load, setting, reads, needs}`, `mill_low_sun`, `chaff_low_sun`, `pump_low_sun {booking_id, freq_hz, until}`, `start_failed`, `restart`, `stopped {by}`, `stop_seen`, `stop_not_seen {load}`, `reset_refused {why}`, `drive_silent {load}`, `drive_answers {after_s}`, `controller_idle {booking_id}` (another maker's controller was told to run and takes no power for 10 minutes), `controller_runs_on {power_kw}` (it was told to stop and still takes power after a minute), `ready_pressed {load, by}`, `horn {load, seconds}`, `acknowledged {fault}`, `drive_fault {fault, lft}`, `dry_run_cutoff`, `budget_cutoff`; the firmware adds `boot {plan_version, clock}`, `clock_set` and `bad_message {why}` |
+| `sinchai/<pump>/event` | edge → cloud | no | `plan_accepted {version}`, `plan_refused {why, version}`, `command_refused {command, why}`, `unlocked`, `unlock_rejected {booking_id, why}` (`why` is `wrong`, `used` or `wait`; `booking_id` is null for a wrong code that came alone), `slot_started`, `slot_completed {start, ts, m3, kwh, method, drive_m3}`, `meter_silent {booking_id, since_s}`, `meter_mismatch {booking_id, meter_m3, drive_m3}`, `load_completed {load, day, start, ts, kwh}`, `changeover {from, to, seconds}`, `changeover_failed {why}`, `drive_not_set_up {load, setting, reads, needs}`, `mill_low_sun`, `chaff_low_sun`, `pump_low_sun {booking_id, freq_hz, until}`, `start_failed`, `restart`, `stopped {by}`, `stop_seen`, `stop_not_seen {load}`, `reset_refused {why}`, `drive_silent {load}`, `drive_answers {after_s}`, `controller_idle {booking_id}` (another maker's controller was told to run and takes no power for 10 minutes), `controller_runs_on {power_kw}` (it was told to stop and still takes power after a minute), `ready_pressed {load, by}`, `horn {load, seconds}`, `acknowledged {fault}`, `drive_fault {fault, lft}`, `dry_run_cutoff`, `budget_cutoff`; the firmware adds `boot {plan_version, clock}`, `clock_set` and `bad_message {why}` |
 
 Rules
 - `start`/`end` are local ISO times to the minute; a slot runs only if `kind = water`, `paid = true`
@@ -58,7 +58,7 @@ Rules
   that timer. The receipt is closed with the volume of the last answer, `drive_silent` goes out, and 20 seconds later (5 s
   timer, a ramp of at most 10 s, which is checked before the start, 5 s more) the contactors open. After that the controller asks once every 30 seconds. When the drive answers and stands still
   (a running one gets a stop first) it is commissioned again, `drive_answers` goes out and the plan goes on.
-- The edge keeps working with no uplink: plan, unlock counter, delivered volumes and budget use are persisted to flash/disk.
+- The edge keeps working with no uplink: plan, payments, delivered volumes and budget use are persisted to flash/disk.
   The firmware saves them every minute, so a power cut loses at most a minute of metering.
 - A run that a power cut ends goes on under its first start time if it is still its turn. If not, its receipt goes out after the restart, up
   to the minute it was last seen running, so that the next run of the same booking carries only its own water.
@@ -152,7 +152,7 @@ plan|P1|2|120500|8000|2750|0
   `reset_fault|P1|3` gives `ae19aada7ddf2bc066392c1c4a3f5148b28dc601d72c1f9cdec33346c6ee0027`. For `time` the number is `local_epoch`, and a time more than an
   hour behind the board's own clock is refused.
 - A refused command changes nothing and is reported: `command_refused {command, why}`, `why` is `signature` or `old`.
-- `stop` needs no signature: stopping is always allowed. `unlock` needs none either: its code is made with the secret and works once.
+- `stop` needs no signature: stopping is always allowed. `unlock` needs none either: its code is made with the secret and opens only the booking that was paid.
 - A controller without a secret refuses every signed message.
 - In Python everything goes through `sinchai_edge.signing.sign_plan` and `sign_command`; the platform sends through `bridge.publish_plan`
   and `bridge.send_command`.
@@ -162,10 +162,11 @@ plan|P1|2|120500|8000|2750|0
   Without it the signatures still hold, but readings and receipts can be read on the way.
 
 Unlock codes
-- `code = HMAC-SHA256(secret, "<pump>|<booking>|<m3 x 10>|<counter>")`, first 8 bytes as a big-endian
+- `code = HMAC-SHA256(secret, "<pump>|<booking>|<m3 x 10>")`, first 8 bytes as a big-endian
   integer, mod 10^9, zero-padded to 9 digits. `m3 x 10` is `(thousandths + 50) / 100` in whole numbers.
-- The device accepts counters `last+1 .. last+49` and then stores the accepted counter: each code
-  works once, and old codes cannot be replayed.
+- A code opens one booking for the volume that was paid, and the booking is then paid, so the same code again is refused as `used`.
+  The platform needs nothing from the pump to make it, and farmers may type their codes in any order, also after days without a network.
+- After five wrong codes in a row no code is looked at for five minutes (`why: "wait"`).
 
 Drive side
 - Modbus RTU (RS-485, 19200 8E1, NVE41308 p.32-33) or TCP gateway to the Altivar Solar ATV320, using

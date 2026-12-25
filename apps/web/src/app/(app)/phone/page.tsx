@@ -32,6 +32,7 @@ const NEEDS_SERVER = "The farmer phone needs the server, and it is not answering
 export default function PhonePage() {
   const { data: village } = useApi<{ farmers: Farmer[]; refused?: string | null }>("/api/village");
   const nums = useNumbers();
+  const diesel = useApi<Record<string, { value: number }>>("/api/constants").data?.diesel_water_rs_per_hour?.value;
   const [fid, setFid] = useState("H01");
   const farmer = village?.farmers.find((f) => f.id === fid);
   const refused = village?.farmers.find((f) => (village.refused ? f.id === village.refused : f.told_no));
@@ -199,7 +200,7 @@ export default function PhonePage() {
             Ring as {refused.name}, who hears no
           </button>
         )}
-        <span className="text-[14px] text-mist">The phone line is simulated.</span>
+        <span className="text-[14px] text-mist">The phone line is simulated. Prices are those of the village in 2016 to 2018{diesel ? `: ₹${diesel} an hour for a hired diesel pump` : ""}.</span>
       </div>
       {failed ? <div className="mb-4 max-w-[700px]"><ErrorNote error={failed} /></div> : away && <p role="status" className="mb-4 max-w-[700px] rounded-md bg-sun/25 px-3 py-2 text-[15px]">{NEEDS_SERVER}</p>}
 

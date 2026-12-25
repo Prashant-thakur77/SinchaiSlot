@@ -1117,7 +1117,7 @@ def _ramesh_offer() -> dict | None:
         offer = None
         if r.get("available"):
             offer = {"mai": _offer_text("mai", r, "Ramesh"), "en": _offer_text("en", r, "Ramesh"),
-                     "greet": i18n.say("greet", "mai", name="Ramesh"), "numbers": {k: r[k] for k in (
+                     "greet": i18n.say("greet", "mai", name=i18n.person("Ramesh", "mai")), "numbers": {k: r[k] for k in (
                          "need_m3", "expected_m3_p50", "carry_over_m3", "window_start", "window_end", "price_rs",
                          "other_pump_rs", "kattha", "today_kattha", "rest_kattha", "finish_by")}}
         _STORY[st.day] = offer

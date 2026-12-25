@@ -118,15 +118,16 @@ def narrate(proof: dict) -> list[str]:
 def compare(p: dict) -> list[dict]:
     pol = p["policies"]
     m = lambda k, key: pol[k][key]["p50"]  # noqa: E731
-    diesel = p["headline"]["diesel_rs_per_m3"]
+    diesel, cash = p["headline"]["diesel_rs_per_m3"], p["money"]
+    same_price = next((c for c in cash["choices"] if c["key"] == "step_one_at_hourly_price"), None)
 
-    def row(label: str, note: str, values: tuple[float, float, float], fmt) -> dict:
-        return {"label": label, "note": note, **{k: {"value": round(v, 3), "text": fmt(v)} for k, v in zip("ABD", values, strict=True)}}
+    def row(label: str, note: str, values: tuple[float | None, float, float], fmt) -> dict:
+        return {"label": label, "note": note, **{k: {"value": None, "text": "–"} if v is None else {"value": round(v, 3), "text": fmt(v)} for k, v in zip("ABD", values, strict=True)}}
 
     share = lambda key: (m("A", key), m("B", key), m("D", key))  # noqa: E731
     return [
         row("Hours the pump runs in a year", "water only", share("pump_h"), lambda v: f"{round(v, -1):,.0f}"),
-        row("Sun put to work", "of what the panels can give in a year", share("solar_share_used"), pct),
+        row("Sun put to work", "of what the panels can give in a year, by water alone", (m("A", "solar_share_used"), m("B", "solar_share_used"), m("D-water-only", "solar_share_used")), pct),
         row("What a farmer pays", f"per m³; hired diesel pump ₹{diesel:.2f} where the solar pump is not shared",
             (diesel, m("B", "farmer_rs_per_m3_solar"), m("D", "farmer_rs_per_m3_solar")), lambda v: f"₹{v:.2f}"),
         row("Farmers' fields finished in time", "at least 95% of the water the field needed, from the sun",
@@ -134,8 +135,11 @@ def compare(p: dict) -> list[dict]:
         row("Diesel not burned", "litres per hectare a year, only on fields that buy water", share("diesel_l_avoided_per_ha"), lambda v: f"{v:,.0f} L"),
         row("Farmers save", "per hectare a year, against hired diesel water",
             (0.0, m("B", "farmers_save_rs_per_ha"), m("D", "farmers_save_rs_per_ha")), lambda v: near(v, 100)),
-        row("The owner keeps", "cash a year after upkeep, helper and our fee; water on their own land not counted",
-            share("owner_cash_rs"), near),
+        row("The owner keeps, from water alone", "cash a year after upkeep and our fee; water on their own land not counted"
+            + (f". At the hourly seller's average price ours would leave {near(same_price['owner_cash_rs'])}" if same_price else ""),
+            (m("A", "owner_cash_rs"), m("B", "owner_cash_rs"), m("D-water-only", "owner_cash_rs")), near),
+        row("The owner keeps, with a mill and a cutter as well", f"for about {near(cash['kit_rs'] + p['bom']['machines_rs'])} of equipment, a helper paid",
+            (None, m("B+loads", "owner_cash_rs"), m("D", "owner_cash_rs")), near),
     ]
 
 
@@ -164,6 +168,27 @@ def by_land_alone() -> dict:
     ha, logged = [x["winter_ha"] + x["summer_ha"] for x in pumps], [x["hours"] for x in pumps]
     guess = [a * sum(logged) / sum(ha) for a in ha]
     return {"error": sum(abs(g / h - 1) for g, h in zip(guess, logged, strict=True)) / len(pumps), "correlation": correlation(ha, logged)}
+
+
+def _group_choices(cash: dict) -> dict:
+    """What the group of the field paper can do with its pump, side by side: hand it out on contract, sell by the hour, keep our rules in a
+    notebook, or take step one. The per-m3 ways also at the price the hourly seller gets, so that only the way of selling differs."""
+    by = {c["key"]: c for c in cash["choices"]}
+    rent, hours, an_hour = C.get("group_pump_contract_rs_per_year"), C.get("group_pump_hours_contract"), C.get("solar_water_rs_per_hour")
+    per_hour, fixed = C.get("field_paper_running_rs_per_hour"), C.get("field_paper_running_rs_per_year")
+    earned, needs = hours * (an_hour - per_hour) - fixed, (rent + fixed) / (an_hour - per_hour)
+    fee = 12 * C.get("platform_fee_rs_per_month")
+    hourly, paper, paper_same, box, box_same = (by[k] for k in ("hourly", "notebook", "notebook_at_hourly_price", "step_one", "step_one_at_hourly_price"))
+    rows = [{"key": "contract", "what": "Hand the pump out on contract", "kit_rs": 0, "price": "by the hour", "finished": None, "group_cash_rs": rent, "farmers_save_rs": None,
+             "group_text": f"{inr(rent)}, as agreed in 2017-18"}]
+    rows += [{**c, "price": f"₹{c['price_rs_per_m3']:.2f}/m³" + (" on average" if c is hourly else ""), "group_text": near(c["group_cash_rs"])} for c in (hourly, paper_same, box_same, paper, box)]
+    return _e("What a group can do with its pump", [r["group_cash_rs"] for r in rows], "₹/yr",
+              f"with an operator paid a quarter of the sales a group keeps about {near(hourly['group_cash_rs'])} a year by the hour, {near(paper_same['group_cash_rs'])} with our rules in a notebook at the same price and "
+              f"{near(box_same['group_cash_rs'])} with step one, which finishes {pct(box_same['finished'])} of fields instead of {pct(hourly['finished'])}; at our ₹{box['price_rs_per_m3']:.2f} it keeps {near(box['group_cash_rs'])} and the farmers save "
+              f"{near(box['farmers_save_rs'])} instead of {near(hourly['farmers_save_rs'])}", f"{PROOF}; {CONST}",
+              f"The farmer who took the group's pump on contract sold {hours} hours. At ₹{an_hour} an hour and the paper's running costs that left about {near(earned)}, less than the {inr(rent)} agreed; "
+              f"it takes some {round(needs, -1):.0f} hours to earn that", rows=rows, contract_rs=rent, contractor_earned_rs=round(earned), contract_needs_h=round(needs),
+              gives_up_rs=round(hourly["group_cash_rs"] - box_same["group_cash_rs"]), fee_rs=fee)
 
 
 def canonical(p: dict, ev: dict, fw: dict | None = None, consent: dict | None = None, asked: dict | None = None) -> dict:
@@ -334,6 +359,10 @@ def canonical(p: dict, ev: dict, fw: dict | None = None, consent: dict | None = 
                         notebook=first["notebook_rs"])
     n["step_two"] = _e("Step two: the Altivar Solar drive, a mill and a cutter", two["rs"], "₹", f"about {near(two['rs'])} more", "docs/schneider/bom.yaml",
                        "The full kit, less the parts of step one that stay, with a flour mill and a chaff cutter")
+    theirs = lambda parts: sum(x["qty"] * x["rs"] for x in parts if x.get("make") == "Schneider Electric" and x["kind"] == "listed")  # noqa: E731
+    n["schneider_parts"] = _e("Schneider Electric parts on one pump", round(theirs(p["bom"]["parts"])), "₹",
+                              f"about {near(theirs(p['bom']['parts']))} of listed Schneider Electric parts in the full kit, and {near(theirs(first['parts']), 100)} in step one", "docs/schneider/bom.yaml, docs/schneider/first_kit.yaml",
+                              "Listed prices before tax", step_one=round(theirs(first["parts"])))
     n["machines"] = _e("A flour mill and a chaff cutter", beside["machines_rs"], "₹", f"about {near(beside['machines_rs'])} with tax", "docs/schneider/bom.yaml",
                        "Three-phase motors; the middle of the prices on sale")
     n["pipe"] = _e("300 m of buried pipe", beside["pipe_rs"], "₹", f"about {near(beside['pipe_rs'])} at the price of 2016, where none is laid yet", "docs/schneider/bom.yaml (field paper)",
@@ -353,8 +382,11 @@ def canonical(p: dict, ev: dict, fw: dict | None = None, consent: dict | None = 
                                 f"Such an owner earns back a pipe in {cash['hourly_with_pipe_years']} years without us")
     n["queue_owner"] = _e("The owner of a plain queue keeps", cash["queue_cash_rs"], "₹/yr",
                           f"about {near(cash['queue_cash_rs'])} a year with the same mill, a price per m³ and no promise", PROOF)
-    n["break_even"] = _e("Price that equals selling by the hour", cash["tariff_that_equals_hourly_selling"], "₹/m³",
-                         f"at ₹{cash['tariff_that_equals_hourly_selling']:.2f}/m³ an owner earns the same as by selling hours", PROOF)
+    even, helped = cash["water_only_tariff_that_equals_hourly_selling"], cash["tariff_that_equals_hourly_selling"]
+    n["break_even"] = _e("Price that equals selling by the hour", even, "₹/m³",
+                         f"at ₹{even:.2f}/m³ an owner earns from water alone, after our fee, what selling hours brings", PROOF,
+                         f"With our mill and cutter, against a seller who has none, it is ₹{helped:.2f}", with_machines=helped)
+    n["group_choices"] = _group_choices(cash)
     n["without_machines"] = _e("The owner keeps, with no mill or cutter", cash["no_machine_owner_cash_rs"], "₹/yr",
                                f"about {near(cash['no_machine_owner_cash_rs'])} a year from water alone", PROOF)
     n["platform_fee"] = _e("Our fee", C.get("platform_fee_rs_per_month"), "₹/month", f"₹{C.get('platform_fee_rs_per_month')} a month, flat, per pump", CONST)

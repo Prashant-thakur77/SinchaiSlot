@@ -48,7 +48,7 @@ def test_unpaid_slot_does_not_run():
 
 def test_unlock_code_runs_and_stops_at_volume():
     ec, model, up, clk = setup(m3=10.0)
-    code = unlock_code(SECRET, "P1", "B1", 10.0, 0)
+    code = unlock_code(SECRET, "P1", "B1", 10.0)
     assert not ec.enter_code("B1", "000000000")
     assert ec.enter_code("B1", code)
     assert not ec.enter_code("B1", code)  # replay rejected
@@ -78,6 +78,21 @@ def test_plan_survives_restart(tmp_path):
     ec2 = EdgeController("P1", ec.drive, SECRET, MemoryUplink(), state_dir=tmp_path)
     ec2.load_cached_plan()
     assert ec2.plan and ec2.plan.version == 1 and ec2.plan.slots[0].paid
+
+
+def test_water_without_a_receipt_stays_on_the_limit_when_a_new_plan_comes(tmp_path):
+    """The platform takes receipts off the limit. What the pump gave since the last one it learns only later."""
+    ec, _, _, clk = setup(tmp_path, paid=True, m3=50.0, budget=30.0)
+    run(ec, clk, 20)
+    given = ec.delivered_m3["B1"]
+    assert given > 5
+    plan = {**ec.plan.to_json(), "version": 2}
+    ec.receive_plan(sign_plan(SECRET, plan))
+    assert ec._budget_left() == pytest.approx(30.0 - given)
+    run(ec, clk, 120)
+    assert ec.delivered_m3["B1"] == pytest.approx(30.0, abs=0.5), "never more than the limit, however often the plan changes"
+    ec.receive_plan(sign_plan(SECRET, {**plan, "version": 3, "budget_remaining_m3": 12.0}))
+    assert ec._budget_left() == 12.0, "that water has its receipt, so the platform has counted it"
 
 
 def test_budget_cutoff():

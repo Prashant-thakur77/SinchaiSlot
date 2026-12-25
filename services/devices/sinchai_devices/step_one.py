@@ -20,6 +20,7 @@ BEFORE = [
      "Where open means run, a dead board, a cut wire and a pressed button would all leave the pump running. Change the setting if the controller has one; if not, do not fit the box"),
     ("Does the pump start by itself when the bridge goes back in?", "Yes, within a few minutes and without a key on the controller being pressed", "Otherwise our box can stop it but not start it"),
     ("What is the voltage at this input, and does it belong to the panels' side?", "At most 24 V, with its own ground. Nothing else may be connected to the two wires", "The relay keeps our side apart from it, but the button and the cable carry whatever is there"),
+    ("What current flows through the bridge? Put a meter in its place", "Between 3 mA and 2 A", "Below that a contact may not conduct after some months, not even the gold one on our list, and the pump would not start"),
     ("Panels in a string, their voltage with nothing connected, strings side by side", f"At most {METER_MAX_V} V on the coldest morning, and at most {SHUNT_A} A in short circuit with a quarter added for strong sun",
      "The meter, its fuses and the isolator are made for that"),
     ("Is the pump a submersible one?", "Yes, down in the borewell where no hand gets to it", "A pump with an open shaft or a belt counts as a mill: it needs guards, a safety relay and the work of step two"),
@@ -32,7 +33,7 @@ BEFORE = [
 RISKS = [
     ("Somebody works on the pump, its cable or the controller, and the pump starts by plan or by phone",
      "The isolator in the cable from the panels, with their own padlock on it",
-     "Open it, lock it, wait for the time on the controller's label, measure that there is no voltage. **The red button is not enough for this**: it is an ordinary stop on an input of another maker's controller, and no safety function"),
+     "Open it, lock it, wait for the time on the controller's label, measure that there is no voltage. **The red button is not enough for this and is no emergency stop**: it only opens an input of another maker's controller, which is no safety function"),
     ("Water comes where nobody wants it, a pipe jumps off, somebody shouts stop",
      "The red button on the box. Its first contact opens the wire at the controller without our software. Its second contact tells our board, and the pump stays off after the button is let go, also after a power cut, until somebody resets it",
      "Staying off is the work of our board, which is ordinary software"),
@@ -47,8 +48,17 @@ RISKS = [
     ("Somebody else sends the pump a message", "Plans, codes, resets and the time are taken only with the right signature. A stop needs none", ""),
 ]
 
+# What this site's board has to know. It goes into the board's flash before it leaves the workshop, and the values are written here.
+SETTINGS = [
+    ("`pumpKw`, `pumpM3h`, `pumpM`", "The pump's plate: motor in kW, water in m³/h and head in metres at 50 Hz", "3.7, 30, 20"),
+    ("`litres`", "The water meter: litres for one pulse", "100"),
+    ("`oldIdle`", "The energy meter while the pump stands and the sun shines: twice what it shows, in kW, and never less than 0.05", "0.05"),
+    ("`oldMeter`, `oldPower`, `oldUnit`, `oldBaud`", "The energy meter's booklet: address, register of the power, its unit in kW, speed", "1, 4100, 0.001, 9600"),
+]
+
 TESTS = [
     ("Isolator open and locked", "No voltage at the controller and in the box"),
+    ("Pump stands, sun out. Read the energy meter", "... W. More than 50: write twice of it into `oldIdle`, or the board reports a pump that will not stop"),
     ("Pump runs. Press the red button", "The pump stands within ... seconds"),
     ("Turn the button and let it go. Wait five minutes", "**The pump stays off.** The phone shows that the machine is stopped"),
     ("Reset at the keypad (0 and #) with the button pressed, then with the button out", "Refused the first time. The pump starts the second time"),
@@ -93,6 +103,7 @@ def markdown() -> str:
            f"The 24 V supply starts at {SUPPLY_STARTS_V} V from the panels. It carries about {sum(LOAD_W.values()):.0f} W ({', '.join(f'{n} {w:g}' for n, w in LOAD_W.items())}; our estimates) of its {SUPPLY_W} W. "
            "Which pins these are, and the board's settings, stands in the [firmware's README](../../services/edge/firmware/README.md).", "",
            "## What can go wrong", "", "| What | What is in place | What is left to do |", "|---|---|---|", *[f"| {a} | {b} | {c} |" for a, b, c in RISKS], "",
+           "## What the board has to know about this site", "", "| Setting | Where to read it | Without it the board takes | Value here |", "|---|---|---|---|", *[f"| {a} | {b} | {c} | |" for a, b, c in SETTINGS], "",
            "## Test sheet", "", "Every line once after fitting and once a year, with somebody at the pump. Without all of them the box does not stay on the wall.", "",
            "| Do | Must happen | Seen | Initials |", "|---|---|---|---|", *[f"| {a} | {b} | | |" for a, b in TESTS], "",
            "| Fitted and tested by (licence number) | Pump | Date | Signature |", "|---|---|---|---|", "| | | | |", "",

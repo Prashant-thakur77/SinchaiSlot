@@ -41,6 +41,7 @@ export type Proof = {
     slow_start: SlowStart[];
     tariffs: Tariff[];
     tariff_that_equals_hourly_selling: number;
+    choices?: { key: string; what: string; price_rs_per_m3: number; kit_rs: number; finished: number; owner_cash_rs: number; group_cash_rs: number; farmers_save_rs: number }[];
     hourly_seller_cash_rs: number;
     no_machine_owner_cash_rs: number;
     diesel: { flow_m3h: number; rs_per_hour: number; rs_per_m3: number; cheaper: number; litres_avoided: number }[];

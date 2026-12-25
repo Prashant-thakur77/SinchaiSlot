@@ -553,6 +553,25 @@ constants:
     kind: published
     source: field_paper
     note: The same pump in 2017-18, after one farmer took it on contract for Rs 50,000 a year (p. 7).
+  group_pump_contract_rs_per_year:
+    value: 50000
+    unit: Rs/yr
+    kind: published
+    source: field_paper
+    note: What that farmer had to pay the group for a year (p. 7). With 646 hours at Rs 100, less the running cost of the paper
+      (Rs 20 an hour and Rs 10,000 a year, Table 6), about Rs 42,000 was left to pay it from.
+  field_paper_running_rs_per_hour:
+    value: 20
+    unit: Rs/h
+    kind: published
+    source: field_paper
+    note: Running cost of a 5 kW pump in Table 6, p. 9.
+  field_paper_running_rs_per_year:
+    value: 10000
+    unit: Rs/yr
+    kind: published
+    source: field_paper
+    note: Fixed cost of a 5 kW pump in a year in Table 6, p. 9.
   owner_run_pump_hours_2016_17:
     value: [520, 487, 866, 531, 795]
     unit: h/yr

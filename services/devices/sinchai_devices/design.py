@@ -98,6 +98,7 @@ class Check:
     limit: str
     ok: bool
     source: str
+    own: bool = False  # a rule of ours or a count of parts, and not a limit from somebody's data sheet
 
 
 def string_voltages(n: int, panel: Panel, site: Site) -> tuple[float, float]:
@@ -218,20 +219,20 @@ def checks(panel: Panel | None = None, drive: Drive | None = None, site: Site | 
         Check("Contactor size for that current", "12 A (LC1D12BD)", f"at least {drive.out_a} A", drive.out_a <= 12, "Schneider TeSys D, AC-3 rating"),
         Check("Closed-when-off contacts on each contactor", "pump 3 (1 built in, 2 on LADN02), mill and cutter 5 (1 built in, 4 on LADN04)",
               "2 to block the others and 1 to report; mill and cutter 1 more for the reset of the safety relay",
-              qty.get("LADN02", 0) >= 1 and qty.get("LADN04", 0) >= 2, "Schneider price list, June 2026"),
+              qty.get("LADN02", 0) >= 1 and qty.get("LADN04", 0) >= 2, "Schneider price list, June 2026", own=True),
         Check("24 V supply when the sun comes up", f"on from {SUPPLY_STARTS_V} V", f"before the drive, {drive.dc_min_v:.0f} V", drive.dc_min_v > SUPPLY_STARTS_V, SUPPLY_SHEET),
         Check("Load on the 24 V supply", f"about {sum(LOAD_24V.values()):.0f} W", f"at most {SUPPLY_SHARE * SUPPLY_W:.0f} W, {SUPPLY_SHARE:.0%} of its {SUPPLY_W} W",
               sum(LOAD_24V.values()) <= SUPPLY_SHARE * SUPPLY_W, "our estimate for each part"),
         Check("Air inside the cabinet on the hottest day, under a shade roof", f"{inside:.1f} °C, {left:.1f} A left",
               f"at least the motor's {motor_a:.1f} A", left >= motor_a, p(23)),
-        Check("Voltage lost in the pump cable", f"{drop:.1f}%", "at most 3%", drop <= 3, "design rule"),
+        Check("Voltage lost in the pump cable", f"{drop:.1f}%", "at most 3%", drop <= 3, "design rule", own=True),
         Check("Stops at the machines that are fed by hand", f"{qty.get('XALK01', 0)} emergency stops, {qty.get('VCF01GE', 0)} lockable switches",
-              "one of each at the mill and at the cutter", min(qty.get("XALK01", 0), qty.get("VCF01GE", 0), qty.get("VZ7", 0), buttons - 1) >= 2, p(84)),
+              "one of each at the mill and at the cutter", min(qty.get("XALK01", 0), qty.get("VCF01GE", 0), qty.get("VZ7", 0), buttons - 1) >= 2, p(84), own=True),
         Check("Second way to stop the mill and the cutter", f"{qty.get('XPSUAF13AP', 0)} safety relay with {qty.get('XB5AA61N', 0)} reset button, {blocks} contacts in {buttons} buttons",
               "one relay, one reset, two contacts in each button", qty.get("XPSUAF13AP", 0) >= 1 and qty.get("XB5AA61N", 0) >= 1 and blocks >= 2 * buttons > 0,
-              f"{STO_MANUAL} p.72, {RELAY_GUIDE} p.24"),
+              f"{STO_MANUAL} p.72, {RELAY_GUIDE} p.24", own=True),
         Check("Lockable switch at a machine", f"{MACHINE_SWITCH_A} A (VCF01GE)", f"at least the {drive.start_a} A of a start", drive.start_a <= MACHINE_SWITCH_A, "Schneider price list, June 2026"),
-        Check("A press of the ready button counts for", f"{READY_MIN} minutes", "at most 2 minutes: whoever pressed is still there", READY_MIN <= 2, "design rule"),
+        Check("A press of the ready button counts for", f"{READY_MIN} minutes", "at most 2 minutes: whoever pressed is still there", READY_MIN <= 2, "design rule", own=True),
         Check("Longest motor cable", f"{longest:.0f} m", f"for the drive: output filter needed beyond {drive.filter_beyond_m:.0f} m", longest <= drive.filter_beyond_m, p(73)),
         Check("Voltage peaks at the pump motor", f"up to {peak:.0f} V between two phases without a filter; " + ("a sine filter is in the kit" if filtered else "no sine filter in the kit"),
               f"at most {site.motor_peak_v:.0f} V, so the filter is needed", peak <= site.motor_peak_v or filtered, f"{DRIVE_GUIDE} p.140, Grundfos MS6000 booklet p.12"),
@@ -342,7 +343,7 @@ def markdown(d: dict) -> str:
            "**Signals to the controller.** The contacts of a contactor need at least 17 V and 5 mA to be sure (data sheet LC1D12BD), and the controller's pins have 3.3 V. So these contacts and the ready "
            "button work at 24 V, and four optocouplers pass them on. Each input should take 10 mA; if the board takes less, put 2.2 kΩ beside it. A broken wire reads as a closed contactor, and then nothing starts.", "",
            "**What drives the relays.** A pin of the controller gives 3.3 V, a relay coil needs 24 V and about half a watt. Between them sits a "
-           "ULN2803A: eight transistors that pull a coil to 0 V, with the diodes that take the coil's kick. Five are used: K1, K2, K3, the horn and the charger. While the "
+           "ULN2803A: eight transistors that pull a coil to 0 V, with the diodes that take the coil's kick. Five are used: K1, K2, K3, the horn and the charger. The charger's enable input takes only a few milliamperes, so its relay is one with gold contacts. While the "
            "controller starts, its pins float and the chip's own resistors keep every relay off.", "",
            f"**Blocking diode.** The manual asks for one where a load with inertia is slowed down on solar power alone ({MANUAL} p.71, p.135), which a stone mill is. "
            "It keeps the energy of the stones out of the panels. For this drive 1,200 V and 40 A (p.136).", "",
@@ -357,11 +358,13 @@ def markdown(d: dict) -> str:
            "sees nothing; the manual's advice of a type B device (p.73) is for drives on an earthed mains. An insulation monitor measures the "
            "resistance between the string and earth instead, which is how unearthed photovoltaic systems are watched "
            f"([OSTI 1313071]({INSULATION_PAPER})). It sees panels, cables and the motor that runs. Its alarm contact goes to an input of the drive that is "
-           "assigned as external error (ETF, active high, NVE41295 p.341): the motor stops, the controller reports EPF1, and nothing starts "
-           "until somebody has looked. The contact closes on a fault, so press the monitor's test button at every visit. The monitor on "
+           "assigned as external error (ETF, active low, NVE41295 p.341): the motor stops, the controller reports EPF1, and nothing starts "
+           "until somebody has looked. The contact is closed while all is well and opens on a fault, so a cut wire or a monitor without power stops the motor as well. Order a monitor whose relay holds during normal work. Press its test button at every visit. The monitor on "
            "the list has to be rated for at least 778 V DC: ask the supplier.", "",
-           "## Checks", "", "| Check | Result | Limit | Holds | Source |", "|---|---|---|---|---|"]
-    out += [f"| {c['name']} | {c['value']} | {c['limit']} | {'yes' if c['ok'] else 'NO'} | {c['source']} |" for c in d["checks"]]
+           "## Checks", "", "Against the limits in the makers' papers:", "", "| Check | Result | Limit | Holds | Source |", "|---|---|---|---|---|"]
+    line = lambda c: f"| {c['name']} | {c['value']} | {c['limit']} | {'yes' if c['ok'] else 'NO'} | {c['source']} |"  # noqa: E731
+    out += [line(c) for c in d["checks"] if not c["own"]]
+    out += ["", "And rules of our own, or parts counted in the list below:", "", "| Check | Result | Rule | Holds | Rests on |", "|---|---|---|---|---|", *(line(c) for c in d["checks"] if c["own"])]
     out += ["", f"Fifteen of these panels are the most one string can hold; a sixteenth would pass {drive.dc_max_v:.0f} V on a cold morning. "
             f"Panel values: [335 Wp, 72 cells]({PANEL_SHEET}).", "",
             f"**The hottest noon** ({site.hottest_c} °C in the shade, the panels at {site.hottest_c + site.cell_rise_c:.0f} °C). The string works at "

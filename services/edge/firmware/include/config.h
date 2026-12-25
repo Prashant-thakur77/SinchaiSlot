@@ -32,13 +32,12 @@
 #define READY_S 120                // a press of the ready button counts for this long, and for one run: whoever pressed is still there
 #define HORN_S 5                   // everybody near the machine hears this before anything moves
 #define PRESS_MS 50                // a shorter pulse on the button's wire is a disturbance, not a hand. Real milliseconds
+#define WRONG_CODES 5              // so many wrong codes in a row,
+#define CODE_WAIT_S 300            // and no code is looked at for this long: somebody is guessing
 #define KEY_WAIT_MS 30000          // a code that is not finished is forgotten after this long
 #define METER_SILENT_S 180         // the pump runs and the water meter gives no pulse for this long: the drive's estimate takes over
 #define METER_DIFFERS 0.2f         // more than this between meter and drive over one run is reported
 #define PULSE_MS 50                // the water meter's contact has to rest this long before it counts again. Real milliseconds
-#define MILL_RATED_KW 3.7f         // same as sinchai_devices.adapter.MOTOR_KW; the pump's is in pump_curve.h
-#define CHAFF_RATED_KW 1.5f
-#define OLD_IDLE_KW 0.05f          // another maker's controller that takes less than this does not run its pump
 #define OLD_DRY_S 300              // it takes power and no water comes for this long, in a sun too weak to say why: the pump rests,
 #define OLD_DRY_RESTS 3            // and at the third rest in a row without a drop between them it is taken for a dry well
 #define OLD_IDLE_S 600             // told to run, and taking nothing for this long: somebody should look at its display

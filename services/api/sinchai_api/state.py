@@ -336,15 +336,10 @@ class VillageState:
             b.m3_delivered = round(self.edge.delivered_m3.get(b.id, 0.0), 3)
             s.commit()
 
-    def _unreceipted_m3(self) -> float:
-        """Water of the running booking that has no receipt yet (the season budget counts receipts)."""
-        if self.edge is None or self.edge.active is None or self.edge.active.booking_id is None:
-            return 0.0
-        from .ledger_service import receipted
-
-        with db.session() as s:
-            return max(self.edge.delivered_m3.get(self.edge.active.booking_id, 0.0)
-                       - receipted(s, self.edge.active.booking_id)[0], 0.0)
+    def water_left(self, s: Any, pump_id: str) -> float:
+        """What the groundwater limit leaves one pump this season. Every pump has its own, fed by its own receipts."""
+        mine = self.budget if pump_id == self.pump_id else water_budget(s, pump_id, self.day)
+        return mine.remaining(date.fromisoformat(self.day))
 
     def solve_plan(self, reason: str = "initial", freeze_from_now: bool = False, cause: str = "bookings", on_the_phone: str = "") -> dict:
         """Plan again. Times already promised stay where they are unless cloud came. `cause`: bookings, free (a field was
@@ -507,7 +502,7 @@ class VillageState:
                 slots.append(EdgeSlot(start, end, "water", bid, m3.get(bid, 0.0), paid.get(bid, False)))
             else:
                 slots.append(EdgeSlot(start, end, sp.action if sp.action != "idle" else "idle"))
-        left = self.budget.remaining(datetime.fromisoformat(self.day).date()) - self._unreceipted_m3()
+        left = self.budget.remaining(datetime.fromisoformat(self.day).date())
         ep = EdgePlan(self.pump_id, self.plan_version, slots, left, self.load_day_kwh()).to_json()
         self.edge.receive_plan(sign_plan(settings().edge_secret.encode(), ep))
 
@@ -893,6 +888,17 @@ def remember_morning() -> None:
                     neighbours={k: deepcopy(n.plan) for k, n in cluster.neighbours().items()})
 
 
+def water_budget(s: Any, pump_id: str, day: str, before: str | None = None) -> WaterBudget:
+    """The groundwater limit of one pump, with what its receipts of the last twelve months say it has drawn. `before`: only
+    receipts that began earlier than this."""
+    since = (date.fromisoformat(day) - timedelta(days=365)).isoformat()
+    b = WaterBudget.for_cluster()
+    for r in s.query(db.LedgerRow).filter(db.LedgerRow.kind == "water", db.LedgerRow.pump_id == pump_id, db.LedgerRow.start >= since):
+        if before is None or r.start < before:
+            b.used_m3[season_of(date.fromisoformat(r.start[:10]))] += r.m3
+    return b
+
+
 def build_state(start_hhmm: str = "06:00", from_initial: bool = False, going_on: Any = None) -> VillageState:
     proof = load_proof()
     d = proof["demo_day"]
@@ -912,14 +918,10 @@ def build_state(start_hhmm: str = "06:00", from_initial: bool = False, going_on:
     st.edge = EdgeController(st.pump_id, drive, settings().edge_secret.encode(), st.uplink, stop_seen=True,
                              output=Changeover(drive, SimContactors()), flow_meter=SimFlowMeter(lambda: st.model.water_m3),
                              charger=SimCharger(spare_kw=lambda: st.pv_now() - st.model.power_kw, clock=st.model.clock))
-    # Water taken in the last twelve months, by season, from the ledger.
     with db.session() as s:
         if (told := s.get(db.Memory, ("H00", NO_PLACE))) is not None:
             st.no_place = list(told.value)
-        since = datetime.fromisoformat(day) - timedelta(days=365)
-        for r in s.query(db.LedgerRow).filter(db.LedgerRow.kind == "water", db.LedgerRow.pump_id == st.pump_id,
-                                              db.LedgerRow.start >= since.date().isoformat(), db.LedgerRow.start < day):
-            st.budget.used_m3[season_of(date.fromisoformat(r.start[:10]))] += r.m3
+        st.budget = water_budget(s, st.pump_id, day, before=day)
     if from_initial and _INITIAL:
         from .cluster import Neighbour
 

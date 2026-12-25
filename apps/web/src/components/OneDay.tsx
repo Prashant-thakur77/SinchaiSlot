@@ -69,14 +69,15 @@ export function OneDay({ replay, kit }: { replay: Replay; kit: ScrollKit | null 
   const till = (i: number, who: string) => { const b = span(i, who); return b ? clock(b.to) : "…"; };
   const [first, ramesh] = farmers;
   const cutter = replay.receipts.filter((r) => r.kind === "chaff").at(-1);
-  const milled = replay.receipts.some((r) => r.kind === "mill");
+  const milled = replay.receipts.filter((r) => r.kind === "mill");
+  const at = (iso: string) => spoken(iso.slice(11, 16));
   const call = (at: string) => replay.callbacks.find((c) => Math.abs(min(c.at) - min(at)) <= 10);
   const steps = [
     { tab: "Morning", head: "The plan for the day", text: `${short(first)}'s field is booked. The mill and the cutter get the sun that is left.` },
     { tab: `${short(ramesh)} calls`, head: "Water goes first", text: `He gets ${span(1, ramesh) ? clock(span(1, ramesh)!.from) : "…"} to ${till(1, ramesh)}. The mill gives up its place.` },
     { tab: spoken(replay.frames[2].at), head: "A neighbour is done early", text: `${short(first)}'s field is full, so ${short(ramesh)} can come now. The mill is back in the plan.` },
     { tab: spoken(replay.frames[3].at), head: "A cloud has come", text: `The plan changes before the water stops. ${short(ramesh)} gets until ${till(3, ramesh)}, for the same water and the same price. The mill gives way.` },
-    { tab: "Evening", head: "The day as it ran", text: `${short(ramesh)}'s field was full at ${spoken(replay.receipt.end.slice(11, 16))}.${milled ? "" : " Water had the sun today and the mill gets what is left, so it waited."} The cutter worked on in light too weak for the mill${cutter ? `, until ${spoken(cutter.end.slice(11, 16))}` : ""}.` },
+    { tab: "Evening", head: "The day as it ran", text: `${short(ramesh)}'s field was full at ${spoken(replay.receipt.end.slice(11, 16))}. Water had the sun today${milled.length ? `, so the mill got only ${at(milled[0].start)} to ${at(milled.at(-1)!.end)}` : " and the mill gets what is left, so it waited"}.${cutter ? ` The cutter worked on in light too weak for the mill, until ${at(cutter.end)}.` : ""}` },
   ];
   const now = min(replay.frames[step].at);
   const ring = step === 2 || step === 3 ? call(replay.frames[step].at) : undefined;

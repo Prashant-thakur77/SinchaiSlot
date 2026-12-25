@@ -96,7 +96,6 @@ class Booking(Base):
     status: Mapped[str] = mapped_column(String(24), default="confirmed")
     channel: Mapped[str] = mapped_column(String(16), default="ivr")
     paid: Mapped[bool] = mapped_column(Boolean, default=False)
-    unlock_counter: Mapped[int | None] = mapped_column(Integer, nullable=True)
     finish_by: Mapped[str | None] = mapped_column(String(10), nullable=True)  # the day the farmer was promised a full field
     terms: Mapped[str] = mapped_column(String(12), default="now")  # "harvest": part of the price is due after harvest
     booked_by: Mapped[str | None] = mapped_column(String(12), nullable=True)  # one of BOOKED_BY, or None when nobody said

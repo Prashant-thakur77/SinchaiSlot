@@ -496,12 +496,10 @@ def record_payment(ctx: ToolContext, inp: RecordPaymentIn) -> dict:
                 s.add(credit)
         if credit is not None:
             now_rs = b.price_rs - credit.amount_rs
-        if b.unlock_counter is None or new:
-            b.unlock_counter = st.edge.last_counter + 1 if st.edge else 0
         b.paid = True
         b.status = "paid" if b.status == "confirmed" else b.status
         s.commit()
-        code = unlock_code(settings().edge_secret.encode(), b.pump_id, b.id, b.m3_requested, b.unlock_counter)
+        code = unlock_code(settings().edge_secret.encode(), b.pump_id, b.id, b.m3_requested)
         pump_id = b.pump_id
     if new:
         st.paid(inp.booking_id)

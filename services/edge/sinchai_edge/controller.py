@@ -24,7 +24,7 @@ import hmac
 import json
 import os
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
@@ -44,14 +44,15 @@ from .readings import Readings, Waiting
 # Offline unlock codes
 # ---------------------------------------------------------------------------
 
-def unlock_code(secret: bytes, pump_id: str, booking_id: str, m3: float, counter: int) -> str:
+def unlock_code(secret: bytes, pump_id: str, booking_id: str, m3: float) -> str:
     """9-digit code, read out by IVR or sent by SMS, typed on the starter keypad or spoken to the Saur Mitra.
 
-    HMAC-SHA256 over pump, booking, volume (0.1 m3 units) and a monotonic counter; the edge keeps
-    the last counter it accepted, so a code can be used once and old codes cannot be replayed.
+    HMAC-SHA256 over pump, booking and volume (0.1 m3 units). It opens one booking for the water that was paid, and that
+    booking is then paid, so using it again gives nothing. The platform needs to know nothing about the pump to make it, and
+    farmers may type their codes in any order.
     """
     tenths = (signing.milli(m3) + 50) // 100  # whole numbers, so that the firmware rounds 10.25 the same way
-    msg = f"{pump_id}|{booking_id}|{tenths}|{counter}".encode()
+    msg = f"{pump_id}|{booking_id}|{tenths}".encode()
     d = hmac.new(secret, msg, hashlib.sha256).digest()
     return f"{int.from_bytes(d[:8], 'big') % 10**9:09d}"
 
@@ -68,7 +69,6 @@ class EdgeSlot:
     booking_id: str | None = None
     m3: float = 0.0
     paid: bool = False
-    counter: int | None = None  # unlock counter if paid offline
 
 
 @dataclass
@@ -81,7 +81,8 @@ class EdgePlan:
 
     @classmethod
     def from_json(cls, d: dict) -> EdgePlan:
-        return cls(d["pump_id"], d["version"], [EdgeSlot(**s) for s in d["slots"]], d["budget_remaining_m3"],
+        known = {f.name for f in fields(EdgeSlot)}  # a plan kept on disk may be from an older or a newer version
+        return cls(d["pump_id"], d["version"], [EdgeSlot(**{k: v for k, v in s.items() if k in known}) for s in d["slots"]], d["budget_remaining_m3"],
                    d.get("load_kwh", {}))
 
     def to_json(self) -> dict:
@@ -156,6 +157,8 @@ class MqttUplink:
             self.c.subscribe(topic, qos=1)
 
 
+WRONG_CODES = 5  # so many wrong codes in a row,
+CODE_WAIT_S = 300.0  # and no code is looked at for this long: somebody is guessing
 HAND_FED = ("mill", "chaff")  # machines with a person's hands near them: they never start by themselves
 READY_S = 120.0  # a press of the ready button counts for this long, and for one run: whoever pressed is still there
 HORN_S = 5.0  # everybody near the machine hears this before anything moves
@@ -171,7 +174,6 @@ DEAF_S = 10.0  # without a valid answer for this long: one last stop, then silen
 RAMP_DOWN_S = 20.0  # the drive's 5 s, its ramp (DEC, checked before the start: at most 10 s) and 5 s more; then the contactors open
 LISTEN_EVERY_S = 30.0  # one question now and then, to see whether the drive is back
 METER_SILENT_S = 180.0  # the pump runs and the water meter gives no pulse for this long: the drive's estimate takes over
-OLD_KW = 0.05  # another maker's controller that takes less than this does not run its pump
 OLD_DRY_S = 300.0  # it takes power and no water comes for this long, in a sun too weak to say why: the pump rests,
 OLD_DRY_RESTS = 3  # and at the third rest in a row without a drop between them it is taken for a dry well
 OLD_IDLE_S = 600.0  # another maker's controller, told to run and taking nothing for this long: somebody should look at its display
@@ -205,7 +207,8 @@ class EdgeController:
     horn: Callable[[bool], None] | None = None  # sounds before a mill or cutter starts
     bus_clock: Callable[[], float] | None = None  # seconds for the cable to the drive; None = the time given to step()
     plan: EdgePlan | None = None
-    last_counter: int = -1
+    _wrong_codes: int = 0  # in a row
+    _codes_from: datetime | None = None  # after WRONG_CODES of them no code is looked at before this
     outbox: Waiting = field(init=False)  # events that nobody has taken yet
     active: EdgeSlot | None = None
     delivered_m3: dict[str, float] = field(default_factory=dict)
@@ -249,7 +252,8 @@ class EdgeController:
     stop_seen: bool = False  # the drive has reported an emergency stop since this controller was set up, so its STO input is not bridged
     _asked_stop: str | None = None  # the machine that was refused because of that, so that it is said once
     held: bool = False  # stopped by a person, by the wire or by the machine itself: nothing runs until acknowledge()
-    budget_used_m3: float = 0.0
+    budget_used_m3: float = 0.0  # since the plan came; it starts with the water that has no receipt yet
+    told_m3: dict[str, float] = field(default_factory=dict)  # booking -> what its last receipt said
     events: list[dict] = field(default_factory=list)
     switches: list[dict] = field(default_factory=list)  # today's changeovers, with their step logs
 
@@ -263,9 +267,8 @@ class EdgeController:
             self.plan = EdgePlan.from_json(json.loads((self.state_dir / "plan.json").read_text()))
         if self.state_dir and (self.state_dir / "state.json").exists():  # a stop counts without a plan too
             st = json.loads((self.state_dir / "state.json").read_text())
-            self.last_counter = st.get("last_counter", -1)
             self.budget_used_m3 = st.get("budget_used_m3", 0.0)
-            self.delivered_m3 = st.get("delivered_m3", {})
+            self.delivered_m3, self.told_m3 = st.get("delivered_m3", {}), st.get("told_m3", {})
             self.kwh_by_booking = st.get("kwh_by_booking", {})
             self.run_start, self.run_last = st.get("run_start", {}), st.get("run_last", {})
             self.drive_m3, self.estimated = st.get("drive_m3", {}), st.get("estimated", {})
@@ -279,7 +282,7 @@ class EdgeController:
         if self.plan and (plan_changed or not (self.state_dir / "plan.json").exists()):
             _write(self.state_dir / "plan.json", json.dumps(self.plan.to_json()))
         _write(self.state_dir / "state.json", json.dumps(
-            {"last_counter": self.last_counter, "budget_used_m3": self.budget_used_m3, "delivered_m3": self.delivered_m3,
+            {"budget_used_m3": self.budget_used_m3, "delivered_m3": self.delivered_m3, "told_m3": self.told_m3,
              "kwh_by_booking": self.kwh_by_booking, "run_start": self.run_start, "run_last": self.run_last,
              "drive_m3": self.drive_m3, "estimated": self.estimated, "held": self.held, "tripped": self.tripped, "stop_n": self.stop_n,
              "stop_seen": self.stop_seen}))
@@ -297,44 +300,41 @@ class EdgeController:
             return
         # Keep payment flags already granted on this device.
         if self.plan:
-            paid = {s.booking_id: (s.paid, s.counter) for s in self.plan.slots if s.booking_id}
+            paid = {s.booking_id for s in self.plan.slots if s.booking_id and s.paid}
             for s in p.slots:
-                if s.booking_id in paid and paid[s.booking_id][0]:
-                    s.paid, s.counter = paid[s.booking_id]
+                s.paid = s.paid or s.booking_id in paid
         self.plan = p
-        self.budget_used_m3 = 0.0
+        # The platform takes the receipts off the limit. What this pump gave since the last one it cannot know yet.
+        self.budget_used_m3 = sum(self.delivered_m3.get(j, 0.0) - self.told_m3.get(j, 0.0) for j in self.run_start)
         self._persist(plan_changed=True)
         self._emit("event", {"type": "plan_accepted", "version": p.version})
 
     def enter_code(self, booking_id: str, code: str) -> bool:
-        if not self.plan:
-            return False
-        if self._unlocks({s.booking_id: s.m3 for s in self.plan.slots if s.booking_id == booking_id}, code):
-            return True
-        self._emit("event", {"type": "unlock_rejected", "booking_id": booking_id})
-        return False
+        return self.enter_code_any(code, booking_id) is not None
 
-    def enter_code_any(self, code: str) -> str | None:
-        """A code typed on the keypad, without saying whose it is: the booking it was made for, among those not yet paid."""
-        waiting = {s.booking_id: s.m3 for s in (self.plan.slots if self.plan else []) if s.booking_id and not s.paid}
-        found = self._unlocks(waiting, code)
-        if found is None:
-            self._emit("event", {"type": "unlock_rejected", "booking_id": None})
-        return found
-
-    def _unlocks(self, bookings: dict[str, float], code: str) -> str | None:
-        for bid, m3 in bookings.items():
-            for counter in range(self.last_counter + 1, self.last_counter + 50):
-                if not self.secret or not hmac.compare_digest(unlock_code(self.secret, self.pump_id, bid, m3, counter).encode(), code.encode()):
-                    continue
-                for t in self.plan.slots:
-                    if t.booking_id == bid:
-                        t.paid, t.counter = True, counter
-                self.last_counter = counter
+    def enter_code_any(self, code: str, of: str | None = None) -> str | None:
+        """A code typed on the keypad, without saying whose it is: the booking it was made for. Somebody who guesses gets
+        WRONG_CODES tries, and then the keypad waits."""
+        slots = [s for s in (self.plan.slots if self.plan else []) if s.booking_id and of in (None, s.booking_id)]
+        if self._codes_from and self._last_ts and self._last_ts < self._codes_from:
+            return self._refuse_code(of, "wait")
+        for s in slots:
+            if self.secret and hmac.compare_digest(unlock_code(self.secret, self.pump_id, s.booking_id, s.m3).encode(), code.encode()):
+                self._wrong_codes = 0
+                if s.paid:
+                    return self._refuse_code(s.booking_id, "used")
+                for t in slots:
+                    t.paid = t.paid or t.booking_id == s.booking_id
                 self._persist(plan_changed=True)
-                self._emit("event", {"type": "unlocked", "booking_id": bid, "counter": counter})
-                return bid
-        return None
+                self._emit("event", {"type": "unlocked", "booking_id": s.booking_id})
+                return s.booking_id
+        self._wrong_codes += 1
+        if self._wrong_codes >= WRONG_CODES and self._last_ts:
+            self._wrong_codes, self._codes_from = 0, self._last_ts + timedelta(seconds=CODE_WAIT_S)
+        return self._refuse_code(of, "wrong")
+
+    def _refuse_code(self, booking_id: str | None, why: str) -> None:
+        self._emit("event", {"type": "unlock_rejected", "booking_id": booking_id, "why": why})
 
     def command(self, msg: dict, now: datetime) -> None:
         """A command from outside. Stopping is always allowed. What lets a machine run again has to be signed: a code signs
@@ -612,7 +612,7 @@ class EdgeController:
         self._measure(t, now, dt_h)
         if not getattr(self.drive, "knows_speed", True):
             before = self._runs_on_s
-            self._runs_on_s = before + dt_h * 3600 if t.state != "operation_enabled" and t.power_kw > OLD_KW else 0.0
+            self._runs_on_s = before + dt_h * 3600 if t.state != "operation_enabled" and t.power_kw > self.drive.min_kw else 0.0
             if before < OLD_RUNS_ON_S <= self._runs_on_s:
                 self._emit("event", {"type": "controller_runs_on", "power_kw": t.power_kw, "ts": now.isoformat()})
 
@@ -704,7 +704,7 @@ class EdgeController:
             before, self._idle_s = self._idle_s, self._idle_s + dt_h * 3600 if t.freq_hz == 0 else 0.0
             if before < OLD_IDLE_S <= self._idle_s:
                 self._emit("event", {"type": "controller_idle", "booking_id": self.active.booking_id, "ts": now.isoformat()})
-            self._no_water_s += dt_h * 3600 if self.flow_meter is not None and t.power_kw > OLD_KW and counted == 0 else 0.0
+            self._no_water_s += dt_h * 3600 if self.flow_meter is not None and t.power_kw > self.drive.min_kw and counted == 0 else 0.0
         self._low_s = self._low_s + dt_h * 3600 if 0 < t.freq_hz < PUMP_LOW_HZ else 0.0
         self._good_s += dt_h * 3600 if t.freq_hz >= PUMP_LOW_HZ else 0.0
         if self.tripped is None and (self._low_s >= LOW_S or self._no_water_s >= OLD_DRY_S):
@@ -895,6 +895,7 @@ class EdgeController:
                                  "start": start, "kwh": kwh})
             return
         by_meter = self.flow_meter is not None and not self.estimated.get(job, False)
+        self.told_m3[job] = self.delivered_m3.get(job, 0.0)
         self._emit("event", {
             "type": "slot_completed", "booking_id": job, "ts": end, "start": start,
             "m3": round(self.delivered_m3.get(job, 0.0), 3), "kwh": kwh,

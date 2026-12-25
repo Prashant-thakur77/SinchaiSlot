@@ -2,10 +2,10 @@
 
 **A farmers' group in Samastipur, Bihar, had a solar pump. In a whole year it ran 72 hours. The pumps around it, the same size, ran 487 to 866.**
 
-The sun was the same. What was missing was somebody who knows whose field comes next, and who earns when it is watered ([field paper](https://prod-qt-images.s3.amazonaws.com/indiawaterportal/import/sites/default/files/iwp2/catalysing_competitive_solar_irrigation_service_markets_rahul_banerjee_and_dheeraj_kumar_gupta_iwmi_akrsp.pdf), p. 7).
-SinchaiSlot is ride-sharing for solar pumps: water rides first, and the empty seats go to the flour mill. Neighbours book water with a
-missed call. The planner says yes only to fields the sun can finish. Every run leaves a receipt, and whoever runs the pump earns from every cubic metre.
-We begin with a small box beside the controller on the wall. Then a Schneider Electric Altivar Solar drive runs the pump, the mill and the cutter.
+The sun was the same. What was missing was somebody who earns when a field is watered ([field paper](https://prod-qt-images.s3.amazonaws.com/indiawaterportal/import/sites/default/files/iwp2/catalysing_competitive_solar_irrigation_service_markets_rahul_banerjee_and_dheeraj_kumar_gupta_iwmi_akrsp.pdf), p. 7) and, we think, somebody who knows whose field comes next.
+SinchaiSlot is ride-sharing for solar pumps. Neighbours book water with a missed call. They hear yes only if the sun can finish the field, and no while there is still time to hire
+another pump. Every run leaves a receipt, and whoever runs the pump earns from every cubic metre. We begin with a small box beside the controller on the wall. Later a
+Schneider Electric Altivar Solar drive can run the pump, a flour mill and a chaff cutter: water rides first, and the empty seats go to the mill.
 
 | | |
 |---|---|
@@ -17,7 +17,7 @@ We begin with a small box beside the controller on the wall. Then a Schneider El
 
 ![One day at the pump, from the running app: the morning plan, a missed call, the new plan, the drive, the cloud, the receipt](docs/img/one-day.gif)
 
-The day was not picked by hand. It is the dry day of 2024 and 2025 that lost the most water to a cloud the forecast had missed. So the flour mill waits on this day; in the
+The day was not picked by hand. It is the dry day of 2024 and 2025 that lost the most water to a cloud the forecast had missed. So the flour mill got only 20 minutes on this day; in the
 comparison below it grinds on 5 days of 10.
 
 ## The problem
@@ -35,14 +35,15 @@ comparison below it grinds on 5 days of 10.
 | In one year, one 5 HP pump | Owner's own land only | Sold by the hour | **SinchaiSlot** |
 |---|---|---|---|
 | Hours the pump runs in a year<br><sub>water only</sub> | 210 | 1,110 | **1,300** |
-| Sun put to work<br><sub>of what the panels can give in a year</sub> | 7% | 39% | **59%** |
+| Sun put to work<br><sub>of what the panels can give in a year, by water alone</sub> | 7% | 39% | **41%** |
 | What a farmer pays<br><sub>per m³; hired diesel pump ₹6.00 where the solar pump is not shared</sub> | ₹6.00 | ₹4.83 | **₹4.00** |
 | Farmers' fields finished in time<br><sub>at least 95% of the water the field needed, from the sun</sub> | 0% | 82% | **92%** |
 | Diesel not burned<br><sub>litres per hectare a year, only on fields that buy water</sub> | 0 L | 57 L | **60 L** |
 | Farmers save<br><sub>per hectare a year, against hired diesel water</sub> | ₹0 | ₹1,300 | **₹2,400** |
-| The owner keeps<br><sub>cash a year after upkeep, helper and our fee; water on their own land not counted</sub> | ₹0 | ₹59,000 | **₹62,000** |
+| The owner keeps, from water alone<br><sub>cash a year after upkeep and our fee; water on their own land not counted. At the hourly seller's average price ours would leave ₹54,000</sub> | ₹0 | ₹59,000 | **₹37,000** |
+| The owner keeps, with a mill and a cutter as well<br><sub>for about ₹3,25,000 of equipment, a helper paid</sub> | – | ₹81,000 | **₹62,000** |
 
-**What it is worth, where the pump stood still before.** The 103 families around one pump pay about ₹40,000 a year less than for hired diesel water, and whoever runs the pump keeps about ₹62,000 a year in cash. A thousand such pumps would serve about 1 lakh families and every year leave 10 lakh litres of diesel unburned, which is 2,600 tonnes of CO₂.
+**What it is worth, where the pump stood still before.** The 103 families around one pump pay about ₹40,000 a year less than for hired diesel water, and whoever runs the pump keeps about ₹37,000 a year from water alone, or about ₹62,000 a year in cash with the mill and the cutter. A thousand such pumps would serve about 1 lakh families and every year leave 10 lakh litres of diesel unburned, which is 2,600 tonnes of CO₂.
 
 The middle of 28 simulated years for each way of running the pump. The villages are built from the logs of seven
 real pumps in Samastipur, and run on the real weather of 2024 and 2025. Diesel not burned: about 1,000 L a year per pump,
@@ -136,7 +137,8 @@ table shows that the simulation is not far off, and no more. The real test is th
 **The app runs the rule we tested.** The yes or no on the phone, the water for each field, the cloud rule and the price come from the code of the comparison, and a test fails when they differ. Each of
 the three pumps in the app has 18 hectares, like the real ones, and 50 households, about half as many.
 
-**We compared with what people do today,** not with nothing: the owner's land only, and water sold by the hour.
+**We compared with what people do today,** not with nothing: the owner's land only, and water sold by the hour. The prices are the village's own from 2016 to 2018, when its pumps were logged:
+₹100 for an hour of solar water and ₹120 for an hour of diesel water, on the phone too. The kit is at the prices of 2026. Diesel water cost ₹170 five years later, which only makes the solar pump look better.
 
 **The rules were chosen on other years.** The planner and the forecast were set on 2022 and 2023, and the comparison runs on 2024 and 2025. We ran it again after every change to
 the model; the changes are in [the decision notes](docs/decisions). On 2024 and 2025 the solar forecast is off by 52 W/m² on average, 26% less than using yesterday's sun (70).
@@ -259,6 +261,21 @@ Nobody has to begin with the big kit.
 | **Step one** | Our controller beside the one on the wall: it says when that one may run, counts the water and stops a dry pump. No new drive | about ₹59,000 with 18% GST, [drawing, risks, test sheet and parts](docs/schneider/step-one.md) | Bookings by phone, a receipt for every run, a plan that follows the sky |
 | **Step two** | The Altivar Solar drive in place of the old controller, with a flour mill and a chaff cutter | about ₹2,88,000 more, [part by part](docs/schneider/design-pack.md) | The spare sun earns; one drive looks after three motors |
 
+**What a group can do with its pump.** An operator gets a quarter of the sales in every row but the first. The pipe is laid, and there is no mill.
+
+| | It buys | Price of water | Fields finished | The group keeps a year | The families save |
+|---|---|---|---|---|---|
+| Hand the pump out on contract | nothing | by the hour | not counted | ₹50,000, as agreed in 2017-18 | not counted |
+| Sell by the hour | nothing | ₹4.83/m³ on average | 82% | ₹36,000 | ₹22,000 |
+| Our three rules, in a notebook | ₹16,000 | ₹4.83/m³ | 93% | ₹36,000 | ₹23,000 |
+| **Step one: the rules, the phone and our box** | **₹59,000** | **₹4.83/m³** | **92%** | **₹30,000** | **₹23,000** |
+| Our three rules, in a notebook | ₹16,000 | ₹4.00/m³ | 93% | ₹24,000 | ₹40,000 |
+| **Step one: the rules, the phone and our box** | **₹59,000** | **₹4.00/m³** | **92%** | **₹18,000** | **₹40,000** |
+
+So money is no reason to buy our box. At the price the hourly seller gets, the three rules in a notebook take nothing from the group once the water meter is paid, and 93% of fields are finished instead of 82%. The box
+costs a group about its fee, and does the asking, writing and calling. The lower price moves money from the group to the farmers, and the group decides on it. A contract is not
+safe money either. The farmer who took the group's pump on contract sold 646 hours. At ₹100 an hour and the paper's running costs that left about ₹42,000, less than the ₹50,000 agreed; it takes some 750 hours to earn that.
+
 | What is bought | Price | Cash a year | Paid back in | Left a year while a loan for it is paid back |
 |---|---|---|---|---|
 | Before any kit: a water meter, a phone and a notebook, pipe laid | ₹16,000 | ₹44,000 | 5 months | ₹40,000 |
@@ -281,6 +298,7 @@ Every buyer comes from the first day in this table, and that will not happen. So
 | 70% of the buyers | ₹27,000 | 2.2 years | ₹11,000 | 5.3 years |
 | Half of the buyers | ₹16,000 | 3.8 years | ₹3,000 | 17.0 years |
 
+Of the kit, about ₹77,000 of listed Schneider Electric parts in the full kit, and ₹1,200 in step one.
 The loan is our assumption: 10% over 7 years, no subsidy. Buried pipe is about ₹1,20,000 at the price of 2016, where none is laid yet. All these years are counted against a pump that earns nothing today.
 **Against the notebook step one is never paid back:** it costs more and earns no more. It is for a group that has nobody to keep the notebook. **Step two does not pay for itself through the mill alone.** It is for a pump whose
 controller has to be replaced, for a village where much grain comes, and for pumps not bought yet.
@@ -292,7 +310,7 @@ controller has to be replaced, for a village where much grain comes, and for pum
 | If a group hires an operator | 25% of sales is about ₹2,300 a month for some 159 hours, about ₹15 an hour |
 | Our fee | ₹500 a month, flat, per pump; calls, SIM and server cost us about ₹300 of it |
 
-Farmers save about ₹2,400 per hectare a year against hired diesel water. At ₹3.90/m³ an owner earns the same as by selling hours, if neither has a mill.
+Farmers save about ₹2,400 per hectare a year against hired diesel water. At ₹5.15/m³ an owner earns from water alone, after our fee, what selling hours brings. With our mill and cutter, against a seller who has none, it is ₹3.90.
 
 **A pump that still has its supplier's care.** Suppliers of subsidised pumps must maintain them for five years ([ministry rules, 5.4](https://cdnbbsr.s3waas.gov.in/s3716e1b8c6cd17b771da77391355749f3/uploads/2024/01/20240118413909461.pdf)). We start with
 older pumps, or with the supplier's and the agency's written consent. In step one the old controller stays in use; in step two it stays on the wall and can be connected again in an hour.

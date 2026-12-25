@@ -385,3 +385,42 @@ def test_the_edge_and_the_simulated_sun_read_the_same_time():
     assert max(at) == at[10] > 2 and at[0] == at[5] == at[20] == 0.0, "brightest at ten, before the cloud, and dark at night"
     bell = pv_profile("clear", start=5_000.0)
     assert bell(5_000.0) == pytest.approx(0) and bell(5_000.0 + 6 * 3600) == pytest.approx(4.2)
+
+
+def test_every_farmers_code_opens_the_pump_without_a_network(world, monkeypatch):
+    """From the server to the box: the codes are made here, typed there, in another order than they were paid."""
+    from sinchai_api import bridge, db, tools
+
+    monkeypatch.setattr(bridge, "_client", None)  # nothing reaches the box any more
+    with db.session() as s:
+        for b in s.query(db.Booking).filter(db.Booking.pump_id == "P2"):
+            b.paid, b.status = False, "confirmed"
+        s.commit()
+    for x in world.edge.plan.slots:
+        x.paid = False
+    todo = list(dict.fromkeys(x.booking_id for x in world.edge.plan.slots if x.booking_id))
+    assert len(todo) >= 2
+    codes = {b: tools.call("record_payment", {"booking_id": b}, tools.ToolContext(role="system"))["unlock_code"] for b in todo}
+    assert len(set(codes.values())) == len(todo)
+    for b in reversed(todo):
+        assert world.edge.enter_code_any(codes[b]) == b
+        assert world.edge.enter_code_any(codes[b]) is None, "good once"
+    assert all(x.paid for x in world.edge.plan.slots if x.booking_id)
+
+
+def test_every_pump_has_its_own_water_limit(world):
+    from sinchai_api import cluster, db, state
+
+    st = state.get_state()
+    with db.session() as s:
+        before = {p: st.water_left(s, p) for p in ("P1", "P2", "P3")}
+    assert len(set(before.values())) == 3, "each from its own receipts"
+    assert world.edge.plan.budget_remaining_m3 == pytest.approx(before["P2"], abs=0.01)
+    world.run(24)
+    given = sum(r[2] for r in world.receipts())
+    assert given > 1
+    with db.session() as s:
+        assert st.water_left(s, "P2") == pytest.approx(before["P2"] - given, abs=0.1), "its receipts count"
+        assert st.water_left(s, "P3") == before["P3"]
+    cluster.send_plans()
+    assert world.edge.plan.budget_remaining_m3 == pytest.approx(before["P2"] - given, abs=0.1)

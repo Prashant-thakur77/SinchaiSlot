@@ -45,7 +45,7 @@ A stop is not a brake. STO lets the motor run out by itself, and a pair of stone
 
 **Signals to the controller.** The contacts of a contactor need at least 17 V and 5 mA to be sure (data sheet LC1D12BD), and the controller's pins have 3.3 V. So these contacts and the ready button work at 24 V, and four optocouplers pass them on. Each input should take 10 mA; if the board takes less, put 2.2 kΩ beside it. A broken wire reads as a closed contactor, and then nothing starts.
 
-**What drives the relays.** A pin of the controller gives 3.3 V, a relay coil needs 24 V and about half a watt. Between them sits a ULN2803A: eight transistors that pull a coil to 0 V, with the diodes that take the coil's kick. Five are used: K1, K2, K3, the horn and the charger. While the controller starts, its pins float and the chip's own resistors keep every relay off.
+**What drives the relays.** A pin of the controller gives 3.3 V, a relay coil needs 24 V and about half a watt. Between them sits a ULN2803A: eight transistors that pull a coil to 0 V, with the diodes that take the coil's kick. Five are used: K1, K2, K3, the horn and the charger. The charger's enable input takes only a few milliamperes, so its relay is one with gold contacts. While the controller starts, its pins float and the chip's own resistors keep every relay off.
 
 **Blocking diode.** The manual asks for one where a load with inertia is slowed down on solar power alone (PKR47019.03 p.71, p.135), which a stone mill is. It keeps the energy of the stones out of the panels. For this drive 1,200 V and 40 A (p.136).
 
@@ -53,9 +53,11 @@ A stop is not a brake. STO lets the motor run out by itself, and a pair of stone
 
 The drive keeps its inputs, relays and fault settings separately for each of the three motors (NVE41295 p.290), so R2, the external error and the answer to a silent controller have to be set in all three. The controller writes the last one itself.
 
-**First earth fault.** The panel string is not earthed, so a first fault to earth has no way back and a residual current device sees nothing; the manual's advice of a type B device (p.73) is for drives on an earthed mains. An insulation monitor measures the resistance between the string and earth instead, which is how unearthed photovoltaic systems are watched ([OSTI 1313071](https://www.osti.gov/servlets/purl/1313071)). It sees panels, cables and the motor that runs. Its alarm contact goes to an input of the drive that is assigned as external error (ETF, active high, NVE41295 p.341): the motor stops, the controller reports EPF1, and nothing starts until somebody has looked. The contact closes on a fault, so press the monitor's test button at every visit. The monitor on the list has to be rated for at least 778 V DC: ask the supplier.
+**First earth fault.** The panel string is not earthed, so a first fault to earth has no way back and a residual current device sees nothing; the manual's advice of a type B device (p.73) is for drives on an earthed mains. An insulation monitor measures the resistance between the string and earth instead, which is how unearthed photovoltaic systems are watched ([OSTI 1313071](https://www.osti.gov/servlets/purl/1313071)). It sees panels, cables and the motor that runs. Its alarm contact goes to an input of the drive that is assigned as external error (ETF, active low, NVE41295 p.341): the motor stops, the controller reports EPF1, and nothing starts until somebody has looked. The contact is closed while all is well and opens on a fault, so a cut wire or a monitor without power stops the motor as well. Order a monitor whose relay holds during normal work. Press its test button at every visit. The monitor on the list has to be rated for at least 778 V DC: ask the supplier.
 
 ## Checks
+
+Against the limits in the makers' papers:
 
 | Check | Result | Limit | Holds | Source |
 |---|---|---|---|---|
@@ -66,17 +68,22 @@ The drive keeps its inputs, relays and fault settings separately for each of the
 | Mill motor current, on the plate of our example | 8.2 A | at most 9.3 A | yes | PKR47019.03 p.23, p.32 |
 | Power at the hottest noon, motor held at its rated current | 3.0 kW at 321 V | at least 90% of the 3.0 kW the sun gives then | yes | sum below the table |
 | Contactor size for that current | 12 A (LC1D12BD) | at least 9.5 A | yes | Schneider TeSys D, AC-3 rating |
-| Closed-when-off contacts on each contactor | pump 3 (1 built in, 2 on LADN02), mill and cutter 5 (1 built in, 4 on LADN04) | 2 to block the others and 1 to report; mill and cutter 1 more for the reset of the safety relay | yes | Schneider price list, June 2026 |
 | 24 V supply when the sun comes up | on from 147 V | before the drive, 390 V | yes | Mean Well DDRH-60 data sheet, 31 March 2026 |
 | Load on the 24 V supply | about 49 W | at most 51 W, 85% of its 60 W | yes | our estimate for each part |
 | Air inside the cabinet on the hottest day, under a shade roof | 50.7 °C, 9.4 A left | at least the motor's 8.9 A | yes | PKR47019.03 p.23 |
+| Lockable switch at a machine | 16 A (VCF01GE) | at least the 14.3 A of a start | yes | Schneider price list, June 2026 |
+| Longest motor cable | 40 m | for the drive: output filter needed beyond 50 m | yes | PKR47019.03 p.73 |
+| Voltage peaks at the pump motor | up to 908 V between two phases without a filter; a sine filter is in the kit | at most 850 V, so the filter is needed | yes | NVE41295 p.140, Grundfos MS6000 booklet p.12 |
+
+And rules of our own, or parts counted in the list below:
+
+| Check | Result | Rule | Holds | Rests on |
+|---|---|---|---|---|
+| Closed-when-off contacts on each contactor | pump 3 (1 built in, 2 on LADN02), mill and cutter 5 (1 built in, 4 on LADN04) | 2 to block the others and 1 to report; mill and cutter 1 more for the reset of the safety relay | yes | Schneider price list, June 2026 |
 | Voltage lost in the pump cable | 0.6% | at most 3% | yes | design rule |
 | Stops at the machines that are fed by hand | 2 emergency stops, 2 lockable switches | one of each at the mill and at the cutter | yes | PKR47019.03 p.84 |
 | Second way to stop the mill and the cutter | 1 safety relay with 1 reset button, 6 contacts in 3 buttons | one relay, one reset, two contacts in each button | yes | NVE50467 p.72, EIO0000003465 p.24 |
-| Lockable switch at a machine | 16 A (VCF01GE) | at least the 14.3 A of a start | yes | Schneider price list, June 2026 |
 | A press of the ready button counts for | 2 minutes | at most 2 minutes: whoever pressed is still there | yes | design rule |
-| Longest motor cable | 40 m | for the drive: output filter needed beyond 50 m | yes | PKR47019.03 p.73 |
-| Voltage peaks at the pump motor | up to 908 V between two phases without a filter; a sine filter is in the kit | at most 850 V, so the filter is needed | yes | NVE41295 p.140, Grundfos MS6000 booklet p.12 |
 
 Fifteen of these panels are the most one string can hold; a sixteenth would pass 778 V on a cold morning. Panel values: [335 Wp, 72 cells](https://communityarchive.victronenergy.com/storage/attachments/sp-series-315-350-p72-data-sheet-v3-0-2018.pdf).
 
@@ -150,7 +157,7 @@ As it comes from the factory the drive listens to its terminals and not to Modbu
 | Output phase loss (OPL) | 9611 | each | No error triggered (OAC) | Yes | The manual asks for it with a contactor behind the drive. The drive then no longer reports a motor that is cut off, so the controller watches the contactor | PKR47019 p.173, NVE41295 p.336 | yes, with contactors |
 | Relay R2 (R2) | 5002 | each | Drive running (RUN) | Drive running (RUN) | Holds a contactor in until its motor stands | PKR47019 p.128 | yes, with contactors |
 | External error (ETF) | 7131 | each | DI2 | No | The insulation monitor stops the motor (EPF1). Any free input will do; DI2 has no other use on the solar drive | NVE41295 p.341 | yes |
-| External error condition (LET) | 7090 | each | Active high (HIG) | Active high (HIG) | The monitor's contact closes on a fault | NVE41295 p.341 | yes |
+| External error condition (LET) | 7090 | each | Active low (LO) | Active high (HIG) | The monitor's contact is closed while all is well and opens on a fault. A cut wire and a monitor without power then stop the motor too | NVE41295 p.341 | yes |
 | Response to it (EPL) | 7006 | each | Freewheel stop (YES) | Freewheel stop (YES) | Ignoring it would keep a motor with an earth fault running | NVE41295 p.341 | yes |
 | Automatic fault reset (ATR) | 7122 | each | No | No | The drive must not clear a fault and start by itself: a person looks first | NVE41295 p.329 | yes |
 | Automatic DC injection (ADC) | 10401 | each | No | Yes | From the factory the drive sends 0.7 times its rated current through the motor for half a second after it has come to 0 Hz. A contactor that opens in that moment draws an arc | NVE41295 p.220-221 | yes, with contactors |
@@ -183,6 +190,7 @@ Before every start the controller reads the settings marked "yes". If one is wro
 | Set the safety relay to emergency stop with two channels and to monitored start: application selector 1, start selector 3 | It then answers to somebody who presses the reset and lets go, and not to a button that is stuck | XPSUAF guide EIO0000003465 p.44, p.51, p.53 |
 | Motor surge limitation (SVL) for the mill and the cutter: Yes, attenuation time (SOP) 6 µs | From the factory it is off, which is right only up to 4 m of cable, or 10 m with a screen. With 6 µs up to 45 m will do for this drive. The pump has the sine filter instead | NVE41295 p.139-141 |
 | Leave the switching frequency (SFR) at 4 kHz | The drive may not go higher with the surge limitation on, and the sine filter is chosen for it | NVE41295 p.138 |
+| Write the plates of the three machines into the controller: `pumpKw`, `pumpM3h` and `pumpM` for the pump, `millKw`, `chaffKw` | The drive reports power as a share of the plate, and the controller counts energy, a dry well and, when the water meter is silent, the water from it. With a wrong plate a farmer may pay for twice the water | NVE41295 p.123, our firmware's README |
 | Try every stop, with the sheet below | A stop that nobody has tried is not a stop | NVE50467 p.74, p.102 |
 
 **Test sheet for the stops.** Fill it in before the first use, after every work in the cabinet or on the control cable, and once a year. Nobody stands at the hopper or the mouth, and the mill runs empty. Each line is tried twice. First with the pump running: only the STO input can stop it, so this finds a bridge that is still in. Then with the mill, and for the cutter's button and switch with the cutter: both ways have to work, and the drive has to say so itself, because the relay alone would also stop the machine.
@@ -207,7 +215,8 @@ Then three more: switch the panels off and on again, and mill and cutter must no
 | Contactor 12 A 3-pole with 24 V DC coil | LC1D12BD | 3 | ₹3,102 | [shop price](https://eshop.se.com/in/tesys-12a-3p-contactor-with-24v-dc-control.html) |
 | Auxiliary contacts 2NC | LADN02 | 1 | ₹1,065 | [price list](https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf) |
 | Auxiliary contacts 4NC | LADN04 | 2 | ₹2,555 | [price list](https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf) |
-| Relay 24 V DC with socket | RXG16BD + RGZE05E | 5 | ₹572 | [price list](https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf) |
+| Relay 24 V DC with socket | RXG16BD + RGZE05E | 4 | ₹572 | [price list](https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf) |
+| Relay 24 V DC with gold contacts and socket | RXM4GB2BD + RXZE2M114M | 1 | ₹1,500 | our allowance, no quote yet |
 | Mechanical interlock | LAD9V2 | 1 | ₹1,430 | [price list](https://www.shivengineers.in/assets/price-list-pdf/schneider-electric/Switching%20&%20Controlling.pdf) |
 | 24 V supply from the panels (150 to 1500 V DC) with 4 A fuse | DDRH-60-24 | 1 | ₹8,000 | our allowance, no quote yet |
 | Relay driver with 8 outputs | ULN2803APG | 1 | ₹44 | [shop price](https://www.dnatechindia.com/uln2803apg-8-darlington-transistor-arrays-ic-dip-18-package-buy-in-india.html) |
@@ -230,7 +239,9 @@ Then three more: switch the panels off and on again, and mill and cutter must no
 | Enclosure IP54 with filter fan | - | 1 | ₹9,000 | our allowance, no quote yet |
 | Shade roof over the cabinet | - | 1 | ₹2,500 | our allowance, no quote yet |
 | Insulation monitor for an unearthed DC system up to 778 V | - | 1 | ₹27,000 | our allowance, no quote yet |
-| DC isolator 25 A gR/gS fuses and surge protection | A9N61690 + fuses | 1 | ₹7,500 | our allowance, no quote yet |
+| DC isolator | A9N61690 | 1 | ₹5,500 | our allowance, no quote yet |
+| Surge arrester for panels up to 800 V DC | A9L40271 (iPRD 40r) | 1 | ₹14,294 | [price list](https://das.company/wp-content/uploads/2026/07/IA_Industrial-Automation-Price-List-2026.pdf) |
+| Two string fuses 25 A gR/gS for 1000 V DC in holders | - | 1 | ₹1,500 | our allowance, no quote yet |
 | Blocking diode 1600 V 47 A on an insulated base | SKKD 46/16 | 1 | ₹800 | [seller's page](https://m.indiamart.com/impcat/diode-module.html) |
 | Sine filter about 10 A 415 V in its own box | - | 1 | ₹15,000 | our allowance, no quote yet |
 | Control cable to the two machines | - | 1 | ₹6,000 | our allowance, no quote yet |
@@ -243,7 +254,7 @@ What the larger allowances rest on:
 - Insulation monitor for an unearthed DC system up to 778 V: Finds the first earth fault, which a residual current device cannot see on panels that are not earthed. A monitor on sale in India costs about this much; whether it takes 778 V DC is not verified.
 - Sine filter about 10 A 415 V in its own box: In the pump's cable, right behind its contactor. The pump motor allows 850 V between two phases (Grundfos MS6000 p.12), the drive can give twice the voltage of the panels. Schneider's catalogue lists no sine filter for the ATV320, so this is a filter of another maker until Schneider has answered. The sum is what a 22 kW one costs on a seller's page in India.
 
-Parts with a price we saw ₹99,617, allowances ₹1,05,400, with 18% GST **₹2,41,920**. Prices seen on 24 and 25 December 2026; nobody has quoted. The price of the drive is one shop's, 60% below the price printed beside it, so ask for a quote before counting on it. The pump, its borewell, the panels, the mill and the cutter are taken as already there. The battery charger and its packs are an option and not in this sum; the relay that allows it is.
+Parts with a price we saw ₹1,13,339, allowances ₹1,06,400, with 18% GST **₹2,59,292**. Prices seen on 24 and 25 December 2026; nobody has quoted. The price of the drive is one shop's, 60% below the price printed beside it, so ask for a quote before counting on it. The pump, its borewell, the panels, the mill and the cutter are taken as already there. The battery charger and its packs are an option and not in this sum; the relay that allows it is.
 
 ## India's draft rule for multi-machine controllers
 

@@ -148,7 +148,7 @@ def test_edge_kit_runs_a_paid_booking_on_another_controller():
     ec = EdgeController("P9", a, secret, MemoryUplink())
     ec.receive_plan(sign_plan(secret, {"pump_id": "P9", "version": 1, "budget_remaining_m3": 100, "slots": [
         {"start": "2024-12-10T10:00", "end": "2024-12-10T11:00", "kind": "water", "booking_id": "B1", "m3": 8.0}]}))
-    assert ec.enter_code("B1", unlock_code(secret, "P9", "B1", 8.0, 0))
+    assert ec.enter_code("B1", unlock_code(secret, "P9", "B1", 8.0))
     for _ in range(360):
         clk["t"] += timedelta(seconds=10)
         ec.step(clk["t"])
@@ -249,6 +249,13 @@ def test_the_red_button_counts_while_the_energy_meter_is_silent():
 def test_another_makers_controller_that_does_nothing_is_reported_once():
     ec, ctl, run = _old_pump(pv=0.0)
     assert [e["type"] for e in run(45)] == ["controller_idle"] and ctl.enabled and ec.tripped is None
+
+
+def test_the_idle_power_of_a_controller_is_a_setting_of_the_site():
+    ec, ctl, run = _old_pump(m3=2.0)
+    ctl.idle_kw, ec.drive.min_kw = 0.09, 0.2
+    run(30)
+    assert not ctl.enabled and not [e for e in ec.events if e.get("type") == "controller_runs_on"], "its display takes 90 W all evening"
 
 
 def test_a_relay_that_sticks_is_reported_and_the_red_button_still_works():

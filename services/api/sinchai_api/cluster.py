@@ -62,7 +62,7 @@ class Neighbour:
             slot_starts=[f"{st.day}T{st.slot_label(k)}" for k in range(N_SLOTS)], slot_h=SLOT_MIN / 60,
             scenarios=solver, requests=self.requests(s, st.day) + list(extra or []),
             loads=Loads(),  # neighbours run water only; the mill and battery packs sit at P1
-            budget_remaining_m3=st.budget.remaining(datetime.fromisoformat(st.day).date()),
+            budget_remaining_m3=st.water_left(s, self.pump_id),
             operator_slots=op, time_limit_s=6.0, expected_times=True,
         )
 
@@ -93,6 +93,7 @@ class Neighbour:
         with db.session() as s:
             bs = {b.id: b for b in s.query(db.Booking).filter(db.Booking.day == st.day,
                                                              db.Booking.pump_id == self.pump_id).all()}
+            left = st.water_left(s, self.pump_id)
         slots = []
         for sp in self.plan.slots:
             start, end = f"{st.day}T{st.slot_label(sp.slot)}", f"{st.day}T{st.slot_label(sp.slot + 1)}"
@@ -103,8 +104,7 @@ class Neighbour:
             else:
                 slots.append({"start": start, "end": end, "kind": "idle"})
         bridge.publish_plan(self.pump_id, {"pump_id": self.pump_id, "version": self.version, "slots": slots,
-                                           "budget_remaining_m3": st.budget.remaining(
-                                               datetime.fromisoformat(st.day).date())})
+                                           "budget_remaining_m3": left})
 
 
 def send_plans() -> None:
@@ -269,9 +269,7 @@ def transfer(booking_id: str, to_pump: str) -> dict:
         b.slot_start = b.slot_end = None
         if b.paid:
             # Unlock codes are bound to the pump: the old pump's code will not open the new one.
-            counter = st.edge.last_counter + 1 if to_pump == st.pump_id and st.edge else 0
-            b.unlock_counter = counter
-            code = unlock_code(settings().edge_secret.encode(), to_pump, b.id, b.m3_requested, counter)
+            code = unlock_code(settings().edge_secret.encode(), to_pump, b.id, b.m3_requested)
         s.commit()
     if code and to_pump == st.pump_id and st.edge:
         st.edge.enter_code(booking_id, code)

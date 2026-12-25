@@ -18,6 +18,7 @@ struct OldController {
   uint16_t power = 4100;   // the first of the two registers with the power
   float unit = 0.001f;     // what one of the meter's units is in kW: 0.001 for a meter that counts watts, 1 for kilowatts
   uint32_t baud = 9600;
+  float idleKw = 0.05f;    // a controller that takes no more than this does not run its pump. Read off the meter while the pump stands
 };
 static OldController old;
 
@@ -53,4 +54,4 @@ static bool oldReadKw(ModbusMaster &bus, float &kw) {
 
 // Nobody measures the speed. This is the one at which our pump would take that power, so that a sun too weak for the motor and the
 // second figure for the water are judged as with a drive that reports it.
-static float oldSpeedHz(float kw) { return kw > OLD_IDLE_KW ? 50.0f * speedForPower(kw) : 0.0f; }
+static float oldSpeedHz(float kw) { return kw > old.idleKw ? 50.0f * speedForPower(kw) : 0.0f; }

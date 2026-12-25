@@ -74,7 +74,7 @@ static Drive readDrive() {
   if (!d.ok) return d;
   d.hz = (int16_t)rfr / 10.0f;
   // OPR is a share of the rated power of the motor whose settings are active.
-  d.kw = (int16_t)opr / 100.0f * (configBits & CMD_CONFIG_1 ? MILL_RATED_KW : configBits & CMD_CONFIG_2 ? CHAFF_RATED_KW : PUMP_RATED_KW);
+  d.kw = (int16_t)opr / 100.0f * (configBits & CMD_CONFIG_1 ? plates.millKw : configBits & CMD_CONFIG_2 ? plates.chaffKw : plates.kw);
   d.running = stateOf(d.eta) == 0x27;
   d.fault = d.eta & ETA_FAULT;
   d.noSun = d.fault && d.lft == LFT_NO_SUN;

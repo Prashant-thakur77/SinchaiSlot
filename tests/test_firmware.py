@@ -197,7 +197,7 @@ def test_code_unlocks_once_and_stops_at_the_booked_volume(bench):
     begin_day(bench, p)
     time.sleep(simulated(3))
     assert not running(bench), "unpaid slot must not run"
-    code = unlock_code(SECRET.encode(), "P1", "B1", 10.0, 0)
+    code = unlock_code(SECRET.encode(), "P1", "B1", 10.0)
     bench.ask("unlock_rejected", type="unlock", booking_id="B1", code="000000000")
     bench.ask("unlocked", type="unlock", booking_id="B1", code=code)
     bench.ask("unlock_rejected", type="unlock", booking_id="B1", code=code)
@@ -286,6 +286,51 @@ def test_budget_cutoff(bench):
     record("The groundwater limit stops the pump even inside a paid slot", budget_m3=5.0, pumped_m3=round(used, 2))
 
 
+def test_water_without_a_receipt_stays_on_the_limit_when_a_new_plan_comes(bench):
+    """The platform takes receipts off the limit. What the pump gave since the last one it learns only later."""
+    p = plan(budget=20.0, slots=[slot(m3=50.0, paid=True)])
+    begin_day(bench, p)
+    bench.wait(lambda: any(t["active_booking"] == "B1" and t["budget_left_m3"] < 12 for t in bench.telemetry()), 60, "8 m3 pumped")
+    accept(bench, {**p, "version": 2})
+    n = len(bench.telemetry())
+    bench.wait(lambda: len(bench.telemetry()) > n + 1, 10, "a reading under the new plan")
+    left = bench.telemetry()[n + 1]["budget_left_m3"]
+    assert left < 12, "a new plan does not give the same water a second time"
+    bench.wait(lambda: bench.count("budget_cutoff") == 1, 60, "budget_cutoff")
+    bench.wait(lambda: bench.count("slot_completed") == 1, 10, "the receipt")
+    given = bench.events("slot_completed")[0]["m3"]
+    assert given == pytest.approx(20.0, abs=0.5 + one_step(bench, 30))
+    accept(bench, {**p, "version": 3, "budget_remaining_m3": 9.0, "slots": [machine("idle")]})
+    n = len(bench.telemetry())
+    bench.wait(lambda: len(bench.telemetry()) > n + 1, 10, "a reading under the third plan")
+    assert bench.telemetry()[-1]["budget_left_m3"] == pytest.approx(9.0, abs=0.01), "that water has its receipt, so the platform has counted it"
+    record("A new plan in the middle of a run does not give the same groundwater twice: water without a receipt stays on the limit", budget_m3=20.0, pumped_m3=round(given, 2))
+
+
+def test_another_pumps_plate_is_a_setting():
+    """The same motor at twice the depth gives half the water. With the curve of the usual pump the farmer would pay for twice as much."""
+    deep = PumpModel(rated_kw=3.7, q_rated_m3h=15.0, h_rated_m=40.0)
+    with Bench(pump=deep) as b:
+        b.power_on()
+        b.ask("provisioned", type="provision", secret=SECRET, litres=0, stop_seen=True, pumpKw=3.7, pumpM3h=15.0, pumpM=40.0)
+        b.power_cut()
+        b.power_on()
+        b.set_clock(T0)
+        begin_day(b, plan(slots=[slot(m3=6.0, paid=True)]))
+        b.wait(lambda: b.count("slot_completed") == 1, 90, "slot_completed")
+        done = b.events("slot_completed")[0]
+        assert done["method"] == "drive-estimate" and done["m3"] == pytest.approx(6.0, abs=0.3 + one_step(b, 15))
+        assert done["m3"] == pytest.approx(b.model.water_m3, abs=0.4 + one_step(b, 15)), "what is billed is what came"
+        assert b.count("dry_run_cutoff") == 0 and not b.crashes()
+        # A plate that cannot be is a slip of the finger: the board goes on with the usual pump.
+        b.ask("provisioned", type="provision", secret=SECRET, litres=0, stop_seen=True, pumpM3h=0.0)
+        b.power_cut()
+        b.power_on()
+        assert not b.crashes()
+        record("The plate of this site's pump is a setting: without a water meter a deep pump is billed by its own curve",
+               plate="3.7 kW, 15 m3/h at 40 m", billed_m3=done["m3"], pumped_m3=round(b.model.water_m3, 2))
+
+
 def test_dry_well_and_drive_fault(bench):
     begin_day(bench, plan(slots=[slot(m3=50.0, paid=True)]))
     bench.wait(lambda: running(bench), 15, "running")
@@ -301,7 +346,7 @@ def test_day_plan_versions_and_payments(bench):
     full = plan(version=3, slots=day)
     size = len(json.dumps(full, separators=(",", ":")))
     accept(bench, full)
-    code = unlock_code(SECRET.encode(), "P1", day[9]["booking_id"], 9.5, 0)
+    code = unlock_code(SECRET.encode(), "P1", day[9]["booking_id"], 9.5)
     bench.cmd(type="unlock", booking_id=day[9]["booking_id"], code=code)
     bench.wait(lambda: bench.count("unlocked") == 1, 10, "unlocked")
     bench.send("plan", sign_plan(SECRET.encode(), plan(version=2, slots=[slot(b="OLD", paid=True)])))  # stale
@@ -392,7 +437,7 @@ def test_unpaid_water_goes_to_the_mill_until_the_farmer_pays(bench):
     bench.wait(lambda: any(t["load"] == "mill" and t["power_kw"] > 3 for t in bench.telemetry()), 20, "mill on unpaid water")
     assert bench.telemetry()[-1]["budget_left_m3"] == 100, "no water"
     time.sleep(simulated(5))
-    bench.ask("unlocked", type="unlock", booking_id="B1", code=unlock_code(SECRET.encode(), "P1", "B1", 6.0, 0))
+    bench.ask("unlocked", type="unlock", booking_id="B1", code=unlock_code(SECRET.encode(), "P1", "B1", 6.0))
     bench.wait(lambda: bench.count("slot_completed") == 1, 40, "the farmer's water")
     order = [(e["type"], e.get("load")) for e in bench.events() if e["type"] in ("slot_started", "load_completed", "slot_completed")]
     assert order == [("slot_started", "mill"), ("load_completed", "mill"), ("slot_started", "water"), ("slot_completed", None)]
@@ -944,12 +989,16 @@ def test_a_code_typed_on_the_keypad_opens_the_booking_it_was_made_for(bench):
         bench.ask(event, type="keys", keys=keys)
         return bench.events(event)[-1]
 
-    code = unlock_code(SECRET.encode(), "P1", "B2", 4.0, 0)
+    code = unlock_code(SECRET.encode(), "P1", "B2", 4.0)
     assert types("123456789#", "unlock_rejected")["booking_id"] is None
     assert types(code + "7#", "unlock_rejected")["booking_id"] is None, "ten digits are no code"
     assert types("55*" + code + "#", "unlocked")["booking_id"] == "B2", "* begins again"
-    assert types(code + "#", "unlock_rejected")["booking_id"] is None, "good once"
-    typed = unlock_code(SECRET.encode(), "P1", "B1", 9.0, 1)
+    assert types(code + "#", "unlock_rejected")["why"] == "used", "good once"
+    typed = unlock_code(SECRET.encode(), "P1", "B1", 9.0)
+    for _ in range(5):
+        types("111111111#", "unlock_rejected")
+    assert types(typed + "#", "unlock_rejected")["why"] == "wait", "after five wrong codes in a row nobody can go on guessing"
+    time.sleep(simulated(5.5))
     bench.ask("unlocked", type="unlock", code=typed)  # the same without a booking from outside
     bench.wait(lambda: running(bench), 30, "B1's water")
     py = PythonEdge(p)
@@ -964,8 +1013,8 @@ def test_a_code_typed_on_the_keypad_opens_the_booking_it_was_made_for(bench):
     time.sleep(simulated(1))
     types("0#", "acknowledged")
     bench.wait(lambda: running(bench), 60, "B1's water again")
-    record("A 9-digit code typed on the keypad without a booking opens the one it was made for, once; 0 and # is the reset at the machine, refused while the red button is in",
-           typed=6, opened=2)
+    record("A 9-digit code typed on the keypad without a booking opens the one it was made for, once and in any order; after five wrong ones it waits five minutes; 0 and # is the reset at the machine, refused while the red button is in",
+           typed=12, opened=2)
 
 
 def test_readings_of_days_without_a_network_wait_in_flash(bench):
@@ -1070,7 +1119,7 @@ def test_another_makers_controller_is_run_by_a_relay_and_paid_by_the_water_meter
     begin_day(old, plan(slots=[slot("B1", 12.0)], mill=8.0))
     time.sleep(simulated(3))
     assert not old.old.on and old.old.m3 == 0, "nobody has paid"
-    old.cmd(type="unlock", booking_id="B1", code=unlock_code(SECRET.encode(), "P1", "B1", 12.0, 0))
+    old.cmd(type="unlock", booking_id="B1", code=unlock_code(SECRET.encode(), "P1", "B1", 12.0))
     old.wait(lambda: old.old.m3 > 4, 60, "the first water")
     tel = old.telemetry()[-1]
     assert tel["state"] == "operation_enabled" and tel["power_kw"] == pytest.approx(3.7, abs=0.05) and tel["load"] == "water"
@@ -1184,6 +1233,23 @@ def test_another_makers_controller_that_does_nothing_is_reported_once(old):
     record("A controller that was told to run and takes no power for 10 minutes is reported once; the pump goes on by itself when the sun is there")
 
 
+def test_the_idle_power_of_another_makers_controller_is_a_setting(old):
+    """One that takes 90 W while its pump stands would be reported every evening as running on."""
+    old.old.idle_kw = 0.09
+    begin_day(old, plan(slots=[slot("B1", 3.0, True)]))
+    old.wait(lambda: old.count("controller_runs_on") == 1, 60, "the false alarm of the usual setting")
+    old.ask("provisioned", type="provision", secret=SECRET, litres=100, old_controller=True, oldIdle=0.2)
+    old.power_cut()
+    old.power_on()
+    old.set_clock(T0 + timedelta(hours=1))
+    accept(old, plan(version=2, slots=[slot("B2", 3.0, True, start=T0 + timedelta(hours=1))]))
+    n = old.count("slot_completed")
+    old.wait(lambda: old.count("slot_completed") > n and not old.old.on, 60, "B2's water")
+    time.sleep(simulated(4))
+    assert old.count("controller_runs_on") == 1, "no second one"
+    record("What another maker's controller takes while its pump stands is a setting, read off the meter at the site: no false alarm", idle_kw=0.09)
+
+
 def test_a_relay_that_sticks_beside_another_makers_controller_is_reported(old):
     old.old.stuck = True
     begin_day(old, plan(slots=[slot("B1", 3.0, True)]))
@@ -1237,7 +1303,7 @@ def test_only_signed_messages_start_anything(bench):
         accept(bench, plan(version, rnd.uniform(0, 20_000), slots, mill=rnd.uniform(0, 20), chaff=rnd.random(), battery=3))
 
     accept(bench, plan(version=50, slots=[slot(m3=10.25)]))
-    bench.ask("unlocked", type="unlock", booking_id="B1", code=unlock_code(key, "P1", "B1", 10.25, 0))
+    bench.ask("unlocked", type="unlock", booking_id="B1", code=unlock_code(key, "P1", "B1", 10.25))
     bench.wait(lambda: running(bench), 20, "the farmer's water")
     bench.cmd(type="stop")
     bench.wait(lambda: not running(bench) and bench.telemetry()[-1]["held"], 10, "a stop needs no signature")

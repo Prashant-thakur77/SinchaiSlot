@@ -53,10 +53,9 @@ struct Job {
 
 static Preferences nvs;
 static JsonDocument plan;    // current plan (docs/edge-protocol.md)
-static JsonDocument totals;  // job id -> {m3, kwh, start, last, drive_m3, estimated}; survives a power cut
+static JsonDocument totals;  // job id -> {m3, told (m3 of its last receipt), kwh, start, last, drive_m3, estimated}; survives a power cut
 static String secret;
 static bool contactorsFitted = true;  // false = the pump is wired straight to the drive and there is no other motor
-static long lastCounter = -1;
 static float budgetUsed = 0;
 static Changeover output;
 static Job active;           // what the drive is running now
@@ -316,9 +315,9 @@ static bool clockNow(struct tm &out) {
 
 // ---------------------------------------------------------------- codes, flash
 // 9-digit unlock code, identical to sinchai_edge.controller.unlock_code
-static String unlockCode(const String &booking, JsonVariantConst m3, long counter) {
+static String unlockCode(const String &booking, JsonVariantConst m3) {
   uint8_t out[32];
-  hmacSha256(secret, String(SINCHAI_PUMP_ID) + "|" + booking + "|" + (milli(m3) + 50) / 100 + "|" + counter, out);
+  hmacSha256(secret, String(SINCHAI_PUMP_ID) + "|" + booking + "|" + (milli(m3) + 50) / 100, out);
   uint64_t v = 0;
   for (int i = 0; i < 8; i++) v = (v << 8) | out[i];
   char buf[10];
@@ -340,7 +339,7 @@ static void getDoc(const char *key, JsonDocument &d) {
   nvs.getBytes(key, b.get(), n);
   if (deserializeJson(d, (const char *)b.get())) d.clear();
 }
-static void savePlan() { putDoc("plan", plan); nvs.putLong("counter", lastCounter); }
+static void savePlan() { putDoc("plan", plan); }
 static void saveMeter() {
   struct tm tmv;
   char now[17];
@@ -432,7 +431,9 @@ static void onPlan(JsonDocument &doc) {
       if (o["booking_id"] == s["booking_id"] && (o["paid"] | false)) s["paid"] = true;
   }
   plan = doc;
-  budgetUsed = 0;
+  budgetUsed = 0;  // the platform takes the receipts off the limit; what this pump gave since the last one it cannot know yet
+  for (JsonPairConst t : totals.as<JsonObjectConst>())
+    if (!t.value()["start"].isNull()) budgetUsed += (t.value()["m3"] | 0.0f) - (t.value()["told"] | 0.0f);
   forgetOldJobs();
   savePlan();
   saveMeter();
@@ -441,21 +442,39 @@ static void onPlan(JsonDocument &doc) {
   enqueue(ev);
 }
 
-// Without a booking (from the keypad) the code may be for any one that is not paid yet.
+static void refuseCode(const String &booking, const char *why) {
+  JsonDocument ev;
+  ev["type"] = "unlock_rejected";
+  setBooking(ev, booking);
+  ev["why"] = why;
+  enqueue(ev);
+}
+
+// Without a booking (from the keypad) the code may be for any one in the plan. Farmers may type theirs in any order. A
+// booking that a code has opened is paid, so the same code again gives nothing.
 static void onUnlock(const String &of, const String &code) {
+  static int wrong = 0;
+  static uint32_t waitFrom = 0;
+  static bool waiting = false;
+  if (waiting && millis() - waitFrom >= CODE_WAIT_S * 1000UL / SINCHAI_TIME_SCALE) waiting = false;
+  if (waiting) return refuseCode(of, "wait");
   for (JsonObject s : plan["slots"].as<JsonArray>()) {
     const String booking = s["booking_id"] | "";
-    if (of.length() ? booking != of : !booking.length() || (s["paid"] | false)) continue;
-    for (long c = lastCounter + 1; c < lastCounter + 50; c++) {
-      if (!secret.length() || unlockCode(booking, s["m3"], c) != code) continue;
-      for (JsonObject o : plan["slots"].as<JsonArray>())
-        if (booking == (o["booking_id"] | "")) o["paid"] = true;
-      lastCounter = c;
-      savePlan();
-      return event("unlocked", booking);
-    }
+    if (of.length() ? booking != of : !booking.length()) continue;
+    if (!secret.length() || unlockCode(booking, s["m3"]) != code) continue;
+    wrong = 0;
+    if (s["paid"] | false) return refuseCode(booking, "used");
+    for (JsonObject o : plan["slots"].as<JsonArray>())
+      if (booking == (o["booking_id"] | "")) o["paid"] = true;
+    savePlan();
+    return event("unlocked", booking);
   }
-  event("unlock_rejected", of);
+  if (++wrong >= WRONG_CODES) {
+    wrong = 0;
+    waiting = true;
+    waitFrom = millis();
+  }
+  refuseCode(of, "wrong");
 }
 
 // Somebody may have a hand in the machine, so the hold is kept in flash and only a person ends it. `by`: "person"; "wire",
@@ -616,6 +635,8 @@ static void onCommand(JsonDocument &doc) {
     nvs.putBool("old", old.fitted);
     litresPerPulse = doc["litres"] | 100.0f;
     nvs.putFloat("litres", litresPerPulse);
+    for (const char *key : {"pumpKw", "pumpM3h", "pumpM", "millKw", "chaffKw", "oldIdle"})  // also at the next start
+      if (doc[key].is<float>()) nvs.putFloat(key, doc[key]);
     event("provisioned");
 #endif
 #ifdef SINCHAI_SIM_CONTACTORS
@@ -738,6 +759,7 @@ static void receipt(const String &id, bool cut) {
   ev["kwh"] = rounded(t["kwh"] | 0.0f, 4);
   if (cut) ev["ts"] = t["last"].isNull() ? t["start"] : t["last"];
   enqueue(ev);  // first: a power cut in between sends it twice, which adds nothing
+  t["told"] = t["m3"];
   t.remove("start");
   t.remove("last");
   saveMeter();
@@ -778,7 +800,7 @@ static void dryWell() {
 static void measureWater(const Drive &d, float dtH) {
   const float counted = water.counted();
   if (counted > 0) noWaterS = dryRests = 0;
-  else if (old.fitted && litresPerPulse > 0 && active.motor == 0 && d.running && d.kw > OLD_IDLE_KW) noWaterS += dtH * 3600;
+  else if (old.fitted && litresPerPulse > 0 && active.motor == 0 && d.running && d.kw > old.idleKw) noWaterS += dtH * 3600;
   if (active.motor != 0) {  // the last water of the farmer before: nobody pays for it, but it came out of the ground
     if (water.tail) budgetUsed += counted;
     water.tail = water.tail && (d.running || d.hz > 0);
@@ -838,7 +860,7 @@ static void measure(const Drive &d, float dtH) {
   } else {
     if (old.fitted) {  // it reports no faults: all we see is that it does not run
       const float before = idleS;
-      idleS = d.kw <= OLD_IDLE_KW ? idleS + dtH * 3600 : 0;
+      idleS = d.kw <= old.idleKw ? idleS + dtH * 3600 : 0;
       if (before < OLD_IDLE_S && idleS >= OLD_IDLE_S) event("controller_idle", active.booking);
     }
     lowS = d.hz > 0 && d.hz < PUMP_LOW_HZ ? lowS + dtH * 3600 : 0;
@@ -940,7 +962,7 @@ static void control(const Drive &reading, bool startFailed, float dtH, const cha
   measure(d, dtH);
   if (old.fitted) {
     const float before = runsOnS;
-    runsOnS = !d.running && d.kw > OLD_IDLE_KW ? runsOnS + dtH * 3600 : 0;
+    runsOnS = !d.running && d.kw > old.idleKw ? runsOnS + dtH * 3600 : 0;
     if (before < OLD_RUNS_ON_S && runsOnS >= OLD_RUNS_ON_S) {
       JsonDocument ev;
       ev["type"] = "controller_runs_on"; ev["power_kw"] = rounded(d.kw, 3);
@@ -1112,6 +1134,11 @@ void setup() {
   old.power = nvs.getUShort("oldPower", old.power);
   old.unit = nvs.getFloat("oldUnit", old.unit);
   old.baud = nvs.getUInt("oldBaud", old.baud);
+  old.idleKw = nvs.getFloat("oldIdle", old.idleKw);
+  const Plates usual = plates;
+  plates = {nvs.getFloat("pumpKw", usual.kw), nvs.getFloat("pumpM3h", usual.q), nvs.getFloat("pumpM", usual.h),
+            nvs.getFloat("millKw", usual.millKw), nvs.getFloat("chaffKw", usual.chaffKw)};
+  if (!plates.good()) plates = usual;  // a slip of the finger must not divide by zero
   contactorsFitted = !old.fitted && nvs.getBool("contactors", true);
   driveBegin();
   held = nvs.getBool("held", false);
@@ -1124,7 +1151,6 @@ void setup() {
 #ifdef SINCHAI_SERIAL_UPLINK
   simHelper = nvs.getBool("helper", false);
 #endif
-  lastCounter = nvs.getLong("counter", -1);
   budgetUsed = nvs.getFloat("budgetUsed", 0);
   evHead = (nvs.getUInt("evQueue", 0) >> 8) % EVENT_MAX;
   evCount = min<int>(nvs.getUInt("evQueue", 0) & 0xFF, EVENT_MAX);

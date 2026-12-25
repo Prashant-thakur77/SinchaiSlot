@@ -42,11 +42,23 @@ function sold(p: Proof, buyers: number): number {
 }
 const MILL_RS = 2, BASE_KG = 40; // the price and the grain the published runs were made with (constants.yaml)
 
-/** The cash of the middle village is not exactly the sum of its middle parts (about 1% apart). The difference is carried
- *  in the upkeep, so that the published inputs give the published cash. */
-function middle(p: Proof, k: Costs, withMachines: boolean): number {
+const hoursAt = (D: Proof["policies"][string], share: number) => D.pump_h.p50 * ((D.owner_m3.p50 + D.buyers_solar_m3.p50 * share) / (D.owner_m3.p50 + D.buyers_solar_m3.p50));
+
+/** The cash of the middle village is not exactly the sum of its middle parts (a few hundred rupees apart). The difference is carried
+ *  in the upkeep, so that the published inputs give the published cash: with all, 70% and half of the buyers, and with an operator. */
+function middle(p: Proof, k: Costs, withMachines: boolean, hired: boolean, buyers: number): number {
   const D = p.policies[withMachines ? "D" : "D-water-only"], machines = withMachines ? flour(p, BASE_KG) * MILL_RS + D.revenue_chaff_rs.p50 : 0;
-  return D.owner_cash_rs.p50 - (D.revenue_water_rs.p50 + machines * (1 - k.helper) - k.upkeep - k.perHour * D.pump_h.p50 - 12 * k.fee);
+  const parts = (share: number) => {
+    const water = D.revenue_water_rs.p50 * share, wages = hired ? (water + machines) * k.hired : machines * k.helper;
+    return water + machines - wages - k.upkeep - k.perHour * hoursAt(D, share) - 12 * k.fee;
+  };
+  const all = D[hired ? "hired_operator_cash_rs" : "owner_cash_rs"].p50 - parts(1);
+  const fewer = withMachines ? [] : (p.money.slow_start ?? []).map((r): [number, number] => {
+    const come = r.buyers.startsWith("every") ? 1 : r.buyers.startsWith("half") ? 0.5 : Number.parseInt(r.buyers) / 100;
+    return [come, (hired ? r.hired_cash_rs : r.owner_cash_rs) - parts(sold(p, come))];
+  }).sort((a, b) => a[0] - b[0]);
+  if (fewer.length < 2) return all;
+  return curve([[0, fewer[0][1]], ...fewer], buyers);
 }
 
 /** One pump, one year. Starts from the middle simulated Samastipur village and scales it by the district's sun and the
@@ -61,13 +73,12 @@ export function unitEconomics(p: Proof, home: District, d: District, i: Inputs, 
   const mill = i.machines ? sunMachines * flour(p, i.millKg) * i.millRs : 0;
   const chaff = i.machines ? sunMachines * D.revenue_chaff_rs.p50 : 0;
   const sales = water + mill + chaff;
-  const hours = D.pump_h.p50 * ((D.owner_m3.p50 + D.buyers_solar_m3.p50 * share) / (D.owner_m3.p50 + D.buyers_solar_m3.p50));
-  const upkeep = k.upkeep + k.perHour * hours - middle(p, k, i.machines);
+  const upkeep = k.upkeep + k.perHour * hoursAt(D, share) - middle(p, k, i.machines, i.hired, i.demand);
   const operator = i.hired ? sales * k.hired : 0;
   const helper = i.hired ? 0 : (mill + chaff) * k.helper; // a hired operator also runs the machines
   const fee = 12 * k.fee;
   const keeps = sales - upkeep - operator - helper - fee;
-  const today = i.today === "by_hour" ? p.money.hourly_seller_cash_rs : 0;
+  const today = i.today === "by_hour" ? (i.hired ? p.policies.B.hired_operator_cash_rs.p50 : p.money.hourly_seller_cash_rs) : 0; // like with like
   const gain = keeps - today;
   const cost = (i.kit + i.machinesRs + i.pipeRs) * (1 - i.support);
   const loan = k.loanYears ? (cost * k.loanRate) / (1 - (1 + k.loanRate) ** -k.loanYears) : 0;

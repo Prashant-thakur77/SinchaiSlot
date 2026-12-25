@@ -1,28 +1,33 @@
 #pragma once
-// Pump model identical to services/devices/sinchai_devices/physics.py (default_pump()).
+// Pump model identical to services/devices/sinchai_devices/physics.py. What stands on the plates of this site's pump and machines
+// are settings (`pumpKw`, `pumpM3h`, `pumpM`, `millKw`, `chaffKw`); the values here are those of default_pump() and MOTOR_KW.
+// The rest of the curve, 1.4 times the rated head at no flow and 0.7 times of it before water comes, is our assumption for any pump.
 #include <math.h>
-#define PUMP_RATED_KW 3.7f
-#define PUMP_Q_RATED 30.0f   // m3/h
-#define PUMP_H_RATED 20.0f   // m
-#define PUMP_H0 (1.4f * PUMP_H_RATED)
-#define PUMP_HS (0.7f * PUMP_H_RATED)
-#define PUMP_A ((PUMP_H0 - PUMP_H_RATED) / (PUMP_Q_RATED * PUMP_Q_RATED))
-#define PUMP_B ((PUMP_H_RATED - PUMP_HS) / (PUMP_Q_RATED * PUMP_Q_RATED))
+struct Plates {
+  float kw = 3.7f, q = 30.0f, h = 20.0f;  // the pump: motor kW, m3/h and metres of head at 50 Hz
+  float millKw = 3.7f, chaffKw = 1.5f;
+  bool good() const { return kw > 0.1f && kw < 50 && q > 1 && q < 500 && h > 1 && h < 500 && millKw > 0.1f && millKw < 50 && chaffKw > 0.1f && chaffKw < 50; }
+  float h0() const { return 1.4f * h; }
+  float hs() const { return 0.7f * h; }
+  float a() const { return (h0() - h) / (q * q); }
+  float b() const { return (h - hs()) / (q * q); }
+};
+static Plates plates;
 
 static inline float flowAtSpeed(float n) {
-  float q2 = (PUMP_H0 * n * n - PUMP_HS) / (PUMP_A + PUMP_B);
+  float q2 = (plates.h0() * n * n - plates.hs()) / (plates.a() + plates.b());
   return q2 > 0 ? sqrtf(q2) : 0.0f;
 }
 
 static inline float powerAtSpeed(float n) {
   const float rhoG = 9810.0f, eta = 0.45f;
   float q = flowAtSpeed(n);
-  float h = PUMP_HS + PUMP_B * q * q;
+  float h = plates.hs() + plates.b() * q * q;
   float pFlow = rhoG * (q / 3600.0f) * h / 1000.0f / eta;
-  float pRatedRaw = rhoG * (PUMP_Q_RATED / 3600.0f) * PUMP_H_RATED / 1000.0f / eta;
+  float pRatedRaw = rhoG * (plates.q / 3600.0f) * plates.h / 1000.0f / eta;
   float churn = 0.35f * pRatedRaw * n * n * n;
   float p = pFlow > churn ? pFlow : churn;
-  return p * PUMP_RATED_KW / pRatedRaw;
+  return p * plates.kw / pRatedRaw;
 }
 
 static inline float speedForPower(float kw) {

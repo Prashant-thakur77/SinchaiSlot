@@ -157,7 +157,7 @@ export default function Home() {
           </h1>
           <p className="mt-5 max-w-[47ch] text-[18px] leading-relaxed text-fog md:text-[21px]">
             A farmers&apos; group in Bihar had a solar pump. In a whole year it ran {idle ?? "…"} hours; the same pumps around it ran up to {busiest ?? "…"}.
-            SinchaiSlot keeps a shared pump busy: water first, booked by missed call, and what is left turns a flour mill.
+            With SinchaiSlot farmers book its water by missed call. They hear yes only if the sun can finish the field, and no while there is still time to hire another pump.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
             <Link href="/judge" className="rounded-full bg-ink px-7 py-3.5 text-[17px] font-medium text-paper hover:bg-fog">Take the 90-second tour</Link>

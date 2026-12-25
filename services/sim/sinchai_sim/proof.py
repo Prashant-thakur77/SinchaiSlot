@@ -234,8 +234,21 @@ def money(rows: list[dict], bom: dict, small: list[dict]) -> dict:
             row("step_two", "Step two alone: what it costs and brings on top of step one", bom["step_two_rs"], now - water_only)]
     if small:
         buy.append(row("small", f"Both steps for a small group, {group}, pipe laid", laid, of_small()))
+    # What an owner or a group can do with a pump that has its pipe, water only. The per-m3 ways also at the price the hourly seller gets on average.
+    at_hourly = round(hourly_m3, 2)
+    choice = lambda key, what, k, rs, t, way: {"key": key, "what": what, "price_rs_per_m3": t, "kit_rs": rs, "finished": round(med(lambda r: r["full_service_share"], k), 4),  # noqa: E731
+                                               "owner_cash_rs": round(med(lambda r: cash_at(r, t, machines=False, way=way), k)),
+                                               "group_cash_rs": round(med(lambda r: cash_at(r, t, machines=False, hired=True, way=way), k)),
+                                               "farmers_save_rs": round(med(lambda r: r["farmers_save_rs"] - (t - tariff) * r["buyers_solar_m3"], k))}
+    choices = [{"key": "hourly", "what": "Sell by the hour", "price_rs_per_m3": at_hourly, "kit_rs": 0, "finished": round(med(lambda r: r["full_service_share"], "B"), 4),
+                "owner_cash_rs": round(hourly), "group_cash_rs": round(med(lambda r: r["hired_operator_cash_rs"], "B")), "farmers_save_rs": round(med(lambda r: r["farmers_save_rs"], "B"))}]
+    for k, way, key, what, rs in (("N", "N", "notebook", "Our three rules, in a notebook", bom["first"]["notebook_rs"]), ("D", "D", "step_one", "Step one: the rules, the phone and our box", first)):
+        if any(r["key"] == k for r in rows):
+            choices += [choice(key, what, k, rs, tariff, way), choice(f"{key}_at_hourly_price", what, k, rs, at_hourly, way)]
+    same_water = [t for t in np.arange(2.5, 7.01, 0.05) if med(lambda r, t=t: cash_at(r, t, machines=False)) >= hourly]
     return {"kit_rs": kit, "payback": buy, "extra_over_hourly_rs": round(now - hourly), "hourly_with_pipe_years": round(bom["pipe_rs"] / hourly, 1),
             "queue_cash_rs": round(med(lambda r: r["owner_cash_rs"], "C+loads")) if any(r["key"] == "C+loads" for r in rows) else None, "tariffs": tariffs, "tariff_that_equals_hourly_selling": round(float(same[0]), 2) if same else None,
+            "water_only_tariff_that_equals_hourly_selling": round(float(same_water[0]), 2) if same_water else None, "choices": choices,
             "hourly_seller_cash_rs": round(hourly), "diesel": diesel, "mill_price": mill,
             "no_machine_owner_cash_rs": round(water_only), "loan": {"rate": C.get("loan_rate"), "years": C.get("loan_years")}}
 

@@ -64,10 +64,6 @@ def water_ahead(st: VillageState) -> list[float]:
     return [SURE * today, SURE * later]
 
 
-def _cap(st: VillageState) -> float:
-    return st.budget.remaining(date.fromisoformat(st.day))
-
-
 def promised_fields(st: VillageState, s: Any, pump_id: str) -> list[Field]:
     out = []
     for b in s.query(db.Booking).filter(db.Booking.day == st.day, db.Booking.pump_id == pump_id, db.Booking.status.in_(db.OPEN)).all():
@@ -90,7 +86,7 @@ def _ready(st: VillageState, s: Any, plot: db.Plot, m3: float, wait: int) -> int
     """In how many days this much water is on the field if it could wait `wait` days, or None."""
     held, water = promised_fields(st, s, plot.pump_id), water_ahead(st)
     new = Field("NEW", m3, wait, left_out_before=plot.id in st.no_place)
-    return ready_in(new, held, water) if new.id in promises([*held, new], water, _cap(st)) else None
+    return ready_in(new, held, water) if new.id in promises([*held, new], water, st.water_left(s, plot.pump_id)) else None
 
 
 def too_late(st: VillageState, s: Any, plot: db.Plot, m3: float) -> str | None:
@@ -115,7 +111,7 @@ class Room:
 def room_for(st: VillageState, s: Any, plot: db.Plot) -> Room:
     n, water = days_left(plot.need_by, st.day), water_ahead(st)
     before = [f for f in promised_fields(st, s, plot.pump_id) if f.days_left <= n]
-    return Room(day_name(n, st.day), min(room(n, water), _cap(st)), sum(f.m3 for f in before))
+    return Room(day_name(n, st.day), min(room(n, water), st.water_left(s, plot.pump_id)), sum(f.m3 for f in before))
 
 
 def part_in_time(st: VillageState, s: Any, plot: db.Plot, m3: float) -> int:
