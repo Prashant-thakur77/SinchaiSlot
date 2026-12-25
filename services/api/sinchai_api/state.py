@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import math
 import threading
 import time
 from collections import deque
@@ -41,7 +42,7 @@ from sinchai_planner.replan import cause_of, explain_diff, say, why_gone
 from sinchai_schemas import constants as C
 
 from . import db, resume
-from .promise_live import NO_PLACE, answer, day_name, days_left, in_kattha, m3_per_kattha, outlook
+from .promise_live import DAY_H, NO_PLACE, answer, day_name, days_left, in_kattha, m3_per_kattha, outlook
 from .settings import ROOT, settings
 
 SLOT_MIN = 30
@@ -789,6 +790,21 @@ class VillageState:
         if kw.get("old"):
             kw["old"] = i18n.clock(kw["old"], f.language)
         self._ring(f, i18n.say(key, f.language, name=i18n.person(f.display_name.split()[0], f.language), **kw), change)
+
+    def answer_of(self, farmer_id: str, ask: dict, other: dict | None) -> None:
+        """What the owner of the other pump said, told to the farmer; after a no also who else could come (`other`)."""
+        from .agents import i18n
+
+        def pump(x: dict) -> dict:
+            days = math.ceil(x["hours"] / DAY_H)
+            return {"hours": lambda lang: i18n.hours(x["hours"], days, lang), "price": x["price_rs"]}
+
+        def owner(name: str):
+            return lambda lang: i18n.person(name, lang)
+
+        key = "callback_pump_yes" if ask["free"] else "callback_pump_no" if other else "callback_pump_none"
+        kw = pump(ask) if ask["free"] else {"next": owner(other["name"]), **pump(other)} if other else {}
+        self._call(farmer_id, key, {"kind": "other_pump", "free": ask["free"]}, seller=owner(ask["seller"]), **kw)
 
     def time_ahead(self, bid: str) -> dict | None:
         """The hours this booking still has today, from now on; the ones that already ran are not in it."""

@@ -69,9 +69,10 @@ def take() -> dict | None:
         rows = {
             "Booking": s.query(db.Booking), "LedgerRow": s.query(db.LedgerRow).filter(db.LedgerRow.seq > snap["ledger_seq"]),
             "Memory": s.query(db.Memory).filter(~db.Memory.key.startswith("__", autoescape=True)),
-            "Credit": s.query(db.Credit).filter(~db.Credit.booking_id.like("HIST-%")), "Issue": s.query(db.Issue),
+            "Credit": s.query(db.Credit).filter(~db.Credit.booking_id.like("HIST-%")), "Issue": s.query(db.Issue), "Refusal": s.query(db.Refusal),
             "Maintenance": s.query(db.Maintenance).filter(db.Maintenance.note.notlike("%(simulated history)"))}
         day = {"note": note.value, "head": ledger_service.head(s), "balances": {f.id: f.balance_rs for f in s.query(db.Farmer)},
+               "sellers": {x.id: x.agent_bookings for x in s.query(db.Seller)},
                "soil": [{"id": p.id, "taw_mm_per_m": p.taw_mm_per_m, "soil_card": p.soil_card}
                         for p in s.query(db.Plot).filter(db.Plot.taw_mm_per_m.isnot(None))],
                "rows": {k: [_plain(r) for r in q.all()] for k, q in rows.items()}}
@@ -90,6 +91,8 @@ def put_back(day: dict) -> None:
     with ledger_service.WRITING, db.session() as s:
         s.query(db.Booking).delete()
         s.query(db.Memory).filter(~db.Memory.key.startswith("__", autoescape=True)).delete(synchronize_session=False)
+        if "Refusal" in day["rows"]:  # the morning wrote its own
+            s.query(db.Refusal).delete()
         s.flush()
         for name, rows in day["rows"].items():
             for r in rows:
@@ -99,6 +102,9 @@ def put_back(day: dict) -> None:
         for fid, rs in day["balances"].items():
             if (f := s.get(db.Farmer, fid)) is not None:
                 f.balance_rs = rs
+        for sid, n in day.get("sellers", {}).items():
+            if (x := s.get(db.Seller, sid)) is not None:
+                x.agent_bookings = n
         for x in day["soil"]:
             if (p := s.get(db.Plot, x["id"])) is not None:
                 p.taw_mm_per_m, p.soil_card = x["taw_mm_per_m"], x["soil_card"]

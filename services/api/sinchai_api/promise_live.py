@@ -162,13 +162,20 @@ def other_pumps(s: Any) -> list[db.Seller]:
     return sorted((x for x in s.query(db.Seller).filter(db.Seller.available.is_(True)) if x.flow_m3h > 0), key=lambda x: (water_rs_per_m3(x), x.id))
 
 
-def diesel_seller(s: Any, m3: float, within_h: float = math.inf) -> dict | None:
-    """The cheapest other pump for this much water that needs no more than `within_h` hours for it."""
+def sellers_in_time(s: Any, m3: float, within_h: float = math.inf) -> list[dict]:
+    """The other pumps that need no more than `within_h` hours for this much water, the cheapest first. Whether one of them is
+    free today nobody knows before it was asked."""
+    out = []
     for x in other_pumps(s):
         hours = max(math.ceil(m3 / x.flow_m3h * 2) / 2, 0.5)
         if hours > DAY_H:
             hours = float(math.ceil(hours))  # nobody says "twenty-seven and a half hours"
         if hours <= within_h:
-            return {"seller_id": x.id, "name": x.display_name.split(" (")[0], "kind": x.kind, "hours": hours, "days": math.ceil(hours / DAY_H),
-                    "price_rs": round(x.rate_rs_per_h * hours)}
-    return None
+            out.append({"seller_id": x.id, "name": x.display_name.split(" (")[0], "kind": x.kind, "hours": hours, "days": math.ceil(hours / DAY_H),
+                        "price_rs": round(x.rate_rs_per_h * hours)})
+    return out
+
+
+def diesel_seller(s: Any, m3: float) -> dict | None:
+    """The cheapest other pump for this much water."""
+    return next(iter(sellers_in_time(s, m3)), None)

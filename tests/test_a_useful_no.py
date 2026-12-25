@@ -69,7 +69,7 @@ def test_the_tour_rings_the_small_field():
 def test_the_small_field_hears_what_the_slide_says():
     said = in_english(ring(SMALL)[0])
     assert "cannot fill your 9 kattha of wheat by Monday, so I am telling you now" in said
-    assert "can do it in 6 hours, for about Rs 720. I will call if a place becomes free." in said
+    assert "needs 6 hours for it, about Rs 720. I will call if a place becomes free." in said
 
 
 def test_a_pump_that_is_too_slow_is_not_offered(village, sellers):
@@ -110,7 +110,7 @@ def test_why_gets_the_true_reason(village, why, hung_up):
         r = saathi.handle("later", SMALL, why, channel="ivr")
     else:
         r = ring(SMALL, why)[1]
-        assert r["pending"]["tool"] == "book_seller"
+        assert r["pending"]["tool"] == "ask_seller"
     with db.session() as s:
         p = s.get(db.Plot, f"{SMALL}P0")
         room, per = promise_live.room_for(village, s, p), promise_live.m3_per_kattha(p, p.need_m3)
@@ -123,7 +123,7 @@ def test_why_gets_the_true_reason(village, why, hung_up):
 def test_waiting_is_looked_at_truthfully(said):
     r = ring(SMALL, said)[1]
     assert "before Tuesday. That is too late for your wheat, which needs its water by Monday." in in_english(r), in_english(r)
-    assert r["pending"]["tool"] == "book_seller"
+    assert r["pending"]["tool"] == "ask_seller"
 
 
 def test_the_one_who_can_wait_gets_a_place_that_became_free(village):
@@ -167,6 +167,10 @@ def test_the_operator_sees_who_was_told_no_and_what_became_of_them(village):
         assert (now[small.id]["farmer_id"], now[small.id]["kattha"], now[small.id]["need_by"], now[small.id]["crop"]) == (SMALL, 9, small.need_by, "wheat")
         assert now[small.id]["at"] and list(now)[:len(village.no_place)] == village.no_place
     ring(SMALL, "1")  # yes, ask Bhola Yadav
+    assert next(r for r in village.snapshot()["told_no"] if r["plot_id"] == small.id)["outcome"] == "asked other"
+    with db.session() as s:
+        question = s.query(db.Issue).filter_by(farmer_id=SMALL, kind="ask_pump").one().id
+    tools.call("seller_answer", {"issue_id": question, "free": True}, tools.ToolContext(role="operator"))
     after = village.snapshot()["told_no"]
     assert after[-1]["plot_id"] == small.id and not after[-1]["waits"] and after[-1]["outcome"] == "other pump"
 

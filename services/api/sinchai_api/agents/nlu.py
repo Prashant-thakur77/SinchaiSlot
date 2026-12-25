@@ -151,7 +151,7 @@ _FILL = {_fold(w) for w in ("गो", "टा", "ठो", "ठे", "के", "a
 _NOT = {_fold(w) for w in ("नहीं", "नही", "नहि", "नै", "ना", "न", "nahi", "nahin", "nai", "na")}  # said after the number: "5 kattha nahi, 10"
 _TAG = {_fold(w) for w in ("ना", "न", "na")}  # at the end of a sentence it only asks for agreement
 _DO = {_fold(w) for w in ("दो", "do")}
-_VERB = {_fold(w) for w in ("कर", "दे", "लगा", "करा", "पटा", "भर", "चला", "बुक", "kar", "de", "laga", "kara", "pata", "bhar", "chala", "book")}
+_VERB = {_fold(w) for w in ("रहने", "छोड़", "rehne", "rahne", "chhod", "कर", "दे", "लगा", "करा", "पटा", "भर", "चला", "बुक", "kar", "de", "laga", "kara", "pata", "bhar", "chala", "book")}
 _A = {_fold(w) for w in ("एक", "ek", "a", "one")}
 _KATTHA = re.compile(_fold("^(कट्ठ|कठ्ठ|कठ्|कठा|कठे|कट्ट|kat+h?a|kath)"))
 _BIGHA = re.compile(_fold("^(बीघ|बिगह|बिघ|bigh|beegh|bigaha)"))
@@ -243,6 +243,33 @@ _WITH_GOODS = re.compile(_fold(r"(धान|चावल|गेहूं|गे�
                                r"|\b(in|with|by|give|giving) (my )?(rice|wheat|paddy|grain|maize|straw|potatoes|kind)\b"))
 
 
+# Paying later, beyond the fixed phrases of INTENTS: when the crop is cut or sold, half now and half later, no money at the moment.
+_AFTER_SALE = ("फसल बेच", "फ़सल बेच", "फसल बिक", "फ़सल बिक", "बेच के", "बेचकर", "बेच कर", "बेचि क", "बेचि कऽ", "बिकला पर", "बिकला के", "बिकलाक", "बिकने पर", "बिकने के", "कटनी", "कटाई", "कटला", "कटलाक", "काटि क", "काट के", "काटकर", "कटने पर", "कटने के", "कटे पर", "कटे के", "फसल के बाद", "फसलक बाद", "फसल पर",
+               "fasal bech", "phasal bech", "bech ke", "bechkar", "bech kar", "bikla par", "bikne par", "bikne ke", "katni", "kataai", "katla par", "katne ke baad", "katne par", "fasal par", "after harvest", "after the harvest", "after i sell", "after selling", "when i sell", "sell my crop", "sell the crop", "sell the wheat", "sell my wheat", "crop is sold", "when the crop", "at harvest")
+_PAYS = (*_PRICE_WORDS, "पाइ", "दूँगा", "दूंगा", "दूँगी", "देंगे", "देब", "देम", "देबै", "दे देब", "दे देंगे", "चुका", "भुगतान", "paai", "dunga", "doonga", "dungi", "denge", "deb", "dem", "pay", "give")
+_HALF_WORD = ("आधा", "आधे", "अधा", "अदहा", "aadha", "adha", "aadhe", "half")
+_AFTERWARDS = ("बाद", "फिर", "फेर", "पाछाँ", "पाछू", "पीछे", "baad", "bad me", "phir", "pachha", "later", "afterwards", "after", "rest")
+# "After Holi", "when my son sends money", "in instalments", "on credit".
+_ON_CREDIT = ("उधार", "उधारी", "उधारे", "किस्त", "क़िस्त", "udhar", "udhaar", "udhari", "kist", "kisht", "on credit", "instalment", "installment", "in parts")
+_NOT_NOW = ("होली के बाद", "छठ के बाद", "दिवाली के बाद", "बाद में", "बाद मे", "बाद चुका", "बैसाख", "वैशाख", "चैत", "जेठ", "अगले महीने", "अगिला महीना", "महीना बाद", "महीने बाद", "बिकेगा तब", "बिकेगी तब", "बिकाई तब", "बिकत तखन", "भेजी तब", "भेजी, तब", "भेजेगा तब", "भेजत तखन", "बाकी फसल", "holi ke baad", "baad me", "baad mein", "agle mahine", "bikega tab", "bhejega tab", "next month", "pay later", "come after", "after harvest", "later on")
+_EMPTY = ("जेब में कुछ नहीं", "जेब खाली", "हाथ खाली", "हाथ तंग", "तंगी", "पैसे की कमी", "सब खर्च", "कतय सँ आनब", "कहाँ से लाऊँ पैस", "jeb khali", "jeb me kuch nahi", "haath khali", "hath khali", "haath tang", "tangi", "sab kharch", "pocket is empty", "broke")
+_NO_MONEY = re.compile(_fold(r"(पैसा|पैसे|पइसा|पाइ|टाका|टका|रुपया|रुपये|रुपिया|paisa|paise|paisaa|paai|pai|taka|rupaya|rupya) (तो |त |तऽ |तँ |अभी |अबहीं |एखन |अखन |हाथ में |हाथ मे |पास |अभिए |to |ta |abhi |ekhan |akhan |haath me )*(नहीं|नही|नहि|नै|नइखे|ना|nahi|nahin|nai|naikhe)(?! ?(देब|देम|देंगे|दूंगा|दूंगी|देबै|deb|dem|denge|dunga|dungi)) ?(है|हैं|अछि|छै|बा|hai|achhi|chhai|ba)?(?![\w\u0900-\u097f])")
+                       + r"|\b(no|not have|don't have|dont have|short of) (any |the |enough )?(money|cash)\b|(can ?not|can't|cant) pay (now|today|right now|at once|all|full)")
+
+
+def pays_later(text: str) -> bool:
+    """ "I will pay when the crop is sold", "half now, half later", "I have no money today"."""
+    tl = clean(text).lower()
+    if any(_has(tl, w) for w in _PAYS) and (any(_has(tl, w) for w in _AFTER_SALE) or any(_has(tl, w) for w in _HALF_WORD) and any(_has(tl, w) for w in _AFTERWARDS)):
+        return True
+    if sum(tl.count(w) for w in _HALF_WORD) > 0 and any(_has(tl, w) for w in (*_AFTER_SALE, "बाद में", "बाद मे", "baad me", "later")):
+        return True
+    if any(_has(tl, w) for w in _EMPTY) or any(_has(tl, w) for w in _ON_CREDIT) or any(_has(tl, w) for w in (*_PAYS, "लेत", "बिकेगा", "let")) and any(_has(tl, w) for w in _NOT_NOW) \
+            and not any(_has(tl, w) for w in ("पहले", "पहिले", "पहिने", "pahle", "pehle", "pahile", "first")):  # "water first, money later" has its own answer
+        return True
+    return _NO_MONEY.search(_fold(text)) is not None
+
+
 def _not_meant(text: str, tl: str, found: list[str]) -> set[str]:
     """Intents whose word is in the sentence but not their meaning."""
     out: set[str] = set()
@@ -260,13 +287,15 @@ def parse(text: str, default_lang: str = "hi") -> Parsed:
     tl = t.lower().translate(DEVANAGARI_DIGITS)
     found = [i for i in PRIORITY if any(_has(tl, kw) for kw in INTENTS[i])]
     found = [i for i in found if i not in _not_meant(t, tl, found)]
+    if "harvest" not in found and not {"cancel", "issue", "advice"} & set(found) and pays_later(t):
+        found = ["harvest", *found]
     if "price" in found and "advice" not in found and any(_has(tl, k) for k in _MARKET_PRICE) and any(_has(tl, k) for k in _GRAIN) \
             and not any(_has(tl, k) for k in _IRRIGATE):
         found = ["advice", *found]  # the price of wheat today, not of water for it
     intent = found[0] if found else {"1": "yes", "2": "no"}.get(tl, "unknown")  # the key alone; "at 2 o'clock" is no answer
     # A bare yes/no outranks weaker cues ("हाँ बुक करो" is a yes to a pending offer).
     if "yes" in found and any(_has(tl, k) for k in ("हाँ", "हां", "haan", "yes", "हँ", "ji", "जी")) and \
-            not {"cancel", "issue", "why", "price", "balance"} & set(found):
+            not {"cancel", "issue", "why", "price", "balance", "harvest"} & set(found):
         intent = "yes"
     if "no" in found and intent in ("book", "when", "yes") and any(_has(tl, k) for k in ("नहीं", "nahi", "no", "not", "dont", "don't", "नै", "ना")):
         intent = "no"

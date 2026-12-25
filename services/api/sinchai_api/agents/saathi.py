@@ -17,13 +17,13 @@ import re
 from .. import db
 from ..state import get_state
 from ..tools import ToolContext, last_water
-from . import i18n, questions, runtime, trouble
+from . import i18n, questions, runtime, told_no, trouble
 from .consent import consent, end_hours, offer_numbers, plain_no
 from .nlu import Parsed, parse
 
 FARMER_TOOLS = ["find_slots", "quote_price", "book_slot", "cancel_slot", "my_bookings", "get_balance", "pay_link",
                 "check_schemes", "report_issue", "explain_plan_change", "list_sellers", "budget_status",
-                "book_seller", "harvest_offer", "pay_after_harvest", "vistaar_handoff", "water_quality", "transfer_options",
+                "ask_seller", "harvest_offer", "pay_after_harvest", "vistaar_handoff", "water_quality", "transfer_options",
                 "transfer_booking"]
 
 
@@ -131,18 +131,75 @@ def _not_offered(r: dict, p: Parsed, sess: runtime.Session, run: runtime.Run, ct
         return i18n.say("already", lang, booking_id=r["booking_id"], when=i18n.when(r, today, lang))
     kw = {"kattha": r["kattha"], "crop": crop, "by": i18n.by_day(r["need_by"], today, lang)}
     x = r.get("seller")
-    if not x and r["part_kattha"]:
-        part = run.call("find_slots", {"farmer_id": farmer_id, "plot_id": r["plot_id"], "kattha": r["part_kattha"]}, ctx)
-        if part.get("available"):
-            sess.pending = _booking_offer(farmer_id, part)
-            run.propose("book_slot", sess.pending.args)
-            return i18n.say("cannot_part", lang, part=part["kattha"], **kw) + " " + _offer_text(lang, part, "")
+    if not x and (part := _part_offer(r, sess, run, ctx, farmer_id)):
+        return i18n.say("cannot_part", lang, part=part["kattha"], **kw) + " " + _offer_text(lang, part, "")
     if not x:
         return i18n.say("cannot_alone", lang, **kw)
-    sess.pending = runtime.Pending("book_seller", {"farmer_id": farmer_id, "seller_id": x["seller_id"], "hours": x["hours"]},
-                                   {"price_rs": x["price_rs"], "hours": x["hours"], "days": x["days"], "kattha": r["kattha"], "seller": x["name"]})
-    run.propose("book_seller", sess.pending.args)
-    return i18n.say("cannot", lang, seller=i18n.person(x["name"], lang), hours=i18n.hours(x["hours"], x["days"], lang), price=x["price_rs"], **kw)
+    _propose_seller(r, x, sess, run, farmer_id)
+    return i18n.say("cannot", lang, **told_no.one(x, lang), **kw) + _key_part(r, lang)
+
+
+def _part_offer(r: dict, sess: runtime.Session, run: runtime.Run, ctx: ToolContext, farmer_id: str) -> dict | None:
+    """The part of a refused field that can still be filled in time, as an offer of its own with its hours and its price."""
+    if not r["part_kattha"]:
+        return None
+    part = run.call("find_slots", {"farmer_id": farmer_id, "plot_id": r["plot_id"], "kattha": r["part_kattha"]}, ctx)
+    if not part.get("available"):
+        return None
+    sess.pending = _booking_offer(farmer_id, part)
+    run.propose("book_slot", sess.pending.args)
+    return part
+
+
+def _propose_seller(r: dict, x: dict, sess: runtime.Session, run: runtime.Run, farmer_id: str) -> None:
+    """The question "shall I ask this pump?" is open. `r`: the no with all its ways out."""
+    sess.pending = runtime.Pending("ask_seller", {"farmer_id": farmer_id, "seller_id": x["seller_id"], "hours": x["hours"]},
+                                   {"price_rs": x["price_rs"], "hours": x["hours"], "days": x["days"], "kattha": r["kattha"], "seller": x["name"], "no": r})
+    run.propose("ask_seller", sess.pending.args)
+
+
+def _key_part(r: dict, lang: str) -> str:
+    return i18n.Line(" ", " ") + i18n.say("key_part", lang, part=r["part_kattha"]) if r.get("part_kattha") else i18n.Line("", "")
+
+
+def _other_owners(offer: dict) -> list[str]:
+    """What the owners are called who were not offered: "tell Shankar" is no yes to "shall I ask Bhola?"."""
+    mine = set(told_no.names(offer.get("seller", "")))
+    return [w for x in told_no.all_sellers() for w in told_no.names(x["name"]) if w not in mine]
+
+
+def _way_out(way: str, r: dict, p: Parsed, sess: runtime.Session, run: runtime.Run, ctx: ToolContext, farmer_id: str, lang: str) -> str:
+    """The answer to a farmer who heard a no and talks about one of the ways left. Nobody is asked and nothing is booked here."""
+    pend, sellers = sess.pending, r["sellers"]
+    offered = pend.args.get("seller_id") if pend is not None and pend.tool == "ask_seller" else None
+    first = next((x for x in sellers if x["seller_id"] == offered), sellers[0] if sellers else None)
+    sess.misses = 0
+    if way in ("wait", "no"):
+        sess.pending = None
+        return i18n.say("on_the_list" if way == "wait" else "seller_declined", lang)
+    if way == "part" and (part := _part_offer(r, sess, run, ctx, farmer_id)):
+        return _offer_text(lang, part, "")
+    if way == "seller" and (x := told_no.named(p, sellers, offered)):
+        _propose_seller(r, x, sess, run, farmer_id)
+        return _still_open(sess.pending, lang)
+    if way == "far" and (x := told_no.named(p, sellers, offered) or first):
+        if pend is None or pend.tool == "ask_seller":
+            _propose_seller(r, x, sess, run, farmer_id)
+        return told_no.far(farmer_id, x["seller_id"], lang) + " " + _still_open(sess.pending, lang)
+    if way == "other":
+        rest = [x for x in sellers if x["seller_id"] != offered] if offered or not sellers else sellers
+        if rest:
+            sess.pending = runtime.Pending("choose_seller", {"farmer_id": farmer_id}, {"sellers": rest, "no": r})
+            return told_no.listed(rest, lang)
+        if told_no.not_that_one(p):
+            sess.pending = None
+            return i18n.say("no_other", lang) + " " + i18n.say("on_the_list", lang)
+        return i18n.say("no_other", lang) + ((" " + _still_open(pend, lang)) if pend is not None else "")
+    if first:  # "what shall I do now?"
+        _propose_seller(r, first, sess, run, farmer_id)
+        return i18n.say("ways_left", lang, **told_no.one(first, lang)) + _key_part(r, lang)
+    sess.pending = None
+    return _not_offered(r, p, sess, run, ctx, farmer_id, lang)
 
 
 def _still_dry(p: Parsed, sess: runtime.Session, run: runtime.Run, farmer_id: str, lang: str) -> i18n.Line | None:
@@ -192,9 +249,7 @@ def _ask_again(sess: runtime.Session, p: Parsed, lang: str, who: i18n.Line, run:
         return passed + " " + _still_open(pend, lang)
     if pend.tool != "book_slot" or not pend.summary:
         return _still_open(pend, lang)
-    o = pend.summary
-    text = i18n.say("ask_again_book", lang, kattha=o["kattha"], when=i18n.when(o, o["day"], lang), price=int(o["price_rs"]))
-    return (i18n.say("today_only", lang) + " " if p.other_day else "") + text
+    return (i18n.say("today_only", lang) + " " if p.other_day else "") + i18n.say("no_clear_yes", lang) + " " + _still_open(pend, lang)
 
 
 def _pass_on(p: Parsed, offered: bool, lang: str, who: i18n.Line, run: runtime.Run, ctx: ToolContext) -> i18n.Line | None:
@@ -211,11 +266,40 @@ def _pass_on(p: Parsed, offered: bool, lang: str, who: i18n.Line, run: runtime.R
 def _still_open(pend: runtime.Pending, lang: str) -> i18n.Line:
     """After the answer to a question: what a yes would book, with the size of the field, so that nobody buys more than they meant."""
     o = pend.summary
-    if pend.tool == "book_seller" and o:
-        return i18n.say("seller_stands", lang, seller=i18n.person(o["seller"], lang), kattha=o["kattha"], hours=i18n.hours(o["hours"], o["days"], lang), price=o["price_rs"])
+    if pend.tool == "ask_seller" and o:
+        return i18n.say("seller_stands", lang, seller=i18n.person(o["seller"], lang), kattha=o["kattha"], hours=i18n.hours(o["hours"], o["days"], lang), price=o["price_rs"]) + _key_part(o["no"], lang)
+    if pend.tool == "choose_seller":
+        return told_no.listed(o["sellers"], lang)
     if pend.tool != "book_slot" or not o:
         return i18n.say("ask_again", lang)
+    if o.get("rest_kattha") and o.get("window_start"):  # the day it is full belongs to the promise, also when it is said a second time
+        return i18n.say("offer_stands_part", lang, kattha=o["kattha"], today=o["today_kattha"], rest=o["rest_kattha"], start=i18n.clock(o["window_start"], lang),
+                        end=i18n.clock(o["window_end"], lang), day=i18n.day_word(o["finish_by"], o["day"], lang), price=int(o["price_rs"]))
     return i18n.say("offer_stands", lang, kattha=o["kattha"], when=i18n.when(o, o["day"], lang), price=int(o["price_rs"]))
+
+
+def _ask_the_other(sess: runtime.Session, run: runtime.Run, ctx: ToolContext, lang: str, who: i18n.Line) -> i18n.Line:
+    """The farmer chose: the operator is told whom to ask. Nothing is hired, so the place on the waiting list stays."""
+    pend, sess.pending, sess.misses = sess.pending, None, 0
+    r = run.call("ask_seller", pend.args, ctx, confirmed=True)
+    if "error" in r:
+        return i18n.say("escalate", lang, operator=who)
+    return i18n.say("seller_done", lang, seller=i18n.person(r["seller"], lang), hours=i18n.hours(r["hours"], pend.summary["days"], lang), price=int(r["price_rs"]))
+
+
+def _terms(h: dict) -> dict:
+    """Half now, half after the harvest, as it is read out."""
+    return {"now": int(h["pay_now_rs"]), "later": int(h["after_harvest_rs"] + h["fee_rs"]), "due": h["due"][8:10] + "/" + h["due"][5:7]}
+
+
+def _half_later(h: dict, sess: runtime.Session, run: runtime.Run, farmer_id: str, lang: str) -> i18n.Line:
+    sess.pending = runtime.Pending("pay_after_harvest", {"farmer_id": farmer_id, "booking_id": h["booking_id"]}, h)
+    run.propose("pay_after_harvest", sess.pending.args)
+    return i18n.say("harvest_offer", lang, fee=int(h["fee_rs"]), **_terms(h))
+
+
+def _not_later(h: dict, lang: str) -> i18n.Line:
+    return i18n.say("harvest_no", lang, reason=i18n.Line(h["reason_hi"] if lang != "en" else h["reason_en"], h["reason_en"]), price=int(h["price_rs"]))
 
 
 def _end(slots: list[str]) -> str:
@@ -243,16 +327,18 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
                                language=runtime.recall(farmer_id).get("language", f.language))
     p = parse(text or "", default_lang=sess.language)
     asked = questions.heard(p, _crops(farmer_id))
-    told_no = sess.pending is not None and sess.pending.tool == "book_seller"
-    if told_no or sess.pending is None and _left_out(farmer_id):
-        asked = questions.after_a_no(asked, p, told_no)
+    refused = sess.pending is not None and sess.pending.tool in ("ask_seller", "choose_seller")
+    left_out = not refused and sess.pending is None and _left_out(farmer_id)
+    if refused or left_out:
+        asked = questions.after_a_no(asked, p, refused)
     water = None if opening else last_water(farmer_id)
     wrong = None if opening or asked == "overcharge" and not (water and trouble.two_sizes(p)) else trouble.heard(p, water)
     if asked and not (water and wrong == "short_water"):
         wrong = None  # a question about the water to come has its own answer
     if p.intent == "no" and not plain_no(p.text):
         p.intent = "unknown"
-    if asked is None and wrong is None and trouble.asks_after_payment(p):
+    if asked in (None, "cash") and wrong is None and trouble.asks_after_payment(p):
+        asked = None
         p.intent = "balance"
     sess.speaker = questions.speaker(p) or sess.speaker
     if len(p.text) > 3:
@@ -280,9 +366,33 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
         out["injection_flag"] = p.injection_flag
         return out
 
+    # ---- After a no: one of the ways out, and never one for another ----
+    if (refused or left_out) and not opening:
+        r = sess.pending.summary["no"] if refused else None
+        if r is None and told_no.meant(p, None, told_no.all_sellers(), 1):  # rang again, or said no and thought about it
+            r = run.call("find_slots", {"farmer_id": farmer_id}, ctx)
+            r = r if r.get("reason") == "cannot_finish" else None  # a place is free by now: the usual way below
+        offer = sess.pending.summary if refused else {}
+        owner = told_no.names(offer.get("seller", ""))
+        yes = "seller" in offer and consent(p.text, "ask_seller", offer_numbers(offer), names=owner, others=_other_owners(offer)) == "yes"
+        choice = told_no.chosen(p, offer["sellers"]) if "sellers" in offer else None
+        if choice:  # its hours and its price were read out with its key
+            _propose_seller(r, choice, sess, run, farmer_id)
+            return done(_ask_the_other(sess, run, ctx, lang, who))
+        way = None if yes or r is None else told_no.meant(p, sess.pending.args.get("seller_id") if refused else None, r["sellers"], r["part_kattha"])
+        if yes:
+            wrong = None
+        elif way and (wrong is None or refused and wrong in ("short_water", "abuse", "noisy")) and (asked is None or asked in told_no.INSTEAD_OF.get(way, ())
+                                                                                                    and not questions.has_any(p.text, questions.WHY)):
+            p.intent = "after_a_no"
+            return done(_way_out(way, r, p, sess, run, ctx, farmer_id, lang))
+        elif refused and wrong is None and asked is None and p.intent in ("harvest", "pay"):
+            sess.misses = 0
+            return done((i18n.say("later_elsewhere", lang, seller=i18n.person(offer["seller"], lang)) + " " if "seller" in offer else "") + _still_open(sess.pending, lang))
+
     if wrong:
-        if wrong == "wrong_number":
-            sess.pending = None  # a stranger books nothing
+        if wrong in ("wrong_number", "crop_died"):
+            sess.pending = None  # a stranger books nothing, and nobody sells water for a crop that is dead
         waiting, sess.misses, p.intent = sess.pending, 0, "issue"
         return done(trouble.reply(wrong, p.text, farmer_id, lang, who, run, ctx))
 
@@ -290,10 +400,12 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
     said = "none"
     if sess.pending is not None:
         offer = sess.pending.summary
-        said = consent(p.text, sess.pending.tool, offer_numbers(offer), end_hours(offer))
-        if told_no and asked is None and said != "yes" and questions.call_me_later(p):
-            said = "no"
-        elif said == "no" and (p.intent in ("issue", "price") or questions.is_question(p) or not plain_no(p.text)):
+        if sess.pending.tool == "choose_seller":  # the keys are pumps here, so 2 is no "no"
+            said = "no" if told_no.nobody(p) else "unclear"
+        else:
+            said = consent(p.text, sess.pending.tool, offer_numbers(offer), end_hours(offer), told_no.names(offer.get("seller", "")) if refused else (),
+                           _other_owners(offer) if refused else ())
+        if said == "no" and p.text.strip() != "0" and (p.intent in ("issue", "price") or questions.is_question(p) or not plain_no(p.text)):
             said = "unclear"  # "water is not coming", "no, how much is it?", "my father does not decide this"
         elif said == "no" and p.intent == "harvest":
             said = "unclear"  # "I have no money now, I will pay after the harvest": we have an offer for that
@@ -317,7 +429,11 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
             words = i18n.T["still_dry"][lang].split("?")[0] + "? " + p.text if pend.args["note"] == "<callback>" else pend.args["note"]
             return done(trouble.reply("short_water", words, farmer_id, lang, who, run, ctx) if said == "yes" else i18n.say("glad", lang))
         if said == "no":
-            return done(i18n.say("seller_declined" if pend.tool == "book_seller" or _left_out(farmer_id) else "declined", lang))
+            sess.pays_later = False
+            return done(i18n.say("seller_declined" if refused or _left_out(farmer_id) else "declined", lang))
+        if pend.tool == "ask_seller":
+            sess.pending = pend
+            return done(_ask_the_other(sess, run, ctx, lang, who))
         if pend.tool == "book_slot":
             fresh = _still_offered(pend, run, ctx, farmer_id)
             if fresh is not None:  # the plan moved on since the offer was read out: read the new one out first
@@ -338,16 +454,20 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
             if r.get("own_pump"):
                 return done(i18n.say("booked_own", lang, booking_id=r["booking_id"], when=i18n.when(r, today, lang), code=r["unlock_code"]))
             key = "booked_later" if not r.get("slot_start") else "booked_partial" if (r.get("finish_by") or today) > today else "booked"
-            return done(i18n.say(key, lang, booking_id=r["booking_id"], start=i18n.clock(r.get("slot_start"), lang),
-                                 end=i18n.clock(r.get("slot_end"), lang),
-                                 day=i18n.day_word(r.get("finish_by") or today, today, lang), price=int(r["price_rs"]), operator=who))
+            booked = i18n.say(key, lang, booking_id=r["booking_id"], start=i18n.clock(r.get("slot_start"), lang),
+                              end=i18n.clock(r.get("slot_end"), lang),
+                              day=i18n.day_word(r.get("finish_by") or today, today, lang), price=int(r["price_rs"]), operator=who)
+            if sess.pays_later:  # asked for before the booking: the terms follow at once, and need a yes of their own
+                sess.pays_later = False
+                h = run.call("harvest_offer", {"farmer_id": farmer_id, "booking_id": r["booking_id"]}, ctx)
+                if h.get("eligible"):
+                    return done(booked + " " + _half_later(h, sess, run, farmer_id, lang))
+            return done(booked)
         if pend.tool == "cancel_slot":
             return done(i18n.say("cancelled", lang, booking_id=r["booking_id"], refund=int(r["refund_to_balance_rs"])))
         if pend.tool == "pay_after_harvest":
             return done(i18n.say("harvest_done", lang, now=int(r["pay_now_rs"]), later=int(r["after_harvest_rs"] + r["fee_rs"]),
                                  due=r["due"][8:10] + "/" + r["due"][5:7], operator=who))
-        if pend.tool == "book_seller":
-            return done(i18n.say("seller_done", lang, seller=i18n.person(r["seller"], lang), hours=i18n.hours(r["hours"], (pend.summary or {}).get("days") or 1, lang), price=int(r["price_rs"])))
         return done("OK")
     waiting = sess.pending  # still open while a question is answered
     if use_llm or asked is None and p.intent in ("book", "when", "cancel", "harvest"):
@@ -462,14 +582,12 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
                 return done((_still_dry(p, sess, run, farmer_id, lang) or i18n.say("no_bookings", lang)) if "error" in r else _not_offered(r, p, sess, run, ctx, farmer_id, lang))
             sess.pending = _booking_offer(farmer_id, r)
             run.propose("book_slot", sess.pending.args)
-            return done(i18n.say("harvest_first", lang) + " " + _offer_text(lang, r, name))
-        if not r["eligible"]:
-            return done(i18n.say("harvest_no", lang, reason=i18n.Line(r["reason_hi"] if lang != "en" else r["reason_en"], r["reason_en"]),
-                                 price=int(r["price_rs"])))
-        sess.pending = runtime.Pending("pay_after_harvest", {"farmer_id": farmer_id, "booking_id": r["booking_id"]}, r)
-        run.propose("pay_after_harvest", sess.pending.args)
-        return done(i18n.say("harvest_offer", lang, now=int(r["pay_now_rs"]), later=int(r["after_harvest_rs"] + r["fee_rs"]),
-                             fee=int(r["fee_rs"]), due=r["due"][8:10] + "/" + r["due"][5:7]))
+            h = run.call("harvest_offer", {"farmer_id": farmer_id, "price_rs": r["price_rs"]}, ctx) if r["price_rs"] else {}
+            sess.pays_later = bool(h.get("eligible"))
+            if not h:
+                return done(_offer_text(lang, r, name))
+            return done((i18n.say("harvest_first", lang, **_terms(h)) if sess.pays_later else _not_later(h, lang)) + " " + _offer_text(lang, r, name))
+        return done(_half_later(r, sess, run, farmer_id, lang) if r["eligible"] else _not_later(r, lang))
     if intent == "advice":
         r = run.call("vistaar_handoff", {"farmer_id": farmer_id, "question": p.text}, ctx)
         return done(i18n.say("advice", lang, topic=i18n.Line(r["topic_hi"] if lang != "en" else r["topic_en"], r["topic_en"]), ref=r["reference"],

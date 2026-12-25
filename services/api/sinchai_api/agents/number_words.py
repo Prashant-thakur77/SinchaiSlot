@@ -17,10 +17,13 @@ eighteen nineteen twenty"""
 _MORE = {
     "chaar": 4, "panch": 5, "chah": 6, "chhe": 6, "che": 6, "sat": 7, "ath": 8, "dus": 10, "egarah": 11, "chhattees": 36,
     "chaubees": 24, "bis": 20, "tis": 30, "pachis": 25, "pachees": 25, "chalees": 40,
+    # Maithili and Bhojpuri, also with the ending that means "only": "teene kattha", just three.
+    "दू": 2, "दुइ": 2, "दुई": 2, "दुइए": 2, "दुइये": 2, "दूए": 2, "तीने": 3, "तिने": 3, "चारि": 4, "चारे": 4, "चारिए": 4, "पाँचे": 5, "छौ": 6, "छव": 6, "छवे": 6, "साते": 7, "आठे": 8, "नौए": 9, "दसे": 10,
+    "dui": 2, "duiye": 2, "teene": 3, "tine": 3, "chaari": 4, "chari": 4, "chhau": 6,
     "छः": 6, "छे": 6, "छ": 6, "एगारह": 11, "बहत्तरि": 72,
     "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
 _TENS = {20, 30, 40, 50, 60, 70, 80, 90}
-_HUNDRED = {"सौ", "sau", "hundred"}
+_HUNDRED = {"सौ", "सय", "सै", "sau", "say", "hundred"}
 _HALF = {"डेढ़": (1, 30), "dedh": (1, 30), "derh": (1, 30), "ढाई": (2, 30), "अढ़ाई": (2, 30), "dhai": (2, 30), "adhai": (2, 30)}
 _WITH_NEXT = {"साढ़े": (0, 30), "sadhe": (0, 30), "saadhe": (0, 30), "सवा": (0, 15), "sava": (0, 15), "sawa": (0, 15),
               "पौने": (-1, 45), "paune": (-1, 45)}

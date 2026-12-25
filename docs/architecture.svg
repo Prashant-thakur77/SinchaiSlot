@@ -1,142 +1,115 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-label="How SinchaiSlot fits together: who pays whom, the software on a server, and at the pump first a box beside the old controller, later an Altivar Solar drive with three motors">
 <defs><marker id="am" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6a6149"/></marker><marker id="aw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1d6478"/></marker><marker id="as" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8f5200"/></marker><marker id="al" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3d6a2c"/></marker><marker id="at" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cf6a43"/></marker></defs>
 <rect width="1600" height="900" fill="#fbf5e7"/><rect width="10" height="900" fill="#eba63a"/>
-<text x="44" y="58" font-family="'Yatra One',serif" font-size="40" font-weight="400" fill="#2b2a1b" text-anchor="start">The software plans. The box at the pump decides.</text>
-<text x="1556" y="58" font-family="Mukta,system-ui,sans-serif" font-size="21" font-weight="600" fill="#8f5200" text-anchor="end">Everything below the server works without a network.</text>
-<rect x="44" y="92" width="262" height="88" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
-<rect x="44" y="104" width="6" height="64" rx="3" fill="#68aebf"/>
-<text x="64" y="121" font-family="'Yatra One',serif" font-size="24" font-weight="400" fill="#2b2a1b" text-anchor="start">Farmer</text>
-<text x="64" y="145" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#443d2b" text-anchor="start">missed call, no smartphone</text>
-<text x="64" y="168" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#443d2b" text-anchor="start">one price for the field</text>
-<polyline points="314,148 454,148" fill="none" stroke="#3d6a2c" stroke-width="4" stroke-linejoin="round" marker-end="url(#al)"/>
-<text x="384" y="134" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#3d6a2c" text-anchor="middle">₹4.00 a m³</text>
-<text x="384" y="174" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="400" fill="#6a6149" text-anchor="middle">money</text>
-<rect x="462" y="92" width="262" height="88" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
-<rect x="462" y="104" width="6" height="64" rx="3" fill="#eba63a"/>
-<text x="482" y="121" font-family="'Yatra One',serif" font-size="24" font-weight="400" fill="#2b2a1b" text-anchor="start">Saur Mitra</text>
-<text x="482" y="145" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#443d2b" text-anchor="start">opens the valve, takes cash</text>
-<text x="482" y="168" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#443d2b" text-anchor="start">if hired: 25% of the sales</text>
-<polyline points="732,148 872,148" fill="none" stroke="#3d6a2c" stroke-width="4" stroke-linejoin="round" marker-end="url(#al)"/>
-<text x="802" y="134" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#3d6a2c" text-anchor="middle">the rest</text>
-<rect x="880" y="92" width="262" height="88" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
-<rect x="880" y="104" width="6" height="64" rx="3" fill="#7fa65a"/>
-<text x="900" y="121" font-family="'Yatra One',serif" font-size="24" font-weight="400" fill="#2b2a1b" text-anchor="start">Owner or group</text>
-<text x="900" y="145" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#443d2b" text-anchor="start">pays the upkeep</text>
-<text x="900" y="168" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#443d2b" text-anchor="start">keeps what is left</text>
-<polyline points="1150,148 1290,148" fill="none" stroke="#3d6a2c" stroke-width="4" stroke-linejoin="round" marker-end="url(#al)"/>
-<text x="1220" y="134" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#3d6a2c" text-anchor="middle">₹500 a month</text>
-<rect x="1298" y="92" width="262" height="88" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
-<rect x="1298" y="104" width="6" height="64" rx="3" fill="#1d6478"/>
-<text x="1318" y="121" font-family="'Yatra One',serif" font-size="24" font-weight="400" fill="#2b2a1b" text-anchor="start">SinchaiSlot</text>
-<text x="1318" y="145" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#443d2b" text-anchor="start">phone line, plan, receipts</text>
-<text x="1318" y="168" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#443d2b" text-anchor="start">a call when a cloud comes</text>
-<rect x="26" y="208" width="1548" height="196" rx="20" fill="#f3e9d2" stroke="#d9caa8" stroke-width="1.5"/>
-<text x="44" y="238" font-family="Mukta,system-ui,sans-serif" font-size="21" font-weight="600" fill="#2b2a1b" text-anchor="start">On a server</text>
-<text x="1556" y="238" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#6a6149" text-anchor="end">A language model may choose words. It cannot start a motor or take money.</text>
-<rect x="44" y="252" width="366" height="136" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
-<rect x="44" y="266" width="6" height="108" rx="3" fill="#68aebf"/>
-<text x="64" y="284" font-family="'Yatra One',serif" font-size="24" font-weight="400" fill="#2b2a1b" text-anchor="start">Saathi answers</text>
-<text x="64" y="312" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Works out the water the crop needs</text>
-<text x="64" y="337" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">(FAO-56), offers a time and a price,</text>
-<text x="64" y="362" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">books only on a clear yes.</text>
-<rect x="426" y="252" width="366" height="136" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
-<rect x="426" y="266" width="6" height="108" rx="3" fill="#eba63a"/>
-<text x="446" y="284" font-family="'Yatra One',serif" font-size="24" font-weight="400" fill="#2b2a1b" text-anchor="start">Surya Planner</text>
-<text x="446" y="312" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Sun forecast from three weather</text>
-<text x="446" y="337" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">models. Says yes only when the sun</text>
-<text x="446" y="362" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">can finish the field in time.</text>
-<rect x="808" y="252" width="366" height="136" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
-<rect x="808" y="266" width="6" height="108" rx="3" fill="#1d6478"/>
-<text x="828" y="284" font-family="'Yatra One',serif" font-size="24" font-weight="400" fill="#2b2a1b" text-anchor="start">Jal Prahari</text>
-<text x="828" y="312" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Groundwater limit for the season,</text>
-<text x="828" y="337" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">from the block&#x27;s own figures.</text>
-<text x="828" y="362" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Nothing can be booked above it.</text>
-<rect x="1190" y="252" width="366" height="136" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
-<rect x="1190" y="266" width="6" height="108" rx="3" fill="#7fa65a"/>
-<text x="1210" y="284" font-family="'Yatra One',serif" font-size="24" font-weight="400" fill="#2b2a1b" text-anchor="start">Rasid</text>
-<text x="1210" y="312" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">One receipt for every run, chained,</text>
-<text x="1210" y="337" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">so that a changed receipt shows.</text>
-<text x="1210" y="362" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">Accounts and audit.</text>
-<polyline points="300,410 300,454" fill="none" stroke="#8f5200" stroke-width="4" stroke-linejoin="round" marker-end="url(#as)"/>
-<text x="318" y="439" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#8f5200" text-anchor="start">Signed day plan and codes</text>
-<text x="918" y="439" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#6a6149" text-anchor="middle">MQTT over 4G. If it drops, paid water still runs, the receipt comes later.</text>
-<polyline points="1290,454 1290,410" fill="none" stroke="#1d6478" stroke-width="4" stroke-linejoin="round" marker-end="url(#aw)"/>
-<text x="1308" y="439" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#1d6478" text-anchor="start">Readings and receipts</text>
-<rect x="26" y="460" width="746" height="348" rx="20" fill="#fffcf4" stroke="#eba63a" stroke-width="3"/>
-<text x="48" y="496" font-family="'Yatra One',serif" font-size="25" font-weight="400" fill="#2b2a1b" text-anchor="start">Step one: the old controller stays</text>
-<text x="750" y="496" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#6a6149" text-anchor="end">the first pumps, from 2027</text>
-<rect x="48" y="516" width="290" height="140" rx="14" fill="#fbf5e7" stroke="#d9caa8" stroke-width="1.5"/>
-<rect x="48" y="530" width="6" height="112" rx="3" fill="#eba63a"/>
-<text x="68" y="548" font-family="'Yatra One',serif" font-size="24" font-weight="400" fill="#2b2a1b" text-anchor="start">Our box (ESP32)</text>
-<text x="68" y="576" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">keeps the plan and the codes</text>
-<text x="68" y="601" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">counts the water</text>
-<text x="68" y="626" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">stops for a dry well</text>
-<rect x="472" y="516" width="262" height="92" rx="14" fill="#fbf5e7" stroke="#2b2a1b" stroke-width="2"/>
-<text x="603" y="556" font-family="Mukta,system-ui,sans-serif" font-size="21" font-weight="600" fill="#2b2a1b" text-anchor="middle">Controller on the wall</text>
-<text x="603" y="584" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#6a6149" text-anchor="middle">any maker</text>
-<polyline points="342,562 466,562" fill="none" stroke="#cf6a43" stroke-width="4" stroke-linejoin="round" marker-end="url(#at)"/>
-<text x="405" y="550" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="600" fill="#cf6a43" text-anchor="middle">may run</text>
-<text x="405" y="586" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="400" fill="#6a6149" text-anchor="middle">relay in its</text>
-<text x="405" y="606" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="400" fill="#6a6149" text-anchor="middle">stop input</text>
-<rect x="48" y="696" width="170" height="62" rx="14" fill="#fbf5e7" stroke="#d9caa8" stroke-width="1.5"/>
-<text x="133" y="722" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#2b2a1b" text-anchor="middle">Panels, 5 kWp</text>
-<text x="133" y="745" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="400" fill="#6a6149" text-anchor="middle">isolator, padlock</text>
-<rect x="262" y="696" width="164" height="62" rx="14" fill="#fbf5e7" stroke="#d9caa8" stroke-width="1.5"/>
-<text x="344" y="722" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="600" fill="#2b2a1b" text-anchor="middle">Energy meter</text>
-<text x="344" y="745" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="400" fill="#6a6149" text-anchor="middle">does it run?</text>
-<polyline points="218,727 256,727" fill="none" stroke="#8f5200" stroke-width="4" stroke-linejoin="round" marker-end="url(#as)"/>
-<polyline points="426,727 526,727 526,614" fill="none" stroke="#8f5200" stroke-width="4" stroke-linejoin="round" marker-end="url(#as)"/>
-<polyline points="296,692 296,662" fill="none" stroke="#6a6149" stroke-width="3" stroke-linejoin="round" marker-end="url(#am)"/>
-<circle cx="694" cy="710" r="11" fill="#68aebf"/>
-<polyline points="694,608 694,694" fill="none" stroke="#2b2a1b" stroke-width="4" stroke-linejoin="round"/>
-<text x="674" y="716" font-family="Mukta,system-ui,sans-serif" font-size="21" font-weight="600" fill="#2b2a1b" text-anchor="end">Pump</text>
-<text x="734" y="750" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#443d2b" text-anchor="end">water meter on the pipe</text>
-<rect x="828" y="460" width="746" height="348" rx="20" fill="#fffcf4" stroke="#3dcd58" stroke-width="4"/>
-<text x="850" y="496" font-family="'Yatra One',serif" font-size="25" font-weight="400" fill="#2b2a1b" text-anchor="start">Step two: one Altivar Solar, three motors</text>
-<text x="1552" y="496" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="400" fill="#6a6149" text-anchor="end">on a bench in 2027</text>
-<rect x="850" y="516" width="222" height="140" rx="14" fill="#fbf5e7" stroke="#d9caa8" stroke-width="1.5"/>
-<rect x="850" y="530" width="6" height="112" rx="3" fill="#eba63a"/>
-<text x="870" y="548" font-family="'Yatra One',serif" font-size="24" font-weight="400" fill="#2b2a1b" text-anchor="start">The same box</text>
-<text x="870" y="576" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">starts, stops and</text>
-<text x="870" y="601" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">picks the motor, one</text>
-<text x="870" y="626" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">at a time</text>
-<rect x="1194" y="516" width="218" height="164" rx="14" fill="#fbf5e7" stroke="#3dcd58" stroke-width="4"/>
-<text x="1212" y="542" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="600" fill="#17702c" text-anchor="start">Schneider Electric</text>
-<text x="1212" y="572" font-family="'Yatra One',serif" font-size="25" font-weight="400" fill="#2b2a1b" text-anchor="start">Altivar Solar</text>
-<text x="1212" y="602" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="400" fill="#443d2b" text-anchor="start">best point of the panels</text>
-<text x="1212" y="627" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="400" fill="#443d2b" text-anchor="start">its speed checks the meter</text>
-<text x="1212" y="652" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="400" fill="#443d2b" text-anchor="start">stops if the box is silent</text>
-<polyline points="1078,578 1188,578" fill="none" stroke="#6a6149" stroke-width="3" stroke-linejoin="round" marker-end="url(#am)" marker-start="url(#am)"/>
-<text x="1133" y="566" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="600" fill="#443d2b" text-anchor="middle">Modbus</text>
-<polyline points="1412,594 1432,594" fill="none" stroke="#3dcd58" stroke-width="5" stroke-linejoin="round"/>
-<polyline points="1432,544 1432,660" fill="none" stroke="#3dcd58" stroke-width="5" stroke-linejoin="round"/>
-<polyline points="1432,544 1448,544" fill="none" stroke="#3dcd58" stroke-width="5" stroke-linejoin="round"/>
-<rect x="1448" y="526" width="42" height="36" rx="8" fill="#fffcf4" stroke="#2b2a1b" stroke-width="2"/>
-<text x="1469" y="550" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="600" fill="#2b2a1b" text-anchor="middle">K1</text>
-<text x="1498" y="550" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#2b2a1b" text-anchor="start">Pump</text>
-<rect x="1498" y="556" width="46" height="4" rx="2" fill="#68aebf"/>
-<polyline points="1432,602 1448,602" fill="none" stroke="#3dcd58" stroke-width="5" stroke-linejoin="round"/>
-<rect x="1448" y="584" width="42" height="36" rx="8" fill="#fffcf4" stroke="#2b2a1b" stroke-width="2"/>
-<text x="1469" y="608" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="600" fill="#2b2a1b" text-anchor="middle">K2</text>
-<text x="1498" y="608" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#2b2a1b" text-anchor="start">Mill</text>
-<rect x="1498" y="614" width="46" height="4" rx="2" fill="#eba63a"/>
-<polyline points="1432,660 1448,660" fill="none" stroke="#3dcd58" stroke-width="5" stroke-linejoin="round"/>
-<rect x="1448" y="642" width="42" height="36" rx="8" fill="#fffcf4" stroke="#2b2a1b" stroke-width="2"/>
-<text x="1469" y="666" font-family="Mukta,system-ui,sans-serif" font-size="17" font-weight="600" fill="#2b2a1b" text-anchor="middle">K3</text>
-<text x="1498" y="666" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#2b2a1b" text-anchor="start">Cutter</text>
-<rect x="1498" y="672" width="46" height="4" rx="2" fill="#b98350"/>
-<rect x="850" y="696" width="170" height="62" rx="14" fill="#fbf5e7" stroke="#d9caa8" stroke-width="1.5"/>
-<text x="935" y="734" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#2b2a1b" text-anchor="middle">Panels, 5 kWp</text>
-<rect x="1060" y="696" width="200" height="62" rx="14" fill="#fbf5e7" stroke="#d9caa8" stroke-width="1.5"/>
-<text x="1160" y="734" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="600" fill="#2b2a1b" text-anchor="middle">Isolator, fuses, surge</text>
-<polyline points="1020,727 1054,727" fill="none" stroke="#8f5200" stroke-width="4" stroke-linejoin="round" marker-end="url(#as)"/>
-<polyline points="1260,727 1303,727 1303,686" fill="none" stroke="#8f5200" stroke-width="4" stroke-linejoin="round" marker-end="url(#as)"/>
-<text x="1552" y="722" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="600" fill="#443d2b" text-anchor="end">K1 to K3 locked by wire:</text>
-<text x="1552" y="746" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="600" fill="#443d2b" text-anchor="end">never two are closed</text>
-<text x="48" y="792" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="600" fill="#cf6a43" text-anchor="start">The red button opens the stop wire. The pump stays off until a reset.</text>
-<text x="850" y="792" font-family="Mukta,system-ui,sans-serif" font-size="18" font-weight="600" fill="#cf6a43" text-anchor="start">The red button cuts the drive&#x27;s STO input. Mill and cutter start only after a horn.</text>
-<text x="44" y="846" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="600" fill="#3d6a2c" text-anchor="start">Running today:</text>
-<text x="180" y="846" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">everything on the server, on real sun data, and the box&#x27;s own firmware in an ESP32 emulator, for both steps.</text>
-<text x="44" y="874" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="600" fill="#cf6a43" text-anchor="start">Simulated:</text>
-<text x="180" y="874" font-family="Mukta,system-ui,sans-serif" font-size="19" font-weight="400" fill="#443d2b" text-anchor="start">the drive, the motors, the phone line and the farmers. Nothing has been fitted in a village yet.</text>
+<text x="44" y="62" font-family="'Yatra One',serif" font-size="42" font-weight="400" fill="#2b2a1b" text-anchor="start">The software plans. The box at the pump decides.</text>
+<rect x="44" y="92" width="246" height="82" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="44" y="106" width="6" height="54" rx="3" fill="#68aebf"/>
+<text x="66" y="129" font-family="'Yatra One',serif" font-size="27" font-weight="400" fill="#2b2a1b" text-anchor="start">Farmer</text>
+<text x="66" y="160" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#443d2b" text-anchor="start">rings and hangs up</text>
+<polyline points="298,144 462,144" fill="none" stroke="#3d6a2c" stroke-width="4" stroke-linejoin="round" marker-end="url(#al)"/>
+<text x="380" y="130" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#3d6a2c" text-anchor="middle">₹4.00 a m³</text>
+<rect x="470" y="92" width="246" height="82" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="470" y="106" width="6" height="54" rx="3" fill="#eba63a"/>
+<text x="492" y="129" font-family="'Yatra One',serif" font-size="27" font-weight="400" fill="#2b2a1b" text-anchor="start">Saur Mitra</text>
+<text x="492" y="160" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#443d2b" text-anchor="start">runs the pump</text>
+<polyline points="724,144 888,144" fill="none" stroke="#3d6a2c" stroke-width="4" stroke-linejoin="round" marker-end="url(#al)"/>
+<text x="806" y="130" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#3d6a2c" text-anchor="middle">the rest</text>
+<rect x="896" y="92" width="246" height="82" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="896" y="106" width="6" height="54" rx="3" fill="#7fa65a"/>
+<text x="918" y="129" font-family="'Yatra One',serif" font-size="27" font-weight="400" fill="#2b2a1b" text-anchor="start">Owner or group</text>
+<text x="918" y="160" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#443d2b" text-anchor="start">keeps what is left</text>
+<polyline points="1150,144 1314,144" fill="none" stroke="#3d6a2c" stroke-width="4" stroke-linejoin="round" marker-end="url(#al)"/>
+<text x="1232" y="130" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#3d6a2c" text-anchor="middle">₹500 a month</text>
+<rect x="1322" y="92" width="246" height="82" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="1322" y="106" width="6" height="54" rx="3" fill="#1d6478"/>
+<text x="1344" y="129" font-family="'Yatra One',serif" font-size="27" font-weight="400" fill="#2b2a1b" text-anchor="start">SinchaiSlot</text>
+<text x="1344" y="160" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#443d2b" text-anchor="start">answers and plans</text>
+<rect x="26" y="198" width="1548" height="176" rx="20" fill="#f3e9d2" stroke="#d9caa8" stroke-width="1.5"/>
+<text x="44" y="232" font-family="Mukta,system-ui,sans-serif" font-size="24" font-weight="600" fill="#2b2a1b" text-anchor="start">On a server</text>
+<text x="1556" y="232" font-family="Mukta,system-ui,sans-serif" font-size="21" font-weight="400" fill="#443d2b" text-anchor="end">A language model may choose words. It cannot start a motor or take money.</text>
+<rect x="44" y="248" width="366" height="112" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="44" y="262" width="6" height="84" rx="3" fill="#68aebf"/>
+<text x="66" y="285" font-family="'Yatra One',serif" font-size="27" font-weight="400" fill="#2b2a1b" text-anchor="start">Saathi</text>
+<text x="66" y="316" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#443d2b" text-anchor="start">calls back with a time and a</text>
+<text x="66" y="343" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#443d2b" text-anchor="start">price, or says no at once</text>
+<rect x="426" y="248" width="366" height="112" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="426" y="262" width="6" height="84" rx="3" fill="#eba63a"/>
+<text x="448" y="285" font-family="'Yatra One',serif" font-size="27" font-weight="400" fill="#2b2a1b" text-anchor="start">Day plan</text>
+<text x="448" y="316" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#443d2b" text-anchor="start">from sun and crop,</text>
+<text x="448" y="343" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#443d2b" text-anchor="start">new at every cloud</text>
+<rect x="808" y="248" width="366" height="112" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="808" y="262" width="6" height="84" rx="3" fill="#1d6478"/>
+<text x="830" y="285" font-family="'Yatra One',serif" font-size="27" font-weight="400" fill="#2b2a1b" text-anchor="start">Groundwater limit</text>
+<text x="830" y="316" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#443d2b" text-anchor="start">nothing can be booked</text>
+<text x="830" y="343" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#443d2b" text-anchor="start">above it</text>
+<rect x="1190" y="248" width="366" height="112" rx="14" fill="#fffcf4" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="1190" y="262" width="6" height="84" rx="3" fill="#7fa65a"/>
+<text x="1212" y="285" font-family="'Yatra One',serif" font-size="27" font-weight="400" fill="#2b2a1b" text-anchor="start">Receipts</text>
+<text x="1212" y="316" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#443d2b" text-anchor="start">one for every run;</text>
+<text x="1212" y="343" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#443d2b" text-anchor="start">a changed one shows</text>
+<polyline points="300,382 300,430" fill="none" stroke="#8f5200" stroke-width="4" stroke-linejoin="round" marker-end="url(#as)"/>
+<text x="320" y="414" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#8f5200" text-anchor="start">signed plan and codes</text>
+<text x="800" y="414" font-family="Mukta,system-ui,sans-serif" font-size="24" font-weight="600" fill="#2b2a1b" text-anchor="middle">No network? Paid water still runs.</text>
+<polyline points="1290,430 1290,382" fill="none" stroke="#1d6478" stroke-width="4" stroke-linejoin="round" marker-end="url(#aw)"/>
+<text x="1310" y="414" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#1d6478" text-anchor="start">readings and receipts</text>
+<rect x="26" y="440" width="744" height="372" rx="20" fill="#fffcf4" stroke="#eba63a" stroke-width="3"/>
+<text x="48" y="480" font-family="'Yatra One',serif" font-size="29" font-weight="400" fill="#2b2a1b" text-anchor="start">Step one: the old controller stays</text>
+<text x="748" y="480" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#6a6149" text-anchor="end">from 2027</text>
+<rect x="48" y="506" width="264" height="130" rx="14" fill="#fbf5e7" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="48" y="520" width="6" height="102" rx="3" fill="#eba63a"/>
+<text x="70" y="543" font-family="'Yatra One',serif" font-size="27" font-weight="400" fill="#2b2a1b" text-anchor="start">Our box</text>
+<text x="70" y="574" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#443d2b" text-anchor="start">keeps plan and codes,</text>
+<text x="70" y="601" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#443d2b" text-anchor="start">stops a dry pump</text>
+<rect x="500" y="506" width="248" height="104" rx="14" fill="#fbf5e7" stroke="#2b2a1b" stroke-width="2.5"/>
+<text x="624" y="550" font-family="Mukta,system-ui,sans-serif" font-size="26" font-weight="600" fill="#2b2a1b" text-anchor="middle">Controller</text>
+<text x="624" y="582" font-family="Mukta,system-ui,sans-serif" font-size="21" font-weight="400" fill="#6a6149" text-anchor="middle">on the wall, any maker</text>
+<polyline points="320,558 492,558" fill="none" stroke="#cf6a43" stroke-width="4" stroke-linejoin="round" marker-end="url(#at)"/>
+<text x="406" y="544" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#cf6a43" text-anchor="middle">may run</text>
+<polyline points="624,610 624,666" fill="none" stroke="#2b2a1b" stroke-width="4" stroke-linejoin="round"/>
+<rect x="548" y="666" width="152" height="58" rx="29" fill="#fffcf4" stroke="#68aebf" stroke-width="3"/>
+<text x="624" y="703" font-family="Mukta,system-ui,sans-serif" font-size="24" font-weight="600" fill="#2b2a1b" text-anchor="middle">Pump</text>
+<polyline points="548,695 504,695" fill="none" stroke="#68aebf" stroke-width="5" stroke-linejoin="round"/>
+<rect x="332" y="666" width="172" height="58" rx="12" fill="#fffcf4" stroke="#d9caa8" stroke-width="2"/>
+<text x="418" y="703" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#2b2a1b" text-anchor="middle">Water meter</text>
+<polyline points="332,695 250,695 250,644" fill="none" stroke="#6a6149" stroke-width="3" stroke-linejoin="round" marker-end="url(#am)"/>
+<rect x="48" y="666" width="150" height="58" rx="12" fill="#fffcf4" stroke="#d9caa8" stroke-width="2"/>
+<text x="123" y="703" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#2b2a1b" text-anchor="middle">Power meter</text>
+<polyline points="123,666 123,644" fill="none" stroke="#6a6149" stroke-width="3" stroke-linejoin="round" marker-end="url(#am)"/>
+<text x="48" y="782" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#cf6a43" text-anchor="start">The red button opens the stop wire.</text>
+<rect x="798" y="440" width="776" height="372" rx="20" fill="#fffcf4" stroke="#3dcd58" stroke-width="4"/>
+<text x="820" y="480" font-family="'Yatra One',serif" font-size="29" font-weight="400" fill="#2b2a1b" text-anchor="start">Step two: one drive, three machines</text>
+<text x="1552" y="480" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#6a6149" text-anchor="end">bench test 2027</text>
+<rect x="820" y="506" width="196" height="104" rx="14" fill="#fbf5e7" stroke="#d9caa8" stroke-width="1.5"/>
+<rect x="820" y="520" width="6" height="76" rx="3" fill="#eba63a"/>
+<text x="842" y="543" font-family="'Yatra One',serif" font-size="27" font-weight="400" fill="#2b2a1b" text-anchor="start">Our box</text>
+<text x="842" y="574" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#443d2b" text-anchor="start">picks the motor</text>
+<rect x="820" y="680" width="196" height="58" rx="12" fill="#fffcf4" stroke="#d9caa8" stroke-width="2"/>
+<text x="918" y="717" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#2b2a1b" text-anchor="middle">Water meter</text>
+<polyline points="918,680 918,618" fill="none" stroke="#6a6149" stroke-width="3" stroke-linejoin="round" marker-end="url(#am)"/>
+<rect x="1116" y="506" width="222" height="132" rx="14" fill="#fbf5e7" stroke="#3dcd58" stroke-width="5"/>
+<text x="1227" y="540" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#17702c" text-anchor="middle">Schneider Electric</text>
+<text x="1227" y="576" font-family="'Yatra One',serif" font-size="29" font-weight="400" fill="#2b2a1b" text-anchor="middle">Altivar Solar</text>
+<text x="1227" y="608" font-family="Mukta,system-ui,sans-serif" font-size="21" font-weight="400" fill="#443d2b" text-anchor="middle">counts water too</text>
+<polyline points="1024,558 1108,558" fill="none" stroke="#6a6149" stroke-width="3" stroke-linejoin="round" marker-end="url(#am)" marker-start="url(#am)"/>
+<text x="1066" y="544" font-family="Mukta,system-ui,sans-serif" font-size="20" font-weight="600" fill="#443d2b" text-anchor="middle">Modbus</text>
+<rect x="1116" y="680" width="222" height="58" rx="12" fill="#fffcf4" stroke="#eba63a" stroke-width="2.5"/>
+<text x="1227" y="717" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#2b2a1b" text-anchor="middle">Panels, 5 kWp</text>
+<polyline points="1227,680 1227,646" fill="none" stroke="#8f5200" stroke-width="4" stroke-linejoin="round" marker-end="url(#as)"/>
+<polyline points="1338,572 1370,572" fill="none" stroke="#3dcd58" stroke-width="5" stroke-linejoin="round"/>
+<polyline points="1370,534 1370,694" fill="none" stroke="#3dcd58" stroke-width="5" stroke-linejoin="round"/>
+<polyline points="1370,534 1402,534" fill="none" stroke="#3dcd58" stroke-width="5" stroke-linejoin="round"/>
+<rect x="1402" y="505" width="150" height="58" rx="29" fill="#fffcf4" stroke="#68aebf" stroke-width="3"/>
+<text x="1477" y="542" font-family="Mukta,system-ui,sans-serif" font-size="24" font-weight="600" fill="#2b2a1b" text-anchor="middle">Pump</text>
+<polyline points="1370,614 1402,614" fill="none" stroke="#3dcd58" stroke-width="5" stroke-linejoin="round"/>
+<rect x="1402" y="585" width="150" height="58" rx="29" fill="#fffcf4" stroke="#eba63a" stroke-width="3"/>
+<text x="1477" y="622" font-family="Mukta,system-ui,sans-serif" font-size="24" font-weight="600" fill="#2b2a1b" text-anchor="middle">Mill</text>
+<polyline points="1370,694 1402,694" fill="none" stroke="#3dcd58" stroke-width="5" stroke-linejoin="round"/>
+<rect x="1402" y="665" width="150" height="58" rx="29" fill="#fffcf4" stroke="#b98350" stroke-width="3"/>
+<text x="1477" y="702" font-family="Mukta,system-ui,sans-serif" font-size="24" font-weight="600" fill="#2b2a1b" text-anchor="middle">Cutter</text>
+<text x="1552" y="758" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#17702c" text-anchor="end">never two at once</text>
+<text x="820" y="782" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#cf6a43" text-anchor="start">The red button cuts the drive&#x27;s own safe stop.</text>
+<text x="44" y="846" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#3d6a2c" text-anchor="start">Running today:</text>
+<text x="196" y="846" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#443d2b" text-anchor="start">all the software, on real sun data, and the box&#x27;s own firmware in an emulator.</text>
+<text x="44" y="878" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="600" fill="#cf6a43" text-anchor="start">Simulated:</text>
+<text x="196" y="878" font-family="Mukta,system-ui,sans-serif" font-size="22" font-weight="400" fill="#443d2b" text-anchor="start">the drive, the motors, the phone line and the farmers. Nothing stands in a village yet.</text>
 </svg>

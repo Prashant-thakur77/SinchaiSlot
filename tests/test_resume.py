@@ -147,3 +147,24 @@ def test_strangers_cannot_stop_or_move_the_shared_pump(server):
         assert c.post(path, json=body, headers={"Authorization": ""}).status_code == 401, path
         assert c.post(path, json=body, headers={"Authorization": "", "X-Village": "visitor2"}).status_code == 200, path
     assert c.get("/api/state").json()["clock"] == "06:00"
+
+
+def test_the_question_to_the_other_owner_survives_a_restart(server):
+    """The farmer who heard a no had the other owner asked; the power goes before the answer comes."""
+    from sinchai_api import db
+
+    c = server()
+    c.post("/api/channels/ivr/missed_call", json={"farmer_id": "H31"})
+    asked = c.post("/api/tools/ask_seller", json={"args": {"farmer_id": "H31", "seller_id": "S1"}, "confirm": True})
+    assert asked.status_code == 200, asked.text
+    one = asked.json()["issue_id"]
+    c = server()
+    with db.session() as s:
+        rows = s.query(db.Refusal).filter(db.Refusal.farmer_id == "H31").all()
+        assert [r.outcome for r in rows] == ["asked other"]
+    assert next(i for i in c.get("/api/issues").json() if i["kind"] == "ask_pump")["ask"]["seller_id"] == "S1"
+    assert c.post("/api/tools/seller_answer", json={"args": {"issue_id": one, "free": True}, "confirm": True}).json()["free"] is True
+    c = server()
+    with db.session() as s:
+        assert [r.outcome for r in s.query(db.Refusal).filter(db.Refusal.farmer_id == "H31")] == ["other pump"] and s.get(db.Seller, "S1").agent_bookings == 1
+    assert "H31" not in [x["farmer_id"] for x in c.get("/api/state").json()["told_no"] if x.get("outcome") == "no water yet" and x.get("farmer_id")]

@@ -1,7 +1,7 @@
 {
   "generated_by": "make proof (services/sim/sinchai_sim/proof.py)",
-  "generated_at": "2026-12-25T07:44:52+05:30",
-  "runtime_s": 756.2,
+  "generated_at": "2026-12-25T08:33:31+05:30",
+  "runtime_s": 558.7,
   "labels": {
     "weather": "REAL: NASA POWER hourly, Samastipur, 2016-2025",
     "forecasts": "REAL: Open-Meteo historical forecasts (ECMWF IFS, GFS, ICON), 2022-2025",
@@ -345,6 +345,18 @@
         "n": 28
       },
       "finished_ha": {
+        "p10": 0.0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "n": 28
+      },
+      "finished_area_share": {
+        "p10": 0.0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "n": 28
+      },
+      "bought_water_share": {
         "p10": 0.0,
         "p50": 0.0,
         "p90": 0.0,
@@ -752,6 +764,18 @@
         "p10": 26.21,
         "p50": 30.155,
         "p90": 36.033,
+        "n": 28
+      },
+      "finished_area_share": {
+        "p10": 0.4681,
+        "p50": 0.7775,
+        "p90": 0.879,
+        "n": 28
+      },
+      "bought_water_share": {
+        "p10": 0.5801,
+        "p50": 0.8205,
+        "p90": 0.9074,
         "n": 28
       },
       "finished_wheat_ha": {
@@ -1176,6 +1200,18 @@
         "p90": 36.033,
         "n": 28
       },
+      "finished_area_share": {
+        "p10": 0.4681,
+        "p50": 0.7775,
+        "p90": 0.879,
+        "n": 28
+      },
+      "bought_water_share": {
+        "p10": 0.5801,
+        "p50": 0.8205,
+        "p90": 0.9074,
+        "n": 28
+      },
       "finished_wheat_ha": {
         "p10": 1.933,
         "p50": 2.83,
@@ -1596,6 +1632,18 @@
         "p10": 28.009,
         "p50": 33.29,
         "p90": 39.549,
+        "n": 28
+      },
+      "finished_area_share": {
+        "p10": 0.547,
+        "p50": 0.8466,
+        "p90": 0.9407,
+        "n": 28
+      },
+      "bought_water_share": {
+        "p10": 0.6599,
+        "p50": 0.8787,
+        "p90": 0.9599,
         "n": 28
       },
       "finished_wheat_ha": {
@@ -2020,6 +2068,18 @@
         "p90": 39.549,
         "n": 28
       },
+      "finished_area_share": {
+        "p10": 0.547,
+        "p50": 0.8466,
+        "p90": 0.9407,
+        "n": 28
+      },
+      "bought_water_share": {
+        "p10": 0.6599,
+        "p50": 0.8787,
+        "p90": 0.9599,
+        "n": 28
+      },
       "finished_wheat_ha": {
         "p10": 2.185,
         "p50": 3.175,
@@ -2440,6 +2500,18 @@
         "p10": 28.304,
         "p50": 34.225,
         "p90": 42.171,
+        "n": 28
+      },
+      "finished_area_share": {
+        "p10": 0.6123,
+        "p50": 0.8623,
+        "p90": 0.9339,
+        "n": 28
+      },
+      "bought_water_share": {
+        "p10": 0.6285,
+        "p50": 0.8587,
+        "p90": 0.935,
         "n": 28
       },
       "finished_wheat_ha": {
@@ -2900,6 +2972,18 @@
         "p90": 42.062,
         "n": 28
       },
+      "finished_area_share": {
+        "p10": 0.6025,
+        "p50": 0.8598,
+        "p90": 0.9362,
+        "n": 28
+      },
+      "bought_water_share": {
+        "p10": 0.6264,
+        "p50": 0.8583,
+        "p90": 0.9378,
+        "n": 28
+      },
       "finished_wheat_ha": {
         "p10": 2.298,
         "p50": 3.225,
@@ -3147,15 +3231,15 @@
         "n": 28
       },
       "solve_s_p50": {
-        "p10": 0.0043,
-        "p50": 0.0044,
-        "p90": 0.0057,
+        "p10": 0.0044,
+        "p50": 0.0046,
+        "p90": 0.0069,
         "n": 28
       },
       "solve_s_p95": {
-        "p10": 0.0097,
-        "p50": 0.0143,
-        "p90": 0.0174,
+        "p10": 0.01,
+        "p50": 0.0149,
+        "p90": 0.0204,
         "n": 28
       },
       "lost_mill_kg": {
@@ -3368,6 +3452,18 @@
         "p10": 28.297,
         "p50": 34.005,
         "p90": 42.062,
+        "n": 28
+      },
+      "finished_area_share": {
+        "p10": 0.6025,
+        "p50": 0.8598,
+        "p90": 0.9362,
+        "n": 28
+      },
+      "bought_water_share": {
+        "p10": 0.6264,
+        "p50": 0.8583,
+        "p90": 0.9378,
         "n": 28
       },
       "finished_wheat_ha": {
@@ -3618,14 +3714,14 @@
       },
       "solve_s_p50": {
         "p10": 0.0001,
-        "p50": 0.0001,
+        "p50": 0.0003,
         "p90": 0.0003,
         "n": 28
       },
       "solve_s_p95": {
-        "p10": 0.0088,
-        "p50": 0.0124,
-        "p90": 0.0171,
+        "p10": 0.0095,
+        "p50": 0.0135,
+        "p90": 0.0223,
         "n": 28
       },
       "lost_mill_kg": {
@@ -3838,6 +3934,18 @@
         "p10": 28.507,
         "p50": 33.315,
         "p90": 41.761,
+        "n": 28
+      },
+      "finished_area_share": {
+        "p10": 0.5942,
+        "p50": 0.8561,
+        "p90": 0.9372,
+        "n": 28
+      },
+      "bought_water_share": {
+        "p10": 0.6841,
+        "p50": 0.8916,
+        "p90": 0.9573,
         "n": 28
       },
       "finished_wheat_ha": {
@@ -4075,15 +4183,15 @@
         "n": 28
       },
       "solve_s_p50": {
-        "p10": 0.0043,
-        "p50": 0.0044,
-        "p90": 0.0047,
+        "p10": 0.0044,
+        "p50": 0.0049,
+        "p90": 0.0069,
         "n": 28
       },
       "solve_s_p95": {
-        "p10": 0.0101,
-        "p50": 0.0142,
-        "p90": 0.0184,
+        "p10": 0.012,
+        "p50": 0.0149,
+        "p90": 0.0224,
         "n": 28
       },
       "lost_mill_kg": {
@@ -4296,6 +4404,18 @@
         "p10": 28.297,
         "p50": 33.905,
         "p90": 41.917,
+        "n": 28
+      },
+      "finished_area_share": {
+        "p10": 0.6065,
+        "p50": 0.8636,
+        "p90": 0.937,
+        "n": 28
+      },
+      "bought_water_share": {
+        "p10": 0.6241,
+        "p50": 0.8577,
+        "p90": 0.9356,
         "n": 28
       },
       "finished_wheat_ha": {
@@ -4546,14 +4666,14 @@
       },
       "solve_s_p50": {
         "p10": 0.0003,
-        "p50": 0.0003,
-        "p90": 0.0005,
+        "p50": 0.0004,
+        "p90": 0.0006,
         "n": 28
       },
       "solve_s_p95": {
-        "p10": 0.0091,
-        "p50": 0.0107,
-        "p90": 0.0163,
+        "p10": 0.0097,
+        "p50": 0.013,
+        "p90": 0.019,
         "n": 28
       },
       "lost_mill_kg": {
@@ -4766,6 +4886,18 @@
         "p10": 28.289,
         "p50": 34.04,
         "p90": 42.215,
+        "n": 28
+      },
+      "finished_area_share": {
+        "p10": 0.6045,
+        "p50": 0.8595,
+        "p90": 0.9337,
+        "n": 28
+      },
+      "bought_water_share": {
+        "p10": 0.6228,
+        "p50": 0.8579,
+        "p90": 0.9382,
         "n": 28
       },
       "finished_wheat_ha": {
@@ -5015,15 +5147,15 @@
         "n": 28
       },
       "solve_s_p50": {
-        "p10": 0.004,
-        "p50": 0.0041,
-        "p90": 0.0054,
+        "p10": 0.0041,
+        "p50": 0.0042,
+        "p90": 0.0065,
         "n": 28
       },
       "solve_s_p95": {
-        "p10": 0.0131,
+        "p10": 0.0141,
         "p50": 0.0183,
-        "p90": 0.024,
+        "p90": 0.0289,
         "n": 28
       },
       "lost_mill_kg": {
@@ -5236,6 +5368,18 @@
         "p10": 28.303,
         "p50": 34.085,
         "p90": 42.511,
+        "n": 28
+      },
+      "finished_area_share": {
+        "p10": 0.6128,
+        "p50": 0.8591,
+        "p90": 0.9341,
+        "n": 28
+      },
+      "bought_water_share": {
+        "p10": 0.6264,
+        "p50": 0.8613,
+        "p90": 0.9412,
         "n": 28
       },
       "finished_wheat_ha": {
@@ -5485,15 +5629,15 @@
         "n": 28
       },
       "solve_s_p50": {
-        "p10": 0.0041,
-        "p50": 0.0043,
-        "p90": 0.0066,
+        "p10": 0.0043,
+        "p50": 0.0044,
+        "p90": 0.0049,
         "n": 28
       },
       "solve_s_p95": {
-        "p10": 0.0103,
-        "p50": 0.0141,
-        "p90": 0.0191,
+        "p10": 0.0106,
+        "p50": 0.0143,
+        "p90": 0.0175,
         "n": 28
       },
       "lost_mill_kg": {
@@ -11399,13 +11543,16 @@
   ],
   "limits": [
     "It has not run in a village. The farmers, the drive and the phone line in the demo are simulated.",
-    "The rules do the work, not the software. Kept in a notebook, with last week's water in place of a forecast, they finish 93% of fields, ours 92%, and the owner keeps \u20b966,000 instead of \u20b962,000, because there is no fee. What the fee buys is somebody who answers, writes and calls. Whoever has such a person should take the notebook.",
     "Step one lives on its buyers. With every buyer from the first day it is paid back in 1.6 years; with half of them in 3.9 years, and if an operator takes a quarter of the sales as well, in 17.3 years. Against the notebook it is never paid back.",
     "Cheap farm power is the biggest risk. The state counts 7.76 lakh farm connections at \u20b90.55 a unit, and 1,408 of 1,555 planned farm lines are built (its own page, without a date). If half of the buyers get their own connection the owner keeps about \u20b945,000 a year. We would start only where no farm line is in reach.",
+    "Two complaints of today's buyers stay. Vegetables want water in the evening, and without a tank no solar pump gives any. And the loose pipe from the outlet to the field loses water that the farmer has paid for, because the meter stands at the pump (field paper, p. 13). The pilot counts both.",
     "A small group needs no planner. With 3 ha and 17 families a plain queue finishes 100% of fields and we 96%, and water alone does not cover the upkeep. Our rules finish more fields from about 13 ha on.",
+    "The rules do the work, and a notebook can keep them: 93% of fields finished against our 92%, and no fee. We are the person who keeps it. A village that has one should take the notebook.",
     "The mill does not pay for the big kit by itself. Step two brings about \u20b924,000 a year more for \u20b93,04,000: 13 years, or 8 where 85 kg of grain come a day and not 40. And few owners run a second machine from a solar pump: 1 of 51 in a survey of 2023.",
     "The biggest fields lose. Of the biggest quarter 17% get no solar water, against 7% in a queue, because a big field seldom fits between the others in three days. Of the smallest quarter 99% are finished, against 91%.",
+    "A plain queue delivers more water: 87.9% of what was asked for, ours 85.8%. Our rules finish more fields, the small ones above all. Counted by area we finish 86% and the queue 85%.",
     "Saying no costs something. 6% of requests get no solar water, in the busiest weeks; without the yes or no it would be 4%. In return 1% are left half watered and not 4%, and whoever hears a no hears it in time to hire another pump.",
+    "In the rains diesel can be cheaper than we are. In 2026 the state gave \u20b9750 an acre back for a watering with diesel in that season, up to 3 times. Little of our water falls into that season.",
     "Pumps compete. In the village of the field paper seven solar pumps sell water and most buyers changed the seller from one year to the next. Our simulation gives every pump its own buyers and sends whoever we refuse to a diesel pump.",
     "We ask for the money before the water, or after the harvest for a small fee. Most sellers in the field paper take about 30% at the watering and the rest later, and one who insists on it at once was among those who lost most buyers. If our rule sends every fourth buyer away, the owner keeps about \u20b954,000.",
     "At noon our water is not cheaper. An hour in full sun costs \u20b9120 with us and \u20b9100 from a seller by the hour; under cloud ours costs less, and over the year 17% less. Whoever can choose will buy the noon hours there.",

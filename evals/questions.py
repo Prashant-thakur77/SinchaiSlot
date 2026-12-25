@@ -14,6 +14,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import tempfile
 from datetime import date
 from pathlib import Path
@@ -30,7 +31,8 @@ PART_OF = {"money_back": "pay_first"}  # since the sets were written this questi
 def _topic(reply: str, topics: list[str]) -> str | None:
     from sinchai_api.agents import i18n
 
-    return next((PART_OF.get(t, t) for t in (*topics, *PART_OF) for line in i18n.T[t].values() if reply.startswith(line.split("{")[0].strip())), None)
+    said = lambda line: re.match(".+?".join(re.escape(x) for x in re.split(r"\{\w+\}", line.strip())), reply)  # noqa: E731 - the whole answer, whatever stands in its gaps
+    return next((PART_OF.get(t, t) for t in (*topics, *PART_OF) for line in i18n.T[t].values() if said(line)), None)
 
 
 def score(name: str) -> dict:

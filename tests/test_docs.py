@@ -20,6 +20,20 @@ def test_every_link_into_the_repository_opens():
             assert (doc.parent / target).exists(), f"{doc.relative_to(ROOT)} links to {target}"
 
 
+def test_every_link_to_a_heading_finds_it():
+    slug = lambda title: re.sub(r"[^\w\- ]", "", title.strip().lower()).replace(" ", "-")  # noqa: E731  as GitHub does it
+    for doc in DOCS:
+        for target, heading in re.findall(r"\]\((?!https?:)([^)#]*)#([^)]+)\)", doc.read_text()):
+            page = (doc.parent / target) if target else doc
+            assert heading in {slug(t) for t in re.findall(r"^#+ (.+)$", page.read_text(), re.M)}, f"{doc.relative_to(ROOT)}: {target}#{heading}"
+
+
+def test_no_document_shows_a_placeholder():
+    for doc in DOCS:
+        text = re.sub(r"```.*?```|`[^`]*`", "", doc.read_text(), flags=re.S)
+        assert not re.search(r"\{[\w.]+[\[(:]|[₹(]None|None[%)]|\bnan\b", text), f"{doc.relative_to(ROOT)}: {re.search(r'.{0,60}(?:[{][^}]*|None|nan)', text).group()}"
+
+
 def test_every_path_named_in_the_readme_exists():
     for path in re.findall(r"`((?:services|docs|apps|packages|reports|tests)/[\w./-]+)`", (ROOT / "README.md").read_text()):
         assert (ROOT / path).exists(), path

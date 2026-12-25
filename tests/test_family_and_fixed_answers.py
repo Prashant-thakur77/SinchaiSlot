@@ -190,4 +190,4 @@ def test_a_hundred_generated_replies_are_clean(village):
 def test_the_days_of_a_long_job_read_well():
     r, _ = say("H31", "", opening=True)
     _, said = say("H31", "1")
-    assert re.search(r"30 hours, so about 4 days, about Rs 3600\.", said), said
+    assert re.search(r"30 hours, so about 4 days, about Rs 3600, paid to", said), said

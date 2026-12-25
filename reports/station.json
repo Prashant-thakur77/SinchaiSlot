@@ -1,0 +1,77 @@
+{
+ "generated_by": "python -m sinchai_sim.station",
+ "station": "Observatory of the agricultural university at Pusa, Samastipur, 2017-18",
+ "source": "https://doi.org/10.21921/jas.v8i2.7299",
+ "station_mm_a_day": 3.5,
+ "runs_per_way": 14,
+ "published": {
+  "et0_mm_a_year": 1688,
+  "share_bought_here": 0.329,
+  "correlation_of_hours": 0.927,
+  "ways": {
+   "B+loads": {
+    "full_service_share": 0.8198,
+    "no_solar_share": 0.1237,
+    "buyers_solar_m3": 18978.0,
+    "diesel_l_avoided": 948.9,
+    "owner_cash_rs": 81571.5
+   },
+   "C+loads": {
+    "full_service_share": 0.8631,
+    "no_solar_share": 0.076,
+    "buyers_solar_m3": 20230.8,
+    "diesel_l_avoided": 1011.55,
+    "owner_cash_rs": 68242.5
+   },
+   "N": {
+    "full_service_share": 0.922,
+    "no_solar_share": 0.0594,
+    "buyers_solar_m3": 19984.1,
+    "diesel_l_avoided": 999.2,
+    "owner_cash_rs": 67318.0
+   },
+   "D": {
+    "full_service_share": 0.9201,
+    "no_solar_share": 0.0593,
+    "buyers_solar_m3": 19943.6,
+    "diesel_l_avoided": 997.2,
+    "owner_cash_rs": 62409.5
+   }
+  }
+ },
+ "pusa": {
+  "et0_mm_a_year": 1285,
+  "share_bought_here": 0.339,
+  "correlation_of_hours": 0.883,
+  "ways": {
+   "B+loads": {
+    "full_service_share": 0.8084,
+    "no_solar_share": 0.1288,
+    "buyers_solar_m3": 17440.25,
+    "diesel_l_avoided": 872.0,
+    "owner_cash_rs": 78463.0
+   },
+   "C+loads": {
+    "full_service_share": 0.8549,
+    "no_solar_share": 0.0919,
+    "buyers_solar_m3": 18515.55,
+    "diesel_l_avoided": 925.75,
+    "owner_cash_rs": 64936.0
+   },
+   "N": {
+    "full_service_share": 0.9049,
+    "no_solar_share": 0.0752,
+    "buyers_solar_m3": 18266.8,
+    "diesel_l_avoided": 913.35,
+    "owner_cash_rs": 64121.5
+   },
+   "D": {
+    "full_service_share": 0.9049,
+    "no_solar_share": 0.0764,
+    "buyers_solar_m3": 18270.4,
+    "diesel_l_avoided": 913.5,
+    "owner_cash_rs": 58907.5
+   }
+  }
+ }
+}

@@ -45,7 +45,7 @@ down now, before anybody goes there, so that the season can prove us wrong.
 
 ## What one season has to answer
 1. Can the yes be kept in a real village?
-2. Do farmers pay before the water comes, and come back?
+2. Do farmers pay, half before the water and half after the harvest, and come back?
 3. Does the simulation describe a real village? If not, the numbers in our README are withdrawn and worked out again.
 
 **Two marks decide, and either can be missed.** Of the fields that got a yes, at least 95% are finished in time; we expect {pct(e['promises_kept']['low'])} or more. And of the families that bought once and need water again, at least {bar}
@@ -62,6 +62,8 @@ The Altivar Solar drive with the mill and the cutter is not in the first season.
 Every line has to be a yes before anything is ordered. We look for a pump that belongs to a group, stands still for most of the year, and has one person who will run it for a share of the sales. {t('group_pump')[:1].upper() + t('group_pump')[1:]}. {n['group_pump']['how']}.
 
 {t('pumps_that_fit')[:1].upper() + t('pumps_that_fit')[1:]}. So the first weeks go into finding one, by phone. After groups we ask owners whose pump waters only their own land.
+In Nalanda 34 public tube wells run by user groups were given solar power from 2012 on. They never gave what they could, because nobody looked after the operator and the money ([field paper]({C.source('field_paper')}), p. 1), and when the grid got better
+farmers there went over to electric pumps of their own ([study of 2022](https://www.ceew.in/sites/default/files/ceew-study-on-impact-of-solar-pumps-powered-irrigation-in-chhattisgarh.pdf), p. 3). So we ask those groups what went wrong, and look for our pump where no farm line is in reach.
 The {C.get('solar_didi_pumps')} women in Muzaffarpur who each run a 5 HP pump of their own ([report]({C.source('solar_didi_2026')})) water about {C.get('solar_didi_ha_per_pump'):g} ha for {C.get('solar_didi_farmers_per_pump')} farmers and sell their water already. We ask them for advice, and offer the rules and the board; they do not need our box.
 
 **What we tell a group before it signs.** {t('group_choices')[:1].upper() + t('group_choices')[1:]}. {n['group_choices']['how']}. So whoever sells well by the hour, or has a farmer who pays the {inr(n['group_choices']['contract_rs'])}, should go on with that.
@@ -126,12 +128,16 @@ we run it again for that place, and publish the narrower limits before the first
 {rows}
 
 ## What we look at every week
-Partner, operator and one of us, ten minutes on the phone, with a number written down for each line.
+Partner, operator and one of us, ten minutes on the phone, with a number written down for each line. Everybody may pay half before the water and half after
+the harvest, from the first day: buyers there are used to paying about {round(C.get('paid_at_watering_share') * 100)}% at the watering and the rest later.
 
 | We count | When it is too many | We then |
 |---|---|---|
 | Farmers who say the water was short | Two in a week | The partner goes to the field with the farmer the same day and reads the meter there. Water that did not arrive stays owed, whoever is at fault |
-| Yes said and not paid | One in five | Half now and half after the harvest, for everybody, from the next week on |
+| Requests for water in the evening | One in five | Vegetables get the last hours of sun first, and we work out with the group what a tank at the fields would cost |
+| Litres at the field against litres at the pump: one field a week, with a drum and a watch | More than 15% lost on the way | The hose is mended or the field moves to a nearer outlet. The farmer pays for what arrived |
+| Water on the meter, in m³ times ₹{C.get('sinchaislot_tariff_rs_per_m3'):g}, against the cash book | More than 10% apart | Partner and operator go through the receipts of that week together, line by line. Water sold beside the book is how group pumps usually fail |
+| Second halves not paid two weeks after the harvest | One in five | Whoever still owes pays before the next water. Everybody else goes on as before |
 | Buyers of last week who watered from another pump this week | One in four | We ask each why and what it cost, and tell the group. It may lower the price from the first of the next month; old and new price stand on the board |
 | Fields refused, by size | The same big field twice | It gets the first morning that is free, in two halves if one day is too short |
 | Days on which the operator did not come | Two | The group names a second person. If the share is too little for the work we say so in the report, and pay the difference to a day's wage for the rest of the season |

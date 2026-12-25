@@ -136,7 +136,7 @@ def test_a_complaint_about_the_operator_goes_past_the_operator(village):
 def test_pay_after_harvest_before_booking_leads_to_an_offer(village):
     p, _ = caller()
     out = say(p.farmer_id, "I will pay after harvest")
-    assert out["reply"].startswith("Yes, you can pay half now") and out["pending"]["tool"] == "book_slot"
+    assert out["reply"].startswith("Yes, half can wait until after the harvest: Rs ") and "First let us fix the time." in out["reply"] and out["pending"]["tool"] == "book_slot"
 
 
 @pytest.fixture

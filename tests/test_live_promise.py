@@ -81,10 +81,10 @@ def test_a_field_that_cannot_be_finished_hears_no_and_gets_a_diesel_seller(villa
     r = ask(fid)
     assert not r["available"] and r["seller"]["price_rs"] > 0 and r["seller"]["hours"] >= 0.5, r
     said = saathi.handle("no1", fid, "", channel="test", opening=True)
-    assert said["pending"]["tool"] == "book_seller" and r["seller"]["name"] in said["reply_en"], said["reply_en"]
+    assert said["pending"]["tool"] == "ask_seller" and r["seller"]["name"] in said["reply_en"], said["reply_en"]
     assert tools.call("book_slot", {"farmer_id": fid}, SYSTEM)["booked"] is False, "not by another way either"
     done = saathi.handle("no1", fid, "1", channel="test")
-    assert any(c["tool"] == "book_seller" and c["confirmed"] and not c["error"] for c in done["tool_calls"]), done["tool_calls"]
+    assert any(c["tool"] == "ask_seller" and c["confirmed"] and not c["error"] for c in done["tool_calls"]), done["tool_calls"]
     assert r["seller"]["name"] in done["reply_en"] and bookings(farmer_id=fid, day=village.day) == []
 
 

@@ -381,7 +381,7 @@ def issues(owner: bool = False) -> list[dict]:
         q = s.query(db.Issue).filter(db.Issue.kind.in_(("overcharge", "short_water")) if owner else db.Issue.kind != "overcharge")
         names = {f.id: f.display_name for f in s.query(db.Farmer)}
         return [{"id": i.id, "farmer_id": i.farmer_id, "farmer": names.get(i.farmer_id), "booking_id": i.booking_id, "kind": i.kind, "note": i.note, "status": i.status,
-                 "at": i.created_at.isoformat()} for i in q.order_by(db.Issue.id.desc()).limit(30).all()]
+                 "ask": i.ask, "at": i.created_at.isoformat()} for i in q.order_by(db.Issue.id.desc()).limit(30).all()]
 
 
 @app.get("/api/farmers/{farmer_id}")

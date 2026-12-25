@@ -71,6 +71,10 @@ WORDS: dict[str, tuple[tuple[tuple[str, ...], ...], ...]] = {
     "noisy": ((("आवाज", "आवाज़", "खड़खड़", "खटखट", "घरघर", "कंपन", "काँप", "थरथर", "awaz", "awaaz", "khadkhad", "noise", "noisy", "rattl", "shaking", "vibrat", "grinding"), ("पंप", "पम्प", "मोटर", "मशीन", "pump", "motor", "machine")),),
     "crop_died": ((FARMED, ("सूख गई", "सूख गया", "सूख गये", "सूख गए", "मर गई", "मर गया", "मर गइल", "बरबाद", "बर्बाद", "नष्ट", "जल गई", "जल गया", "सुखा गेल", "सूखि गेल", "सुखि गेल", "मरि गेल", "जरि गेल", "सूख गइल", "जर गइल", "sukh gayi", "sookh gayi", "mar gayi",
                             "barbad", "sukha gel", "mar gail", "died", "has died", "is dead", "are dead", "destroyed", "withered", "ruined", "is lost")),),
+    "nobody_came": ((("सुबह से", "सबेरे से", "सवेरे से", "भोरे सँ", "भोरेसँ", "भोर सँ", "भिनसरे सँ", "भिनसर सँ", "बिहाने से", "बिहान से", "भोरे से", "फजिरे से", "घंटे से", "घंटा से", "घंटा सँ", "घंटासँ", "कब से", "कखन सँ", "कहिया सँ", "subah se", "sabere se", "bihane se", "bhore sa", "bhore se", "kab se", "ghante se", "ghanta se",
+                      "since morning", "since the morning", "since dawn", "for hours", "for two hours", "for three hours", "all morning", "whole morning", "all day", "whole day"),
+                     ("कोई नहीं आ", "कोई आया नहीं", "कोई नही आ", "कोई नहीं है", "केओ नै आ", "केओ नहि आ", "कियो नै आ", "कियो नहि आ", "केओ नै अ", "कियो नै अ", "केहू ना आ", "केहू नइखे", "केहू ना बा", "केहू आइल ना", "koi nahi aa", "koi nahin aa", "koi aaya nahi", "kehu na aa", "kehu naikhe", "keo nai aa", "kiyo nai aa", "nobody", "no one", "no body", "noone",
+                      "बैठ", "बइठ", "बैस", "खड़ा", "खड़ी", "ठाढ़", "इंतजार", "इंतज़ार", "baith", "bais", "khada", "khadi", "thadh", "sitting", "sat here", "standing", "waiting")),),
     "sick": ((("बीमार", "बिमार", "तबीयत", "तबियत", "मोन खराब", "मन खराब", "बुखार", "बोखार", "अस्पताल", "bimar", "beemar", "tabiyat", "tabiat", "bukhar", "aspatal", "i am ill", "i'm ill", "am sick", "i'm sick", "is ill", "is sick", "fever", "hospital"),),),
     "wrong_number": ((("गलत", "ग़लत", "रॉन्ग", "रांग", "रौंग", "राँग", "galat", "wrong", "rong"), ("नंबर", "नम्बर", "ठाम", "जगह", "आदमी", "number", "nambar", "jagah", "person", "place")), (("किसान नहीं हूँ", "not a farmer", "फोन नहीं किया", "फ़ोन नहीं किया", "फोन नै केन", "फोन ना कइन", "never called", "did not call"),)),
     "abuse": ((("चोर", "लुटेरा", "लूट", "ठग", "धोखा", "धोखेबाज", "बेकार", "कोनो काजक नै", "भाड़ में", "भाड़ मे", "भाँड़ मे", "साले", "साला", "कमीने", "कमीना", "हरामी", "हरामखोर", "बेवकूफ", "आग लगा द", "निकम्म", "नालायक", "बकवास", "झूठे", "झुट्ठा", "मूर्ख", "दिमाग खा", "दिमाग मत", "शर्म", "nikamm", "nalayak", "bakwas", "jhoothe", "dimag", "eat my head", "shut up", "nonsense", "chor", "loot", "lut", "thag", "dhokha", "bekar", "bhad me", "bhaad mein",
@@ -184,4 +188,5 @@ def reply(key: str, words: str, farmer_id: str, lang: str, who: i18n.Line, run: 
     if water:
         return line + " " + counted(water, lang) + " " + i18n.say("looks_at_field", lang, operator=who)
     first = {"danger": "keep_away", "crop_died": "sorry_crop", "abuse": "sorry_angry"}.get(key)
-    return (i18n.say(first, lang) + " " if first else i18n.Line("", "")) + line + " " + i18n.say("operator_rings", lang, operator=who)
+    return (i18n.say(first, lang) + " " if first else i18n.Line("", "")) + line + " " + i18n.say("operator_rings", lang, operator=who) + (
+        " " + i18n.say("crop_lost", lang) if key == "crop_died" else "")

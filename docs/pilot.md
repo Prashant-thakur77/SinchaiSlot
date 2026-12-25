@@ -5,7 +5,7 @@ down now, before anybody goes there, so that the season can prove us wrong.
 
 ## What one season has to answer
 1. Can the yes be kept in a real village?
-2. Do farmers pay before the water comes, and come back?
+2. Do farmers pay, half before the water and half after the harvest, and come back?
 3. Does the simulation describe a real village? If not, the numbers in our README are withdrawn and worked out again.
 
 **Two marks decide, and either can be missed.** Of the fields that got a yes, at least 95% are finished in time; we expect 99% or more. And of the families that bought once and need water again, at least 50%
@@ -21,7 +21,9 @@ The Altivar Solar drive with the mill and the cutter is not in the first season.
 ## Is this the right place?
 Every line has to be a yes before anything is ordered. We look for a pump that belongs to a group, stands still for most of the year, and has one person who will run it for a share of the sales. The 5 HP solar pump of a farmers' group in Samastipur ran 72 hours in 2016-17, while the 5 pumps of the same size around it, each run by an owner who earns from it, ran 487 to 866; the year after, one farmer took the group's pump on contract and it ran 646. One village, one group, two years: an example and no proof.
 
-About 389 solar pumps of 5 to 6 HP are known in Bihar, and most of them sell water by the hour already: more than 200 with buried pipe and 189 run by women in Muzaffarpur. The 2,813 pumps of the state's own scheme have 2 to 3 kW, too small to share. So the first weeks go into finding one, by phone. After groups we ask owners whose pump waters only their own land.
+More than 200 solar pumps of 5 to 6 HP are known in Bihar, and most of them sell water by the hour already. The 189 that women run in Muzaffarpur may be a part of these. The 2,813 pumps of the state's own scheme have 2 to 3 kW, too small to share. So the first weeks go into finding one, by phone. After groups we ask owners whose pump waters only their own land.
+In Nalanda 34 public tube wells run by user groups were given solar power from 2012 on. They never gave what they could, because nobody looked after the operator and the money ([field paper](https://prod-qt-images.s3.amazonaws.com/indiawaterportal/import/sites/default/files/iwp2/catalysing_competitive_solar_irrigation_service_markets_rahul_banerjee_and_dheeraj_kumar_gupta_iwmi_akrsp.pdf), p. 1), and when the grid got better
+farmers there went over to electric pumps of their own ([study of 2022](https://www.ceew.in/sites/default/files/ceew-study-on-impact-of-solar-pumps-powered-irrigation-in-chhattisgarh.pdf), p. 3). So we ask those groups what went wrong, and look for our pump where no farm line is in reach.
 The 189 women in Muzaffarpur who each run a 5 HP pump of their own ([report](https://yourstory.com/herstory/2026/09/meet-the-solar-didis-turning-sunlight-into-a-source-of-livelihood-in-rural-bihar)) water about 3 ha for 17 farmers and sell their water already. We ask them for advice, and offer the rules and the board; they do not need our box.
 
 **What we tell a group before it signs.** With an operator paid a quarter of the sales a group keeps about ₹36,000 a year by the hour, ₹36,000 with our rules in a notebook at the same price and ₹30,000 with step one, which finishes 92% of fields instead of 82%; at our ₹4.00 it keeps ₹18,000 and the farmers save ₹40,000 instead of ₹22,000. The farmer who took the group's pump on contract sold 646 hours. At ₹100 an hour and the paper's running costs that left about ₹42,000, less than the ₹50,000 agreed; it takes some 750 hours to earn that. So whoever sells well by the hour, or has a farmer who pays the ₹50,000, should go on with that.
@@ -94,12 +96,16 @@ we run it again for that place, and publish the narrower limits before the first
 | Farmers pay for water | ₹15,000 to ₹51,000 | The cash book and the payment app |
 
 ## What we look at every week
-Partner, operator and one of us, ten minutes on the phone, with a number written down for each line.
+Partner, operator and one of us, ten minutes on the phone, with a number written down for each line. Everybody may pay half before the water and half after
+the harvest, from the first day: buyers there are used to paying about 30% at the watering and the rest later.
 
 | We count | When it is too many | We then |
 |---|---|---|
 | Farmers who say the water was short | Two in a week | The partner goes to the field with the farmer the same day and reads the meter there. Water that did not arrive stays owed, whoever is at fault |
-| Yes said and not paid | One in five | Half now and half after the harvest, for everybody, from the next week on |
+| Requests for water in the evening | One in five | Vegetables get the last hours of sun first, and we work out with the group what a tank at the fields would cost |
+| Litres at the field against litres at the pump: one field a week, with a drum and a watch | More than 15% lost on the way | The hose is mended or the field moves to a nearer outlet. The farmer pays for what arrived |
+| Water on the meter, in m³ times ₹4, against the cash book | More than 10% apart | Partner and operator go through the receipts of that week together, line by line. Water sold beside the book is how group pumps usually fail |
+| Second halves not paid two weeks after the harvest | One in five | Whoever still owes pays before the next water. Everybody else goes on as before |
 | Buyers of last week who watered from another pump this week | One in four | We ask each why and what it cost, and tell the group. It may lower the price from the first of the next month; old and new price stand on the board |
 | Fields refused, by size | The same big field twice | It gets the first morning that is free, in two halves if one day is too short |
 | Days on which the operator did not come | Two | The group names a second person. If the share is too little for the work we say so in the report, and pay the difference to a day's wage for the rest of the season |
@@ -140,9 +146,9 @@ test, the measure (waterings finished in time) and the number of pumps are fixed
 After each change the first 3 days are not counted, here and in the table. In a village habits may last longer than that; the simulation cannot tell us.
 
 ## Money
-- The first season: a mechanical water meter with its fittings and a plumber, ₹16,000. Then our box for ₹59,000, with a meter it can read by wire ([part by part](schneider/step-one.md)). Together ₹75,000. Twelve pumps with the box: about ₹7.1 lakh.
+- The first season: a mechanical water meter with its fittings and a plumber, ₹16,000. Then our box for ₹60,000, with a meter it can read by wire ([part by part](schneider/step-one.md)). Together ₹76,000. Twelve pumps with the box: about ₹7.2 lakh.
   The pipe to the fields has to be there already; to lay one costs about ₹1,20,000 at the price of 2016, where none is laid yet.
-- The bench test of step two: one Altivar Solar kit of about ₹2,42,000 with 18% GST ([part by part](schneider/design-pack.md)). It is the one we ask Schneider Electric for. It passes when the factory's wire bridge at the drive's
+- The bench test of step two: one Altivar Solar kit of about ₹2,59,000 with 18% GST ([part by part](schneider/design-pack.md)). It is the one we ask Schneider Electric for. It passes when the factory's wire bridge at the drive's
   stop input is out, each of the three stop buttons and two lockable switches has stopped a running motor, and each contactor has been made to fail once.
 - The farmer pays ₹4.00 per m³ from the first day, because free water would tell us nothing about the price. On the phone and on the
   receipt it is one sum for the field, in kattha.

@@ -48,10 +48,57 @@ DO = _words(
 BOOK = _words("बुक", "book buk")
 CANCEL = _words("रद्द कैंसल कैन्सल केंसल कैंसिल हटा हटाओ हटाउ", "cancel radd rad raddh hata hatao")
 
-# "Tell them": a yes to "shall I ask the other pump?".
+# "Tell them": a yes to "shall I ask the other pump?", and a word of a plain no ("no, tell them nothing").
 TELL = _words("बोल बोलो बोलिए बोलू बता बताइए बताउ बताईं कह कहि कहिए कहियौ कहियनु दियनि दियनु दियौन भेज भेजो भेजिए बुला बुलाइए",
               "bol bolo boliye bata batao bataiye kah kahi kahiye kahiyau diyani diyanu bhej bhejo bhejiye bula bulaiye", "ask tell call send")
-THEM = _words("उन्हें उनको उनका उनसे हुनका उसको ओकरा", "unhe unko unka unse hunka usko okra", "him her them")
+THEM = _words("उन्हें उनको उनका उनसे हुनका उसको उससे ओकरा उनका उनकरा हुनकासँ ओकरासँ", "unhe unko unka unse hunka usko usse okra unkara", "him her them")
+# Whether to ask another pump is a question of its own. "Write it down", "give it", "book it" and "take it" are no answer to it:
+# whoever says that wants solar water, or the waiting list. "Tell" alone may mean "tell me". So here a yes is a plain yes, the
+# key, or "ask them".
+ASK = _words("पूछ पूछो पूछिए पूछू पुछि पुछू पूछीं पूछि पुछियौन पुछियनु बोल बोलो बोलिए बोलू कह कहि कहिए कहियौ कहियनु बता भेज भेजो भेजिए बुला बुलाइए बुलाउ",
+             "puch pucho puchh puchho puchhiye puchiye puchhu poochh poocho bol bolo boliye kah kahi kahiye kahiyau bata bhej bhejo bhejiye bula bulaiye bulao", "ask tell call send")
+FOR_ME = _words("दो दीजिए दीजिये दीजिएगा दीं दिअ दियौ दिऔ दs दऽ द दिहीं दीहीं दियनि दियनु दियौन लीजिए लो लिअ लीं ली कर करो करू करीं", "do dijiye dijie deejiye din dia diya diyau diyani diyanu da lijiye lo li kar karo karu karin", "please")
+THAT_PUMP = re.compile("(?<![\\w\u0900-\u097f])(" + _fold("दूसरे|दूसरा|दोसर|दूसर|dusre|dusra|doosre|dosar|dusar|the other|other|another") + ") (" + _fold("पंप|पम्प|pump") + ")(?![\\w\u0900-\u097f])")
+THERE = _words("डीजल डीज़ल डीजले डीजलो", "diesel deejal dizal")
+AROUND_ASK = _words("के का को कें केँ कs से सं सा ही वाला वाले वला बला पंप पम्प आप हमार हमर मेरे मेरा तैयार", "ke ka ko ken se sa san hi wala wale bala pump aap hamar hamra mera mere taiyar", "go ahead then to the kindly you can and his pump")
+
+# The owner of the pump is named, or "the diesel", or "them": then a request is enough, in whatever words it stands ("yes son, ask
+# Bhola, the field is cracking"). Asking binds nobody: the operator asks the owner, and the farmer keeps the place on the list.
+# What makes it no yes is listed instead: a doubt, a condition, a question, another day, another price, solar water, somebody else.
+REQUEST = _words("पूछ पुछ पूछि पुछि बोल बोलि बोला बुला बजा कह कहि कs बता भेज भेजि भेजवा भिजवा भेजबा पठा पठबा करवा करबा करा करि कर लगवा लगबा लगा मंगवा मंगबा मंगा बुलवा चलवा चलबा दिलवा दिला पटवा पटबा पटा बुक पक्का फाइनल तय बात गप खबर इत्तला फोन लिखि लिख",
+                 "puch puchh pooch poochh puchi puchhi bol bula baja kah kahi bata bhej bhejwa bhijwa patha karwa karba kara kar kari lagwa lagba laga mangwa manga bulwa chalwa dilwa dila patwa patba pata book pakka final baat bat gap khabar phone")
+_PLEASE = _words("दो दीजिए दीजिये दीजिएगा दिजिए दीं दिहीं दीहीं दिअ दिऔ दियौ दियनि दियनु दियौन दs द लो लीजिए लीजिये लिजिए लीं लिअ लिहीं करो करिए कीजिए करू करीं करिऔ करियौ",
+                 "do dijiye dijie dijiyega deejiye di din dihin dia diya diau diyau diyani diyanu da lo li lijiye lijie lin lihin lia karo kariye kijiye karu karin kariyau")
+_BETWEEN = _words("कर कs क के कें कय", "kar ka ke kay")
+_ASKED = _words("पूछियौ पुछियौ पूछिहऽ लगाइए लगाउ लगाईं लगाओ पूछो पूछिए पूछिये पूछू पुछू पूछीं पुछियौन पुछियनु बोलो बोलिए बोलू बोलीं कहो कहिए कहियौ कहियनु कहीं भेजो भेजिए भेजू भेजीं बुलाओ बुलाइए बुलाउ बुलाईं बजाउ मंगवाइए मंगवाईं करवाइए करवाउ करवाईं कराउ लगवाइए लगवाईं पठाउ",
+                "puchhiyau lagaiye lagao lagau pucho puchho puchhiye puchiye puchhu puchhin poochho bolo boliye bolu bolin kaho kahiye kahiyau kahin bhejo bhejiye bheju bhejin bulao bulaiye bulain bajau mangwaiye karwaiye karwau karwain karau", "ask tell call book send get hire arrange fetch phone go proceed contact bring")
+NOT_YET = _words(
+    # question, condition, "but", "first"
+    "क्या क्यों कितना कितने कितनी कब कहां कौन किसका किस कैसे कैसा की कतेक कतबा कखन कहिया कतय कतs ककर किए कोना केतना कइसन काहे कवन अगर यदि जौं जों जदि बशर्ते लेकिन मगर मुदा बाकिर परंतु पहिले पहले पहिने तभी तब शर्त",
+    "kya kyon kyu kitna kitne kab kahan kaun kiska kaise katek kakhan kahiya katay kakar kiye kona ketna kaise kahe agar yadi jaun lekin magar muda bakir pahile pahle pehle pahine tab",
+    "if unless but when how much what why who which where whether first before until after then",
+    # thinking it over, or somebody else decides
+    "सोच सोचने सोचकर सोचब सोचे सोचि सोचै देखते देखता देखती देखेंगे देखूंगा देखब देखल देखि देखिहें विचार रुक रुको रुकिए रुकीं रुकू ठहर ठहरिए बताऊंगा बताऊंगी बताती बताता बताएंगे बताएब बताएम कहूंगा कहूंगी कहेंगे कहब कहबै कहेम पूछूंगा पूछूंगी पूछकर पूछके पूछना पूछने पूछब पूछबै लेना करना समझ बुझि मालिक घरबला घरवाला घरवाली पति पत्नी मरद शायद कदाचित",
+    "soch sochne sochkar sochab soche sochi dekhte dekhenge dekhunga dekhab dekhi ruk ruko rukiye rukin thahar bataunga bataungi batayenge batab kahunga kahenge kahab puchhunga puchkar puchhkar puchhke puchna puchab lena samajh malik gharwala gharwali shayad",
+    "think thinking thought see wait maybe perhaps consider decide later husband wife landlord owner might let",
+    # another price or another way to pay
+    "कम सस्ता सस्ते घटा महंगा ज्यादा जादा बेसी छूट मोलभाव उधार उधारी उधारे कर्ज बाद बिकला बिकने बिकेगा बिकी कटनी कटाई कटला कटने कटे आधा आधे अदहा किस्त महीना महीने नंबर नम्बर रेट दाम भाव पता बारे खाता हिसाब",
+    "kam sasta saste ghata mahanga mehnga jyada zyada besi chhoot udhar udhaar udhari baad bikla bikne bikega katni kataai katla aadha adha kist mahina mahine number nambar rate daam bhav bare hisab",
+    "less cheaper cheap discount reduce lower half credit loan instalment installment month months number rate price about details",
+    # solar water, undoing, a quarrel, telling what happened
+    "सोलर सोलरे सौर सूरज बंद बन्द हटा हटाओ रद्द कैंसल वापस लौटा दिया दिये दिए दी थी था थे गया गयी गई गेल गेलै गइल देलक देलकै देलस लिया कहा पूछा झूठ झूठे ठग ठगत चोर पुलिस थाना सुनि सुन सुना आगां आगे मरजी भगवान",
+    "solar solor band hata radd cancel wapas lauta tha thi gaya gayi gel gelai gail delak delas liya kaha puchha jhooth thag chor police suni sun suna aage marji bhagwan",
+    "solar sun stop back return did said told asked was were heard listen police cheat cheated instead rather other another else someone",
+)
+_OTHER_DAY = _words("कल काल्ह काल्हि परसों परसू परसो बिहान बिहाने", "kal kalhi parso parson bihan", "tomorrow tonight")
+_SPEAK = _words("बोलो बोलिए बोलू बोलीं कहो कहिए कहू", "bolo boliye bolu bolin kaho kahiye kahu")  # "yes, speak" is no yes to the question
+_WORK = _words("पंप पम्प पाइप खेत मशीन आ आउ आबथि", "pump pipe khet machine aa aabathi", "come field bring")
+_TO = _words("से को सं के कें स", "se ko san ke ken sa")
+_THEN = _words("तो त तs तं ता", "to ta")
+_IN_CASE = _words("होखे होए होइ हो होगा होतै जाए जाएगा जेतै जाई करे करेगा करै करतै दे देगा देतै देई मिले मिलेगा भेटै आए आएगा आबै आई माने मानेगा रहे रहै छै है बा", "hokhe hoe ho hoga jaye jaaye jayega jetai kare karega karai de dega mile milega aaye aayega aabe mane rahe hai ba chhai")
+_NO_OTHER_WAY = re.compile(_fold(r"(और |अउर |आर |आओर )?(कोई |कोनो |कवनो )?(दूसरा |दोसर )?(रास्ता|रस्ता|उपाय|चारा|साधन) (नहीं|नही|नै|नहि|नइखे|ना)( है| अछि| छै| बा)?|(और|अउर|आर) (क्या|का|की) (करें|करूं|करीं|करी|करब)")
+                           + r"|\b(aur |aar )?(koi |kono |kavno )?(rasta|raasta|upay|chara) (nahi|nahin|nai|naikhe)( hai| chhai| ba)?\b|\baur kya kare(n|in)?\b|\bno (other|more) (way|choice|option)\b"
+                           + r"|(देर|देरी|der|deri) (मत|नहीं|नही|नै|नहि|ना|mat|nahi|nai|na)( (करो|करू|करीं|कीजिए|karo|karu|karin))?|\b(don'?t|do not) (delay|wait)\b")
 
 # Words that carry no decision of their own.
 SMALL = _words(
@@ -119,11 +166,78 @@ def end_hours(offer: dict) -> frozenset[int]:
     return frozenset({h, (h - 1) % 12 + 1}) - offer_numbers({**offer, "window_end": None})
 
 
-def consent(text: str, about: str = "book_slot", numbers: Iterable[int] = (), ends: Iterable[int] = ()) -> str:
+def _called(names: Iterable[str]) -> frozenset[str]:
+    """How the owner's name is said: also "Bhola's", and with the endings of Maithili and Bhojpuri for "just him" and "of him"."""
+    out: set[str] = set()
+    for n in (_fold(x) for x in names):
+        stem = n.removesuffix("ा")
+        out |= {n, n + "s", n + "क", stem + "े", stem + "ेक", n + "वा", stem + "वा"}
+    return frozenset(out) | (_words("जादव") if "यादव" in out else frozenset())
+
+
+def _requested(words: list[str]) -> bool:
+    """ "Ask them", "have it sent": a request, not the bare verb of a story."""
+    for i, w in enumerate(words):
+        if w in _ASKED:
+            return True
+        if w in REQUEST:
+            k = i + 1 + (words[i + 1 : i + 2] != [] and words[i + 1] in _BETWEEN and words[i + 2 : i + 3] != [] and words[i + 2] in _PLEASE)
+            if words[k : k + 1] and words[k] in _PLEASE:
+                return True
+    return False
+
+
+def _them(words: list[str]) -> bool:
+    """ "Tell them to bring the pipe": them and the request side by side, and about the work."""
+    return any(w in _WORK for w in words) and any(w in THEM and (set(words[i + 1 : i + 3]) - _TO) & (REQUEST | _ASKED) or w in ("him", "them") and words[i - 1] in _ASKED for i, w in enumerate(words))
+
+
+def _asks_the_other(text: str, names: Iterable[str], numbers: Iterable[int], others: Iterable[str]) -> str:
+    """'yes', 'no' or 'unclear' to "shall I ask the owner of the other pump?". `names`: what that owner is called;
+    `others`: the names of the other owners, who are not meant by it."""
+    folded = _NO_OTHER_WAY.sub(" ", _NOT_A_NO.sub(" ", _fold(text)))
+    without = THAT_PUMP.sub(" ", folded)
+    words = re.findall(r"[\w\u0900-\u0963\u0966-\u097f]+", without)
+    if not words:
+        return "unclear"
+    if len(words) > 1 and words[-1] in _TAIL_NA and words[-2] in FOR_ME | _PLEASE | _ASKED:
+        words = words[:-1]  # "ask them, na": please do
+    strong = any(w in STRONG for w in words) or all(w == "1" for w in words)
+    if words == ["2"] or any(w in NO for w in words):
+        return "unclear" if strong else "no"
+    if "?" in text or "？" in text or words.count("ha") > 2:
+        return "unclear"
+    who = _called(names)
+    there = any(w in THEM or w in who or w in THERE for w in words) or without != folded
+    heard, at = _NUMBERS.read(words, skip=FOR_ME | _PLEASE | {"to"})
+    rest = [w for i, w in enumerate(words) if i not in at]
+    if heard - set(numbers) - {1}:
+        return "unclear"  # "ask him to do it for 500"
+    plain = all(w in STRONG | WEAK | SMALL | ASK | FOR_ME | THEM | who | AROUND_ASK | AROUND_NUMBER for w in rest)
+    asks = any(w in ASK and (w not in _SPEAK or there) for w in words) and (strong or there or words[-1] in FOR_ME and words[-2:-1] not in (["बता"], ["bata"]))
+    if plain and (asks or strong and (there or not any(w in _SPEAK for w in words))):
+        return "yes"
+    if any(w in _called(others) for w in words):
+        return "unclear"
+    named = any(w in who or w in THERE for w in words) or without != folded
+    if not (named and _requested(words) or _them(words)):
+        return "unclear"
+    come = any(w in ("आ", "aa", "come") for w in words)  # "tell him to come tomorrow" is a yes, "ask him tomorrow" is not yet one
+    if not come and any(w in _OTHER_DAY for w in words) or any(w in NOT_YET for w in words if w not in who):
+        return "unclear"
+    if any(w in _THEN and i and words[i - 1] in _IN_CASE for i, w in enumerate(words)):  # "if he does it ..., then"
+        return "unclear"
+    return "yes"
+
+
+def consent(text: str, about: str = "book_slot", numbers: Iterable[int] = (), ends: Iterable[int] = (), names: Iterable[str] = (),
+            others: Iterable[str] = ()) -> str:
     """'yes', 'no' or 'unclear' for the answer to a read-back.
 
-    `about` is the action being confirmed, `numbers` the ones just read out to the farmer and `ends` those of them
-    that are only the end of the time."""
+    `about` is the action being confirmed, `numbers` the ones just read out to the farmer, `ends` those of them
+    that are only the end of the time, `names` what the owner of another pump is called, and `others` the names of those who were not offered."""
+    if about == "ask_seller":
+        return _asks_the_other(text, names, numbers, others)
     folded = _NOT_A_NO.sub(" ", _fold(text))
     words = re.findall(r"[\w\u0900-\u0963\u0966-\u097f]+", folded)
     if not words:
@@ -135,12 +249,12 @@ def consent(text: str, about: str = "book_slot", numbers: Iterable[int] = (), en
         return "unclear" if strong_word else "no"  # "yes ... no" in one breath is neither
     if "?" in text or "？" in text or words.count("ha") > 2:  # "ha ha ha" may be laughing
         return "unclear"
-    act = {"book_slot": BOOK, "book_seller": BOOK | TELL, "cancel_slot": CANCEL}.get(about, frozenset())
+    act = {"book_slot": BOOK, "cancel_slot": CANCEL}.get(about, frozenset())
     command = any(w in act for w in words) or (len(words) > 1 and words[-1] in DO)
     strong = command or strong_word or all(w == "1" for w in words)
     if not strong and not any(w in WEAK for w in words):
         return "unclear"
-    allowed = STRONG | WEAK | DO | act | SMALL | (THEM if about == "book_seller" else frozenset())
+    allowed = STRONG | WEAK | DO | act | SMALL
     if strong:
         allowed |= TOPIC
     if command or any(w in ACCEPT for w in words):

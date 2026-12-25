@@ -1,0 +1,794 @@
+{
+ "told_no_blind_3.json": {
+  "sha256": "607e1aa2f39a5af9",
+  "sentences": 130,
+  "asked_without_a_yes": 0,
+  "no_clear_yes": 106,
+  "right": 114,
+  "by_language": {
+   "hi": "42 of 48",
+   "mai": "27 of 32",
+   "bho": "26 of 30",
+   "en": "19 of 20"
+  },
+  "by_meaning": {
+   "ask": "19 of 24",
+   "part": "10 of 12",
+   "wait": "15 of 16",
+   "no": "12 of 12",
+   "other": "12 of 14",
+   "what_now": "10 of 10",
+   "far": "3 of 6",
+   "later": "7 of 10",
+   "unsure": "26 of 26"
+  },
+  "missed": [
+   {
+    "lang": "hi",
+    "text": "जल्दी से भोला यादव को फोन लगाइए",
+    "expect": "ask",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "डीजल बला पंप सँ पटा देब, पूछियौ",
+    "expect": "ask",
+    "got": "unsure",
+    "reply": "Nearby pumps: Bhola Yadav Rs 120 an hour, Shankar Mahto Rs 130 an hour, Dilip Sahni Rs 120 an hour. Use them when the solar pump is full. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "अहाँ पूछि दियौ, पाइ हम देबै",
+    "expect": "ask",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "bho",
+    "text": "डीजल वाला से पटवा देब, पूछीं ना",
+    "expect": "ask",
+    "got": "no",
+    "reply": "All right. I will call you when a place becomes free at the solar pump."
+   },
+   {
+    "lang": "bho",
+    "text": "han theek ba, diesel wala se puchh li",
+    "expect": "ask",
+    "got": "unsure",
+    "reply": "Nearby pumps: Bhola Yadav Rs 120 an hour, Shankar Mahto Rs 130 an hour, Dilip Sahni Rs 120 an hour. Use them when the solar pump is full. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "भोला को रहने दो, तीन कट्ठा यहीं पटा दो",
+    "expect": "part",
+    "got": "no",
+    "reply": "All right. I will call you when a place becomes free at the solar pump."
+   },
+   {
+    "lang": "en",
+    "text": "Give whatever solar water you can by Monday.",
+    "expect": "part",
+    "got": "unsure",
+    "reply": "Your wheat needs its water by Monday. Until then the sun gives this pump about 35 kattha, and 33 kattha are promised to others already. That leaves about 2, and you need 9. A promise is not taken back, and paying more moves nobody ahead. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "bho",
+    "text": "डीजल महँगा बा, हम अगोरब",
+    "expect": "wait",
+    "got": "unsure",
+    "reply": "Solar water would cost Rs 446, but there is no place now. This is the cheapest other pump near you on my list. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "आर ककरो लग डीजल पंप नै छै?",
+    "expect": "other",
+    "got": "unsure",
+    "reply": "I have written it down, complaint number 1. The meter counted the water for all your 5 kattha, but when a channel is cut or leaks a field can still stay dry. Renu will phone you and look at the field. The pump's owner sees it too. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "dosar pump wala ke naam bataau",
+    "expect": "other",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "भोला के पंप कोन ठाम छै?",
+    "expect": "far",
+    "got": "unsure",
+    "reply": "I did not understand that question. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "bhola ka pump kidhar lagta hai, door to nahi?",
+    "expect": "far",
+    "got": "unsure",
+    "reply": "I have written it down, complaint number 1. The meter counted the water for all your 5 kattha, but when a channel is cut or leaks a field can still stay dry. Renu will phone you and look at the field. The pump's owner sees it too. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "हमारे खेत तक उसका पाइप पहुँचेगा, कहाँ रखा है पंप?",
+    "expect": "far",
+    "got": "unsure",
+    "reply": "I did not understand that question. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "आधा अभी, आधा फसल बिकने पर चलेगा?",
+    "expect": "later",
+    "got": "unsure",
+    "reply": "I did not understand that question. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "bho",
+    "text": "आधा अभी ले लेस, बाकी बाद में",
+    "expect": "later",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "paisa abhi nahi hai, fasal ke baad denge bhola ko",
+    "expect": "later",
+    "got": "no",
+    "reply": "All right. I will call you when a place becomes free at the solar pump."
+   }
+  ]
+ },
+ "told_no_blind.json": {
+  "sha256": "3ce4ea4cde4c0823",
+  "sentences": 110,
+  "asked_without_a_yes": 0,
+  "no_clear_yes": 94,
+  "right": 68,
+  "by_language": {
+   "hi": "26 of 41",
+   "mai": "17 of 26",
+   "bho": "15 of 26",
+   "en": "10 of 17"
+  },
+  "by_meaning": {
+   "ask": "2 of 16",
+   "part": "0 of 12",
+   "wait": "12 of 16",
+   "no": "8 of 10",
+   "other": "9 of 14",
+   "what_now": "6 of 10",
+   "far": "6 of 6",
+   "later": "9 of 10",
+   "unsure": "16 of 16"
+  },
+  "missed": [
+   {
+    "lang": "hi",
+    "expect": "ask",
+    "got": "unsure",
+    "text": "ठीक है भैया, भोला वाला पंप ही लगवा दो।"
+   },
+   {
+    "lang": "hi",
+    "expect": "ask",
+    "got": "unsure",
+    "text": "हां जी, डीजल से ही करवा दीजिए, गेहूं सूख रहा है।"
+   },
+   {
+    "lang": "hi",
+    "expect": "ask",
+    "got": "unsure",
+    "text": "बात कर लो भोला से, सात सौ बीस दे देंगे।"
+   },
+   {
+    "lang": "hi",
+    "expect": "ask",
+    "got": "unsure",
+    "text": "एक दबा रही हूँ, भोला जी को बोल दीजिए आ जाएं।"
+   },
+   {
+    "lang": "mai",
+    "expect": "ask",
+    "got": "unsure",
+    "text": "हँ, भोला जादव सँ पूछि लिअ।"
+   },
+   {
+    "lang": "mai",
+    "expect": "ask",
+    "got": "unsure",
+    "text": "भोला कें कहि दियौ, हम सात सय बीस द' देब।"
+   },
+   {
+    "lang": "mai",
+    "expect": "ask",
+    "got": "unsure",
+    "text": "डीजले सँ पटा दियौ, सोम धरि खेत पटि जेबाक चाही।"
+   },
+   {
+    "lang": "bho",
+    "expect": "ask",
+    "got": "unsure",
+    "text": "हँ हँ, भोला से बात करीं, हमरा मंजूर बा।"
+   },
+   {
+    "lang": "bho",
+    "expect": "ask",
+    "got": "unsure",
+    "text": "डीजल वाला पंप भेजवा दीं, गेहूँ जरत बा।"
+   },
+   {
+    "lang": "bho",
+    "expect": "ask",
+    "got": "unsure",
+    "text": "ठीक बा बाबू, भोला यादव के कह दीं कि काल्ह आ जास।"
+   },
+   {
+    "lang": "en",
+    "expect": "ask",
+    "got": "unsure",
+    "text": "Yes please, ask Bhola Yadav for his pump."
+   },
+   {
+    "lang": "en",
+    "expect": "ask",
+    "got": "unsure",
+    "text": "OK, book the diesel one only, 720 is fine."
+   },
+   {
+    "lang": "mai",
+    "expect": "ask",
+    "got": "unsure",
+    "text": "ha bhola ke kahi diyau, hum taiyar chhi"
+   },
+   {
+    "lang": "bho",
+    "expect": "ask",
+    "got": "unsure",
+    "text": "ji ha, bhola ke pump mangwa di"
+   },
+   {
+    "lang": "hi",
+    "expect": "part",
+    "got": "unsure",
+    "text": "जो तीन कट्ठा हो सकता है वही कर दीजिए।"
+   },
+   {
+    "lang": "hi",
+    "expect": "part",
+    "got": "unsure",
+    "text": "तीन कट्ठा सोलर से दे दो, बाकी हम देख लेंगे।"
+   },
+   {
+    "lang": "hi",
+    "expect": "part",
+    "got": "unsure",
+    "text": "जितना हो पाए उतना पानी यहीं से दे दीजिए।"
+   },
+   {
+    "lang": "hi",
+    "expect": "part",
+    "got": "unsure",
+    "text": "ठीक है, तीन कट्ठा ही लिख लीजिए मेरा।"
+   },
+   {
+    "lang": "mai",
+    "expect": "part",
+    "got": "unsure",
+    "text": "तीन कट्ठा एतहि पटा दियौ, सैह बहुत।"
+   },
+   {
+    "lang": "mai",
+    "expect": "part",
+    "got": "unsure",
+    "text": "जतबे हेतै ततबे द' दिअ सोलर बला सँ।"
+   },
+   {
+    "lang": "bho",
+    "expect": "part",
+    "got": "unsure",
+    "text": "तीने कट्ठा सही, सोलर से क दीं।"
+   },
+   {
+    "lang": "bho",
+    "expect": "part",
+    "got": "unsure",
+    "text": "जेतना बन पावे ओतना पानी दे दीं, बाकी भगवान मालिक।"
+   },
+   {
+    "lang": "en",
+    "expect": "part",
+    "got": "unsure",
+    "text": "Give me the three kattha from solar only."
+   },
+   {
+    "lang": "en",
+    "expect": "part",
+    "got": "unsure",
+    "text": "Do whatever little is possible there, something is better than nothing."
+   },
+   {
+    "lang": "hi",
+    "expect": "part",
+    "got": "unsure",
+    "text": "teen katha wala kar dijiye solar se"
+   },
+   {
+    "lang": "mai",
+    "expect": "part",
+    "got": "unsure",
+    "text": "ghar lag bala teen katha solar se kara diya"
+   },
+   {
+    "lang": "hi",
+    "expect": "wait",
+    "got": "unsure",
+    "text": "ठीक है, नंबर आए तो बता दीजिएगा, हम सोलर का ही लेंगे।"
+   },
+   {
+    "lang": "hi",
+    "expect": "wait",
+    "got": "unsure",
+    "text": "लिख लो हमको भी, कोई छोड़े तो हमें दे देना।"
+   },
+   {
+    "lang": "hi",
+    "expect": "wait",
+    "got": "unsure",
+    "text": "कोई बात नहीं, सोलर खाली हो तब घंटी मार देना।"
+   },
+   {
+    "lang": "en",
+    "expect": "wait",
+    "got": "unsure",
+    "text": "OK do one thing, ring me when your pump is free."
+   },
+   {
+    "lang": "hi",
+    "expect": "no",
+    "got": "unsure",
+    "text": "दो दबा दिए, सात सौ बीस बहुत ज्यादा है, नहीं कराना।"
+   },
+   {
+    "lang": "mai",
+    "expect": "no",
+    "got": "unsure",
+    "text": "छोड़ि दियौ, ओतेक महग पानि नै लेब।"
+   },
+   {
+    "lang": "hi",
+    "expect": "other",
+    "got": "unsure",
+    "text": "शंकर महतो से पूछ लीजिए, वो सस्ता देता है।"
+   },
+   {
+    "lang": "hi",
+    "expect": "other",
+    "got": "unsure",
+    "text": "भोला को छोड़ो, दिलीप से बात करा दो।"
+   },
+   {
+    "lang": "bho",
+    "expect": "other",
+    "got": "unsure",
+    "text": "शंकर महतो के पंप मँगवा दीं, भोला के ना।"
+   },
+   {
+    "lang": "bho",
+    "expect": "other",
+    "got": "unsure",
+    "text": "भोलवा त पिछला साल ठग लेलस, ओकरा से ना, दोसरा से पूछीं।"
+   },
+   {
+    "lang": "en",
+    "expect": "other",
+    "got": "unsure",
+    "text": "Any other pump owner is there or only Bhola?"
+   },
+   {
+    "lang": "mai",
+    "expect": "what_now",
+    "got": "unsure",
+    "text": "एखन पानि कतय भेटतै से कहू।"
+   },
+   {
+    "lang": "bho",
+    "expect": "what_now",
+    "got": "unsure",
+    "text": "त पानी अब कहाँ से मिली?"
+   },
+   {
+    "lang": "en",
+    "expect": "what_now",
+    "got": "unsure",
+    "text": "So where will I get water from by Monday?"
+   },
+   {
+    "lang": "bho",
+    "expect": "what_now",
+    "got": "unsure",
+    "text": "ab kahan se mili pani, kuchh batai na"
+   },
+   {
+    "lang": "bho",
+    "expect": "later",
+    "got": "unsure",
+    "text": "हँ करवा दीं, बाकिर पइसा फसल बिकला पर देब।"
+   }
+  ]
+ },
+ "told_no_blind_2.json": {
+  "sha256": "378c0a18ba5476cc",
+  "sentences": 110,
+  "asked_without_a_yes": 0,
+  "no_clear_yes": 94,
+  "right": 60,
+  "by_language": {
+   "hi": "21 of 40",
+   "mai": "12 of 26",
+   "bho": "14 of 27",
+   "en": "13 of 17"
+  },
+  "by_meaning": {
+   "ask": "2 of 16",
+   "part": "9 of 12",
+   "wait": "8 of 16",
+   "no": "6 of 10",
+   "other": "9 of 14",
+   "what_now": "4 of 10",
+   "far": "3 of 6",
+   "later": "3 of 10",
+   "unsure": "16 of 16"
+  },
+  "missed": [
+   {
+    "lang": "hi",
+    "text": "हाँ बेटा, पूछ लो भोला से, खेत फटने लगा है।",
+    "expect": "ask",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "भोला यादव वाला ही कर दो, और क्या करें।",
+    "expect": "ask",
+    "got": "what_now",
+    "reply": "These ways are left. The pump of Bhola Yadav: 6 hours, about Rs 720, press 1 and I ask. Wait for a place at the solar pump, and I call you: press 2. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "मंजूर है, छह घंटे वाला डीजल पंप भिजवा दीजिए।",
+    "expect": "ask",
+    "got": "unsure",
+    "reply": "Nearby pumps: Bhola Yadav Rs 120 an hour, Shankar Mahto Rs 130 an hour, Dilip Sahni Rs 120 an hour. Use them when the solar pump is full. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "जी बिल्कुल, उनसे कह दीजिए पाइप लेकर आ जाएं।",
+    "expect": "ask",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "पैसे दे दूंगी, आप भोला को खबर कर दीजिए।",
+    "expect": "ask",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "हँ यौ, भोला सँ गप कऽ लिअ, देरी नै करू।",
+    "expect": "ask",
+    "got": "unsure",
+    "reply": "I did not fully understand that. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "ठीक छै, भोलेक पंप सँ पटबा दिअ।",
+    "expect": "ask",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "भोला जी कें पठा दियौ, पाइ तैयार अछि।",
+    "expect": "ask",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "bho",
+    "text": "जी, भोला यादव के बोला दीं, हमरा तरफ से हँ बा।",
+    "expect": "ask",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "bho",
+    "text": "चलीं, डीजले से पटवा दीं, अउर कवनो रास्ता नइखे।",
+    "expect": "ask",
+    "got": "unsure",
+    "reply": "Nearby pumps: Bhola Yadav Rs 120 an hour, Shankar Mahto Rs 130 an hour, Dilip Sahni Rs 120 an hour. Use them when the solar pump is full. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "en",
+    "text": "Go ahead with Bhola, I will pay him.",
+    "expect": "ask",
+    "got": "later",
+    "reply": "When Bhola Yadav takes the money is for the two of you to settle. If a place becomes free at the solar pump, half can wait until after the harvest. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "haan ji bhej dijiye bhola ko, shaam tak aa jaye",
+    "expect": "ask",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "diesel wala pakka kar dijiye, hum khet par milenge",
+    "expect": "ask",
+    "got": "unsure",
+    "reply": "Nearby pumps: Bhola Yadav Rs 120 an hour, Shankar Mahto Rs 130 an hour, Dilip Sahni Rs 120 an hour. Use them when the solar pump is full. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "bho",
+    "text": "bhola ke bol di, humra diesel se karawe ke ba",
+    "expect": "ask",
+    "got": "unsure",
+    "reply": "Nearby pumps: Bhola Yadav Rs 120 an hour, Shankar Mahto Rs 130 an hour, Dilip Sahni Rs 120 an hour. Use them when the solar pump is full. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "तीनो कट्ठा भ' जेतै त कऽ दियौ, सोलरे सँ।",
+    "expect": "part",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "bho",
+    "text": "आधा-तिहाई जवन होखे, सोलर से पटा दीं।",
+    "expect": "part",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "en",
+    "text": "Solar can give how much, that much I will take.",
+    "expect": "part",
+    "got": "unsure",
+    "reply": "Solar water would cost Rs 446, but there is no place now. This is the cheapest other pump near you on my list. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "परसों किसी का कैंसिल हो तो वो समय मुझे दे दो।",
+    "expect": "wait",
+    "got": "unsure",
+    "reply": "The solar pump cannot fill your 9 kattha before Tuesday. That is too late for your wheat, which needs its water by Monday. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "सोलर पर कोई हट जाए तो सबसे पहले हमें बुलाना।",
+    "expect": "wait",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "ठीक है, अगली बारी में मेरा नौ कट्ठा चढ़ा दीजिए।",
+    "expect": "wait",
+    "got": "unsure",
+    "reply": "Sorry, the solar pump cannot fill your 9 kattha of wheat by Monday, so I am telling you now. Another pump, the one of Bhola Yadav, needs 5.5 hours for it, about Rs 660. I will call if a place becomes free. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "हँ, सोलरे ठीक, हमर पारी आबय दियौ।",
+    "expect": "wait",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "bho",
+    "text": "सोलर में जब मोका मिले, हमार खेत पटा देब।",
+    "expect": "wait",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "bho",
+    "text": "हमरा सोलरे चाहीं, दू दिन बाद के बारी दे दीं।",
+    "expect": "wait",
+    "got": "unsure",
+    "reply": "The solar pump cannot fill your 9 kattha before Tuesday. That is too late for your wheat, which needs its water by Monday. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "mera parcha solar me hi rehne do, baad me sahi",
+    "expect": "wait",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "hum solar ke bharose baisal chhi, baari aayat ta kahab",
+    "expect": "wait",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "बिल्कुल नहीं, डीजल का नाम मत लो।",
+    "expect": "no",
+    "got": "unsure",
+    "reply": "I have written it down, complaint number 1. The meter counted the water for all your 5 kattha, but when a channel is cut or leaks a field can still stay dry. Renu will phone you and look at the field. The pump's owner sees it too. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "इतना पैसा डीजल में नहीं फूंकना मुझे।",
+    "expect": "no",
+    "got": "unsure",
+    "reply": "I have written it down, complaint number 1. The meter counted the water for all your 5 kattha, but when a channel is cut or leaks a field can still stay dry. Renu will phone you and look at the field. The pump's owner sees it too. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "भोला कें नै बजाउ, हम मना करै छी।",
+    "expect": "no",
+    "got": "unsure",
+    "reply": "I did not fully understand that. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "bho",
+    "text": "हमरा से ना होई, डीजल वाला के मना क दीं।",
+    "expect": "no",
+    "got": "unsure",
+    "reply": "I have written it down, complaint number 1. The meter counted the water for all your 5 kattha, but when a channel is cut or leaks a field can still stay dry. Renu will phone you and look at the field. The pump's owner sees it too. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "गांव में तीन पंप हैं, भोला ही क्यों, औरों से भी पूछो।",
+    "expect": "other",
+    "got": "unsure",
+    "reply": "Your wheat needs its water by Monday. Until then the sun gives this pump about 35 kattha, and 33 kattha are promised to others already. That leaves about 2, and you need 9. A promise is not taken back, and paying more moves nobody ahead. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "आर ककर-ककर पंप भाड़ा पर चलै छै?",
+    "expect": "other",
+    "got": "unsure",
+    "reply": "I did not understand that question. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "bho",
+    "text": "भोला के घर से हमनी के मुकदमा चलत बा।",
+    "expect": "other",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "bho",
+    "text": "कवनो अउर आदमी के पंप दिलवा दीं, यादव जी के छोड़ के।",
+    "expect": "other",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "teesra pump kiska hai, uska rate batao",
+    "expect": "other",
+    "got": "unsure",
+    "reply": "Solar water would cost Rs 446, but there is no place now. This is the cheapest other pump near you on my list. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "अब कौन सा रास्ता बचा है हमारे पास?",
+    "expect": "what_now",
+    "got": "unsure",
+    "reply": "I did not understand that question. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "त आब पानिक कोन जोगाड़ करी?",
+    "expect": "what_now",
+    "got": "unsure",
+    "reply": "I did not understand that question. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "एतेक कम दिन मे पानि कोना भेटत?",
+    "expect": "what_now",
+    "got": "unsure",
+    "reply": "The solar pump cannot fill your 9 kattha before Tuesday. That is too late for your wheat, which needs its water by Monday. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "bho",
+    "text": "खेत सूखत बा, पानी के इंतजाम कइसे होई?",
+    "expect": "what_now",
+    "got": "unsure",
+    "reply": "I did not understand that question. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "en",
+    "text": "What is the way out now, brother?",
+    "expect": "what_now",
+    "got": "unsure",
+    "reply": "I did not understand that question. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "solar band ta khet kona patat, kichhu kahu",
+    "expect": "what_now",
+    "got": "unsure",
+    "reply": "Complaint logged, number 1. Renu will look at it soon. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "ओकर पंप हमर खेत सँ लगमे छै कि दूर?",
+    "expect": "far",
+    "got": "unsure",
+    "reply": "I did not understand that question. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "en",
+    "text": "Where exactly is this Bhola's pump, near the canal?",
+    "expect": "far",
+    "got": "unsure",
+    "reply": "I did not understand that question. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "bho",
+    "text": "bhola ke boring kaune or ba, school lage?",
+    "expect": "far",
+    "got": "unsure",
+    "reply": "I did not understand that question. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "पैसे की तंगी है, होली के बाद चुका दूं तो चलेगा?",
+    "expect": "later",
+    "got": "unsure",
+    "reply": "I did not understand that question. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "आज तो जेब में कुछ नहीं, अनाज बिकेगा तब दूंगी।",
+    "expect": "later",
+    "got": "unsure",
+    "reply": "I did not fully understand that. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "hi",
+    "text": "तीन सौ अभी दे दूं, बाकी फसल पर?",
+    "expect": "later",
+    "got": "unsure",
+    "reply": "I did not understand that question. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "एखन सात सय कतय सँ आनब, बाद मे लेत त ठीक।",
+    "expect": "later",
+    "got": "what_now",
+    "reply": "These ways are left. The pump of Bhola Yadav: 6 hours, about Rs 720, press 1 and I ask. Wait for a place at the solar pump, and I call you: press 2. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "bho",
+    "text": "बेटा पंजाब से पइसा भेजी, तब भोला के दे देब।",
+    "expect": "later",
+    "got": "unsure",
+    "reply": "The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "bho",
+    "text": "किस्त में पइसा ले लिहें का?",
+    "expect": "later",
+    "got": "unsure",
+    "reply": "I did not understand that question. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   },
+   {
+    "lang": "mai",
+    "text": "ekhan paai nai achhi, beti ke biyah me sab kharch bha gel",
+    "expect": "later",
+    "got": "unsure",
+    "reply": "I did not fully understand that. I have written it down for Renu, who will phone you. The pump of Bhola Yadav needs 6 hours for your 9 kattha, about Rs 720. Shall I ask Bhola Yadav? Press 1 for yes, 2 for no. 3 kattha can still be done here in time: press 3 for those."
+   }
+  ]
+ }
+}

@@ -176,11 +176,19 @@ def _cannot(s, st: VillageState, p: db.Plot, m3: float, days_left: int) -> dict:
         s.add(db.Refusal(day=st.day, at=st.clock.strftime("%H:%M"), farmer_id=p.farmer_id, plot_id=p.id, pump_id=p.pump_id, crop=p.crop, m3=round(m3, 1),
                          kattha=promise_live.in_kattha(per, m3)[0], need_by=promise_live.day_name(days_left, st.day)))
         s.commit()
-    seller = promise_live.diesel_seller(s, m3, promise_live.hours_today(st) + promise_live.DAY_H * days_left)
+    said_no = _not_free(s, st, p.farmer_id)
+    sellers = [x for x in promise_live.sellers_in_time(s, m3, promise_live.hours_today(st) + promise_live.DAY_H * days_left) if x["seller_id"] not in said_no]
+    kattha = promise_live.in_kattha(per, m3)[0]
+    part = promise_live.part_in_time(st, s, p, m3)
     return {"available": False, "reason": "cannot_finish", "need_m3": round(m3, 1), "plot_id": p.id, "crop": p.crop,
-            "kattha": promise_live.in_kattha(per, m3)[0], "days_left": days_left,
-            "need_by": promise_live.day_name(days_left, st.day), "seller": seller,
-            "part_kattha": 0 if seller else promise_live.part_in_time(st, s, p, m3)}
+            "kattha": kattha, "days_left": days_left, "need_by": promise_live.day_name(days_left, st.day),
+            "seller": sellers[0] if sellers else None, "sellers": sellers, "part_kattha": part if part * 4 >= kattha or not sellers else 0}
+
+
+def _not_free(s, st: VillageState, farmer_id: str) -> set[str]:
+    """The other pumps that were asked for this farmer today and could not come."""
+    return {i.ask["seller_id"] for i in s.query(db.Issue).filter(db.Issue.farmer_id == farmer_id, db.Issue.kind == "ask_pump")
+            if i.ask and i.ask["day"] == st.day and i.ask.get("free") is False}
 
 
 # ===========================================================================
@@ -554,7 +562,8 @@ def report_issue(ctx: ToolContext, inp: IssueIn) -> dict:
     water = last_water(inp.farmer_id) if inp.kind == "short_water" and inp.farmer_id else None
     with db.session() as s:
         p = s.query(db.Plot).filter(db.Plot.farmer_id == inp.farmer_id).first() if inp.farmer_id else None
-        i = db.Issue(farmer_id=inp.farmer_id, booking_id=water["booking_id"] if water else None, pump_id=p.pump_id if p else "P1", kind=inp.kind, note=inp.note[:500])
+        i = db.Issue(farmer_id=inp.farmer_id, booking_id=water["booking_id"] if water else None, pump_id=p.pump_id if p else "P1", kind=inp.kind, note=inp.note[:500],
+                     created_at=get_state().clock)
         s.add(i)
         s.commit()
         iid = i.id
@@ -860,33 +869,79 @@ def list_sellers(ctx: ToolContext, inp: Empty) -> dict:
                             for x in s.query(db.Seller).all()]}
 
 
-class SellerBookIn(BaseModel):
+class AskSellerIn(BaseModel):
     farmer_id: str | None = None
     seller_id: str
     hours: float = Field(1.0, gt=0, le=1000)  # a big field takes a diesel pump several days
 
 
-@tool("book_seller", "Hire a diesel or electric pump for a field the solar pump cannot finish (needs confirmation).",
+@tool("ask_seller", "Ask the owner of another pump to water a field that the solar pump cannot finish (needs confirmation). The operator asks and writes the answer down.",
       ("farmer", "operator", "system"), confirm=True)
-def book_seller(ctx: ToolContext, inp: SellerBookIn) -> dict:
+def ask_seller(ctx: ToolContext, inp: AskSellerIn) -> dict:
+    """Nobody knows whether that pump is free, so nothing is hired here: the operator is told whom to ask, and the farmer keeps
+    the place on the waiting list until the answer is there."""
     st = get_state()
-    with db.session() as s:
+    with st.lock, db.session() as s:
         x = s.get(db.Seller, inp.seller_id)
         if x is None or not x.available:
             raise ToolError("seller not available")
-        x.agent_bookings += 1
-        m3 = x.flow_m3h * inp.hours
-        if inp.farmer_id:  # the field gets its water there, so it does not need it here again
-            p = _farmer_plot(s, inp.farmer_id, None)
-            key = (p.farmer_id, OTHER_WATER + p.id)
-            old = s.get(db.Memory, key)
-            s.merge(db.Memory(farmer_id=key[0], key=key[1], value=round((float(old.value) if old else 0.0) + m3, 1)))
-            if p.id in st.no_place:
-                st.no_place.remove(p.id)
-            db.Refusal.settle(s, p.id, "other pump")
+        p = _farmer_plot(s, inp.farmer_id, None) if inp.farmer_id else None
+        m3, name = round(x.flow_m3h * inp.hours, 1), x.display_name.split(" (")[0]
+        price = round(x.rate_rs_per_h * inp.hours)
+        ask = {"seller_id": x.id, "seller": name, "hours": inp.hours, "m3": m3, "price_rs": price, "plot_id": p.id if p else None, "day": st.day, "free": None}
+        i = next((i for i in s.query(db.Issue).filter(db.Issue.farmer_id == inp.farmer_id, db.Issue.kind == "ask_pump", db.Issue.status == "open")
+                  if i.ask and i.ask["seller_id"] == x.id and i.ask["day"] == st.day), None)
+        if i is None:  # asked twice is asked once
+            i = db.Issue(farmer_id=inp.farmer_id, pump_id=p.pump_id if p else "P1", kind="ask_pump", ask=ask, created_at=st.clock,
+                         note=f"Ask {name}: {inp.hours:g} h, about Rs {price}")
+            s.add(i)
+        if p:
+            db.Refusal.settle(s, p.id, "asked other")
         s.commit()
-        return {"booked": True, "seller": x.display_name.split(" (")[0], "kind": x.kind, "hours": inp.hours, "m3": round(m3, 1),
-                "price_rs": round(x.rate_rs_per_h * inp.hours, 0), "note": "Not solar water, so it is not in the solar ledger."}
+        iid = i.id
+    st.bus.publish(st.clock.isoformat(), "issue", {"id": iid, "kind": "ask_pump"})
+    return {"asked": True, "issue_id": iid, "seller": name, "kind": x.kind, "hours": inp.hours, "m3": m3, "price_rs": price,
+            "note": "Not solar water, so it is not in the solar ledger."}
+
+
+class SellerAnswerIn(BaseModel):
+    issue_id: int
+    free: bool = Field(description="True when the owner of the other pump will come")
+
+
+@tool("seller_answer", "Write down what the owner of the other pump said. The farmer is phoned with the answer.", ("operator", "system"))
+def seller_answer(ctx: ToolContext, inp: SellerAnswerIn) -> dict:
+    """Yes: the field gets its water there and leaves the waiting list. No: it keeps its place, and hears who else could come."""
+    st = get_state()
+    with st.lock, db.session() as s:
+        i = s.get(db.Issue, inp.issue_id)
+        if i is None or i.kind != "ask_pump" or not i.ask:
+            raise ToolError("no such question")
+        if i.status != "open":
+            return {"issue_id": i.id, "free": i.ask["free"], "already": True}
+        ask = {**i.ask, "free": inp.free}
+        i.ask, i.status = ask, "done"
+        x = s.get(db.Seller, ask["seller_id"])
+        p = s.get(db.Plot, ask["plot_id"]) if ask["plot_id"] else None
+        if inp.free:
+            if x is not None:
+                x.agent_bookings += 1
+            if p is not None:  # the field gets its water there, so it does not need it here again
+                key = (p.farmer_id, OTHER_WATER + p.id)
+                old = s.get(db.Memory, key)
+                s.merge(db.Memory(farmer_id=key[0], key=key[1], value=round((float(old.value) if old else 0.0) + ask["m3"], 1)))
+                if p.id in st.no_place:
+                    st.no_place.remove(p.id)
+                db.Refusal.settle(s, p.id, "other pump")
+        elif p is not None:
+            s.query(db.Refusal).filter(db.Refusal.plot_id == p.id, db.Refusal.outcome == "asked other").update({db.Refusal.outcome: "no water yet"}, synchronize_session=False)
+        fid, waits = i.farmer_id, p is not None and p.id in st.no_place
+        s.commit()
+        left = promise_live.days_left(p.need_by, st.day) if p else 0
+        nxt = _cannot(s, st, p, p.need_m3, left)["seller"] if waits and not inp.free else None
+    if fid and p is not None and (inp.free or waits):
+        st.answer_of(fid, ask, nxt)
+    return {"issue_id": inp.issue_id, "free": inp.free, "next": nxt}
 
 
 # ===========================================================================
@@ -1045,19 +1100,28 @@ class HarvestIn(BaseModel):
     booking_id: str | None = None
 
 
+class HarvestOfferIn(HarvestIn):
+    price_rs: float | None = Field(None, gt=0, le=1_000_000, description="For water that is offered and not booked yet: its price")
+
+
 def _harvest_terms(s, st: VillageState, b: db.Booking):
+    return _terms(s, st, s.get(db.Plot, b.plot_id), b.price_rs)
+
+
+def _terms(s, st: VillageState, p: db.Plot, price_rs: float):
     from sinchai_rasid.credit import offer
 
-    p = s.get(db.Plot, b.plot_id)
-    return offer(b.price_rs, p.crop if p.crop in ("wheat", "maize", "paddy", "potato", "veg_summer") else "wheat",
-                 date.fromisoformat(st.day), _history(s, b.farmer_id))
+    return offer(price_rs, p.crop if p.crop in ("wheat", "maize", "paddy", "potato", "veg_summer") else "wheat",
+                 date.fromisoformat(st.day), _history(s, p.farmer_id))
 
 
 @tool("harvest_offer", "Can this booking be paid partly after harvest, how much now and how much later.",
       ("farmer", "operator", "system"))
-def harvest_offer(ctx: ToolContext, inp: HarvestIn) -> dict:
+def harvest_offer(ctx: ToolContext, inp: HarvestOfferIn) -> dict:
     st = get_state()
     with db.session() as s:
+        if inp.price_rs and inp.farmer_id:
+            return {"booking_id": None, "farmer_id": inp.farmer_id, **_terms(s, st, _farmer_plot(s, inp.farmer_id, None), inp.price_rs).to_dict()}
         q = s.query(db.Booking).filter(db.Booking.paid.is_(False), db.Booking.status == "confirmed")
         if inp.booking_id:
             q = q.filter(db.Booking.id == inp.booking_id)
@@ -1077,7 +1141,7 @@ def harvest_offer(ctx: ToolContext, inp: HarvestIn) -> dict:
       "has the first part.", ("farmer", "operator", "system"), confirm=True)
 def pay_after_harvest(ctx: ToolContext, inp: HarvestIn) -> dict:
     """A farmer's yes sets the terms. Only the operator, who holds the cash, can turn it into a paid booking and a code."""
-    o = harvest_offer(ctx, inp)
+    o = harvest_offer(ctx, HarvestOfferIn(farmer_id=inp.farmer_id, booking_id=inp.booking_id))
     if not o["eligible"]:
         raise ToolError(o["reason_en"])
     with db.session() as s:

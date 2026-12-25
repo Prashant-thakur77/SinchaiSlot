@@ -2,8 +2,8 @@
 
 | Agent | Users | Tools (typed, role-checked) |
 |---|---|---|
-| Saathi | farmers (IVR, WhatsApp, USSD, web) | find_slots, quote_price, book_slot*, cancel_slot*, my_bookings, get_balance, pay_link, check_schemes, report_issue, explain_plan_change, list_sellers, book_seller*, harvest_offer, pay_after_harvest*, vistaar_handoff, water_quality, transfer_options, transfer_booking* |
-| Operator app (Saur Mitra) | operator | today_plan, cash_book, drive_status, diagnose, log_maintenance*, request_part*, stop_machine, reset_fault*, record_payment*, apply_soil_card, cluster_overview, suggest_transfers, transfer_booking*, pump_health |
+| Saathi | farmers (IVR, WhatsApp, USSD, web) | find_slots, quote_price, book_slot*, cancel_slot*, my_bookings, get_balance, pay_link, check_schemes, report_issue, explain_plan_change, list_sellers, ask_seller*, harvest_offer, pay_after_harvest*, vistaar_handoff, water_quality, transfer_options, transfer_booking* |
+| Operator app (Saur Mitra) | operator | today_plan, cash_book, drive_status, diagnose, log_maintenance*, request_part*, stop_machine, reset_fault*, record_payment*, seller_answer, apply_soil_card, cluster_overview, suggest_transfers, transfer_booking*, pump_health |
 | Surya Planner | planner, operator | run_forecast, solve_plan, what_if, explain_diff |
 | Jal Prahari | all | budget_status, awd_advice |
 | Rasid Auditor | funders | ledger_summary, verify_ledger, audit_ledger, claim_pack, pump_passport, recharge_plan |

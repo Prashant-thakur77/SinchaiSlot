@@ -207,6 +207,7 @@ class Issue(Base):
     kind: Mapped[str] = mapped_column(String(24))
     note: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16), default="open")
+    ask: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)  # which other pump to ask for this farmer, and what came of it
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
@@ -224,13 +225,13 @@ class Refusal(Base):
     m3: Mapped[float] = mapped_column(Float)
     kattha: Mapped[int] = mapped_column(Integer)
     need_by: Mapped[str] = mapped_column(String(10))
-    outcome: Mapped[str] = mapped_column(String(16), default="no water yet")  # or "called back", "solar water", "other pump"
+    outcome: Mapped[str] = mapped_column(String(16), default="no water yet")  # or "asked other", "called back", "solar water", "other pump"
     seeded: Mapped[bool] = mapped_column(Boolean, default=False)
 
     @staticmethod
     def settle(s, plot_id: str, outcome: str) -> None:
         """What became of the field after the no."""
-        s.query(Refusal).filter(Refusal.plot_id == plot_id, Refusal.outcome.in_(("no water yet", "called back"))).update({Refusal.outcome: outcome}, synchronize_session=False)
+        s.query(Refusal).filter(Refusal.plot_id == plot_id, Refusal.outcome.in_(("no water yet", "asked other", "called back"))).update({Refusal.outcome: outcome}, synchronize_session=False)
 
 
 class Maintenance(Base):

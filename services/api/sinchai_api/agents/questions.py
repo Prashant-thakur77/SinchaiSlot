@@ -61,6 +61,7 @@ NOT_ME = ("मुझे क्यों", "मेरा क्यों नह�
 REFUSED = ("मना कर", "मना कि", "मना कऽ", "नहीं दे", "नै दऽ", "नै द", "नहि द", "ना दे", "ना देब", "mana kar", "mana ki", "nahi de", "nai de", "na de", "refuse", "cannot give", "can't give", "say no", "said no", "told no")
 LATER = ("रुक सक", "रुकि सक", "रुक जा", "रुकि जा", "रुक लेब", "ठहर", "ठहरि", "इंतजार कर", "इंतज़ार कर", "प्रतीक्षा कर", "दिन बाद", "दिनक बाद", "दिन के बाद", "दिन में", "दिन मे", "हफ्ते", "हफ्ता", "हफ़्ते", "सप्ताह",
          "can wait", "could wait", "will wait", "i wait", "days later", "in two days", "in a day", "next week", "ruk sak", "ruk ja", "thahar", "intezar kar", "intjar kar", "din baad", "din bad", "din me", "din mein", "hafte", "hafta")
+DAY_WORDS = ("दिन", "दिनक", "कल", "काल्हि", "काल्ह", "परसों", "हफ्ता", "हफ्ते", "हफ़्ते", "सप्ताह", "din", "kal", "kalhi", "hafta", "hafte", "day", "days", "tomorrow", "week")
 TO_OTHERS = ("दूसरे को", "दूसरों को", "दोसर के", "दोसर केँ", "दोसरा के", "दोसर सब", "औरों को", "और लोग", "आन केँ", "आन के", "सबको", "सब के त", "dusre ko", "dusro ko", "doosron ko", "dosar ke", "dosra ke", "auron ko", "others", "other people", "everybody", "everyone")
 GET = ("मिलत", "मिलेगा", "मिलेगी", "मिली", "मिल सक", "मिल जा", "भेटत", "भेटि", "भेट सक", "दे दो", "दे सक", "milat", "milega", "mili", "mil sak", "mil jaye", "bhetat", "bhet sak", "get", "give", "come",
        "o'clock", "o clock", "बजे")
@@ -102,7 +103,22 @@ AWAY = ("घर पर नहीं", "घर में नहीं", "घर �
 MAY_I = ("बुक कर सकती", "बुक कर सकता", "बुक करा सकती", "बुक करा सकता", "बुक कऽ सकै", "बुक कs सक", "बुक क सकै", "बुक कर सकी", "बुक कर सकेनी", "बुक कर सकतानी", "पानी ले सकती", "पानी माँग सकती", "book kar sakti", "book kar sakta", "book kar saki", "may i book", "can i book", "may i ask for water", "allowed to book", "am i allowed")
 HOLD_ON = ("रुकिए", "रुको", "रुकू", "रुकीं", "एक मिनट", "एक मिनिट", "मिनट", "wait", "hold on", "minute", "rukiye", "ruko")
 WOMAN = ("मेहरारू लोग", "औरत", "औरतें", "महिला", "महिलाएँ", "जनानी", "जनी जाति", "स्त्री", "aurat", "mahila", "janani", "woman", "women")
+DRINK = ("पीने", "पीबाक", "पीबै", "पीये", "पीए के", "पिए के", "पीयब", "पी सक", "पी लें", "पिला", "पियाब", "peene", "pine ke", "pine lay", "pibak", "piye", "pi sak", "drink")
+LOSS = ("नुकसान", "नुक़सान", "नोकसान", "नुकसानी", "हर्जाना", "हरजाना", "मुआवजा", "मुआवज़ा", "भरपाई", "क्षतिपूर्ति", "बीमा", "nuksan", "nuqsan", "noksan", "harjana", "muavja", "muaavja", "bharpai", "bima", "compensat", "insurance", "for the loss", "for my loss", "pay for the crop", "pay for my crop")
+CAN_WAIT = ("रुक सक", "रुकि सक", "रुक पाए", "रुक पाई", "रह सक", "रहि सक", "टिक", "ठहर सक", "ठहरि सक", "सह सक", "सहि सक", "चल सक", "इंतजार कर सक", "इंतज़ार कर सक", "ruk sak", "ruki sak", "rah sak", "tik", "thahar sak", "can wait", "wait", "last without", "survive", "hold out", "go without")
+HOW_LONG = ("कितने दिन", "कितना दिन", "कब तक", "कै दिन", "कय दिन", "कतेक दिन", "कहिया धरि", "कतबा दिन", "केतना दिन", "कब ले", "kitne din", "kitna din", "kab tak", "katek din", "ketna din", "kab le", "how many days", "how many more days", "how long", "until when", "till when")
+MY_CROP = (*CROPS, "गेहूँ", "गेहूं", "गहूम", "गेहूँ", "धान", "फसल", "फ़सल", "खेत", "gehu", "gehun", "gahum", "dhan", "fasal", "phasal", "khet", "wheat", "paddy", "crop", "field", "plants")
+LAND_OWNER = ("मालिक", "जमींदार", "ज़मींदार", "malik", "zamindar", "landlord", "landowner", "land owner", "owner of the land", "owner of the field", "owner of my field")
+MUST_ASK = ("पूछना पड़", "पूछना जरूरी", "पूछना ज़रूरी", "पूछना होगा", "पूछे के पड़", "पूछे पड़", "पूछल जरूरी", "पुछब जरूरी", "पुछय पड़", "पुछए पड़", "पुछऽ पड़", "पूछऽ पड़", "पूछना है", "पूछे बिना", "बिना पूछे", "बिनु पुछने", "इजाजत", "इजाज़त", "अनुमति", "मंजूरी", "सहमति", "puchna pad", "poochna pad", "puchna hoga", "puche ke pad", "puchhe ke pad", "puchhay pad", "bina puche", "ijazat", "ijajat", "anumati", "must i ask", "do i need to ask", "have to ask", "need permission", "need his permission", "permission", "without asking", "consent")
+CASH = ("नकद", "नगद", "कैश", "हाथे हाथ", "हाथ में पैसा", "nakad", "nagad", "cash")
+A_PERSON = ("आदमी से बात", "इंसान से बात", "किसी से बात", "किसी आदमी से", "आदमी से बतिया", "आदमी से बतियाव", "केहू से बात", "केहू आदमी से", "कवनो आदमी से", "केहू से बतिया", "लोक सँ बात", "लोकसँ बात", "आदमी सँ बात", "ककरो सँ बात", "ककरोसँ बात", "कोनो आदमी सँ", "मशीन से बात नहीं", "मशीन से बात ना", "मशीन सँ बात नै", "दीदी से बात", "दीदी सँ बात", "ऑपरेटर से बात", "मालिक से बात करा",
+            "aadmi se baat", "admi se baat", "kisi se baat", "kehu se baat", "aadmi sa baat", "kakro sa baat", "didi se baat", "operator se baat", "talk to a person", "talk to a human", "speak to a person", "speak to a human", "talk to someone", "speak to someone", "talk to somebody", "speak to somebody", "real person", "talk to the operator", "speak to the operator", "talk to sunita", "not a machine")
 WORDS: dict[str, tuple[tuple[tuple[str, ...], ...], ...]] = {  # the first topic that is heard is answered
+    "drinking": ((DRINK, (*WATER, "जल", "jal")),),
+    "crop_lost": ((LOSS, (*WHO, *GIVE, *ASKING, *GET)),),
+    "person": ((A_PERSON,),),
+    "no_owner_needed": ((LAND_OWNER, MUST_ASK),),
+    "can_wait": ((HOW_LONG, CAN_WAIT, MY_CROP),),
     "overcharge": ((WORKER, ASKS, (*MORE, *MONEY, *ON_TOP)), (WORKER, SAYS, (*MORE, *ON_TOP)), (WORKER, ASKS, NUMBER), (ON_TOP, ASKS),
                    (("ले लिहलस", "ले लिया", "लेलक", "लेलस", "le liya", "took"), ("सौ", *MONEY, *MORE)),
                    (("ज़्यादा पैसा", "ज्यादा पैसा", "बेसी पाइ", "बेसी टका", "जादे पइसा", "extra money", "more money"), ASKS)),
@@ -120,6 +136,7 @@ WORDS: dict[str, tuple[tuple[tuple[str, ...], ...], ...]] = {  # the first topic
                (YOU, MORE, ("लेत बानी", "ले रहे", "लैत छी", "लेते", "charg", "taking"))),
     "evening": ((DARK, (*WATER, *RUNS)), (LATE, (*WATER, *RUNS, *ASKING))),
     "other_crop": ((CROPS, (*FIELD, *ASKING)),),
+    "cash": ((CASH,),),
 }
 
 
@@ -163,6 +180,8 @@ def heard(p: Parsed, crops: tuple[str, ...] = ()) -> str | None:
         return None  # "I will pay after the harvest" has an offer of its own
     if k == "evening" and has_any(p.text, GONE):
         return None  # "the water came yesterday evening" is news
+    if k == "cash" and p.intent in ("issue", "balance", "harvest"):
+        return None  # "I paid in cash yesterday, has it come?"
     if k == "other_crop" and (p.intent in ("advice", "quality", "schemes") or has_any(p.text, MARKET)
                               or any(has_any(p.text, KNOWN_CROPS.get(c, ())) for c in crops)):
         return None  # the crop we have on the list anyway
@@ -246,6 +265,12 @@ def reply(key: str, p: Parsed, farmer_id: str, lang: str, who: i18n.Line, run: r
             return i18n.say("no_room", lang, crop=i18n.crop_name(crop, lang), day=i18n.day_word(room.by, st.day, lang), sun=sun, promised=promised,
                             free=max(sun - promised, 0), kattha=kattha)
         return i18n.say("why_not_me", lang, n=waiting)
+    if key == "can_wait":
+        return i18n.say(key, lang, crop=i18n.crop_name(crop, lang), day=i18n.day_word(plot.need_by, st.day, lang)) if plot and plot.need_by >= st.day else i18n.say("need_met", lang, crop=i18n.crop_name(crop, lang))
+    if key == "person":
+        run.call("report_issue", {"farmer_id": farmer_id, "kind": "other", "note": f"Wants to talk to a person: {p.text}"}, ctx)
+    if key in ("person", "cash"):
+        return i18n.say(key, lang, operator=who)
     if key == "other_crop":
         run.call("report_issue", {"farmer_id": farmer_id, "kind": "field", "note": p.text}, ctx)
         return i18n.say(key, lang, crop=i18n.crop_name(crop, lang), per=per, operator=who)

@@ -163,6 +163,8 @@ def year_metrics(st: State, policy_name: str) -> dict:
         "solar_abstraction_mm": round(pumped_m3 / area / 10, 1),
         "full_service_share": round(float(np.mean(full)), 4) if full else 0.0,
         "finished_ha": round(float(size[full].sum()), 2) if full else 0.0,  # a field counts once for every watering
+        "finished_area_share": round(float(size[full].sum() / size.sum()), 4) if full else 0.0,  # the same, a big field counting for more
+        "bought_water_share": round(sum(p.solar_m3 for p in buyers) / max(sum(p.req.gross_m3 for p in buyers), 1e-9), 4),
         "finished_wheat_ha": round(sum(a for a, f, p in zip(size, full, buyers, strict=True) if f and p.req.crop == "wheat"), 2),
         "no_solar_share": round(float(np.mean(none)), 4) if none else 0.0,
         "half_watered_share": round(1 - float(np.mean(full)) - float(np.mean(none)), 4) if full else 0.0,
