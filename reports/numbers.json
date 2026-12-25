@@ -1357,6 +1357,14 @@
       "source": "reports/evals.json",
       "how": ""
     },
+    "week": {
+      "label": "Seven days in a row, live",
+      "value": 14,
+      "unit": "promises",
+      "text": "14 of the 15 promises due in seven days in a row were kept by the day the farmer was told, 12 farmers were told no, and every receipt still checks out after the server was restarted in the middle of a pumping day",
+      "source": "reports/week_live.json",
+      "how": "The running app on seven real days of sun, with SIMULATED farmers and one of our three pumps under the phone; `make week` repeats it"
+    },
     "consent": {
       "label": "Bookings without a clear yes",
       "value": 0,

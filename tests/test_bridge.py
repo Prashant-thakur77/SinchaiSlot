@@ -98,9 +98,9 @@ def test_one_demo_day_pumps_paid_bookings_and_writes_true_receipts(world):
 
     world.run(24)
     got = world.receipts()
-    assert len(got) >= 2 and sum(r[2] for r in got) > 100, "P2 hardly pumped"
+    assert sum(r[2] for r in got) > 100, "P2 hardly pumped"
     paid = {s.booking_id for s in world.edge.plan.slots if s.paid}
-    assert {r[1] for r in got} <= paid, "nobody is watered before paying"
+    assert paid and {r[1] for r in got} == paid, "every paid field of the plan has a receipt, and nobody is watered before paying"
     with db.session() as s:
         for bid in {r[1] for r in got}:
             b = s.get(db.Booking, bid)

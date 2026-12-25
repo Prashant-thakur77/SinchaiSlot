@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArtDefs, Cloud, FarmerWithPhone, Panel3, PumpHead, SunFace, Wheat } from "@/components/Art";
-import { DayBars, DayHours } from "@/components/DayBars";
+import { DayBars, DayHours, DayKey } from "@/components/DayBars";
 import { spoken } from "@/lib/day";
-import { blocks, MACHINE, min, pct, short, whose } from "@/lib/plan";
+import { blocks, hhmm, MACHINE, min, pct, short, whose } from "@/lib/plan";
 import { calm } from "@/lib/screen";
 import type { Cloud as Story } from "@/lib/story";
 
@@ -26,7 +26,7 @@ function beatsOf(s: Story): Beat[] {
 }
 
 /** The cloud of the day as one painted picture that moves: sun, cloud, the plan sliding, a phone that rings. */
-export function CloudScene({ story, play, waiting }: { story: Story; play: number; waiting: boolean }) {
+export function CloudScene({ story, play, waiting, quiet }: { story: Story; play: number; waiting: boolean; quiet: string }) {
   const beats = useMemo(() => beatsOf(story), [story]);
   const last = beats.length - 1;
   const [i, setI] = useState<number | null>(waiting ? 0 : null); // null: the end picture, also when the day goes on
@@ -39,8 +39,10 @@ export function CloudScene({ story, play, waiting }: { story: Story; play: numbe
   }, [beats, last]);
   const latest = useRef(run);
   useEffect(() => { latest.current = run; }, [run]);
+  const seen = useRef(play); // a scene that comes back after the clock has moved shows its end and does not play again
   useEffect(() => {
-    if (!play) return;
+    if (play === seen.current) return;
+    seen.current = play;
     const t = setTimeout(() => latest.current(), 30);
     return () => clearTimeout(t);
   }, [play]);
@@ -55,7 +57,7 @@ export function CloudScene({ story, play, waiting }: { story: Story; play: numbe
 
   return (
     <div>
-      <div role="img" aria-label={`A cloud covers the sun at ${spoken(story.at)}. The plan is now: ${end.map((x) => `${MACHINE[whose(x.key)]?.name ?? short(whose(x.key))} ${spoken(`${String(Math.floor(x.from / 60)).padStart(2, "0")}:${String(x.from % 60).padStart(2, "0")}`)}`).join(", ")}.${told ? ` Saathi calls ${told.name}.` : ""}`}>
+      <div role="img" aria-label={`A cloud covers the sun at ${spoken(story.at)}. The plan is now: ${end.map((x) => `${MACHINE[whose(x.key)]?.name ?? short(whose(x.key))} ${spoken(hhmm(x.from))}`).join(", ")}.${told ? ` Saathi calls ${told.name}.` : ""}`}>
         <div className="relative h-[200px] overflow-hidden rounded-t-[17px] bg-[linear-gradient(#f9dc9b,#fdf1cf)] md:h-[262px]" data-done={i === null}>
           <div className="absolute inset-0 bg-[linear-gradient(#a9bcbd,#dfe3d8)] transition-opacity" style={{ opacity: b.cloud ? 1 : 0, transitionDuration: b.cloud ? "2200ms" : "0ms" }} />
           {/* sun */}
@@ -109,8 +111,9 @@ export function CloudScene({ story, play, waiting }: { story: Story; play: numbe
               </span>
             ))}
           </>
-        ) : <>A cloud came at {spoken(story.at)}. It took sun from the machines, not from a farmer. Nobody had paid for these hours, so nobody was called.</>}
+        ) : quiet}
       </p>
+      <p className="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-1.5 text-[14px] text-mist md:px-5"><DayKey plans={plans} /></p>
     </div>
   );
 }

@@ -48,6 +48,13 @@ def day(c):
     return bookings, {b["id"]: b["m3_delivered"] for b in c.get("/api/bookings").json()}
 
 
+def receipts():
+    from sinchai_api import db
+
+    with db.session() as s:
+        return [(r.hash, r.pump_id, r.kind) for r in s.query(db.LedgerRow).order_by(db.LedgerRow.seq)]
+
+
 def test_a_paid_booking_half_watered_goes_on_after_the_power_came_back(server):
     from sinchai_api import state
 
@@ -81,10 +88,12 @@ def test_a_paid_booking_half_watered_goes_on_after_the_power_came_back(server):
 def test_receipts_and_money_survive_and_visitors_still_get_a_fresh_morning(server):
     c = server()
     c.post("/api/demo/run_to", json={"hhmm": "13:00"})
-    n, head = (lambda v: (v["checked"], v["head"]))(c.get("/api/ledger/verify").json())
+    n, old = c.get("/api/ledger/verify").json()["checked"], receipts()
     c = server()
-    v = c.get("/api/ledger/verify").json()
-    assert (v["checked"], v["head"], v["ok"]) == (n, head, True)
+    v, now = c.get("/api/ledger/verify").json(), receipts()
+    assert v["ok"] and now[:len(old)] == old, "every receipt is the one that was written before the restart"
+    # The other pumps are planned anew, so what they gave this morning is written down now.
+    assert {(pump, kind) for _, pump, kind in now[len(old):]} <= {("P2", "water"), ("P3", "water")}
     new = c.get("/api/state", headers={"X-Village": "visitor1"}).json()
     assert new["clock"] == "06:00" and not any(b["m3_delivered"] for b in c.get("/api/bookings", headers={"X-Village": "visitor1"}).json())
     assert c.get("/api/ledger/verify", headers={"X-Village": "visitor1"}).json()["checked"] < n

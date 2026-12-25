@@ -3,10 +3,10 @@
 import { area, curveMonotoneX, line } from "d3-shape";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Motif } from "@/components/Art";
-import { DayBars, DayHours } from "@/components/DayBars";
+import { DayBars, DayHours, DayKey } from "@/components/DayBars";
 import { SourceTag } from "@/components/ui";
 import { longDate, spoken } from "@/lib/day";
-import { blocks, type Half as Slot, hhmm, MACHINE, min, pct, short, whose } from "@/lib/plan";
+import { blocks, type Half as Slot, hhmm, MACHINE, min, pct, ran, short, whose } from "@/lib/plan";
 import type { LedgerRow } from "@/lib/types";
 
 type Call = { name: string; language: string; text: string; text_en?: string | null; at: string };
@@ -31,6 +31,8 @@ export function OneDay({ replay, kit }: { replay: Replay; kit: ScrollKit | null 
 
   const { plans, farmers } = useMemo(() => {
     const plans = replay.frames.map((f) => blocks(f.slots));
+    const receipts = ran(replay.receipts ?? [], replay.frames.at(-1)!.slots);
+    if (receipts.length) plans[plans.length - 1] = receipts; // the evening shows what ran, not what was planned
     return { plans, farmers: [...new Set(replay.frames.flatMap((f) => f.slots.filter((s) => s.farmer).map((s) => s.farmer as string)))] };
   }, [replay]);
   const last = replay.frames.length - 1;
@@ -68,16 +70,19 @@ export function OneDay({ replay, kit }: { replay: Replay; kit: ScrollKit | null 
   const clock = (m: number) => spoken(hhmm(m));
   const till = (i: number, who: string) => { const b = span(i, who); return b ? clock(b.to) : "…"; };
   const [first, ramesh] = farmers;
-  const cutter = replay.receipts.filter((r) => r.kind === "chaff").at(-1);
-  const milled = replay.receipts.filter((r) => r.kind === "mill");
-  const at = (iso: string) => spoken(iso.slice(11, 16));
+  // The sentence of the evening and its picture come from the same receipts.
+  const machines = Object.keys(MACHINE).flatMap((m) => {
+    const its = plans[last].filter((b) => whose(b.key) === m);
+    return its.length ? [`the ${MACHINE[m].name.toLowerCase()} ran ${its.map((b) => `${clock(b.from)} to ${clock(b.to)}`).join(" and ")}`] : [];
+  });
+  const waited = Object.keys(MACHINE).filter((m) => plans.slice(0, last).flat().some((b) => whose(b.key) === m) && !plans[last].some((b) => whose(b.key) === m));
   const call = (at: string) => replay.callbacks.find((c) => Math.abs(min(c.at) - min(at)) <= 10);
   const steps = [
     { tab: "Morning", head: "The plan for the day", text: `${short(first)}'s field is booked. The mill and the cutter get the sun that is left.` },
     { tab: `${short(ramesh)} calls`, head: "Water goes first", text: `He gets ${span(1, ramesh) ? clock(span(1, ramesh)!.from) : "…"} to ${till(1, ramesh)}. The mill gives up its place.` },
     { tab: spoken(replay.frames[2].at), head: "A neighbour is done early", text: `${short(first)}'s field is full, so ${short(ramesh)} can come now. The mill is back in the plan.` },
     { tab: spoken(replay.frames[3].at), head: "A cloud has come", text: `The plan changes before the water stops. ${short(ramesh)} gets until ${till(3, ramesh)}, for the same water and the same price. The mill gives way.` },
-    { tab: "Evening", head: "The day as it ran", text: `${short(ramesh)}'s field was full at ${spoken(replay.receipt.end.slice(11, 16))}. Water had the sun today${milled.length ? `, so the mill got only ${at(milled[0].start)} to ${at(milled.at(-1)!.end)}` : " and the mill gets what is left, so it waited"}.${cutter ? ` The cutter worked on in light too weak for the mill, until ${at(cutter.end)}.` : ""}` },
+    { tab: "Evening", head: "The day as it ran", text: `${short(first)}'s field was full at ${till(last, first)}, ${short(ramesh)}'s at ${till(last, ramesh)}. ${machines.length ? `With the sun that was left ${machines.join(", and ")}.` : "No sun was left for a machine."}${waited.length ? ` The ${waited.map((m) => MACHINE[m].name.toLowerCase()).join(" and the ")} had to wait.` : ""}` },
   ];
   const now = min(replay.frames[step].at);
   const ring = step === 2 || step === 3 ? call(replay.frames[step].at) : undefined;
@@ -132,8 +137,7 @@ export function OneDay({ replay, kit }: { replay: Replay; kit: ScrollKit | null 
           <p className="order-first flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-mist md:order-none">
             <span><span className="mr-1.5 inline-block h-2.5 w-5 bg-sun/35 align-middle" />sun we expected</span>
             <span><span className="mr-1.5 inline-block w-5 border-t-[3px] border-ink align-middle" />sun that came <SourceTag kind="real" /></span>
-            <span className="md:hidden"><span className="mr-1.5 inline-block h-3 w-3 rounded-sm bg-sun align-[-1px]" />mill</span>
-            <span className="md:hidden"><span className="mr-1.5 inline-block h-3 w-3 rounded-sm bg-chaff align-[-1px]" />cutter</span>
+            <DayKey plans={plans} />
             <span>farmers are made up <SourceTag kind="simulated" /></span>
           </p>
         </div>

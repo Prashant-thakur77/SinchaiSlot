@@ -28,6 +28,7 @@ from sinchai_sim import policies as P
 from sinchai_sim.village import IrrRequest, demand_trace, make_village
 
 from . import db, ledger_service
+from .morning import COMING, coming_waterings
 from .promise_live import NO_PLACE, choose, day_name, days_left, in_kattha, m3_per_kattha, water_m3
 from .settings import settings
 from .state import DAY_START_H, SLOT_MIN, half_hour_series, load_proof
@@ -113,6 +114,7 @@ def save_snapshot(s) -> None:
         "ledger_head": ledger_service.head(s),
         "bookings": [{c: getattr(b, c) for c in SNAPSHOT_COLS} for b in s.query(db.Booking).all()],
         "balances": {f.id: f.balance_rs for f in s.query(db.Farmer).all()},
+        "needs": {p.id: [p.need_m3, p.need_by, p.crop, p.stage] for p in s.query(db.Plot).all()},
     }
     s.merge(db.Memory(farmer_id="H00", key="__demo_snapshot__", value=snap))
     s.commit()
@@ -136,6 +138,9 @@ def restore_snapshot() -> None:
         s.query(db.Memory).filter(~db.Memory.key.startswith("__", autoescape=True)).delete(synchronize_session=False)
         s.query(db.Credit).filter(~db.Credit.booking_id.like("HIST-%")).delete(synchronize_session=False)
         s.query(db.Plot).update({db.Plot.taw_mm_per_m: None, db.Plot.soil_card: None}, synchronize_session=False)
+        for pid, (m3, by, crop, stage) in snap.get("needs", {}).items():  # the days that followed asked for other water
+            s.query(db.Plot).filter(db.Plot.id == pid).update({db.Plot.need_m3: m3, db.Plot.need_by: by, db.Plot.crop: crop, db.Plot.stage: stage},
+                                                              synchronize_session=False)
         s.query(db.Issue).delete()
         s.query(db.Refusal).filter(db.Refusal.seeded.is_(False)).delete(synchronize_session=False)
         s.query(db.Refusal).update({db.Refusal.outcome: "no water yet"}, synchronize_session=False)
@@ -329,6 +334,7 @@ def seed(ledger_from: date = date(2023, 3, 1), verbose: bool = True) -> dict:
                         strict=True))
     season = season_start(day).isoformat()
     told_no: list[str] = []
+    coming: dict[str, list[dict]] = {}
     with db.session() as s:
         for k_pump, (pid, vseed, pname, operator) in enumerate(PUMPS):
             dlon, dlat = offsets.get(pid, (0.0, 0.0))
@@ -344,6 +350,7 @@ def seed(ledger_from: date = date(2023, 3, 1), verbose: bool = True) -> dict:
                                 language="mai" if is_r else h.language, tenant=True if is_r else h.tenant,
                                 owner=h.owner, balance_rs=0.0))
             called = {h for calls in rang(pid) for h in calls}
+            coming.update(coming_waterings(vil, dw, day, called | {RAMESH_ID}))  # these get their water in the days of the demo
             for p in vil.plots:
                 crop, stage = crop_on(p, day)
                 # What still needs water from this pump: the fields that rang, and those that fall due from today on.
@@ -365,6 +372,7 @@ def seed(ledger_from: date = date(2023, 3, 1), verbose: bool = True) -> dict:
             used = sum(r.m3 for r in past[pid] if r.kind == "water" and r.start >= season)
             told_no += _morning(s, pid, vil, reqs, proof["demo_day"], used)
         s.merge(db.Memory(farmer_id="H00", key=NO_PLACE, value=told_no))
+        s.merge(db.Memory(farmer_id="H00", key=COMING, value=coming))
         s.commit()
 
         # Paani Khata sellers. All burn diesel: we start only where no farm power is in reach (docs/pilot.md).

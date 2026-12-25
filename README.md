@@ -71,6 +71,7 @@ water. A year brings about 340 requests and 210 new plans because of the sky; fo
 - **Other years.** The rules and the forecast were set on 2022 and 2023, and the comparison runs on 2024 and 2025.
 - **A real weather station.** The observatory at Pusa measured less thirst in the air than our weather data, 3.5 mm a day over 2017-18; at its level we finish 90.5% of fields instead of 92.0%, the queue 85.5% instead of 86.3%, and 8% less diesel is saved.
 - **The yes.** 0 of 303 sentences that were not a yes led to a booking, in four languages, on first contact with the sentences. After a no, 114 of 130 answers by a writer who had seen no rule were understood at the first try, and nobody was asked for a pump without a clear yes.
+- **A week, live.** With farmers we made up, the app itself ran for seven days in a row, with evening calls, new mornings and one restart of the server: 14 of 15 promises kept on the day the farmer was told.
 - **The controller.** The real ESP32 firmware passes 43 rules in an emulator against the simulated drive: with the link down, after a power cut, after the emergency stop.
 - **Our own assumptions.** We changed them one by one, and [show what is left](docs/results.md#can-you-trust-the-numbers) when each is wrong.
 
@@ -122,7 +123,7 @@ make evals                   # conversations, the yes test, the optimiser
 make firmware-evidence       # the controller rules on the emulated ESP32
 make publish                 # README, deck and numbers from the files above
 ```
-The first start builds everything, then the API takes about a minute to fill the demo. No key or account is needed. If a port is taken: `WEB_PORT=3100 API_PORT=8100 docker compose up`. Without Docker: `uv sync -p 3.12`, `make api`, and in `apps/web`: `pnpm install && pnpm dev`.
+The first start builds everything, then the API takes about a minute to fill the demo. No key or account is needed. If a port is taken: `WEB_PORT=3100 API_PORT=8100 docker compose up`. Without Docker: `uv sync -p 3.12`, `make api`, and in `apps/web`: `pnpm install && pnpm dev`. Two settings matter then: `DATABASE_URL` (a local SQLite file by default) and `API_INTERNAL_URL`, where the web looks for the API (`http://localhost:8000` by default). [.env.example](.env.example) explains the others.
 
 ## Where things are
 | Part | Folder |

@@ -11,21 +11,25 @@ from __future__ import annotations
 import math
 import threading
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
+from itertools import groupby
 
+import numpy as np
+from sinchai_devices.flow_meter import drive_beside
+from sinchai_devices.physics import default_pump
 from sinchai_edge.health import assess
 from sinchai_jal.quality import card
 from sinchai_planner.optimizer import Loads, Plan, PlanInput, Request, Scenario, solve
 from sinchai_schemas import constants as C
 
-from . import db
+from . import db, ledger_service, morning
 from .promise_live import day_name, outlook
-from .state import N_SLOTS, SLOT_MIN, VillageState, as_request, get_state
+from .state import N_SLOTS, PIECE_M3, SLOT_MIN, VillageState, as_request, get_state
 
 # Borewell EC from the starter's probe (SIMULATED readings for the demo cluster).
 BOREWELL_EC_DSM = {"P1": 0.62, "P2": 0.94, "P3": 0.48}
-# P3's edge stopped reporting on the demo morning (SIMULATED outage, to show the data-health monitor).
-SILENT_SINCE = {"P3": "10:05"}
+# P3's edge does not report on the demo day until the evening (SIMULATED outage, to show the data-health monitor).
+SILENT = {"P3": ("10:05", "18:00")}
 
 
 def distance_m(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
@@ -40,6 +44,8 @@ class Neighbour:
     pump_id: str
     plan: Plan | None = None
     version: int = 0
+    actions: list[str] = field(default_factory=list)  # what the plan does in each half hour; kept through a restart
+    seen: int = 0  # half hours of today whose water is on receipts
     lock: threading.RLock = field(default_factory=threading.RLock)
 
     def requests(self, s, day: str) -> list[Request]:
@@ -63,15 +69,53 @@ class Neighbour:
             scenarios=solver, requests=self.requests(s, st.day) + list(extra or []),
             loads=Loads(),  # neighbours run water only; the mill and battery packs sit at P1
             budget_remaining_m3=st.water_left(s, self.pump_id),
-            operator_slots=op, time_limit_s=6.0, expected_times=True,
+            operator_slots=op, time_limit_s=6.0, piece_m3=PIECE_M3, expected_times=True,
         )
 
+    def ran(self, st: VillageState) -> None:
+        """Write down what this pump gave in the half hours that are over: its plan, on the sun that came, for whoever had paid.
+        A pump whose own controller reports to this server writes its receipts itself, on the day that this controller plays."""
+        from . import bridge
+
+        now = min(st.slot_index(), N_SLOTS)
+        if not self.actions or now <= self.seen or st.day == morning.first_day() and bridge.hears(self.pump_id):
+            return
+        first, self.seen = self.seen, now
+        pump, half = default_pump(), timedelta(minutes=SLOT_MIN)
+        kw = np.minimum(st.pv_actual, pump.rated_kw)
+        flow = pump.flow_for_power(kw)
+        with self.lock, db.session() as s:
+            for act, slots in groupby(range(first, now), key=self.actions.__getitem__):
+                b = s.get(db.Booking, act[4:]) if act.startswith("req:") else None
+                if b is None or not b.paid or b.status not in db.OPEN:
+                    continue
+                m3, kwh, start, end = 0.0, 0.0, None, None
+                for k in slots:
+                    left, most = b.m3_requested - b.m3_delivered - m3, float(flow[k]) * SLOT_MIN / 60
+                    if left <= 0.01 or most <= 0.01:
+                        continue
+                    part, at = min(left / most, 1.0), datetime.fromisoformat(f"{st.day}T{st.slot_label(k)}")
+                    m3, kwh, start, end = m3 + part * most, kwh + part * float(kw[k]) * SLOT_MIN / 60, start or at, at + part * half
+                if start is None or end is None:
+                    continue
+                had_m3, had_kwh = ledger_service.receipted(s, b.id)
+                b.m3_delivered = round(had_m3 + m3, 3)
+                if b.m3_delivered >= b.m3_requested - 0.3:
+                    b.status = "completed"
+                s.commit()
+                r = ledger_service.record_water_receipt(s, b, b.m3_delivered, had_kwh + kwh, start, end, by_meter=True,
+                                                        total_drive_m3=drive_beside(b.m3_delivered))
+                if r is not None:
+                    st.bus.publish(st.clock.isoformat(), "receipt", r)
+
     def solve(self, st: VillageState) -> Plan:
+        self.ran(st)  # the new plan holds only what is still to come
         with self.lock, db.session() as s:
             inp = self.plan_input(st, s)
         plan = solve(inp)
         with self.lock, db.session() as s:
-            self.plan, self.version = plan, self.version + 1
+            self.plan, self.version, self.seen = plan, self.version + 1, min(max(st.slot_index(), 0), N_SLOTS)
+            self.actions = [sp.action for sp in plan.slots]
             slots: dict[str, list[int]] = {}
             for sp in plan.slots:
                 if sp.action.startswith("req:"):
@@ -88,7 +132,7 @@ class Neighbour:
         """Send this pump's own plan to its external edge controller (docker compose runs P2's edge)."""
         from . import bridge
 
-        if self.plan is None:
+        if self.plan is None or st.day != morning.first_day():  # the external controller plays the demo day again and again
             return
         with db.session() as s:
             bs = {b.id: b for b in s.query(db.Booking).filter(db.Booking.day == st.day,
@@ -158,8 +202,8 @@ def health(pump_id: str) -> dict:
     if last is not None:
         h = assess(pump_id, last.ts, datetime.utcnow(), daylight=True)
         return {**h.to_dict(), "source": "its own controller, over MQTT"}
-    since = SILENT_SINCE.get(pump_id)
-    seen = datetime.fromisoformat(f"{st.day}T{since}") if since and st.clock.strftime("%H:%M") > since else now
+    since, until = SILENT.get(pump_id, ("", "")) if st.day == morning.first_day() else ("", "")
+    seen = datetime.fromisoformat(f"{st.day}T{since}") if since < st.clock.strftime("%H:%M") < until else now
     h = assess(pump_id, seen, now, daylight=daylight)
     gone = since and h.status != "live"
     return {**h.to_dict(), "source": "a simulated pump" + (f", silent since {since} for this demo" if gone else "")}
@@ -170,11 +214,12 @@ def health(pump_id: str) -> dict:
 def _today_m3(st: VillageState, plan: Plan | None, b: db.Booking, given: float) -> float:
     """What this field gets today: the water it has, and what the plan still holds for it from now on. Never more than was
     booked. At the live pump the hours that already ran count with what they gave, not with what they were planned to give;
-    a neighbour does not report here what it gave, so its morning plan counts."""
+    a neighbour reports here at sundown what it gave, and until then its plan counts."""
     now, left = max(st.slot_index(), 0), 1 - (st.clock.minute % SLOT_MIN) / SLOT_MIN
     planned = {sp.slot: sp.water_m3.get("P50", 0.0) for sp in (plan.slots if plan else []) if sp.action == f"req:{b.id}"}
     today = given + sum(m3 * (left if k == now else 1.0) for k, m3 in planned.items() if k >= now)
-    return min(today if b.pump_id == st.pump_id else max(today, sum(planned.values())), b.m3_requested)
+    reported = b.pump_id == st.pump_id or now >= N_SLOTS
+    return min(today if reported else max(today, given + sum(planned.values())), b.m3_requested)
 
 
 def overview() -> dict:

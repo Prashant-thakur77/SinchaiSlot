@@ -34,7 +34,8 @@ def save(st: VillageState) -> None:
     note = {"day": st.day, "clock": st.clock.isoformat(), "no_place": list(st.no_place), "released": sorted(st.released), "times": st.times,
             "expected": {k: [float(x) for x in v] for k, v in st.expected.items()}, "cloud_at": st.cloud_at, "nowcasts": st.nowcasts,
             "actions": [sp.action for sp in st.plan.slots] if st.plan else [],
-            "stood_since": st.stood_since.isoformat() if st.stood_since else None, "edge": {k: getattr(st.edge, k) for k in EDGE}}
+            "neighbours": {k: {"actions": n.actions, "seen": n.seen} for k, n in st.neighbours.items()},
+            "evening_of": st.evening_of, "stood_since": st.stood_since.isoformat() if st.stood_since else None, "edge": {k: getattr(st.edge, k) for k in EDGE}}
     try:
         with db.session() as s:
             s.merge(db.Memory(farmer_id="H00", key=CLOCK, value=note))
@@ -60,6 +61,8 @@ def _seeded(s: Any) -> dict | None:
 
 def take() -> dict | None:
     """The running day, or None when the village still stands at its first morning."""
+    from . import morning
+
     with db.session() as s:
         if (m := s.get(db.Memory, ("H00", ROWS))) is not None:  # the last start was cut short after taking the day out
             return m.value
@@ -73,11 +76,12 @@ def take() -> dict | None:
             "Maintenance": s.query(db.Maintenance).filter(db.Maintenance.note.notlike("%(simulated history)"))}
         day = {"note": note.value, "head": ledger_service.head(s), "balances": {f.id: f.balance_rs for f in s.query(db.Farmer)},
                "sellers": {x.id: x.agent_bookings for x in s.query(db.Seller)},
+               "needs": {p.id: [p.need_m3, p.need_by, p.crop, p.stage] for p in s.query(db.Plot)},
                "soil": [{"id": p.id, "taw_mm_per_m": p.taw_mm_per_m, "soil_card": p.soil_card}
                         for p in s.query(db.Plot).filter(db.Plot.taw_mm_per_m.isnot(None))],
                "rows": {k: [_plain(r) for r in q.all()] for k, q in rows.items()}}
-        morning = note.value["clock"][11:16] == "06:00"
-        if morning and len(day["rows"]["Booking"]) == len(snap["bookings"]) and not day["rows"]["Issue"] and not day["rows"]["LedgerRow"]:
+        fresh = note.value["day"] == morning.first_day() and note.value["clock"][11:16] == "06:00"
+        if fresh and len(day["rows"]["Booking"]) == len(snap["bookings"]) and not day["rows"]["Issue"] and not day["rows"]["LedgerRow"]:
             return None
         s.merge(db.Memory(farmer_id="H00", key=ROWS, value=day))
         s.commit()
@@ -86,7 +90,7 @@ def take() -> dict | None:
 
 def put_back(day: dict) -> None:
     """The rows first, then the pump: its clock, what it has pumped for whom, and a fresh plan for the rest of the day."""
-    from . import state
+    from . import morning, state
 
     with ledger_service.WRITING, db.session() as s:
         s.query(db.Booking).delete()
@@ -105,11 +109,15 @@ def put_back(day: dict) -> None:
         for sid, n in day.get("sellers", {}).items():
             if (x := s.get(db.Seller, sid)) is not None:
                 x.agent_bookings = n
+        for pid, (m3, by, crop, stage) in day.get("needs", {}).items():
+            if (p := s.get(db.Plot, pid)) is not None:
+                p.need_m3, p.need_by, p.crop, p.stage = m3, by, crop, stage
         for x in day["soil"]:
             if (p := s.get(db.Plot, x["id"])) is not None:
                 p.taw_mm_per_m, p.soil_card = x["taw_mm_per_m"], x["soil_card"]
         s.commit()
-    st = state.reset_state(going_on=lambda st: _go_on(st, day["note"]))
+    that = day["note"].get("day")
+    st = state.reset_state(going_on=lambda st: _go_on(st, day["note"]), day=that if that in morning.days() else None)
     with db.session() as s:
         s.query(db.Memory).filter(db.Memory.key == ROWS).delete()
         s.commit()
@@ -118,6 +126,8 @@ def put_back(day: dict) -> None:
 
 def _go_on(st: VillageState, note: dict) -> None:
     """Runs before the first plan of the restarted server."""
+    from .cluster import Neighbour
+
     if note.get("day") != st.day or st.edge is None:
         return
     with db.session() as s:
@@ -126,10 +136,12 @@ def _go_on(st: VillageState, note: dict) -> None:
         got = {b.id: b.m3_delivered for b in s.query(db.Booking).filter(db.Booking.day == st.day, db.Booking.pump_id == st.pump_id)}
     st.clock = max([datetime.fromisoformat(note["clock"]), *(datetime.fromisoformat(r.end) for r in mine)])  # a receipt may be newer
     st.before_restart = list(note.get("actions") or [])
+    st.neighbours = {k: Neighbour(k, actions=list(n["actions"]), seen=n["seen"]) for k, n in (note.get("neighbours") or {}).items()}
     st.no_place, st.released = list(note["no_place"]), set(note["released"])
     st.times = dict(note.get("times") or {})
     st.expected = {k: np.array(v) for k, v in note["expected"].items()}
     st.cloud_at, st.nowcasts = note["cloud_at"], note["nowcasts"]
+    st.evening_of = note.get("evening_of", "")
     st.stood_since = datetime.fromisoformat(note["stood_since"]) if note.get("stood_since") else None
     st._slot_seen = st.slot_index()
     for k in EDGE:

@@ -8,6 +8,7 @@ import { Shell } from "@/components/Shell";
 import { Btn, ErrorNote, Roll, SourceTag } from "@/components/ui";
 import { OPERATOR_TOKEN, fmt, postJSON, useApi } from "@/lib/api";
 import { CLOUD } from "@/lib/day";
+import { firstDay } from "@/lib/play";
 import type { Change, Snapshot } from "@/lib/types";
 
 type WhatIf = {
@@ -79,7 +80,7 @@ export default function PlannerPage() {
             <div>
               <div className="flex items-center gap-2 text-[14px] text-mist">Plan {snap?.plan_version ?? "–"} of the day, checked against a dim, a middle and a bright sun <SourceTag kind="model" /></div>
               <h2 className="mt-1 text-[clamp(1.5rem,2.3vw,2rem)] font-semibold leading-tight">
-                Water first: <span className="text-water-ink"><Roll value={fmt.n(snap?.summary.water_m3_p50, 0)} /> m³</span> planned{!snap ? "." : spare >= 1
+                {snap && snap.summary.water_m3_p50 < 0.5 ? "No water is booked today" : <>Water first: <span className="text-water-ink"><Roll value={fmt.n(snap?.summary.water_m3_p50, 0)} /> m³</span> planned</>}{!snap ? "." : spare >= 1
                   ? <>, then <span className="text-sun-ink"><Roll value={fmt.n(spare, 1)} /> kWh</span> for the mill, the cutter and the batteries.</>
                   : <>. It takes all the sun today, so the machines wait.</>}
               </h2>
@@ -149,7 +150,7 @@ export default function PlannerPage() {
         {/* Plan changes as a dated log */}
         <aside aria-label="Why the plan changed" className="min-w-0">
           <h2 className="text-[18px] font-semibold text-ink">Why the plan changed</h2>
-          {!snap?.diffs.length && <p className="mt-2 text-sm text-mist">Nothing has changed yet. At {CLOUD.at} a cloud comes and the plan is made again with the sky as it is. Press “Go to the cloud” <span className="max-md:hidden">at the top</span><span className="md:hidden">in the menu</span> to see it.</p>}
+          {!snap?.diffs.length && <p className="mt-2 text-sm text-mist">Nothing has changed yet. {!firstDay(snap) ? "The plan is made again when the sky turns out other than the forecast, when somebody books, and when the pump stops." : <>At {CLOUD.at} a cloud comes and the plan is made again with the sky as it is. Press “Go to the cloud” <span className="max-md:hidden">at the top</span><span className="md:hidden">in the menu</span> to see it.</>}</p>}
           <ol className="mt-3 flex flex-col border-l border-soil">
             {[...(snap?.diffs ?? [])].reverse().map((d) => (
               <li key={d.version} className="relative pb-5 pl-5">

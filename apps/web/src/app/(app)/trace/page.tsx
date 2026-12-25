@@ -4,8 +4,9 @@ import { useState } from "react";
 import { Shell } from "@/components/Shell";
 import { ErrorNote, Panel } from "@/components/ui";
 import { useApi } from "@/lib/api";
-import { plain } from "@/lib/day";
+import { plain, spoken } from "@/lib/day";
 import { step } from "@/lib/did";
+import { faultInWords } from "@/lib/faults";
 import { useNames } from "@/lib/names";
 
 type Call = { name: string; args: Record<string, unknown>; result: Record<string, unknown>; confirm: boolean; confirmed: boolean | null; error: string | null; ms: number };
@@ -20,7 +21,37 @@ const end = (c: Call): [string, string, string] =>
     : c.confirmed ? ["Done after a yes", "bg-leaf", "bg-leaf/20 text-leaf-ink"]
       : c.confirm ? ["Waits for a yes", "bg-sun", "bg-sun/20 text-sun-ink"]
         : ["Done", "bg-water", "bg-night-3 text-fog"];
-const heard = (r: Run) => (!r.input || r.input === "<callback>" ? "Saathi calls back" : /^\d$/.test(r.input) ? `Pressed ${r.input}` : r.input);
+/** What a button asked for, in a sentence. The rest is named by the step it took. */
+const ASKED: Record<string, (a: Record<string, unknown>) => string> = {
+  record_payment: (a) => (a.method === "cash" ? "The farmer paid in cash" : "The farmer paid by UPI"),
+  seller_answer: (a) => (a.free ? "The other pump can come" : "The other pump cannot come"),
+  cash_book: () => "How much money came in today?", harvest_offer: () => "May this farmer pay half after the harvest?",
+  pay_after_harvest: () => "Half now, the rest after the harvest", who_booked: () => "Who made this booking?",
+  apply_soil_card: () => "Use this soil card for the field", transfer_booking: () => "Move this booking to another pump",
+};
+const hour = (h: string) => spoken(`${h.padStart(2, "0")}:00`).replace(":00", "");
+/** What was asked, as a sentence: spoken words stay as they are, keys and commands are put into words. */
+function heard(r: Run): string {
+  const t = r.input ?? "";
+  if (!t || t === "<callback>") return "Saathi calls back";
+  if (/^\d$/.test(t)) return `Pressed ${t}`;
+  if (r.agent === "api") {
+    const [, tool, args] = /^(\w+)\s*(\{[^]*\})?$/.exec(t) ?? [];
+    let a: Record<string, unknown> = {};
+    try { a = JSON.parse(args ?? "{}"); } catch {}
+    if (tool === "what_if" && a.from_hhmm && a.to_hhmm) return `What if a cloud takes ${Math.round((1 - Number(a.cloud_factor)) * 100)}% of the sun from ${spoken(String(a.from_hhmm))} to ${spoken(String(a.to_hhmm))}?`;
+    return tool ? ASKED[tool]?.(a) ?? step(tool, false) : t;
+  }
+  const cloud = /^what if cloud (\d{1,2})-(\d{1,2}) (\d+)%$/.exec(t);
+  if (cloud) return `What if a cloud takes ${cloud[3]}% of the sun from ${hour(cloud[1])} to ${hour(cloud[2])}?`;
+  const fault = /^([A-Z][A-Z0-9]*)? ?fault$/.exec(t);
+  if (fault) return fault[1] ? `The drive has stopped: ${(faultInWords(fault[1]) ?? "fault").toLowerCase()} (${fault[1]})` : "Is anything wrong with the drive?";
+  if (t === "haan") return "Yes";
+  return t;
+}
+/** The answer, with the shorthand of the programs put into words. */
+const said = (r: Run) => (r.language !== "en" && !/^[\x00-\x7F]+$/.test(r.output) ? r.output
+  : plain(r.output).replace(/ -> /g, " to ").replace(/^Done: \w+$/, "Done.").replace(/(\d+) slot changes\b/, (_, n) => (n === "1" ? "1 booking moves" : `${n} bookings move`)));
 const inWords = (c: Call) => step(c.name, c.confirm && !c.confirmed);
 const isData = (s: string) => /^\s*[{[]/.test(s);
 
@@ -31,7 +62,7 @@ export default function TracePage() {
   const [sel, setSel] = useState<string | null>(null);
   const runs = Array.isArray(data) ? data.filter((r) => agent === "all" || r.agent === agent) : null; // the saved copy holds all of them
   const run = runs?.find((r) => r.id === sel) ?? runs?.[0];
-  const person = (r: Run) => (r.user_ref ? names.get(r.user_ref) ?? (r.user_ref === "saur_mitra" ? "Saur Mitra" : null) : null);
+  const person = (r: Run) => (r.user_ref ? names.get(r.user_ref) ?? (r.user_ref === "saur_mitra" ? "The operator" : null) : null);
   return (
     <Shell title="Step by step">
       <ErrorNote error={error} />
@@ -92,7 +123,7 @@ export default function TracePage() {
                 <h3 className="text-[14px] text-mist">Answered in {Math.max(1, Math.round(run.latency_ms))} ms</h3>
                 {isData(run.output)
                   ? <p className="mt-0.5 text-[15px] text-fog">The result went back to the page that asked.</p>
-                  : <p className="deva mt-0.5 break-words text-[17px]" lang={run.language}>{run.language === "en" ? plain(run.output) : run.output || "No words were needed."}</p>}
+                  : <p className="deva mt-0.5 break-words text-[17px]" lang={run.language}>{said(run) || "No words were needed."}</p>}
               </div>
             </div>
           </Panel>

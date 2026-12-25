@@ -29,7 +29,7 @@ from sinchai_schemas import constants as C
 from sinchai_speech.adapters import make_asr, make_tts
 from sqlalchemy.exc import DatabaseError
 
-from . import db, guard, ledger_service, resume, sky, state, tools, villages
+from . import db, guard, ledger_service, morning, resume, sky, state, tools, villages
 from .agents import hisaab as hisaab_agent
 from .agents import operator, saathi
 from .guard import Id, Number, Text, TimeOfDay
@@ -499,6 +499,19 @@ def demo_run_to(inp: RunToIn) -> dict:
     with villages.moving_clock(villages.current()):
         st = state.get_state()
         _move(st, (datetime.fromisoformat(f"{st.day}T{inp.hhmm}") - st.clock).total_seconds() / 60)
+    return st.snapshot()
+
+
+@app.post("/api/demo/next-morning", dependencies=[Depends(at_the_pump)])
+def demo_next_morning() -> dict:
+    """What is left of this day runs, and the next one begins at six. The demo has seven days."""
+    with villages.moving_clock(villages.current()):
+        st = state.get_state()
+        st.autoplay = False
+        try:
+            morning.next_morning(st)
+        except morning.LastDay as e:
+            raise HTTPException(409, str(e)) from e
     return st.snapshot()
 
 
@@ -1111,8 +1124,8 @@ def _ramesh_offer() -> dict | None:
     from .agents import i18n
     from .agents.saathi import _offer_text
 
-    st = state.get_state()
-    if st.day not in _STORY:
+    day = morning.first_day()  # the story is about that morning, on whatever day a village stands
+    if day not in _STORY and state.get_state().day == day:
         r = tools.call("find_slots", {"farmer_id": "H01"}, tools.ToolContext(role="system"))
         offer = None
         if r.get("available"):
@@ -1120,8 +1133,8 @@ def _ramesh_offer() -> dict | None:
                      "greet": i18n.say("greet", "mai", name=i18n.person("Ramesh", "mai")), "numbers": {k: r[k] for k in (
                          "need_m3", "expected_m3_p50", "carry_over_m3", "window_start", "window_end", "price_rs",
                          "other_pump_rs", "kattha", "today_kattha", "rest_kattha", "finish_by")}}
-        _STORY[st.day] = offer
-    return _STORY[st.day]
+        _STORY[day] = offer
+    return _STORY.get(day)
 
 
 @app.get("/api/today")
@@ -1144,8 +1157,9 @@ def story() -> dict:
         receipt = ledger_service.row_to_dict(last) if last else None
     rp = ROOT / "reports" / "story_replay.json"
     replay = json.loads(rp.read_text()) if rp.exists() else None
-    return {"day": st.day, "offer": offer, "callbacks": st.callbacks[-3:], "diffs": st.diffs[-1:],
-            "receipt": receipt, "replay": replay if replay and replay.get("day") == st.day else None}
+    day = morning.first_day()
+    return {"day": day, "offer": offer, "callbacks": st.callbacks[-3:], "diffs": st.diffs[-1:],
+            "receipt": receipt, "replay": replay if replay and replay.get("day") == day else None}
 
 
 def _report(name: str) -> dict:

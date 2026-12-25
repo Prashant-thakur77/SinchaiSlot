@@ -43,7 +43,8 @@ const DID: Record<string, string> = {
   transfer_booking: "Moved a booking to another pump",
   pump_passport: "Read the pump passport",
   list_sellers: "Looked up other water sellers",
-  book_seller: "Booked with another seller",
+  ask_seller: "Asked the operator to ask the other pump's owner",
+  seller_answer: "Wrote down the owner's answer and rang the farmer",
   vistaar_handoff: "Passed the question to the farm advisers",
 };
 const did = (tool: string) => DID[tool] ?? tool.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
@@ -51,7 +52,7 @@ const did = (tool: string) => DID[tool] ?? tool.replaceAll("_", " ").replace(/^.
 /** The same steps while they wait for a yes. */
 const TO_DO: Record<string, string> = {
   book_slot: "Book the hours", cancel_slot: "Cancel the booking", record_payment: "Write down the payment", report_issue: "Write down the complaint",
-  log_maintenance: "Write down the repair", request_part: "Ask for a spare part", reset_fault: "Clear the fault on the drive", book_seller: "Book with another seller",
+  log_maintenance: "Write down the repair", request_part: "Ask for a spare part", reset_fault: "Clear the fault on the drive", ask_seller: "Ask the owner of the other pump",
 };
 /** One step in words: what was done, or what is to be done once somebody says yes. */
 export const step = (tool: string, waits: boolean) => (waits ? TO_DO[tool] ?? did(tool) : did(tool));

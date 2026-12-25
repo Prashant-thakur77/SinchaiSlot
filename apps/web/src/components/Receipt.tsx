@@ -8,7 +8,7 @@ const COUNTED_BY: Record<string, string> = {
   "charger-energy": "Energy counted at the charger",
 };
 
-/** Rasid: one receipt, printed on paper. */
+/** One receipt, printed on paper. */
 export function Receipt({ r, fresh = false, stamp = "verified", who, own = false }: { r: LedgerRow; who?: string; own?: boolean; fresh?: boolean; stamp?: "verified" | "pending" | "checking" | "changed" }) {
   const water = r.kind === "water";
   return (
@@ -17,7 +17,7 @@ export function Receipt({ r, fresh = false, stamp = "verified", who, own = false
       aria-label={`Receipt ${r.receipt_id}`}
     >
       <div className="flex items-baseline justify-between gap-2">
-        <span className="font-display text-[22px]">Rasid</span>
+        <span className="font-display text-[22px]">Receipt</span>
         <span className="num text-[14px] opacity-70">{r.receipt_id}</span>
       </div>
       <div className="num mt-1 text-[14px] opacity-70">
@@ -41,7 +41,7 @@ export function Receipt({ r, fresh = false, stamp = "verified", who, own = false
           <>
             <dt className="opacity-70">Diesel not burned</dt>
             <dd className="text-right">{r.diesel_l_avoided.toFixed(2)} L</dd>
-            <dt className="opacity-70">CO₂ avoided</dt>
+            <dt className="opacity-70">CO₂ not released</dt>
             <dd className="text-right">{r.co2_kg_avoided.toFixed(2)} kg</dd>
           </>
         )}
@@ -51,14 +51,14 @@ export function Receipt({ r, fresh = false, stamp = "verified", who, own = false
       <div className="mt-3 flex items-center justify-between border-t border-dashed border-ink/25 pt-2">
         <span className="num truncate text-[14px] opacity-70" title={`This seal: ${r.hash}. The one before: ${r.prev_hash}`}>Seal {r.hash.slice(0, 10)}</span>
         {stamp === "verified" ? (
-          <span className="stamp-in ml-2 shrink-0 rotate-[-4deg] rounded border-2 border-[#1d8a37] px-1.5 text-[14px] font-semibold tracking-wider text-[#1d8a37]">AS WRITTEN</span>
+          <span className="stamp-in ml-2 shrink-0 rotate-[-4deg] rounded border-2 border-leaf-ink px-1.5 text-[14px] font-semibold tracking-wider text-leaf-ink">AS WRITTEN</span>
         ) : stamp === "changed" ? (
           <span className="stamp-in ml-2 shrink-0 rotate-[-4deg] rounded border-2 border-fault px-1.5 text-[14px] font-semibold tracking-wider text-fault">CHANGED</span>
         ) : (
-          <span className={`ml-2 shrink-0 rounded border border-dashed border-ink/30 px-1.5 text-[14px] tracking-wider text-ink/50 ${stamp === "checking" ? "animate-pulse" : ""}`}>{stamp === "checking" ? "CHECKING" : "SEALED"}</span>
+          <span className={`ml-2 shrink-0 rounded border border-dashed border-ink/30 px-1.5 text-[14px] tracking-wider text-ink/80 ${stamp === "checking" ? "animate-pulse" : ""}`}>{stamp === "checking" ? "CHECKING" : "SEALED"}</span>
         )}
       </div>
-      <div className="mt-1 text-[14px] opacity-60">{COUNTED_BY[r.method] ?? r.method}
+      <div className="mt-1 text-[14px] opacity-80">{COUNTED_BY[r.method] ?? r.method}
         {r.method === "flow-meter" && r.m3_drive != null && <>. The Altivar drive counted <span className="num whitespace-nowrap">{r.m3_drive.toFixed(1)} m³</span></>}</div>
     </article>
   );

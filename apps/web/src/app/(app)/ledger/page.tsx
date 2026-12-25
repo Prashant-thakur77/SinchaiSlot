@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Cheat } from "@/components/Cheat";
 import { Receipt } from "@/components/Receipt";
 import { Shell } from "@/components/Shell";
@@ -74,6 +74,18 @@ export default function LedgerPage() {
       setScan(null);
     }
   };
+  // How far down the table the reader has come, so that it says itself that there is more.
+  const box = useRef<HTMLDivElement>(null);
+  const [upTo, setUpTo] = useState(0);
+  const count = useCallback(() => {
+    const end = box.current?.getBoundingClientRect().bottom ?? 0;
+    setUpTo([...(box.current?.querySelectorAll("tbody tr") ?? [])].filter((r) => r.getBoundingClientRect().bottom <= end + 2).length);
+  }, []);
+  useEffect(() => {
+    const t = setTimeout(count, 0);
+    window.addEventListener("resize", count);
+    return () => { clearTimeout(t); window.removeEventListener("resize", count); };
+  }, [table, count]);
   const changed = new Set(verify?.problems.map((p) => p.receipt_id));
   const stampFor = (i: number): "verified" | "pending" | "checking" | "changed" =>
     scan === null ? (!verify ? "pending" : changed.has(roll[i]?.receipt_id) ? "changed" : "verified") : i < scan ? "verified" : i === scan ? "checking" : "pending";
@@ -95,7 +107,7 @@ export default function LedgerPage() {
           <dl className="grid grid-cols-2 border-y border-dashed border-fog/25 sm:grid-cols-4">
             {[
               ["Diesel not burned", fmt.n(s?.diesel_l_avoided, 0), "L"],
-              ["CO₂ avoided", fmt.n(s?.co2_kg_avoided), "kg"],
+              ["CO₂ not released", fmt.n(s?.co2_kg_avoided), "kg"],
               ["Mill, cutter, batteries", fmt.n(s?.secondary_kwh), "kWh"],
               ["Farmers served", `${s?.farmers_served ?? "–"}`, `${s?.tenant_farmers_served ?? "–"} tenants`],
             ].map(([k, v, u]) => (
@@ -156,7 +168,7 @@ export default function LedgerPage() {
                 <div className="flex items-baseline justify-between"><span className="font-display text-[22px]">Claim</span><span className="num text-[14px] opacity-70">{shortDate(claim.period[0])} to {shortDate(claim.period[1])}</span></div>
                 <dl className="num mt-2 grid grid-cols-2 gap-y-1 text-[14px]">
                   <dt className="opacity-70">Water</dt><dd className="text-right">{fmt.n(claim.totals.m3)} m³</dd>
-                  <dt className="opacity-70">Diesel avoided</dt><dd className="text-right">{fmt.n(claim.totals.diesel_l_avoided, 1)} L</dd>
+                  <dt className="opacity-70">Diesel not burned</dt><dd className="text-right">{fmt.n(claim.totals.diesel_l_avoided, 1)} L</dd>
                   <dt className="opacity-70">What the state pays for that diesel</dt><dd className="text-right">{fmt.rs(claim.subsidy_equivalent_rs)}</dd>
                   <dt className="opacity-70">Receipts</dt><dd className="text-right">{fmt.n(claim.totals.receipts)}</dd>
                 </dl>
@@ -195,7 +207,7 @@ export default function LedgerPage() {
           </div>
         </div>
         <p className="mb-2 text-[14px] text-mist">Diesel not burned is counted at {c?.diesel_l_per_hour_5hp?.value ?? "–"} litre for each hour of a 5 HP diesel pump, and {fmt.n(c?.co2_kg_per_l_diesel?.value, 2)} kg of CO₂ a litre.{s?.own_field_m3 ? ` The ${fmt.n(s.own_field_m3)} m³ on the pump owners' own fields count none: they had solar water before.` : ""} <SourceTag kind="published" /></p>
-        <div className="max-h-[420px] overflow-auto border-y border-soil" tabIndex={0} role="region" aria-label="All receipts table">
+        <div ref={box} onScroll={count} className="max-h-[420px] overflow-auto border-y border-soil" tabIndex={0} role="region" aria-label="All receipts table">
           <table className="num w-full min-w-[860px] text-[14px]">
             <thead className="sticky top-0 bg-night text-left text-mist">
               <tr>{["Receipt", "Pump", "For", "Start", "Farmer", "m³", "kWh", "Diesel L", "₹", "Seal"].map((h) => <th key={h} className="py-1.5 font-normal">{h}</th>)}</tr>
@@ -218,6 +230,7 @@ export default function LedgerPage() {
             </tbody>
           </table>
         </div>
+        {!!table?.rows.length && <p className="num mt-2 text-[15px] text-fog" data-testid="up-to">{upTo} of {table.rows.length}{upTo < table.rows.length ? ", scroll for more" : ""}</p>}
       </section>
     </Shell>
   );

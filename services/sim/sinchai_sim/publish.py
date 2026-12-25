@@ -171,7 +171,7 @@ def render_pages(canon: dict, p: dict, ev: dict, fw: dict) -> dict[str, str]:
     rest = [r for r in passed if r not in shown]
     rules = "\n".join(shown) + f"\n\n<details><summary>The other {len(rest)} of the {len(passed)} rules it passed</summary>\n\n" + "\n".join(rest) + "\n\n</details>"
     agent, first = ev.get("agent", {}), ev["first_heldout_run"]
-    sky = sky_test()
+    sky, week = sky_test(), read("week_live.json")
     then, now = (ev.get("consent", {}).get(k, {}) for k in ("first_run", "now"))
     yes = lambda runs: sum(x["yes_understood"] for x in runs.values())  # noqa: E731
     asked = ""
@@ -255,6 +255,7 @@ water. {cap(t('fee_buys'))}. A group that has such a person gets [the board](doc
 - **Other years.** The rules and the forecast were set on 2022 and 2023, and the comparison runs on 2024 and 2025.
 - **A real weather station.** {cap(t('station'))}.
 - **The yes.** {t('consent')}. After a no, {last['right']} of {last['sentences']} answers by a writer who had seen no rule were understood at the first try, and nobody was asked for a pump without a clear yes.
+- **A week, live.** With farmers we made up, the app itself ran for seven days in a row, with evening calls, new mornings and one restart of the server: {week['kept']} of {week['due_in_the_week']} promises kept on the day the farmer was told.
 - **The controller.** The real ESP32 firmware passes {len(passed)} rules in an emulator against the simulated drive: with the link down, after a power cut, after the emergency stop.
 - **Our own assumptions.** We changed them one by one, and [show what is left](docs/results.md#can-you-trust-the-numbers) when each is wrong.
 
@@ -301,7 +302,7 @@ make evals                   # conversations, the yes test, the optimiser
 make firmware-evidence       # the controller rules on the emulated ESP32
 make publish                 # README, deck and numbers from the files above
 ```
-The first start builds everything, then the API takes about a minute to fill the demo. No key or account is needed. If a port is taken: `WEB_PORT=3100 API_PORT=8100 docker compose up`. Without Docker: `uv sync -p 3.12`, `make api`, and in `apps/web`: `pnpm install && pnpm dev`.
+The first start builds everything, then the API takes about a minute to fill the demo. No key or account is needed. If a port is taken: `WEB_PORT=3100 API_PORT=8100 docker compose up`. Without Docker: `uv sync -p 3.12`, `make api`, and in `apps/web`: `pnpm install && pnpm dev`. Two settings matter then: `DATABASE_URL` (a local SQLite file by default) and `API_INTERNAL_URL`, where the web looks for the API (`http://localhost:8000` by default). [.env.example](.env.example) explains the others.
 
 ## Where things are
 | Part | Folder |
@@ -409,7 +410,13 @@ the satellite record has gaps there, so this says little about the first weeks o
 {agent.get('wrong_bookings', 0)} wrong bookings. That is after fixes; the first run, on sentences we had never tuned for, got {pct(first['case_success'])} of the conversations and
 {pct(first['booking_success'])} of the bookings right, also with none wrong (`reports/evals.json`).{speech(noise)}
 
-**We ran the controller.** The real ESP32 firmware runs in an emulator against the simulated drive (`make firmware-evidence`):
+**We let the village live for a week.** The yearly comparison runs the rules; this runs the app. Seven days in a row, 24 February to 1 March 2024, with the real sun and the forecast that was
+known the evening before, and farmers we made up. In the evening the phone rings everybody whose water did not come, and in the morning it tells them the new hour. {cap(t('week'))}.
+{'The one' if len(week['late']) == 1 else f"The {len(week['late'])}"} that came late fell on a cloudy day. {len(week['still_open'])} more were promised for a day after the week (`make week`, `reports/week_live.json`).
+
+**We ran the controller.** The real ESP32 firmware runs in an emulator against the simulated drive (`make firmware-evidence`). The rules cover what the program does. They say nothing
+about real contactors, noise on the RS-485 cable, the heat in the box or the mobile signal at a pump; that needs the bench and then a village.
+
 {rules}
 
 ## What we found out against ourselves

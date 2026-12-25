@@ -58,6 +58,7 @@ export default function RolloutPage() {
   // One watering as farmers here buy it: a layer of water over the field, losses included.
   const acre = (v("buyer_depth_mm") / 1000) * 4046.86;
   const times = c?.buyer_most_irrigations?.value[crop] ?? 1;
+  const what = both ? bought(buyMachines && machines, buyPipe) : buyPipe ? "Step one and the pipe are" : "Step one is";
   const served = p ? Math.min(1, p.policies.D.full_service_share.p50) : 0;
 
   return (
@@ -126,14 +127,14 @@ export default function RolloutPage() {
                 <legend className="text-[14px]">Who runs the pump day to day?</legend>
                 <div className="mt-1.5 grid grid-cols-2 gap-2">
                   <Choice on={!hired} onClick={() => setHired(false)}>The owner or group</Choice>
-                  <Choice on={hired} onClick={() => setHired(true)}>A hired Saur Mitra</Choice>
+                  <Choice on={hired} onClick={() => setHired(true)}>A hired operator</Choice>
                 </div>
               </fieldset>
             </div>
           </Panel>
 
           <div className="sticky bottom-0 z-10 -mx-4 -my-2 flex items-baseline justify-between border-y border-soil bg-paper px-4 py-3 xl:hidden" aria-hidden>
-            <span className="text-[14px] text-mist">{power ? "With a farm line in reach" : "All of it is paid back in"}</span><span className="num text-[22px] font-medium">{power ? "do not start here" : paybackText(r.payback)}</span>
+            <span className="text-[14px] text-mist">{power ? "With a farm line in reach" : `${what} paid back in`}</span><span className="num text-[22px] font-medium">{power ? "do not start here" : paybackText(r.payback)}</span>
           </div>
           <div className="flex min-w-0 flex-col gap-5">
             <Panel>
@@ -142,7 +143,7 @@ export default function RolloutPage() {
                   <p className="num text-[34px] font-medium leading-tight text-fault md:text-[46px]" data-testid="not-here">Do not start here.</p>
                   <p className="mt-2 max-w-[62ch] text-[16px] leading-relaxed text-fog">Water from an electric pump sold for ₹{v("electric_rent_rs_per_hour_low_2021")} to ₹{v("electric_rent_rs_per_hour_high_2021")} an hour in the same survey, and ours is not cheaper than that. Choose a village without a farm line.{half ? <> If half of the buyers leave for the line, {both ? "the kit" : "step one"} is paid back in <b className="num font-semibold text-ink">{paybackText(half.payback)}</b> and the owner keeps {rs(half.keeps)} a year.</> : null}</p>
                 </div>}
-                <p className="text-[15px] text-mist">{power ? "Without the farm line it would be otherwise. " : ""}{both ? bought(buyMachines && machines, buyPipe) : buyPipe ? "Step one and the pipe are" : "Step one is"} paid back in</p>
+                <p className="text-[15px] text-mist">{power ? "Without the farm line it would be otherwise. " : ""}{what} paid back in</p>
                 <p className={`num mt-1 font-medium leading-none ${power ? "text-[24px] md:text-[28px] text-mist" : "text-[44px] md:text-[64px]"} ${power ? "" : r.payback === null || r.payback > 7 ? "text-fault" : "text-leaf-ink"}`} data-testid="payback">{paybackText(r.payback)}</p>
                 <p className="mt-2 max-w-[62ch] text-[16px] leading-relaxed text-fog" data-testid="buyers">
                   {full ? <>Counted with {fmt.pct(demand)} of the buyers in our simulated village, because a new service fills slowly. With all of them, as in Proof: <b className="num font-semibold text-ink">{paybackText(full.payback)}</b>.</> : <>Counted with every buyer of our simulated village from the first day, as in Proof. A new service fills slowly: with 70% of them it is <b className="num font-semibold text-ink">{slow ? paybackText(slow.payback) : "…"}</b>.</>}
@@ -156,7 +157,7 @@ export default function RolloutPage() {
                 {costs.loanYears > 0 && <p className="mt-2 max-w-[62ch] text-[16px] leading-relaxed text-fog">Bought with a loan of {fmt.pct(costs.loanRate)} over {costs.loanYears} years, {r.afterLoan >= 0 ? <><b className="num font-semibold text-ink">{rs(r.afterLoan)}</b> a year is left while it is paid back.</> : <>the owner has to add <b className="num font-semibold text-fault">{rs(-r.afterLoan)}</b> a year until it is paid back.</>}</p>}
                 <p className="mt-2 max-w-[62ch] text-[16px] leading-relaxed text-fog">Farmers around the pump {r.farmersSave >= 0 ? <>save <b className="num font-semibold text-leaf-ink">{rs(r.farmersSave)}</b> a year against hired diesel water.</> : <>would pay {rs(-r.farmersSave)} more than for diesel. Lower the price.</>}</p>
                 {both && !machines && <Warn>Without a machine that can be connected, plan on water only.</Warn>}
-                {hired && <Warn>A hired Saur Mitra earns {rs(r.operator)} of this a year, {fmt.pct(v("saur_mitra_revenue_share"))} of all sales.</Warn>}
+                {hired && <Warn>A hired operator earns {rs(r.operator)} of this a year, {fmt.pct(v("saur_mitra_revenue_share"))} of all sales.</Warn>}
               </div>
             </Panel>
 
@@ -164,7 +165,7 @@ export default function RolloutPage() {
               <Flow total={r.sales} parts={([["Water", r.water, "var(--water)"], ["Flour mill", r.mill, "var(--sun)"], ["Chaff cutter", r.chaff, "var(--chaff)"]] as [string, number, string][]).filter((x) => both || x[0] === "Water")} head={`${rs(r.sales)} comes in`} />
               <dl className="mt-5 grid gap-x-6 gap-y-2 text-[15px] sm:grid-cols-2">
                 <Row k="Upkeep of the pump and pipes" v={fmt.rs(r.upkeep)} />
-                {hired ? <Row k="Hired Saur Mitra" v={fmt.rs(r.operator)} /> : both && <Row k="Helper, stones and blades" v={fmt.rs(r.helper)} />}
+                {hired ? <Row k="Hired operator" v={fmt.rs(r.operator)} /> : both && <Row k="Helper, stones and blades" v={fmt.rs(r.helper)} />}
                 <Row k="Our fee" v={fmt.rs(r.fee)} />
                 <Row k="The owner keeps" v={rs(r.keeps)} strong />
               </dl>
@@ -189,7 +190,7 @@ export default function RolloutPage() {
                 <dl className="grid gap-2 text-[15px]">
                   <Row k="Solar water sold" v={`${fmt.n(r.m3)} m³`} />
                   <Row k="Diesel not burned" v={`${fmt.n(Math.round(r.litres / 10) * 10)} L`} />
-                  <Row k="CO₂ kept out" v={`${fmt.n(Math.round(r.co2 / 10) * 10)} kg`} />
+                  <Row k="CO₂ not released" v={`${fmt.n(Math.round(r.co2 / 10) * 10)} kg`} />
                 </dl>
               </Panel>
               <Panel title="How this is worked out">

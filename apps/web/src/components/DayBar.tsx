@@ -2,11 +2,13 @@
 
 import { area, curveMonotoneX, line } from "d3-shape";
 import Link from "next/link";
-import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { JoinByPhone } from "@/components/JoinByPhone";
+import { AwayNote } from "@/components/Safety";
 import { postJSON, useApi } from "@/lib/api";
-import { AGAIN, CLOUD, longDate } from "@/lib/day";
-import { farmerForTheCloud, sayForRamesh, useRameshLine } from "@/lib/ramesh";
+import { CLOUD, longDate } from "@/lib/day";
+import { bringCloud, firstDay, newDay, onward, playDay, runTo, SUNDOWN, usePlaying, useRestarted, watchServer } from "@/lib/play";
+import { sayForRamesh, useRameshLine } from "@/lib/ramesh";
 import type { Snapshot } from "@/lib/types";
 
 const DAY0 = 6 * 60;
@@ -26,18 +28,21 @@ export function skyAt(min: number, cloud = false): string {
 /** The simulated day: where its clock stands, and the ways to move it. One instance feeds the bar and the phone menu. */
 function useDay() {
   const { data, reload } = useApi<Snapshot>("/api/state", 2000);
-  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (data) watchServer(data); }, [data]);
+  const [asked, setAsked] = useState(false);
+  const playing = usePlaying(data?.clock);
+  const busy = asked || !!playing;
   const [failed, setFailed] = useState<string | null>(null);
   const run = useCallback(
     async (fn: () => Promise<unknown>) => {
-      setBusy(true);
+      setAsked(true);
       setFailed(null);
       try {
         await fn();
       } catch (e) {
         setFailed(e instanceof Error ? e.message : "That did not work. Please try again.");
       } finally {
-        setBusy(false);
+        setAsked(false);
         reload();
       }
     },
@@ -45,27 +50,20 @@ function useDay() {
   );
   const goTo = useCallback(
     (m: number) =>
-      run(async () => {
+      run(() => playDay("Playing the day…", async () => {
         const target = Math.max(DAY0, Math.min(DAY1 - 10, Math.round(m / 10) * 10));
         const now = data?.clock ? toMin(data.clock) : DAY0;
-        if (target < now) await postJSON("/api/demo/reset");
-        await postJSON("/api/demo/run_to", { hhmm: toHHMM(target) });
-      }),
+        if (target < now && !firstDay(data)) throw new Error("This day only goes forward. Reset goes back to the first day.");
+        if (target < now) await newDay();
+        return runTo(toHHMM(target));
+      })),
     [data, run],
   );
-  /** The cloud always has a farmer to call: a day that is past it starts again, and Ramesh books and pays if nobody has. */
-  const toCloud = () =>
-    run(async () => {
-      sayForRamesh(null);
-      const now = data?.clock ?? "06:00";
-      if (data?.cloud_applied && now < CLOUD.over) return void window.dispatchEvent(new Event(AGAIN)); // it is here: play it once more
-      if (now >= CLOUD.at) await postJSON("/api/demo/reset");
-      await farmerForTheCloud();
-      await postJSON("/api/demo/run_to", { hhmm: CLOUD.until });
-    });
+  const toCloud = () => run(() => bringCloud(data));
+  const next = () => run(async () => { if (data) await onward(data); });
   const play = () => run(() => postJSON("/api/demo/autoplay", { on: !data?.playing, speed: 60 }));
-  const reset = () => run(() => { sayForRamesh(null); return postJSON("/api/demo/reset"); });
-  return { data, busy, failed, goTo, toCloud, play, reset, now: data?.clock ? toMin(data.clock) : DAY0 };
+  const reset = () => run(() => playDay("The day starts again…", () => { sayForRamesh(null); return newDay(); }));
+  return { data, busy, playing, failed, goTo, toCloud, next, play, reset, now: data?.clock ? toMin(data.clock) : DAY0 };
 }
 type Day = ReturnType<typeof useDay>;
 
@@ -89,7 +87,7 @@ function DayStrip({ day }: { day: Day }) {
     const kNow = Math.max(0, Math.min(n - 1, Math.floor((now - DAY0) / 30)));
     const band = area<number>().x(X).y0((i) => Y(f.q10[i])).y1((i) => Y(f.q90[i])).curve(curveMonotoneX)(idx) ?? "";
     const actual = line<number>().x(X).y((i) => Y(f.actual[i])).curve(curveMonotoneX)(idx.slice(0, kNow + 1)) ?? "";
-    const x = ((now - DAY0) / (DAY1 - DAY0)) * W;
+    const x = (Math.min(1, (now - DAY0) / (DAY1 - DAY0))) * W; // after sundown the disc waits at the end of the strip
     const frac = (now - DAY0) / 30 - 0.5;
     const i0 = Math.max(0, Math.min(n - 1, Math.floor(frac)));
     const i1 = Math.min(n - 1, i0 + 1);
@@ -156,11 +154,17 @@ function DayStrip({ day }: { day: Day }) {
 const PILL = "min-h-9 rounded-full border px-3.5 text-[14px] disabled:opacity-60";
 
 function DayButtons({ day, onDone }: { day: Day; onDone?: () => void }) {
-  const { data, busy, play, toCloud, reset } = day;
+  const { data, busy, playing, play, toCloud, next, reset } = day;
+  const cloudy = firstDay(data) && (data?.clock ?? "") < CLOUD.over; // one button that goes with the day: the cloud, the evening, the next morning
+  const last = !!data && data.clock >= SUNDOWN && !data.next_day;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <button disabled={busy} onClick={() => { void play(); onDone?.(); }} className={`${PILL} border-soil text-fog hover:bg-night-2`}>{data?.playing ? "Pause" : "Play"}</button>
-      <button disabled={busy} onClick={() => { void toCloud(); onDone?.(); }} className={`${PILL} border-water-deep/60 text-water-ink hover:bg-water/10`}>Go to the cloud</button>
+      {!last && (
+        <button disabled={busy} onClick={() => { void (cloudy ? toCloud() : next()); onDone?.(); }} className={`${PILL} border-water-deep/60 text-water-ink hover:bg-water/10`}>
+          {playing ? "Playing the day…" : cloudy ? "Go to the cloud" : (data?.clock ?? "") < SUNDOWN ? "To the evening" : "Next morning"}
+        </button>
+      )}
       <button disabled={busy} onClick={() => { void reset(); onDone?.(); }} className={`${PILL} border-soil text-mist hover:bg-night-2`}>Reset</button>
       <JoinByPhone />
     </div>
@@ -170,8 +174,9 @@ function DayButtons({ day, onDone }: { day: Day; onDone?: () => void }) {
 /** The top of every page: on a wide screen the day and its buttons, on a phone one slim line with the way home and the menu. */
 export function DayBar({ menu, title }: { menu: ReactNode; title: ReactNode }) {
   const day = useDay();
-  const { data, now, failed } = day;
+  const { data, now, failed, playing } = day;
   const forRamesh = useRameshLine();
+  const [restarted, read] = useRestarted();
   const sheet = useRef<HTMLDialogElement>(null);
   const close = () => sheet.current?.close();
   return (
@@ -198,11 +203,19 @@ export function DayBar({ menu, title }: { menu: ReactNode; title: ReactNode }) {
       <div className="relative hidden flex-wrap items-center gap-x-4 gap-y-2 px-8 py-2 md:flex">
         <div className="num flex items-baseline gap-2 text-fog">
           <span className="text-[28px] font-medium leading-none text-sun-ink" aria-live="polite">{data?.clock ?? "--:--"}</span>
-          <span className="text-[14px] text-mist">{data?.day ? longDate(data.day) : ""} · real sun</span>
+          <span className="text-[14px] text-mist">{data?.day ? longDate(data.day) : ""} · {firstDay(data) ? "real sun" : `day ${data?.day_no} of ${data?.of_days}`}</span>
         </div>
         <div className="min-w-[260px] flex-1"><DayStrip day={day} /></div>
         <DayButtons day={day} />
       </div>
+      <AwayNote />
+      {restarted && (
+        <div role="status" className="relative flex items-center gap-3 bg-sun/35 px-4 py-1 text-[15px] md:px-8">
+          <p className="min-w-0 flex-1">The demo server was started again. Your own day could not be kept, so it begins again at 6 am.</p>
+          <button type="button" onClick={read} className="min-h-10 shrink-0 rounded-full px-3 underline underline-offset-4">Close</button>
+        </div>
+      )}
+      {playing && <p role="status" className="relative bg-sun/35 px-4 py-1.5 text-[15px] md:hidden">{playing}</p>}
       {forRamesh && <p role="status" className="relative bg-water/20 px-4 py-1.5 text-[15px] md:px-8">{forRamesh}</p>}
       {failed && <p role="alert" className="relative px-4 pb-2 text-[14px] text-fault md:px-8">{failed}</p>}
     </header>

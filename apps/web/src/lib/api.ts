@@ -103,6 +103,17 @@ export async function postJSON<T>(path: string, body: unknown = {}, token?: stri
   return (await call(path, { method: "POST", headers, body: JSON.stringify(body) }, 60_000)).json() as Promise<T>;
 }
 
+/** Whether the server itself answers now, without the saved copies. The notice on every page follows. */
+export async function answers(): Promise<boolean> {
+  try {
+    await call("/api/state", { cache: "no-store" }, 8000);
+    setNet("ok");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Fetch a JSON resource, optionally re-fetching on an interval. */
 export function useApi<T>(path: string | null, refreshMs = 0) {
   const [data, setData] = useState<T | null>(null);

@@ -2,13 +2,13 @@
 
 import { useSyncExternalStore } from "react";
 
-/** The guided path: each stop is one page, one thing to press and one thing to watch. */
-type Stop = { at: string; href: string; where: string; press: string; phone?: string; look: string; cloud?: boolean };
+/** The guided path: each stop is one thing to press and one thing to watch. `aim` finds what has to be pressed. */
+type Stop = { at: string; href: string; where: string; press: string; pressOnPhone?: string; look: string; lookOnPhone?: string; aim: string; farmer?: "yes" | "no"; cloud?: boolean };
 export const TOUR: Stop[] = [
-  { at: "0:00", href: "/phone", where: "Farmer phone", press: "Press Missed call, then 1, then Pay.", look: "Saathi calls back in Maithili with a time and one price for the field. Then ring as the farmer who hears no: that is the new part." },
-  { at: "0:25", href: "/twin", where: "Today in the village", cloud: true, press: "Press Go to the cloud at the top.", phone: "Press Menu, then Go to the cloud.", look: "A cloud covers the sun, the plan moves, and Ramesh's phone rings with his new time." },
-  { at: "0:50", href: "/drive#changeover", where: "Altivar drive", press: "Press Switch to flour mill.", look: "Stop, standstill, contactor open, new settings, contactor closed, start. Never two machines at once." },
-  { at: "1:10", href: "/lab", where: "Proof", press: "Read the two tables.", look: "Three ways to run one pump, then the same three with the same mill and cutter for everybody." },
+  { at: "0:00", href: "/phone", where: "A clear no", farmer: "no", aim: "[data-aim=no]", press: "Press “Ring as Mamta, who hears no”.", look: "The sun cannot finish this field, so Saathi says no at once and offers to ask another pump." },
+  { at: "0:25", href: "/phone", where: "A yes", farmer: "yes", aim: "[data-aim=call]", press: "Press Missed call, then 1, then Pay.", look: "Ramesh hears a time and one price for his field. Nothing is booked before the 1." },
+  { at: "0:45", href: "/twin", where: "The cloud", cloud: true, aim: "[data-aim=cloud]", press: "Press Go to the cloud.", look: "The plan moves, and Ramesh's phone rings with his new time." },
+  { at: "1:05", href: "/twin#your-phone", where: "Your own phone", aim: "[data-aim=code]", press: "Press Show the code and scan it with your phone.", pressOnPhone: "Press Use this phone.", look: "Book and pay on it, then send the cloud: now your phone rings.", lookOnPhone: "Book and pay as a farmer, then send the cloud: now this phone rings." },
 ];
 
 const KEY = "tour";

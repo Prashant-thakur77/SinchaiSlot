@@ -258,7 +258,7 @@ export function Changeover() {
           <p className="text-[15px] leading-relaxed text-fog">
             The pump, flour mill and chaff cutter share one drive output, but never at the same time. Each motor has its own stored
             setup in the drive and its own contactor; the three contactors are interlocked, so two
-            motors can never be on the output together. Our controller, not the drive, checks each contactor through its own feedback
+            motors can never be on the output together. Our box, not the drive, checks each contactor through its own feedback
             contact. The battery packs are not on the drive at all: a DC charger on the PV bus takes
             only sun the drive leaves unused.
           </p>
@@ -303,7 +303,7 @@ export function Changeover() {
                     {r && <span className="num text-[14px] text-mist">after {r.t.toFixed(1)} s</span>}
                   </div>
                   <div className="text-[14px] text-mist">{oneName(r ? r.detail : s.check)}</div>
-                  {s.ref && <div className="text-[14px] text-mist">{s.ref}</div>}
+                  {s.ref && <div className="text-[14px] text-mist">{oneName(s.ref)}</div>}
                 </li>
               );
             })}

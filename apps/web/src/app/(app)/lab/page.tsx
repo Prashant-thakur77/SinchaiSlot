@@ -37,6 +37,8 @@ export default function LabPage() {
   const { data: ev } = useApi<Evals>("/api/evals");
   const canon = useCanon();
   const n = canon?.numbers;
+  const cell = (rows: { label: string }[] | undefined, label: string, way: string) => (rows?.find((r) => r.label === label) as unknown as Record<string, { text: string }> | undefined)?.[way]?.text ?? "–";
+  const FINISHED = "Farmers' fields finished in time";
   const sum = (r: Record<string, Score> | undefined, k: keyof Score) => Object.values(r ?? {}).reduce((a, x) => a + x[k], 0);
   return (
     <Shell title="Proof">
@@ -44,7 +46,7 @@ export default function LabPage() {
       {p && canon && n && (
         <div className="grid min-w-0 gap-12">
           <section aria-labelledby="p-compare">
-            <Head id="p-compare" kicker="One 5 HP solar pump, one year">Three ways to run the same pump</Head>
+            <Head id="p-compare" kicker="1. One 5 HP solar pump in one year, run three ways">{cell(canon.compare, FINISHED, "D")} of the fields are finished in time. Selling by the hour finishes {cell(canon.compare, FINISHED, "B")}.</Head>
             <CompareTable canon={canon} />
             <p className="mt-4 max-w-[75ch] text-[14px] text-mist">
               The middle of {p.setup.runs_per_policy} simulated years for each way: {p.setup.villages} villages built from {p.setup.real_pumps} real pumps, on the real weather of {p.setup.years.join(" and ")}. In {p.gains.full_service_D_vs_B.better_in} of {p.gains.full_service_D_vs_B.n} pairs more fields were finished than by selling hours. <SourceTag kind="real" /> weather and pump data, <SourceTag kind="simulated" /> bookings.
@@ -52,15 +54,15 @@ export default function LabPage() {
           </section>
 
           {canon.same_machines && <section aria-labelledby="p-same">
-            <Head id="p-same" kicker="A harder question">Now give everyone the same mill, and our rules a notebook</Head>
+            <Head id="p-same" kicker="2. Now everybody gets the same mill and cutter, and our rules a notebook">The rules make the difference, not the machines.</Head>
             <SameMachines canon={canon} />
             <p className="mt-4 max-w-[75ch] text-[16px] leading-relaxed text-fog">
-              An owner who only wants money should sell hours and add the mill. The three rules finish the most fields, and a notebook keeps them as well as we do, without a fee. What the fee buys is the person who keeps the notebook: {n.fee_buys.text}. {n.fee_buys.how}.
+              The marked row is the reason: whoever cannot be finished hears no at once, so hardly a field is left half watered. An owner who only wants money should sell hours and add the mill. The three rules finish the most fields, and a notebook keeps them as well as we do, without a fee. What the fee buys is the person who keeps the notebook: {n.fee_buys.text}. {n.fee_buys.how}.
             </p>
           </section>}
 
           <section aria-labelledby="p-real">
-            <Head id="p-real" kicker="Can the simulation be trusted?">We tested the simulation on seven real pumps</Head>
+            <Head id="p-real" kicker="3. Can the simulation be trusted?">On seven real pumps it was {fmt.pct(p.field_check.predicted.mean_error_per_pump)} off on average.</Head>
             <div className="grid gap-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
               <RealPumps p={p} />
               <div className="flex flex-col gap-4 text-[16px] leading-relaxed text-fog">
@@ -72,8 +74,9 @@ export default function LabPage() {
             </div>
           </section>
 
-          <section aria-labelledby="p-served">
-            <Head id="p-served" kicker="What the planner does">More fields finished with the same water</Head>
+          <section aria-labelledby="p-more" className="grid min-w-0 gap-4">
+            <h2 id="p-more" className="h-lead">The other questions</h2>
+            <Panel fold id="served" title="What does the planner do?" right="more fields finished with the same water">
             <div className="grid gap-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
               <Served p={p} rows={STEPS} />
               <div className="flex flex-col gap-4 text-[16px] leading-relaxed text-fog">
@@ -83,16 +86,12 @@ export default function LabPage() {
                 <p>{cap(n.gain_from_loads.text)}.</p>
               </div>
             </div>
-          </section>
-
-          <section aria-labelledby="p-size">
-            <Head id="p-size" kicker="Fields finished in time, by the land in reach">A small group does not need us. A big one does</Head>
+            </Panel>
+            <Panel fold id="size" title="Who needs it, and who does not?" right="a big group does, a small one does not">
             <Sizes rows={p.by_size} />
             <p className="mt-4 max-w-[75ch] text-[16px] leading-relaxed text-fog">{cap(n.size.text)}. The smallest row has as little land as the women in Muzaffarpur water today, who each run a 5 HP pump of their own: a plain queue serves them as well, and they do not need our box.</p>
-          </section>
-
-          <section aria-labelledby="p-cost">
-            <Head id="p-cost" kicker="What it costs to begin">Start with a notebook, then our box, then the Altivar Solar drive</Head>
+            </Panel>
+            <Panel fold id="cost" title="What does it cost to begin?" right="a notebook, then our box, then the Altivar Solar drive">
             {n.group_choices && <><Choices rows={n.group_choices.rows as Choice[]} />
               <p className="mb-10 mt-4 max-w-[75ch] text-[16px] leading-relaxed text-fog">For a group whose operator gets a quarter of the sales; the pipe is laid and there is no mill. Money is no reason to buy our box: at the same price the rules in a notebook cost the group nothing, and the box costs it about our fee. The lower price moves money from the group to the farmers. {n.group_choices.how}.</p></>}
             <h3 className="mb-4 text-[20px] font-semibold leading-snug">Against a pump that stands still today</h3>
@@ -100,21 +99,15 @@ export default function LabPage() {
             <p className="mt-4 max-w-[75ch] text-[14px] text-mist">Where the pipe is laid, with every buyer from the first day and no loan. No supplier quote yet. <Link href="/rollout" className="underline underline-offset-4">Put in your own numbers</Link>.</p>
             {p.money.slow_start && <><h3 className="mt-10 mb-4 text-[20px] font-semibold leading-snug">Not every buyer comes on the first day. Step one is then paid back in</h3><Buyers rows={p.money.slow_start} /></>}
             <p className="mt-4 max-w-[75ch] text-[16px] leading-relaxed text-fog">Against the notebook step one is never paid back. It is for a group that has nobody to keep the notebook.</p>
-          </section>
-
-          <section aria-labelledby="p-if">
-            <Head id="p-if" kicker="If we are wrong about one thing">What the owner keeps then</Head>
+            </Panel>
+            <Panel fold id="if" title="What if we are wrong about one thing?" right="what the owner keeps then">
             <WhatIf p={p} />
-          </section>
-
-          <section aria-labelledby="p-first" id="first-pump" className="scroll-mt-24">
-            <Head id="p-first" kicker="Written down before anybody goes there">What the first real pump should show</Head>
+            </Panel>
+            <Panel fold id="first-pump" title="What should the first real pump show?" right="written down before anybody goes there">
             <FirstPump />
             <p className="mt-5"><a className="inline-flex min-h-11 items-center text-[16px] font-medium underline underline-offset-4" href="https://github.com/Prashant-thakur77/SinchaiSlot/blob/main/docs/pilot.md">The whole plan: the site, who does what, and what would prove us wrong</a></p>
-          </section>
-
-          <section aria-labelledby="p-limits" id="limits" className="scroll-mt-24">
-            <Head id="p-limits" kicker="From the same results">What it does not do</Head>
+            </Panel>
+            <Panel fold id="limits" title="What does it not do?" right={`${canon.limits.length} things we found out against ourselves`}>
             <ul className="flex max-w-[80ch] list-disc flex-col gap-3 pl-5 text-[16px] leading-relaxed text-fog marker:text-terra">
               {canon.limits.slice(0, 6).map((t) => <li key={t}>{oneName(t)}</li>)}
             </ul>
@@ -124,10 +117,8 @@ export default function LabPage() {
                 {canon.limits.slice(6).map((t) => <li key={t}>{oneName(t)}</li>)}
               </ul>
             </details>
-          </section>
+            </Panel>
 
-          <section aria-labelledby="p-more" className="grid min-w-0 gap-4">
-            <h2 id="p-more" className="h-lead">The smaller tests</h2>
             <Panel fold id="consent" title="Does it ever book without a yes?" right={ev?.consent ? `${sum(ev.consent.first_run, "wrong_bookings")} times in ${sum(ev.consent.first_run, "must_not_book")} tries` : undefined}>
               {ev?.consent ? (
                 <>

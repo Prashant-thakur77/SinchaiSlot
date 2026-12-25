@@ -140,7 +140,13 @@ the satellite record has gaps there, so this says little about the first weeks o
 0 wrong bookings. That is after fixes; the first run, on sentences we had never tuned for, got 88% of the conversations and
 76% of the bookings right, also with none wrong (`reports/evals.json`). With 14% of the words misheard on purpose 84% went right, with 25% misheard 78%, and none led to a wrong booking. No real speech service has been tried on these voices.
 
-**We ran the controller.** The real ESP32 firmware runs in an emulator against the simulated drive (`make firmware-evidence`):
+**We let the village live for a week.** The yearly comparison runs the rules; this runs the app. Seven days in a row, 24 February to 1 March 2024, with the real sun and the forecast that was
+known the evening before, and farmers we made up. In the evening the phone rings everybody whose water did not come, and in the morning it tells them the new hour. 14 of the 15 promises due in seven days in a row were kept by the day the farmer was told, 12 farmers were told no, and every receipt still checks out after the server was restarted in the middle of a pumping day.
+The one that came late fell on a cloudy day. 4 more were promised for a day after the week (`make week`, `reports/week_live.json`).
+
+**We ran the controller.** The real ESP32 firmware runs in an emulator against the simulated drive (`make firmware-evidence`). The rules cover what the program does. They say nothing
+about real contactors, noise on the RS-485 cable, the heat in the box or the mobile signal at a pump; that needs the bench and then a village.
+
 - With the link down the paid slot still runs, and its receipt is sent on reconnect with the time the water ran.
 - When the board loses power in mid-slot the drive stops itself; the plan and the metered volume are read from flash and the farmer gets the rest.
 - Water, flour mill and chaff cutter share one drive in one day: 0 Hz, open, check, select, check, close, check, start. Never two contactors closed, and one total for each machine.

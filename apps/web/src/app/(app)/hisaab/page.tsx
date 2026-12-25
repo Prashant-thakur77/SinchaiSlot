@@ -11,7 +11,7 @@ type Complaint = { id: number; farmer_id: string | null; kind: string; note: str
 type Answer = { answer: string; sql: string | null; columns?: string[]; rows?: (string | number | null)[][]; chart?: boolean };
 
 const EXAMPLES = [
-  "How much diesel did we avoid in January 2024?",
+  "How much diesel was not burned in January 2024?",
   "What does the owner keep after costs?",
   "What did pump P1 earn last month?",
   "Water to tenants and landholders",
@@ -63,7 +63,7 @@ export default function HisaabPage() {
         {a && (
           <article className="paper perforated relative rounded-b-lg px-6 pb-6 pt-7 text-ink shadow-[0_24px_50px_-20px_rgba(110,80,30,.22)]" aria-live="polite">
             <div className="flex items-baseline justify-between gap-3 border-b border-ink/15 pb-2">
-              <span className="h-lead">Hisaab</span>
+              <span className="h-lead">The accounts</span>
               <span className="text-[14px] text-ink/60">reads the receipts, cannot change them</span>
             </div>
             <p className="deva mt-3 text-[16px] text-ink/70">{q}</p>

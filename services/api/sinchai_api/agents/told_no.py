@@ -14,7 +14,7 @@ from ..state import get_state
 from . import i18n
 from .consent import plain_no
 from .nlu import Parsed, has_any
-from .questions import CALL_ME, DAY_WORDS, LATER, WATER, is_question
+from .questions import CALL_ME, DAY_WORDS, WATER, is_question
 
 NAME = ("नाम", "नामो", "नंबर", "नम्बर", "नाँव", "naam", "nam", "name", "number", "nambar", "नोट", "note")
 WRITE = ("लिख", "लिखि", "लिखो", "लिखू", "लिखीं", "लिखिए", "लिखल", "लिखा", "लीख", "रख", "रखि", "रखो", "रखू", "रखीं", "रखिए", "रखना", "रखले", "राख", "राखि", "राखू", "राखीं", "चढ़ा", "चढ़ाउ", "जोड़", "जोड़ि", "जोड़ो", "जोड़ू", "जोड़ीं", "डाल", "डालि", "डालो", "डालू", "डालीं", "दर्ज", "लगा", "लगाउ", "लगाए", "नोट", "note", "write", "put", "add", "keep", "take down", "likh", "rakh", "raakh", "chadha", "jod", "daal", "laga", "darj")
@@ -54,8 +54,6 @@ ASKING_HOW = (*HOW, "कौन", "कोन", "कवन", "कौनो", "क�
 GETS_WATER = ("पानी", "पानि", "भेटत", "भेटतै", "मिलेगा", "मिली", "पटत", "पटतै", "पटेगा", "पटी", "बचेगा", "बचेगी", "बचत", "बची", "सींच", "पटाउ", "पटाएँ", "पटाईं", "pani", "paani", "bhetat", "milega", "patat", "patega", "bachega", "bachat", "sinch", "water", "save the crop", "save my")
 FAR = ("कोन ठाम", "कौन जगह", "कवना जगह", "किधर", "कहाँ रख", "कहाँ लग", "kon tham", "kaun jagah", "kidhar", "kahan rakh", "kahan lag", "door to nahi", "लगमे", "लग मे", "लगे बा", "लगे है", "पास है कि", "नियरे", "नगीच", "कवना ओर", "कौन ओर", "कोन दिस", "कोन दिश", "कहाँ पड़ता", "lagme", "lag me", "niyare", "nagich", "kaune or", "kavna or", "kon dis", "lage ba", "exactly is", "near the", "near my", "nearby his", "close to", "कितनी दूर", "कितना दूर", "दूर है", "दूर पड़", "दूर हो", "नजदीक", "नज़दीक", "पास में है", "कहाँ है", "कहाँ पर है", "कहाँ पड़", "किस तरफ", "किस टोल", "किधर है", "किधर पड़", "कतेक दूर", "कतबा दूर", "दूर अछि", "दूर छै", "कतय अछि", "कतय छै", "कतऽ छै", "कतऽ अछि", "कतए छै", "कोन टोल", "केतना दूर", "दूर बा", "कहाँ बा", "कहँवा बा", "केने बा", "कवना टोल", "कौना टोल",
        "kitni door", "kitna door", "kitni dur", "kitna dur", "katek door", "katek dur", "ketna door", "ketna dur", "kahan hai", "kahan par hai", "kidhar hai", "kahan ba", "katay chhai", "kis taraf", "how far", "how close", "how near", "which side", "which tola", "where is", "where's", "far from", "is it near", "too far", "distance")
-NOT_NOW = ("अभी", "अबहीं", "एखन", "अखन", "नहीं", "नै", "नहि", "नइखे", "abhi", "nahi", "nai", "naikhe", "now", "no", "not", "don't")
-WARM = 4  # words: a longer sentence that only holds "wait" is about something else
 
 # A topic of questions.py that sounds like it, and which the way out answers better.
 INSTEAD_OF = {"wait": ("too_late", "why_not_me", "dearer", "no_place_price"), "other": ("dearer", "no_place_price", "why_not_me"), "seller": ("dearer", "no_place_price", "why_not_me", "too_late"), "what_now": ("why_not_me", "too_late"),
@@ -194,8 +192,3 @@ def listed(sellers: list[dict], lang: str) -> i18n.Line:
     for key, x in zip(KEYS, sellers, strict=False):
         out = out + " " + i18n.say("others_one", lang, n=key, **one(x, lang))
     return out + " " + i18n.say("others_none", lang)
-
-
-def later_words(p: Parsed) -> bool:
-    """ "Tomorrow?", "in two days"."""
-    return p.other_day or has_any(p.text, LATER)

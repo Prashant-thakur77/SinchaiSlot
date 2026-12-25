@@ -3,7 +3,7 @@ SHELL := /bin/bash
 UV := env -u VIRTUAL_ENV uv run
 COMPOSE := docker compose
 
-.PHONY: firmware firmware-evidence help dev up down seed demo soak proof proof-quick pilot publish tuning sky saved ingest test test-py test-web evals lint fmt web mcp drive-sim api
+.PHONY: firmware firmware-evidence help dev up down seed demo soak proof proof-quick pilot publish tuning sky week saved ingest test test-py test-web evals lint fmt web mcp drive-sim api
 
 help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -26,6 +26,9 @@ demo: ## Play the scripted demo (missed call, booking, the cloud, fault fix, rec
 
 soak: ## Run the day with the cloud 10 times and check it is identical and correct each time
 	$(UV) python -W ignore -m sinchai_api.demo_script --soak 10
+
+week: ## Let the running village live seven days in a row and write reports/week_live.json
+	$(UV) python -W ignore -m sinchai_api.week_script
 
 ingest: ## Re-download NASA POWER and Open-Meteo snapshots
 	$(UV) python -m sinchai_data.ingest

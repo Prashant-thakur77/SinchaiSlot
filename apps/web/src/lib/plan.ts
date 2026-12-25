@@ -20,10 +20,19 @@ export function blocks(slots: Half[]): Block[] {
   }
   return out;
 }
+/** What really ran, minute by minute, from the receipts of the day. A water receipt has no name on it: the plan that stood at the end of the day knows whose hour it was. */
+export function ran(receipts: { kind: string; start: string; end: string }[], plan: Half[]): Block[] {
+  const seen: Record<string, number> = {};
+  return receipts.flatMap((r) => {
+    const from = min(r.start.slice(11, 16)), to = min(r.end.slice(11, 16));
+    const who = r.kind === "water" ? plan.find((s) => s.farmer && min(s.start) <= from + 15 && from + 15 < min(s.start) + 30)?.farmer : r.kind;
+    return who && to > from ? [{ key: `${who}-${(seen[who] = (seen[who] ?? -1) + 1)}`, from, to }] : [];
+  });
+}
 export const whose = (key: string) => key.slice(0, key.lastIndexOf("-"));
 export const short = (name?: string | null) => name?.split(" ")[0] ?? "";
 export const MACHINE: Record<string, { cls: string; name: string; wheel?: boolean }> = {
-  mill: { cls: "bg-sun", name: "Mill", wheel: true },
-  chaff: { cls: "bg-chaff", name: "Cutter", wheel: true },
+  mill: { cls: "bg-sun", name: "Flour mill", wheel: true },
+  chaff: { cls: "bg-chaff", name: "Chaff cutter", wheel: true },
   battery: { cls: "bg-leaf", name: "Batteries" },
 };

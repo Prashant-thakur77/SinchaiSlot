@@ -3,6 +3,7 @@
 import { ArtDefs } from "@/components/Art";
 import { Delaunay } from "d3-delaunay";
 import { useMemo } from "react";
+import { cropName } from "@/lib/crops";
 
 /** Clip polygon `poly` to convex polygon `clip` (Sutherland-Hodgman). */
 function clipPoly(poly: [number, number][], clip: [number, number][]): [number, number][] {
@@ -159,7 +160,7 @@ export function PlotMosaic({
             points={pts}
             tabIndex={onSelect ? 0 : -1}
             role={onSelect ? "button" : undefined}
-            aria-label={`${p.farmer}, ${p.crop}, ${p.area_ha.toFixed(2)} hectares${booked ? `, booked ${p.slot ?? ""}` : ""}`}
+            aria-label={`${p.farmer}, ${cropName(p.crop)}, ${p.area_ha.toFixed(2)} hectares${booked ? `, booked ${p.slot ?? ""}` : ""}`}
             onClick={() => onSelect?.(f)}
             onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onSelect?.(f)}
             fill={active ? "url(#wet)" : booked ? "var(--water)" : CROP_FILL[p.crop] ?? "#E6DABD"}
@@ -209,8 +210,6 @@ export function PlotMosaic({
   );
 }
 
-const CROP_NAME: Record<string, string> = { veg_summer: "summer vegetables", fallow: "nothing sown" };
-
 /** Only what is on the map: the crops standing today, bookings, tenants and the pumps that already sell water. */
 export function CropLegend({ features }: { features: PlotFeature[] }) {
   const standing = new Set(features.map((f) => f.properties.crop));
@@ -220,7 +219,7 @@ export function CropLegend({ features }: { features: PlotFeature[] }) {
       <span className={item}><span className="h-3 w-3 rounded-sm bg-water" /> booked today</span>
       <span className={item}><span className="h-3 w-3 rounded-full bg-sun" /> farmed by a tenant</span>
       {Object.entries(CROP_FILL).filter(([k]) => standing.has(k)).map(([k, c]) => (
-        <span key={k} className={item}><span className="h-3 w-3 rounded-sm" style={{ background: c }} /> {CROP_NAME[k] ?? k}</span>
+        <span key={k} className={item}><span className="h-3 w-3 rounded-sm" style={{ background: c }} /> {cropName(k)}</span>
       ))}
       <span className={item}><b className="font-semibold text-ink">D</b> diesel pump for hire</span>
     </div>

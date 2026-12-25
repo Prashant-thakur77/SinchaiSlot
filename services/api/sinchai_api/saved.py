@@ -49,7 +49,10 @@ def write() -> None:
         for name, path in PATHS.items():
             r = c.get(path, headers=me)
             r.raise_for_status()
-            (OUT / f"{name}.json").write_text(json.dumps(r.json(), ensure_ascii=False, separators=(",", ":")) + "\n")
+            answer = r.json()
+            if name == "state":
+                del answer["server_since"]  # of the process that wrote the copy; the page would think its server was started again
+            (OUT / f"{name}.json").write_text(json.dumps(answer, ensure_ascii=False, separators=(",", ":")) + "\n")
             print(f"{path} -> {name}.json, {len(r.content) / 1000:.0f} kB")
 
 

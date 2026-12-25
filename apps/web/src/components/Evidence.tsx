@@ -12,7 +12,7 @@ export function CompareTable({ canon, big = false }: { canon: Canon; big?: boole
 /** The harder question: give every way of selling the same pump, mill and cutter. What is left is the way of selling. */
 export function SameMachines({ canon }: { canon: Canon }) {
   const { ways, rows } = canon.same_machines;
-  return <WaysTable ways={ways} order={["B+loads", "C+loads", "N", "D"]} rows={rows} caption="The same pump, mill and cutter, run in four ways" id="same-machines" />;
+  return <WaysTable ways={ways} order={["B+loads", "C+loads", "N", "D"]} rows={rows} caption="The same pump, mill and cutter, run in four ways" id="same-machines" mark="Fields left half watered" />;
 }
 
 /** The seven real pumps and one small group: who gains from the planning depends on the land in reach. */
@@ -66,7 +66,8 @@ export function Buyers({ rows }: { rows: SlowStart[] }) {
   return <WaysTable ways={{ owner: "The owner runs the pump", hired: "An operator gets a quarter of the sales" }} order={["owner", "hired"]} rows={cells as unknown as Row[]} caption="Step one paid back in, by how many buyers come" id="buyers-coming" />;
 }
 
-function WaysTable({ ways, order: wanted, rows, caption, id, big = false }: { ways: Record<string, string>; order: string[]; rows: Row[]; caption: string; id: string; big?: boolean }) {
+/** `mark` names the row that explains the difference between the columns; then no column is coloured, only that row. */
+function WaysTable({ ways, order: wanted, rows, caption, id, big = false, mark }: { ways: Record<string, string>; order: string[]; rows: Row[]; caption: string; id: string; big?: boolean; mark?: string }) {
   const order = wanted.filter((w) => ways[w]); // a server that is one version older may not know every way of selling yet
   const [row, across] = {
     2: ["grid grid-cols-2 md:grid-cols-[minmax(0,1.5fr)_repeat(2,minmax(0,1fr))]", "col-span-2"],
@@ -80,19 +81,19 @@ function WaysTable({ ways, order: wanted, rows, caption, id, big = false }: { wa
         <tr className={`${row} text-[14px] leading-tight md:text-[15px]`} role="row">
           <td className="hidden md:block" role="cell" />
           {order.map((w) => (
-            <th key={w} role="columnheader" scope="col" className={`px-2 py-3 text-left align-bottom font-semibold md:px-4 ${w === "D" ? "rounded-t-[14px] bg-sun/35 text-ink" : "text-fog"}`}>{ways[w]}</th>
+            <th key={w} role="columnheader" scope="col" className={`px-2 py-3 text-left align-bottom font-semibold md:px-4 ${w === "D" ? (mark ? "text-ink" : "rounded-t-[14px] bg-sun/35 text-ink") : "text-fog"}`}>{ways[w]}</th>
           ))}
         </tr>
       </thead>
       <tbody className="block" role="rowgroup">
         {rows.map((r, i) => (
-          <tr key={r.label} className={`${row} items-stretch border-t border-soil`} role="row">
-            <th role="rowheader" scope="row" className={`${across} pt-3 text-left font-normal md:col-span-1 md:py-4 md:pr-4`}>
+          <tr key={r.label} data-marked={r.label === mark || undefined} className={`${row} items-stretch border-t border-soil ${r.label === mark ? "rounded-[14px] bg-sun/45" : ""}`} role="row">
+            <th role="rowheader" scope="row" className={`${across} pt-3 text-left font-normal md:col-span-1 md:py-4 md:pr-4 ${r.label === mark ? "px-2 md:pl-4" : ""}`}>
               <span className={`block font-semibold leading-snug ${big ? "text-[17px] md:text-[19px]" : "text-[16px]"}`}>{r.label}</span>
-              <span className="mt-0.5 block text-[14px] leading-snug text-mist">{r.note}</span>
+              <span className={`mt-0.5 block text-[14px] leading-snug ${r.label === mark ? "text-ink" : "text-mist"}`}>{r.note}</span>
             </th>
             {order.map((w) => (
-              <td key={w} role="cell" className={`num flex items-center px-2 py-2.5 md:px-4 ${big ? "text-[20px] md:text-[30px]" : "text-[18px] md:text-[22px]"} ${w === "D" ? `bg-sun/20 font-semibold text-ink md:bg-sun/35 ${i === rows.length - 1 ? "rounded-b-[14px]" : ""}` : "text-mist"}`}>{(r as unknown as Cells)[w]?.text ?? "–"}</td>
+              <td key={w} role="cell" className={`num flex items-center px-2 py-2.5 md:px-4 ${big ? "text-[20px] md:text-[30px]" : "text-[18px] md:text-[22px]"} ${r.label === mark ? "font-semibold text-ink" : mark ? (w === "D" ? "font-semibold text-ink" : "text-mist") : w === "D" ? `bg-sun/20 font-semibold text-ink md:bg-sun/35 ${i === rows.length - 1 ? "rounded-b-[14px]" : ""}` : "text-mist"}`}>{(r as unknown as Cells)[w]?.text ?? "–"}</td>
             ))}
           </tr>
         ))}
@@ -110,19 +111,23 @@ export function RealPumps({ p }: { p: Proof }) {
   const max = Math.max(...pumps.flatMap((x) => [x.logged_h, x.simulated_h]));
   return (
     <figure>
-      <ul className="grid grid-cols-7 gap-2 md:gap-5" role="list">
+      <ul className="flex flex-col gap-3" role="list">
         {pumps.map((x) => (
-          <li key={x.pump} className="flex flex-col">
-            <div className="flex h-44 items-end gap-[3px] md:h-56 md:gap-1.5" aria-hidden>
-              <span className="flex-1 rounded-t-md bg-leaf-deep" style={{ height: `${(x.logged_h / max) * 100}%` }} />
-              <span className="flex-1 rounded-t-md bg-sun" style={{ height: `${(x.simulated_h / max) * 100}%` }} />
-            </div>
-            <div className="num mt-2 border-t border-soil pt-1.5 text-center text-[14px] text-mist"><span className="sr-only">Pump </span>{x.pump}<span className="sr-only">: {hours(x.logged_h)} hours logged, {hours(x.simulated_h)} simulated</span></div>
+          <li key={x.pump} className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-3">
+            <span className="text-[15px]">Pump {x.pump}</span>
+            <span className="flex flex-col gap-1">
+              {([["logged", x.logged_h, "bg-leaf-deep"], ["simulated", x.simulated_h, "bg-sun"]] as const).map(([what, h, colour]) => (
+                <span key={what} className="flex items-center gap-2">
+                  <span className={`h-3.5 rounded-r-md ${colour}`} style={{ width: `calc(${(h / max) * 100}% - ${((h / max) * 72).toFixed(0)}px)` }} aria-hidden />
+                  <span className="num text-[14px] leading-none text-fog">{hours(h)}<span className="sr-only"> hours {what}</span></span>
+                </span>
+              ))}
+            </span>
           </li>
         ))}
       </ul>
       <figcaption className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[14px] text-fog">
-        <span><span className="mr-2 inline-block h-3 w-3 rounded-sm bg-leaf-deep align-[-1px]" aria-hidden />hours sold, from the seller&apos;s log, 2017-18</span>
+        <span><span className="mr-2 inline-block h-3 w-3 rounded-sm bg-leaf-deep align-[-1px]" aria-hidden />hours sold in a year, from the seller&apos;s log, 2017-18</span>
         <span><span className="mr-2 inline-block h-3 w-3 rounded-sm bg-sun align-[-1px]" aria-hidden />hours sold, our simulation on the same sun and rain</span>
       </figcaption>
     </figure>

@@ -7,6 +7,12 @@ import { useApi, useCanon } from "@/lib/api";
 import { setTour, TOUR } from "@/lib/tour";
 import { oneName } from "@/lib/words";
 
+const MORE: [string, string, string][] = [
+  ["/drive#changeover", "For engineers", "One Altivar Solar drive switches between the pump, the mill and the cutter. Make a contactor stick and see what stops it."],
+  ["/lab", "The numbers", "Three findings, how each was measured, and what did not help."],
+  ["/ledger", "The receipts", "Every run leaves one. Change a receipt and see it caught."],
+];
+
 type Doc = { found: number; portal_found: number };
 
 export default function JudgePage() {
@@ -24,7 +30,7 @@ export default function JudgePage() {
       limit: "Ramesh is a made-up farmer. The Maithili and Bhojpuri wording still needs a native speaker.",
     },
     {
-      name: "Architecture and design", claim: `One Altivar Solar drive runs and measures three motors. The controller keeps the paid plan when the network fails, and the pump stops by itself when the controller fails. ${n?.firmware ? `${n.firmware.text.charAt(0).toUpperCase()}${n.firmware.text.slice(1)}.` : ""} Nothing is booked without a clear yes.`,
+      name: "Architecture and design", claim: `One Altivar Solar drive runs and measures three motors. Our box beside it keeps the paid plan when the network fails, and the pump stops by itself when the box fails. ${n?.firmware ? `${t("firmware")}.` : ""} Nothing is booked without a clear yes.`,
       go: [["/drive#changeover", "Switch the drive from pump to mill"], ["/drive", "Stop the drive and find the fault"], ["/trace", "Read every step the assistant took"]],
       limit: "The drive is simulated from Schneider's register map and manuals. No hardware has been run.",
     },
@@ -48,22 +54,34 @@ export default function JudgePage() {
     <Shell title="90-second tour">
       {!canon && <ErrorNote error={error} />}
       <section aria-labelledby="t-tour">
-        <h2 id="t-tour" className="h-lead">Four stops, 90 seconds</h2>
+        <h2 id="t-tour" className="h-lead">Four stops, 90 seconds: a no, a yes, a cloud, and your own phone</h2>
         <p className="mt-2 max-w-[62ch] text-[17px] leading-relaxed text-fog">A bar at the foot of the page says what to press and leads to the next stop. You have a village of your own: nothing you press disturbs anybody else.</p>
         <Link href={TOUR[0].href} onClick={() => setTour(0)} className="mt-5 inline-flex min-h-12 items-center rounded-full bg-ink px-7 text-[17px] font-medium text-paper hover:bg-fog">Start the tour</Link>
         <ol className="mt-7 grid gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-4">
           {TOUR.map((s, i) => (
-            <li key={s.href}>
+            <li key={s.where}>
               <Link href={s.href} onClick={() => setTour(i)} className="block border-t-2 border-ink/70 pt-3 hover:border-sun">
                 <span className="num text-[14px] text-sun-ink">{s.at}</span>
                 <span className="block text-[18px] font-semibold text-ink">{s.where}</span>
-                <span className="mt-1.5 block text-[15px] font-medium leading-snug text-fog max-md:hidden">{s.press}</span>
-                <span className="mt-1.5 block text-[15px] font-medium leading-snug text-fog md:hidden">{s.phone ?? s.press}</span>
+                <span className="mt-1.5 block text-[15px] font-medium leading-snug text-fog">{s.press}</span>
                 <span className="mt-1.5 block text-[14px] leading-snug text-mist">{s.look}</span>
               </Link>
             </li>
           ))}
         </ol>
+      </section>
+      <section id="more" aria-labelledby="t-more" className="mt-12 scroll-mt-28">
+        <h2 id="t-more" className="h-lead">What would you like to see next?</h2>
+        <ul className="mt-4 grid gap-4 md:grid-cols-3">
+          {MORE.map(([href, who, what]) => (
+            <li key={href}>
+              <Link href={href} className="block h-full rounded-[20px] border border-soil bg-night-2 px-5 py-4 hover:border-ink">
+                <span className="block text-[19px] font-semibold">{who}</span>
+                <span className="mt-1 block text-[15px] leading-snug text-fog">{what}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       </section>
       <h2 id="questions" className="h-lead mt-12 scroll-mt-28">Five questions, and where to look</h2>
       <ol className="mt-3 flex flex-col">

@@ -1,14 +1,29 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ApiError, useNet } from "@/lib/api";
 
-/** Tells the visitor when a button did not work or the server is away, instead of leaving them guessing. */
-export function Safety() {
+let shut = false;
+const watchers = new Set<() => void>();
+const setShut = (v: boolean) => { shut = v; watchers.forEach((w) => w()); };
+
+/** The line under the header while the server is away. It pushes the page down instead of lying on it, and can be closed until the next time. */
+export function AwayNote({ className = "" }: { className?: string }) {
   const net = useNet();
-  const operator = usePathname() === "/mitra"; // the operator app says it in its own language
+  const closed = useSyncExternalStore((w) => { watchers.add(w); return () => void watchers.delete(w); }, () => shut, () => false);
+  useEffect(() => { if (net === "ok" && shut) setShut(false); }, [net]);
+  if (net === "ok" || closed) return null;
+  return (
+    <div role="status" data-testid="away" className={`relative flex items-center gap-3 bg-[#f7dca2] px-4 py-1 text-[15px] leading-snug text-ink md:px-8 ${className}`}>
+      <p className="min-w-0 flex-1">The live village is not answering. {net === "saved" ? "This is a saved copy of its day, at 9:45 am." : "Trying again…"}</p>
+      <button type="button" onClick={() => setShut(true)} className="min-h-10 shrink-0 rounded-full px-3 underline underline-offset-4">Close</button>
+    </div>
+  );
+}
+
+/** Tells the visitor when a button did not work, instead of leaving them guessing. */
+export function Safety() {
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -27,13 +42,10 @@ export function Safety() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const note = operator ? null : net === "saved" ? "The live village is not answering. You are looking at a saved copy of its day at 9:45 in the morning; it switches back by itself."
-    : net === "down" ? "The live village is not answering. Trying again…" : null;
-  if (!note && !toast) return null;
+  if (!toast) return null;
   return (
     <div className="safety pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4" aria-live="polite">
-      {toast && <p role="alert" className="pointer-events-auto max-w-lg rounded-2xl bg-ink px-5 py-3 text-[15px] text-paper shadow-lg">{toast}</p>}
-      {note && <p className="pointer-events-auto max-w-lg rounded-2xl border border-sun-deep bg-night px-5 py-3 text-[15px] text-ink shadow-lg">{note}</p>}
+      <p role="alert" className="pointer-events-auto max-w-lg rounded-2xl bg-ink px-5 py-3 text-[15px] text-paper shadow-lg">{toast}</p>
     </div>
   );
 }

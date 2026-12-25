@@ -6,6 +6,7 @@ import { ErrorNote, Panel, SourceTag, Stat } from "@/components/ui";
 import { API, fmt, useApi } from "@/lib/api";
 import { longDate, shortDate } from "@/lib/day";
 import { faultInWords } from "@/lib/faults";
+import { oneName } from "@/lib/words";
 
 type Passport = {
   pump: { pump_id: string; name: string; kwp: number; operator: string };
@@ -71,7 +72,7 @@ export default function PassportView({ id }: { id: string }) {
             <div className="flex items-baseline justify-between gap-3 border-b border-ink/15 pb-3">
               <div>
                 <div className="h-lead">Pump Passport</div>
-                <div className="num text-[14px] text-mist">{p.pump.name.replace(" (simulated)", "")}</div>
+                <div className="num text-[14px] text-mist">{oneName(p.pump.name)}</div>
               </div>
               <SourceTag kind="simulated" />
             </div>
@@ -89,7 +90,7 @@ export default function PassportView({ id }: { id: string }) {
               ))}
             </ul>
             <dl className="mt-5 grid grid-cols-2 gap-y-1 border-t border-dashed border-ink/25 pt-3 text-[14px]">
-              <dt className="text-mist">Operator</dt><dd className="text-right">{p.pump.operator}</dd>
+              <dt className="text-mist">Operator</dt><dd className="text-right">{oneName(p.pump.operator)}</dd>
               <dt className="text-mist">Solar panels</dt><dd className="num text-right">{p.pump.kwp} kWp</dd>
               <dt className="text-mist">Receipts</dt><dd className={`text-right ${p.ledger_verified ? "text-leaf-ink" : "text-fault"}`}>{p.ledger_verified ? "all as they were written" : "some were changed"}</dd>
               <dt className="text-mist">Reporting</dt><dd className="text-right">{p.data_health === "live" ? "yes" : p.data_health === "late" ? "late" : "no"}</dd>

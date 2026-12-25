@@ -58,3 +58,9 @@ class RegisterFlowMeter:
         self._total += 0 if self._last is None else (n - self._last) & 0xFFFF
         self._last = n
         return self._total
+
+
+def drive_beside(metered_m3: float) -> float:
+    """What the drive makes of water that SimFlowMeter counted, for a pump that is not simulated step by step."""
+    w = 2 * math.pi / 50
+    return metered_m3 - SimFlowMeter.error * math.sin(w * metered_m3) / w

@@ -493,6 +493,13 @@ def canonical(p: dict, ev: dict, fw: dict | None = None, consent: dict | None = 
         a = ev["agent"]
         n["nlu_latency"] = _e("Reply time of the assistant", a["latency_ms_p50"], "ms",
                               f"{a['latency_ms_p50']:.0f} ms in the middle case, with no internet, on {a['cases']} test conversations", "reports/evals.json")
+    week = _read("week_live.json")
+    if week:
+        due, kept = week["due_in_the_week"], week["kept"]
+        n["week"] = _e("Seven days in a row, live", kept, "promises",
+                       f"{kept} of the {due} promises due in seven days in a row were kept by the day the farmer was told, {week['told_no']} farmers were told no, "
+                       "and every receipt still checks out after the server was restarted in the middle of a pumping day", "reports/week_live.json",
+                       "The running app on seven real days of sun, with SIMULATED farmers and one of our three pumps under the phone; `make week` repeats it")
     if consent:
         said_no, wrong = sum(c["must_not_book"] for c in consent.values()), sum(c["wrong_bookings"] for c in consent.values())
         n["consent"] = _e("Bookings without a clear yes", wrong, "bookings", f"{wrong} of {said_no} sentences that were not a yes led to a booking, "

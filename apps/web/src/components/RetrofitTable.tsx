@@ -10,7 +10,7 @@ export function RetrofitTable({ id = "retrofit", fold = false }: { id?: string; 
   return (
     <Panel id={id} fold={fold} title="Does it work on my existing pump?" right={fold ? "Yes, with less control" : undefined}>
       <p className="max-w-3xl text-[15px] leading-relaxed text-fog">
-        Yes, with less control. Most installed pumps run on other makers&apos; drives with no data port. Our controller treats such a
+        Yes, with less control. Most installed pumps run on other makers&apos; drives with no data port. Our box treats such a
         drive as a closed box: a relay on its remote-stop input runs it, an energy meter sees it, and a water meter, if there is one, counts
         the water. Booking, unlock codes, the groundwater limit and receipts work the same; what needs the drive itself does not.
       </p>
@@ -46,7 +46,7 @@ export function RetrofitTable({ id = "retrofit", fold = false }: { id?: string; 
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-[14px] text-mist">Both use the same controller program. Both were tested on simulated hardware only.</p>
+      <p className="mt-3 text-[14px] text-mist">The same program runs in the box for both. Both ways were tested on simulated hardware only.</p>
     </Panel>
   );
 }

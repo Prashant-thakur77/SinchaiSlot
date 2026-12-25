@@ -14,7 +14,7 @@ type Pilot = {
 
 const tens = (v: number) => fmt.n(Math.round(v / 10) * 10);
 const ROWS: [string, string, (v: number) => string, string][] = [
-  ["pump_h", "Hours the pump runs", tens, "the controller's log, from the energy meter"],
+  ["pump_h", "Hours the pump runs", tens, "the box's log, from the energy meter"],
   ["m3", "Water pumped, m³", tens, "water meter on the pipe"],
   ["requests", "Waterings asked for", tens, "missed calls, also those refused"],
   ["finished", "Of these, finished in time", (v) => fmt.pct(v), "receipts, and calls to ten farmers a week"],

@@ -1,0 +1,104 @@
+{
+ "generated_by": "python -m sinchai_api.week_script",
+ "label": "SIMULATED farmers on seven real days in a row, three pumps, one restart of the server",
+ "days": [
+  {
+   "day": "2024-02-24",
+   "carried_over": 0,
+   "new_yes": 6,
+   "told_no": 6,
+   "called_for_a_free_place": 0,
+   "finished": 2,
+   "water_m3": 366.3,
+   "calls": 4,
+   "plans": 7,
+   "restarted": false
+  },
+  {
+   "day": "2024-02-25",
+   "carried_over": 4,
+   "new_yes": 2,
+   "told_no": 2,
+   "called_for_a_free_place": 0,
+   "finished": 2,
+   "water_m3": 324.7,
+   "calls": 9,
+   "plans": 8,
+   "restarted": false
+  },
+  {
+   "day": "2024-02-26",
+   "carried_over": 3,
+   "new_yes": 2,
+   "told_no": 1,
+   "called_for_a_free_place": 0,
+   "finished": 3,
+   "water_m3": 343.4,
+   "calls": 5,
+   "plans": 10,
+   "restarted": false
+  },
+  {
+   "day": "2024-02-27",
+   "carried_over": 2,
+   "new_yes": 3,
+   "told_no": 2,
+   "called_for_a_free_place": 0,
+   "finished": 2,
+   "water_m3": 452.8,
+   "calls": 4,
+   "plans": 2,
+   "restarted": true
+  },
+  {
+   "day": "2024-02-28",
+   "carried_over": 3,
+   "new_yes": 2,
+   "told_no": 1,
+   "called_for_a_free_place": 0,
+   "finished": 2,
+   "water_m3": 401.9,
+   "calls": 4,
+   "plans": 3,
+   "restarted": false
+  },
+  {
+   "day": "2024-02-29",
+   "carried_over": 2,
+   "new_yes": 2,
+   "told_no": 0,
+   "called_for_a_free_place": 2,
+   "finished": 1,
+   "water_m3": 216.0,
+   "calls": 6,
+   "plans": 4,
+   "restarted": false
+  },
+  {
+   "day": "2024-03-01",
+   "carried_over": 2,
+   "new_yes": 2,
+   "told_no": 0,
+   "called_for_a_free_place": 0,
+   "finished": 0,
+   "water_m3": 217.3,
+   "calls": 2,
+   "plans": 5,
+   "restarted": false
+  }
+ ],
+ "promised": 19,
+ "due_in_the_week": 15,
+ "kept": 14,
+ "late": [
+  "B0224P3001"
+ ],
+ "still_open": [
+  "B0228P2001",
+  "B0229P2003",
+  "B0301P2001",
+  "B0301P2002"
+ ],
+ "told_no": 12,
+ "receipts_verify": true
+}

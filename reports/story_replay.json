@@ -60,9 +60,7 @@
      "13:00",
      "13:30",
      "14:00",
-     "14:30",
-     "15:00",
-     "15:30"
+     "14:30"
     ],
     "new_slots": [
      "10:30",
@@ -73,8 +71,8 @@
      "13:00",
      "13:30"
     ],
-    "reason_en": "Ramesh Sahni: now 10:30-14:00, was 11:30-16:00",
-    "reason_hi": "Ramesh Sahni: अब 10:30-14:00, पहले 11:30-16:00",
+    "reason_en": "Ramesh Sahni: now 10:30-14:00, was 11:30-15:00",
+    "reason_hi": "Ramesh Sahni: अब 10:30-14:00, पहले 11:30-15:00",
     "cause": "free",
     "old_m3": 70.9,
     "new_m3": 70.9,
@@ -450,7 +448,7 @@
     },
     {
      "start": "13:30",
-     "action": "idle",
+     "action": "mill",
      "farmer": null
     },
     {
@@ -499,9 +497,9 @@
    "at": "06:00",
    "why": "Ramesh Sahni booked",
    "changes": [
-    "Chaff cutter: not at 14:00-16:00 today, water goes first",
-    "Flour mill: not at 11:30-13:30 today, water goes first",
-    "Ramesh Sahni: water at 11:30-16:00"
+    "Chaff cutter: now 15:00-16:00, was 14:00-16:00",
+    "Flour mill: not at 11:30-14:00 today, water goes first",
+    "Ramesh Sahni: water at 11:30-15:00"
    ],
    "slots": [
     {
@@ -596,13 +594,13 @@
     },
     {
      "start": "15:00",
-     "action": "req",
-     "farmer": "Ramesh Sahni"
+     "action": "chaff",
+     "farmer": null
     },
     {
      "start": "15:30",
-     "action": "req",
-     "farmer": "Ramesh Sahni"
+     "action": "chaff",
+     "farmer": null
     },
     {
      "start": "16:00",
@@ -630,10 +628,10 @@
    "at": "10:10",
    "why": "Kiran Kumari finished early",
    "changes": [
-    "Chaff cutter: runs 14:00-16:00",
+    "Chaff cutter: now 14:00-16:00, was 15:00-16:00",
     "Flour mill: runs 10:00-10:30",
     "Kiran Kumari has all the water, so 10:00-11:30 is free",
-    "Ramesh Sahni: now 10:30-14:00, was 11:30-16:00"
+    "Ramesh Sahni: now 10:30-14:00, was 11:30-15:00"
    ],
    "slots": [
     {
@@ -1202,6 +1200,16 @@
    "kwh": 6.7768,
    "amount_rs": 283.6,
    "diesel_l_avoided": 3.545
+  },
+  {
+   "receipt_id": "R001015",
+   "kind": "battery",
+   "start": "2024-02-24T06:05",
+   "end": "2024-02-24T18:00",
+   "m3": 0.0,
+   "kwh": 1.0331,
+   "amount_rs": 20.66,
+   "diesel_l_avoided": 0.0
   }
  ]
 }

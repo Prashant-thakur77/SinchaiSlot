@@ -4,12 +4,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { Btn, ErrorNote, Panel } from "@/components/ui";
-import { ApiError, postJSON, type ServerEvent, useApi, useEvents, useNet, useNumbers } from "@/lib/api";
+import { answers, ApiError, postJSON, type ServerEvent, useApi, useEvents, useNet, useNumbers } from "@/lib/api";
 import { ToolList } from "@/components/ToolList";
 import { TypeOut } from "@/components/TypeOut";
-import { plain } from "@/lib/day";
+import { plain, RAMESH } from "@/lib/day";
+import { keysOf } from "@/lib/keys";
 import { type Timed, toldLine } from "@/lib/told";
 import { bringIntoView, useMedia } from "@/lib/screen";
+import { TOUR, useTour } from "@/lib/tour";
 import { useVoice } from "@/lib/voice";
 import type { AgentReply } from "@/lib/types";
 
@@ -27,13 +29,27 @@ const QUICK: Record<string, [string, string][]> = {
   en: [["yes", ""], ["no", ""], ["how much?", ""], ["my booking", ""]],
 };
 
+/** The same after a no, when Saathi offers to ask the owner of another pump. */
+const QUICK_NO: Record<string, [string, string][]> = {
+  mai: [["हँ, पुछू", "yes, ask"], ["दोसर पंप कहू", "tell me the other pumps"], ["नै", "no"]],
+  hi: [["हाँ, पूछिए", "yes, ask"], ["दूसरा पंप बताइए", "tell me the other pumps"], ["नहीं", "no"]],
+};
+
+/** What waits while Saathi has asked something. */
+const WAITS: Record<string, string> = {
+  book_slot: "Waiting for confirmation of the booking. Nothing is done until the farmer says yes.",
+  cancel_slot: "Waiting for confirmation of the cancellation. Nothing is done until the farmer says yes.",
+  ask_seller: "Waiting for the farmer's yes. No owner is asked before that.",
+  choose_seller: "Waiting for the farmer to choose a pump. No owner is asked before that.",
+};
+
 const NEEDS_SERVER = "The farmer phone needs the server, and it is not answering now. Please try again in a moment.";
 
 export default function PhonePage() {
   const { data: village } = useApi<{ farmers: Farmer[]; refused?: string | null }>("/api/village");
   const nums = useNumbers();
   const diesel = useApi<Record<string, { value: number }>>("/api/constants").data?.diesel_water_rs_per_hour?.value;
-  const [fid, setFid] = useState("H01");
+  const [fid, setFid] = useState(RAMESH);
   const farmer = village?.farmers.find((f) => f.id === fid);
   const refused = village?.farmers.find((f) => (village.refused ? f.id === village.refused : f.told_no));
   const [call, setCall] = useState<{ session: string; turns: Turn[]; closed: boolean } | null>(null);
@@ -68,14 +84,24 @@ export default function PhonePage() {
 
   const heard = call?.turns.findLast((t) => t.who === "saathi");
 
+  // As soon as the server answers again the sentence that it does not is gone, without another press.
+  useEffect(() => {
+    if (failed !== NEEDS_SERVER) return;
+    const t = setInterval(async () => { if (await answers()) setFailed(null); }, 2500);
+    return () => clearInterval(t);
+  }, [failed]);
+
   // After every press: the newest line starts at the top of the little screen, and the page brings it, its English
   // and the next button between the bars.
   useEffect(() => {
     scroller.current?.scrollTo({ top: newest.current?.offsetTop ?? 0, behavior: "auto" });
     if (!call || !follow.current) return;
     const t = setTimeout(() => {
-      const next = document.querySelector("[data-next]");
+      const next = document.querySelector<HTMLElement>("[data-next]");
       if (screen.current && next) bringIntoView(screen.current, next);
+      // The key that was pressed has let go of the keyboard: it goes on to what comes next.
+      const at = document.activeElement;
+      if (!at || at === document.body || at.closest("[data-phone]")) (next ?? screen.current)?.focus({ preventScroll: true });
     }, 60);
     return () => clearTimeout(t);
   }, [call, mine?.id, mine?.paid]);
@@ -96,6 +122,14 @@ export default function PhonePage() {
     }
   };
   const choose = (id: string) => { setFid(id); setCall(null); setWa([]); setLast(null); setFailed(null); };
+  // On the tour each stop has its farmer: the one who hears no comes with the button, the one who hears yes is chosen here.
+  const tour = useTour();
+  const wants = tour === null ? undefined : TOUR[tour].farmer;
+  useEffect(() => {
+    if (wants !== "yes") return;
+    const t = setTimeout(() => choose(RAMESH), 0);
+    return () => clearTimeout(t);
+  }, [wants]);
   const missedCall = (id = fid) => press(async () => {
     const r = await postJSON<AgentReply & { session_id: string; transcript: Turn[] }>("/api/channels/ivr/missed_call", { farmer_id: id });
     setCall({ session: r.session_id, turns: r.transcript, closed: false });
@@ -138,11 +172,15 @@ export default function PhonePage() {
   };
   const first = farmer?.name.split(" ")[0] ?? "The farmer";
   const on = !!call && !call.closed;
-  const asking = on && !!last?.pending; // Saathi waits for 1 or 2
+  const asking = on && !!last?.pending; // Saathi waits for an answer
+  const named = asking ? keysOf(heard?.en ?? heard?.text) : [];
+  const keys = asking && !named.length ? ["1", "2"] : named; // the keys that count now
+  const asked = last?.tool_calls.some((c) => c.tool === "ask_seller" && !c.error && (c.confirmed || !c.needs_confirmation));
+  const quick = (last?.pending?.tool === "ask_seller" && QUICK_NO[lang]) || QUICK[lang] || QUICK.hi;
 
   // What was said, in English, and the next thing to press. On a wide screen it stands beside the phone, on a small one inside it.
   const talkBox = (
-    <div className="flex flex-col gap-3 text-ink" data-testid="talk">
+    <div className="flex flex-col gap-3 text-ink" data-testid="talk" data-phone>
       {!call && beside && (
         <p className="max-w-[46ch] text-[17px] leading-relaxed text-fog">
           Press <b className="font-semibold text-ink">Missed call</b>. It costs {first} nothing: Saathi calls back in {LANG[lang] ?? "their language"}, and the English stands here.
@@ -154,12 +192,17 @@ export default function PhonePage() {
           {plain(heard.en)}
         </p>
       )}
+      {asked && (
+        <p data-next tabIndex={-1} className={`rounded-[14px] border border-ink/20 bg-[#fffdf7] p-3 outline-none ${beside ? "text-[16px]" : "text-[15px]"}`}>
+          The operator now asks the owner of that pump, and Saathi rings {first} with the answer. <Link href="/mitra" className="underline underline-offset-4">Answer it in the operator app</Link>
+        </p>
+      )}
       {mine && (
         <div className="rounded-[14px] border border-ink/20 bg-[#fffdf7] p-3" aria-live="polite">
           <p className="text-[15px] font-semibold" data-testid="times">{first}: {toldLine(mine)}.</p>
           {mine.finish_by && <p className="text-[14px] opacity-80">The whole field by {new Date(mine.finish_by).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}.</p>}
           {mine.paid ? (
-            <p data-next={asking ? undefined : true} className="num mt-1 text-[15px]">
+            <p data-next={asking ? undefined : true} tabIndex={-1} className="num mt-1 text-[15px] outline-none">
               {mine.price_rs > 0 ? `Paid ₹${mine.price_rs.toFixed(0)}.` : "Their own field: nothing to pay."} {codes[mine.id] ? <>Unlock code <b>{codes[mine.id]}</b>.</> : mine.status === "completed" ? "The receipt is on the Receipts page." : "The pump runs at this time."}
             </p>
           ) : (
@@ -175,7 +218,7 @@ export default function PhonePage() {
   const keypad = (
     <div className="mt-2 grid grid-cols-3 gap-1.5" role="group" aria-label="Keypad">
       {["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"].map((k) => (
-        <button key={k} data-next={k === "1" && asking ? true : undefined} disabled={!on || busy} onClick={() => answer(null, k)} className={`num rounded-md py-2 text-[16px] disabled:opacity-50 ${asking && (k === "1" || k === "2") ? "bg-[#f1ecca] font-semibold text-ink" : "bg-[#305542] text-white"}`}>
+        <button key={k} data-next={k === keys[0] ? true : undefined} disabled={!on || busy} onClick={() => answer(null, k)} className={`num rounded-md py-2 text-[16px] disabled:opacity-50 ${keys.includes(k) ? "lit bg-[#f1ecca] font-semibold text-ink" : "bg-[#305542] text-white"}`}>
           {k}
         </button>
       ))}
@@ -195,9 +238,9 @@ export default function PhonePage() {
             ))}
           </select>
         </label>
-        {refused && refused.id !== fid && (
-          <button disabled={busy || away} onClick={() => { choose(refused.id); missedCall(refused.id); }} className="min-h-11 rounded-full border border-ink/30 px-4 text-[15px] hover:bg-night-3 disabled:opacity-50">
-            Ring as {refused.name}, who hears no
+        {refused && (
+          <button data-aim="no" disabled={busy || away} onClick={() => { choose(refused.id); missedCall(refused.id); }} className="min-h-11 rounded-full border border-ink/30 px-4 text-[15px] hover:bg-night-3 disabled:opacity-50">
+            Ring as {refused.name.split(" ")[0]}, who hears no
           </button>
         )}
         <span className="text-[14px] text-mist">The phone line is simulated. Prices are those of the village in 2016 to 2018{diesel ? `: ₹${diesel} an hour for a hired diesel pump` : ""}.</span>
@@ -207,8 +250,8 @@ export default function PhonePage() {
       <div className="grid gap-x-8 gap-y-5 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_minmax(0,1fr)]">
         {/* Feature phone */}
         <div className="mx-auto w-full max-w-[320px] lg:max-w-none">
-          <div className={`device flex flex-col rounded-[36px] border-[10px] border-ink bg-[#3f6a52] p-3 shadow-[0_18px_40px_-18px_rgba(110,80,30,.5)] ${ringing ? "ringing" : ""}`}>
-            <div ref={screen} className="rounded-[10px] bg-[#f1ecca] p-2 text-ink">
+          <div data-phone className={`device flex flex-col rounded-[36px] border-[10px] border-ink bg-[#3f6a52] p-3 shadow-[0_18px_40px_-18px_rgba(110,80,30,.5)] ${ringing ? "ringing" : ""}`}>
+            <div ref={screen} tabIndex={-1} className="rounded-[10px] outline-none bg-[#f1ecca] p-2 text-ink">
               <div className="flex justify-between text-[14px] opacity-70">
                 <span>Jio 4G</span>
                 <span>{on ? "On call" : "Idle"}</span>
@@ -230,7 +273,7 @@ export default function PhonePage() {
               {!beside && (heard || mine) && <div className="mt-2 border-t border-ink/20 pt-2">{talkBox}</div>}
             </div>
             <div className={`mt-3 grid grid-cols-2 gap-2 ${on ? "max-lg:order-2" : ""}`}>
-              <button onClick={() => missedCall()} disabled={busy} className="min-h-11 rounded-full bg-water text-[15px] font-medium text-ink disabled:opacity-50">
+              <button data-aim="call" onClick={() => missedCall()} disabled={busy} className="min-h-11 rounded-full bg-water text-[15px] font-medium text-ink disabled:opacity-50">
                 Missed call
               </button>
               <button onClick={() => { hush(); setCall(null); setLast(null); }} className="min-h-11 rounded-full bg-[#284636] text-[15px] font-medium text-white">
@@ -247,7 +290,7 @@ export default function PhonePage() {
           <section aria-labelledby="own-words" className={beside ? "border-t border-soil pt-4" : ""}>
             <h2 id="own-words" className="text-[17px] font-semibold">Answer in {first}&apos;s own words</h2>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {(QUICK[lang] ?? QUICK.hi).map(([q, means]) => (
+              {quick.map(([q, means]) => (
                 <button key={q} disabled={!on || busy} onClick={() => answer(q)} className="deva min-h-10 rounded-full border border-soil px-3 py-1 text-[15px] text-fog hover:bg-night-2 disabled:text-mist disabled:opacity-80">
                   <span lang={lang}>{q}</span>{means && <span className="ml-1.5 text-[14px] text-mist">{means}</span>}
                 </button>
@@ -280,7 +323,7 @@ export default function PhonePage() {
               <div className="flex flex-col gap-3">
                 {last.pending && (
                   <p className="rounded-md border border-sun/60 bg-sun/10 px-3 py-2 text-[15px] text-sun-ink">
-                    Waiting for confirmation{last.pending.tool === "book_slot" ? " of the booking" : last.pending.tool === "cancel_slot" ? " of the cancellation" : ""}. Nothing is done until the farmer says yes.
+                    {WAITS[last.pending.tool] ?? "Waiting for the farmer's answer. Nothing is done before that."}
                   </p>
                 )}
                 <ToolList calls={last.tool_calls} />
@@ -288,7 +331,7 @@ export default function PhonePage() {
               </div>
             )}
           </Panel>
-          <Panel title="Calls about a changed time">
+          <Panel title="Calls from Saathi">
             {allCalls.length === 0 && <p className="text-[15px] text-fog">None yet. Press “Go to the cloud”{beside ? " at the top" : " in the menu"}: times move, and Saathi calls every farmer who has paid.</p>}
             <ul className="flex flex-col divide-y divide-soil">
               {allCalls.map((c, i) => (

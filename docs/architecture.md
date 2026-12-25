@@ -25,6 +25,12 @@ the next 60 minutes are frozen. Each change is explained in English and Hindi, a
 farmer is called with an honest message (if less water fits today, they are told and put first
 tomorrow).
 
+## After sundown and the next morning
+The village does not end at 18:00. A field that has paid and got less than its water is rung the same evening and told when it goes on. One that never paid gives its place back once its last day has passed.
+In the morning the open bookings move over with the hour they were promised, what is paid goes first, the soil water and the season's limit start from last evening, and the plan is
+made again on the new forecast. Whoever was told no the day before is rung first about a free place. A restart of the server in the middle of a day puts bookings, receipts, plan and
+clock back where they were ([decision 0023](decisions/0023-the-morning-after.md)). `make week` lets seven days run and writes down which promises were kept.
+
 ## One drive, three motors, batteries on the DC side
 The drive's output feeds three interlocked contactors: K1 pump (configuration 0), K2 flour mill
 (configuration 1), K3 chaff cutter (configuration 2). The drive runs in multimotor mode (CHM) and only

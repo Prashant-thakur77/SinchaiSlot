@@ -35,7 +35,6 @@ from sinchai_devices.physics import PumpModel, default_pump
 
 W_WATER = 1000.0  # per m3 * priority; dominates any secondary-load value per kWh
 W_FAIR = 500.0  # per m3 of fair-share shortfall
-START_PENALTY = 150.0  # keeps each farmer's water in one contiguous block
 FEASIBLE = 2  # HiGHS kSolutionStatusFeasible: the solver holds a plan that keeps every rule
 
 
@@ -85,6 +84,7 @@ class PlanInput:
     fair_m3: dict[str, float] | None = None  # household -> fair volume today
     frozen: dict[int, str] | None = None  # slot -> "req:<id>" | "mill" | "chaff" | "idle"
     changeover_rs: float = 0.0  # cost of each time a machine starts: contactor wear and the operator's minutes
+    piece_m3: float = 0.15  # a field is cut into two pieces only when that brings so much more water (times its priority)
     water_early: float = 0.0  # cost per m3 and priority for each slot it waits: the most urgent field gets the surest sun
     # Keep no half hour for a field beyond what the expected sun needs, and none for a machine the expected sun cannot turn.
     # Then the times read out to farmers are the expected ones; when the sun turns out weaker, the day is planned again.
@@ -287,7 +287,7 @@ def solve(inp: PlanInput, pump: PumpModel | None = None) -> Plan:
             st = h.addVariable(lb=0, ub=1)
             prev = x.get((i, t - 1))
             h.addConstr(st >= x[i, t] - (prev if prev is not None else 0))
-            obj = obj - START_PENALTY * st
+            obj = obj - W_WATER * inp.piece_m3 * st
 
     if inp.changeover_rs:
         for on in (m, c):

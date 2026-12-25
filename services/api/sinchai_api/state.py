@@ -19,11 +19,10 @@ import contextlib
 import json
 import math
 import threading
-import time
 from collections import deque
 from copy import deepcopy
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import numpy as np
@@ -41,14 +40,16 @@ from sinchai_planner.optimizer import Loads, Plan, PlanInput, Request, Scenario,
 from sinchai_planner.replan import cause_of, explain_diff, say, why_gone
 from sinchai_schemas import constants as C
 
-from . import db, resume
+from . import db, morning, resume
 from .promise_live import DAY_H, NO_PLACE, answer, day_name, days_left, in_kattha, m3_per_kattha, outlook
 from .settings import ROOT, settings
 
+STARTED = datetime.now(UTC).isoformat(timespec="seconds")  # a page that sees another one knows that its private village is gone
 SLOT_MIN = 30
 DAY_START_H = 6
 N_SLOTS = 24  # 06:00 - 18:00
 OPERATOR_SLOTS = [k for k in range(N_SLOTS) if 7 * 60 <= DAY_START_H * 60 + k * SLOT_MIN < 17 * 60]  # somebody is at the pump
+PIECE_M3 = 10.0  # carrying the pipe to another field and back takes 20 minutes; at full flow that is ten cubic metres
 NOTICE_MIN = 20  # a farmer who is moved forward needs this long to reach the field; the machines use the sun until then
 RUNS_FOR_S = 60  # a machine that was reset must run this long before anybody is told that it runs
 STOOD_STILL = ("the pump stood still", "पंप रुका हुआ था")  # why a time changed, in English and Hindi
@@ -71,6 +72,11 @@ def half_hour_series(hourly: list[float]) -> np.ndarray:
     hours = np.array([6.5 + i + 0.5 for i in range(len(hourly))])  # centre of each labelled hour
     centres = np.array([DAY_START_H + (k + 0.5) * SLOT_MIN / 60 for k in range(N_SLOTS)])
     return np.clip(np.interp(centres, hours, hourly, left=0.0, right=0.0), 0, None)
+
+
+def sun_arrays(d: dict) -> tuple[np.ndarray, ...]:
+    """What came, and the dim, middle and bright forecast, in half hours."""
+    return tuple(half_hour_series(d[k]) for k in ("pv_actual_kw", "pv_q10_kw", "pv_q50_kw", "pv_q90_kw"))
 
 
 def as_request(s: db.Session, b: db.Booking, day: str) -> list[Request]:
@@ -189,6 +195,7 @@ class VillageState:
     reset_at: datetime | None = None  # the drive was reset and has not yet shown that it runs
     dark_until: dict[str, int] = field(default_factory=dict)  # machine -> first slot it is planned again after too little sun
     before_restart: list[str] = field(default_factory=list)  # what the plan said when the server stopped
+    evening_of: str = ""  # the last day whose sundown calls were made
     _replan_for: str = ""
     _slot_seen: int = -1
     neighbours: dict = field(default_factory=dict)  # pump id -> cluster.Neighbour
@@ -314,7 +321,7 @@ class VillageState:
                         battery_value_rs_per_kwh=0.1,  # packs take the sun that no machine can use, and never a machine's turn
                         wait_until=dict(self.dark_until)),
             budget_remaining_m3=self.budget.remaining(datetime.fromisoformat(self.day).date()),
-            operator_slots=OPERATOR_SLOTS, frozen=frozen or None, time_limit_s=8.0, water_early=1.0,
+            operator_slots=OPERATOR_SLOTS, frozen=frozen or None, time_limit_s=8.0, water_early=1.0, piece_m3=PIECE_M3,
             changeover_rs=20.0, expected_times=True,
         )
 
@@ -527,8 +534,11 @@ class VillageState:
                 if self.stood_since is not None:
                     self._tell_it_stopped()
                 if self._slot_seen >= N_SLOTS:
-                    self.edge.finish_day(self.clock)
-                    self._owed_tomorrow()
+                    self._at_controller(self.edge.finish_day)
+                    called = self._owed_tomorrow()
+                    if self.evening_of != self.day:
+                        self.evening_of = self.day
+                        morning.evening(self, called)
                 resume.save(self)
             self._at_controller(self.edge.step)
             if self.helper_at_machine and self.edge.waiting_ready:
@@ -623,7 +633,7 @@ class VillageState:
         self._call(b.farmer_id, "callback_again_partial" if words["rest_kattha"] else "callback_again", change,
                    new=lambda lang: spoken_range(slots, lang, self.clock.strftime("%H:%M")), today=words["today_kattha"], **rest)
 
-    def _owed_tomorrow(self) -> None:
+    def _owed_tomorrow(self) -> list[str]:
         """The day ended while the machine stood still."""
         waiting, self.waiting = self.waiting, []
         for bid in waiting:
@@ -633,6 +643,7 @@ class VillageState:
                 s.commit()
             self._call(b.farmer_id, "callback_again_tomorrow", {"kind": "tomorrow", "subject": bid, **words},
                        rest=words["rest_kattha"], day=words.get("finish_by"))
+        return waiting
 
     def _release_unpaid(self, k: int) -> None:
         """A held time that is not paid half an hour before it starts goes to the next farmer or the mill."""
@@ -666,13 +677,18 @@ class VillageState:
                     continue
                 ans = answer(self, s, p, p.need_m3)
             if ans.yes:  # one call at a time: this farmer has the first right to the place
-                self.no_place.remove(pid)
-                with db.session() as s:
-                    db.Refusal.settle(s, pid, "called back")
-                    s.commit()
-                self._call(p.farmer_id, "callback_place", {"kind": "place", "subject": pid},
-                           kattha=in_kattha(m3_per_kattha(p, p.need_m3), p.need_m3)[0], day=day_name(ans.days, self.day))
+                self.offer_place(pid, ans.days)
                 return
+
+    def offer_place(self, plot_id: str, days: int) -> None:
+        """Call a farmer who was told no: the field can be full in so many days after all."""
+        self.no_place.remove(plot_id)
+        with db.session() as s:
+            p = s.get(db.Plot, plot_id)
+            db.Refusal.settle(s, plot_id, "called back")
+            s.commit()
+        self._call(p.farmer_id, "callback_place", {"kind": "place", "subject": plot_id},
+                   kattha=in_kattha(m3_per_kattha(p, p.need_m3), p.need_m3)[0], day=day_name(days, self.day))
 
     def paid(self, booking_id: str) -> None:
         """Payment arrived: a booking that had lost its held time gets the next free sun."""
@@ -815,7 +831,7 @@ class VillageState:
     def _ring(self, f: db.Farmer, text: str, change: dict) -> None:
         if (bid := change.get("subject")) and change["kind"] != "place":
             self.times.setdefault(bid, []).append({"at": self.clock.strftime("%H:%M"), "kind": change["kind"],
-                                                   **(self.time_ahead(bid) or {"start": None, "end": None})})
+                                                   **(change.get("hours") or self.time_ahead(bid) or {"start": None, "end": None})})
         cb = {"at": self.clock.strftime("%H:%M"), "farmer_id": f.id, "name": f.display_name,
               "language": f.language, "channel": "ivr_callback", "text": str(text), "text_en": getattr(text, "en", None),
               "change": change}
@@ -851,7 +867,8 @@ class VillageState:
                               "mill_kwh": round(sp.mill_kwh["P50"], 2), "chaff_kwh": round(sp.chaff_kwh["P50"], 2),
                               "battery_kwh": round(sp.battery_kwh["P50"], 2)})
         return {
-            "day": self.day, "clock": self.clock.strftime("%H:%M"), "plan_version": self.plan_version,
+            "day": self.day, "day_no": morning.days().index(self.day) + 1 if self.day in morning.days() else 1, "of_days": len(morning.days()),
+            "next_day": morning.day_after(self.day), "server_since": STARTED, "clock": self.clock.strftime("%H:%M"), "plan_version": self.plan_version,
             "cloud_applied": self.cloud_applied, "cloud_at": self.cloud_at, "slots": slots, "told_no": told_no,
             "forecast": {"labels": [self.slot_label(k) for k in range(N_SLOTS)],
                          "q10": self.q10.round(3).tolist(), "q50": self.q50.round(3).tolist(),
@@ -884,12 +901,12 @@ def get_state() -> VillageState:
     return _STATE
 
 
-def reset_state(going_on: Any = None) -> VillageState:
+def reset_state(going_on: Any = None, day: str | None = None) -> VillageState:
     """Build the base village's day again (its database is restored by the caller). `going_on` sets a day that had
-    already begun back to where it was, before the first plan is made."""
+    already begun back to where it was, before the first plan is made; `day` is that day when it is not the first."""
     global _STATE
     old = _STATE
-    _STATE = build_state(going_on=going_on)
+    _STATE = build_state(going_on=going_on, day=day)
     if old is not None:
         old.bus.take_over(_STATE)
     return _STATE
@@ -915,21 +932,14 @@ def water_budget(s: Any, pump_id: str, day: str, before: str | None = None) -> W
     return b
 
 
-def build_state(start_hhmm: str = "06:00", from_initial: bool = False, going_on: Any = None) -> VillageState:
-    proof = load_proof()
-    d = proof["demo_day"]
-    day = d["date"]
-    st = VillageState(
-        day=day,
-        recent_days_m3=d.get("recent_days_m3", []),
-        pv_actual=half_hour_series(d["pv_actual_kw"]), q10=half_hour_series(d["pv_q10_kw"]),
-        q50=half_hour_series(d["pv_q50_kw"]), q90=half_hour_series(d["pv_q90_kw"]),
-        clock=datetime.fromisoformat(f"{day}T{start_hhmm}"),
-    )
-    t0 = time.monotonic()
+def build_state(from_initial: bool = False, going_on: Any = None, day: str | None = None) -> VillageState:
+    day = day or morning.first_day()
+    d = morning.sun_of(day)
+    actual, q10, q50, q90 = sun_arrays(d)
+    st = VillageState(day=day, recent_days_m3=list(d.get("recent_days_m3", [])), pv_actual=actual, q10=q10, q50=q50, q90=q90,
+                      clock=datetime.fromisoformat(f"{day}T06:00"))
     st.model = AltivarModel(pump=default_pump(), pv_kw=lambda now: st.pv_now(),
                             clock=lambda: (st.clock - datetime.fromisoformat(f"{day}T00:00")).total_seconds())
-    _ = t0
     drive = InProcessAltivar(st.model)
     st.edge = EdgeController(st.pump_id, drive, settings().edge_secret.encode(), st.uplink, stop_seen=True,
                              output=Changeover(drive, SimContactors()), flow_meter=SimFlowMeter(lambda: st.model.water_m3),
@@ -942,7 +952,7 @@ def build_state(start_hhmm: str = "06:00", from_initial: bool = False, going_on:
         from .cluster import Neighbour
 
         st.adopt(deepcopy(_INITIAL["plan"]), _INITIAL["input"], "initial", _INITIAL["scenarios"])
-        st.neighbours = {k: Neighbour(k, deepcopy(p), 1) for k, p in _INITIAL["neighbours"].items()}
+        st.neighbours = {k: Neighbour(k, deepcopy(p), 1, [sp.action for sp in p.slots]) for k, p in _INITIAL["neighbours"].items()}
     else:
         if going_on is not None:
             going_on(st)

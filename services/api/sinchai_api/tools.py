@@ -23,6 +23,7 @@ from sinchai_schemas import constants as C
 
 from . import db, ledger_service, promise_live
 from .guard import plain
+from .morning import OTHER_WATER
 from .settings import settings
 from .state import N_SLOTS, VillageState, get_state
 
@@ -125,9 +126,6 @@ def _farmer_plot(s, farmer_id: str, plot_id: str | None) -> db.Plot:
 def _open_booking(s, st: VillageState, plot_id: str) -> db.Booking | None:
     return s.query(db.Booking).filter(db.Booking.plot_id == plot_id, db.Booking.day == st.day,
                                       db.Booking.status.in_(db.OPEN)).first()
-
-
-OTHER_WATER = "other_water:"  # Memory key: water bought from a diesel pump for this field today, m3
 
 
 def _need_left(s, st: VillageState, p: db.Plot) -> float:
@@ -436,7 +434,7 @@ def my_bookings(ctx: ToolContext, inp: FarmerRef) -> dict:
 @tool("get_balance", "Money due, credit and water still owed to a farmer.", ("farmer", "operator", "system"))
 def get_balance(ctx: ToolContext, inp: FarmerRef) -> dict:
     with db.session() as s:
-        f = s.get(db.Farmer, inp.farmer_id)
+        f = s.get(db.Farmer, inp.farmer_id or "")
         if f is None:
             raise ToolError("unknown farmer")
         bs = s.query(db.Booking).filter(db.Booking.farmer_id == f.id, db.Booking.status.in_(db.OPEN)).all()
@@ -508,11 +506,14 @@ def record_payment(ctx: ToolContext, inp: RecordPaymentIn) -> dict:
         b.status = "paid" if b.status == "confirmed" else b.status
         s.commit()
         code = unlock_code(settings().edge_secret.encode(), b.pump_id, b.id, b.m3_requested)
-        pump_id = b.pump_id
+        pump_id, start = b.pump_id, b.slot_start
     if new:
         st.paid(inp.booking_id)
         if (n := st.neighbours.get(pump_id)) is not None:
-            n._publish(st)  # the pump next door learns that this booking may run
+            if start and start > st.clock.strftime("%H:%M"):
+                n._publish(st)  # the pump next door learns that this booking may run
+            else:
+                n.solve(st)  # its time went by unpaid: it gets the next one
         if st.edge and any(x.booking_id == inp.booking_id for x in st.edge.plan.slots):
             st.edge.enter_code(inp.booking_id, code)
     with db.session() as s:  # in the farmer's language, with the time as it stands after the payment
@@ -529,7 +530,7 @@ def record_payment(ctx: ToolContext, inp: RecordPaymentIn) -> dict:
       ("farmer", "operator", "system"))
 def check_schemes(ctx: ToolContext, inp: FarmerRef) -> dict:
     with db.session() as s:
-        f = s.get(db.Farmer, inp.farmer_id)
+        f = s.get(db.Farmer, inp.farmer_id or "")
         if f is None:
             raise ToolError("unknown farmer")
         area_acres = sum(p.area_ha for p in s.query(db.Plot).filter(db.Plot.farmer_id == f.id).all()) / 0.404686
@@ -659,7 +660,7 @@ def cash_book(ctx: ToolContext, inp: Empty) -> dict:
     st = get_state()
     with db.session() as s:
         bs = s.query(db.Booking).filter(db.Booking.day == st.day, db.Booking.status != "cancelled").all()
-        paid = sum(b.price_rs for b in bs if b.paid)
+        paid = sum(b.price_rs for b in bs if b.paid and b.id.startswith(f"B{st.day[5:7]}{st.day[8:10]}"))  # what was carried over was paid before
         due = sum(b.price_rs for b in bs if not b.paid)
     return {"day": st.day, "paid_rs": paid, "due_rs": due, "bookings": len(bs),
             "saur_mitra_share_rs": round(paid * C.get("saur_mitra_revenue_share"), 0)}

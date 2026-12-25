@@ -92,6 +92,11 @@ export type Change = {
 
 export type Snapshot = {
   day: string;
+  /** 1 on the demo day with its cloud, then the days that follow it. */
+  day_no?: number;
+  of_days?: number;
+  next_day?: string | null;
+  server_since?: string;
   clock: string;
   plan_version: number;
   cloud_applied: boolean;
@@ -102,7 +107,7 @@ export type Snapshot = {
   diffs: { version: number; at: string; reason: string; changes: Change[] }[];
   callbacks: { at: string; farmer_id: string; name: string; language: string; text: string; text_en?: string | null; change: Change }[];
   budget: { annual_m3: number; remaining_m3: number; used_m3: Record<string, number> };
-  edge: { pump_id: string; plan_version: number; active: string | null; tripped: string | null; budget_left_m3: number; outbox: number; uplink: boolean; run: { booking_id: string; start: string; m3: number; kwh: number } | null } | null;
+  edge: { pump_id: string; plan_version: number; active: string | null; tripped: string | null; budget_left_m3: number; outbox: number; uplink: boolean; run: { booking_id: string | null; start: string; m3: number; kwh: number } | null } | null;
   playing: boolean;
 };
 

@@ -114,7 +114,7 @@ export default function DrivePage() {
           </div>
 
           <Panel title="Fault finder: when the drive stops" right={d?.fault ? <span className="text-[14px] text-fault">{faultInWords(d.fault) ?? d.fault_name} ({d.fault})</span> : <span className="text-[14px] text-mist">no fault</span>}>
-            {!d?.fault && !diag && <p className="text-[15px] text-mist">Choose a fault above and stop the drive. The fault finder reads the code from the drive and leads the Saur Mitra to the cause, one step at a time.</p>}
+            {!d?.fault && !diag && <p className="text-[15px] text-mist">Choose a fault above and stop the drive. The fault finder reads the code from the drive and leads the operator to the cause, one step at a time.</p>}
             {d?.fault && !diag && <Btn tone="sun" onClick={() => ask(0)}>Find the fault</Btn>}
             {diag && (
               <div className="flex flex-col gap-3">

@@ -1,7 +1,7 @@
 "use client";
 
 import { Panel } from "@/components/ui";
-import { fmt, useApi } from "@/lib/api";
+import { fmt, useApi, useNumbers } from "@/lib/api";
 import { oneName } from "@/lib/words";
 
 type Design = {
@@ -20,6 +20,7 @@ const MET = { yes: ["Met", "text-leaf-ink"], partly: ["Partly", "text-sun-ink"],
 /** The engineering behind the kit: is it safe on this drive, how does it stand against the ministry's draft rule, what does it cost. */
 export function DesignPack() {
   const { data: d } = useApi<Design>("/api/design");
+  const both = (useNumbers()?.payback?.rows as { key: string; rs: number }[] | undefined)?.find((r) => r.key === "laid")?.rs;
   if (!d) return null;
   const limits = d.checks.filter((c) => !c.own);
   const holds = limits.filter((c) => c.ok).length;
@@ -53,12 +54,12 @@ export function DesignPack() {
         </ul>
       </Panel>
 
-      <Panel fold id="cost" title="What does the kit cost?" right={fmt.rs(d.bom_total_rs)}>
-        <p className="max-w-3xl text-[15px] leading-relaxed text-fog">Prices we saw in lists and shops {fmt.rs(d.bom_listed_rs)}, allowances {fmt.rs(d.bom_allowance_rs)}, and 18% GST. No supplier has quoted yet.</p>
+      <Panel fold id="cost" title="What does the kit cost?" right={`${fmt.rs(d.bom_total_rs)}, without mill and cutter`}>
+        <p className="max-w-3xl text-[15px] leading-relaxed text-fog">Prices we saw in lists and shops {fmt.rs(d.bom_listed_rs)}, allowances {fmt.rs(d.bom_allowance_rs)}, and 18% GST. The flour mill and the chaff cutter are bought beside it{both ? <>; with both it comes to {fmt.rs(both)}</> : null}. No supplier has quoted yet.</p>
         <ul className="mt-3 gap-x-10 md:columns-2" role="list">
           {d.bom.map((b) => (
             <li key={b.part} className="grid break-inside-avoid grid-cols-[minmax(0,1fr)_auto] gap-x-4 border-t border-soil py-2.5 text-[15px]">
-              <span>{b.part}</span>
+              <span>{oneName(b.part)}</span>
               <span className="num text-right">{fmt.rs(b.rs * b.qty)}</span>
               <span className="num col-span-2 text-[14px] text-mist">
                 {[b.ref, b.qty > 1 && `${b.qty} at ${fmt.rs(b.rs)}`].filter(Boolean).map((t) => `${t}, `)}
@@ -72,12 +73,12 @@ export function DesignPack() {
   );
 }
 
-/** The rules the controller must keep, run on its own program in an emulator. */
+/** The rules the box must keep, run on its own program in an emulator. */
 export function FirmwarePanel() {
   const { data: fw } = useApi<Firmware>("/api/firmware");
   if (!fw) return null;
   return (
-        <Panel fold id="firmware" title="Has the controller been run?" right={`In an emulator: ${fw.results.filter((r) => r.passed).length} of ${fw.results.length} rules hold`}>
+        <Panel fold id="firmware" title="Has the program of the box been run?" right={`In an emulator: ${fw.results.filter((r) => r.passed).length} of ${fw.results.length} rules hold`}>
           <p className="text-[15px] leading-relaxed text-fog">Yes, in an emulator: the same program that would be loaded on the ESP32 board, talking Modbus to the simulated drive.</p>
           <ul className="mt-3 gap-x-10 xl:columns-2" role="list">
             {fw.results.map((r) => (

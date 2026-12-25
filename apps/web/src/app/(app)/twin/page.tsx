@@ -5,13 +5,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CloudStory } from "@/components/CloudStory";
 import { skyAt } from "@/components/DayBar";
 import { EnergyFlow } from "@/components/EnergyFlow";
+import { OwnPhone } from "@/components/OwnPhone";
 import { CropLegend, type PlotFeature, PlotMosaic } from "@/components/PlotMosaic";
 import { Shell } from "@/components/Shell";
 import { Btn, ErrorNote, Readout, Roll, SourceTag } from "@/components/ui";
 import { fmt, getJSON, postJSON, type ServerEvent, useApi, useEvents } from "@/lib/api";
-import { CLOUD } from "@/lib/day";
+import { cropName, stageName } from "@/lib/crops";
+import { CLOUD, longDate, spoken } from "@/lib/day";
 import { useNames } from "@/lib/names";
 import { min } from "@/lib/plan";
+import { bringCloud, firstDay, onward, playDay, runTo, SUNDOWN, usePlaying } from "@/lib/play";
+import { TOUR, useTour } from "@/lib/tour";
 import type { Snapshot, Telemetry } from "@/lib/types";
 
 type Village = {
@@ -21,6 +25,12 @@ type Village = {
 };
 
 const LANG: Record<string, string> = { mai: "Maithili", bho: "Bhojpuri", hi: "Hindi", en: "English" };
+
+/** Why Saathi rings, for the log. */
+const ABOUT: Record<string, string> = {
+  stopped: "to say that the pump has stopped", owed: "to say how much water came and when the rest comes", today: "with the hour for today",
+  tomorrow: "to say that the water comes on another day", place: "because a place is free", part: "because a part of the field can still be done", released: "to say that an unpaid time was given on",
+};
 
 type Limit = { season: string; season_cap_m3: number; used_m3: number; used_fraction: number };
 const SEASON: Record<string, string> = { rabi: "winter", zaid: "summer", kharif: "rains" };
@@ -81,8 +91,7 @@ export default function TwinPage() {
     if (e.kind === "nowcast") push(String((e as unknown as { message: string }).message));
     if (e.kind === "callback") {
       const c = e as unknown as { name: string; language: string; change?: { kind?: string } };
-      const about = c.change?.kind === "stopped" ? "to say that the pump has stopped" : "with the new time";
-      push(`Saathi calls ${c.name} in ${LANG[c.language] ?? "Hindi"} ${about}`);
+      push(`Saathi calls ${c.name} in ${LANG[c.language] ?? "Hindi"} ${ABOUT[c.change?.kind ?? ""] ?? "with the new time"}`);
     }
     if (e.kind === "edge") {
       const ev = e as unknown as { type: string; booking_id?: string; fault?: string; setting?: string; needs?: string };
@@ -94,9 +103,10 @@ export default function TwinPage() {
       if (ev.type === "stopped") push("Somebody stopped the machine. It stays off until they start it again");
       if (ev.type === "acknowledged") push("The machine may run again: the rest of the day is planned anew");
     }
+    if (e.kind === "morning") setFeed([{ ts: "06:00", kind: "morning", text: `The morning of ${longDate((e as unknown as { day: string }).day)}: every open booking goes on` }]);
     if (e.kind === "joined") push(`A phone joined the village as ${(e as unknown as { name: string }).name}`);
   }, [refreshLedger]);
-  useEvents(onEvent, ["telemetry", "receipt", "plan", "nowcast", "callback", "edge", "joined"]);
+  useEvents(onEvent, ["telemetry", "receipt", "plan", "nowcast", "callback", "edge", "joined", "morning"]);
   useEffect(() => {
     // Replay what already happened today so the feed is not empty when the page opens mid-day.
     getJSON<ServerEvent[]>("/api/events/recent?limit=400")
@@ -142,23 +152,36 @@ export default function TwinPage() {
   }, [clock, refreshLedger]);
 
   // "Open the village" opens on a working pump: the morning is played through once, then the clock runs on.
-  const [starting, setStarting] = useState(false);
-  const asked = useRef(false);
-  const start = useCallback(async () => {
-    setStarting(true);
+  const playing = usePlaying(clock);
+  const [failed, setFailed] = useState<string | null>(null);
+  const act = useCallback(async (fn: () => Promise<unknown>) => {
+    setFailed(null);
     try {
-      await postJSON("/api/demo/run_to", { hhmm: "09:45" });
-      await postJSON("/api/demo/autoplay", { on: true, speed: 60 });
+      await fn();
+    } catch (e) {
+      setFailed(e instanceof Error ? e.message : "That did not work. Please try again.");
     } finally {
-      setStarting(false);
       void reloadState();
     }
   }, [reloadState]);
+  const asked = useRef(false);
+  const start = useCallback(() => act(async () => {
+    await playDay("Playing the morning, from 6 am to 9:45 am…", () => runTo("09:45"));
+    await postJSON("/api/demo/autoplay", { on: true, speed: 60 });
+  }), [act]);
+  const stop = useTour();
+  const cloudNext = stop !== null && !!TOUR[stop].cloud; // on the tour the cloud is the thing to press, so its button stands in the page
   const early = snap?.clock === "06:00" && !snap.playing;
+  const dark = !!snap && snap.clock >= SUNDOWN; // the sun is down: the calls of the evening are made, and the village can go on
+  const rang = (from: string) => (snap?.callbacks ?? []).filter((c) => c.at >= from).length;
+  const people = (n: number) => (n === 1 ? "one farmer" : `${n} farmers`);
+  const nightfall = rang(SUNDOWN) ? `The sun is down. Saathi has rung ${people(rang(SUNDOWN))} whose paid water did not all come.` : "The sun is down, and nobody who paid is still waiting for water.";
+  const dawn = firstDay(snap) ? "It is 6 am and the sun is not up yet. Nothing has been pumped."
+    : `It is 6 am on day ${snap?.day_no} of ${snap?.of_days}. ${rang("06:00") ? `Saathi has already rung ${people(rang("06:00"))} about their water.` : "Nobody had to be rung."}`;
   useEffect(() => {
     if (!early || asked.current || !new URLSearchParams(window.location.search).has("live")) return;
     asked.current = true;
-    const t = setTimeout(start, 0);
+    const t = setTimeout(() => void start(), 0);
     return () => clearTimeout(t);
   }, [early, start]);
 
@@ -166,11 +189,15 @@ export default function TwinPage() {
 
   return (
     <Shell title="Today in the village">
-      <ErrorNote error={error} />
-      {(early || starting) && (
-        <div role="status" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-sun/35 px-5 py-4 text-[16px]">
-          <span>{starting ? "Playing the morning from 06:00 to 09:45…" : "It is 06:00 and the sun is not up yet. Nothing has been pumped."}</span>
-          {!starting && <Btn tone="sun" onClick={start}>Start the day</Btn>}
+      <ErrorNote error={error ?? failed} />
+      {(playing || early || dark || (cloudNext && snap)) && (
+        <div className={`${playing ? "max-md:hidden" : ""} mb-5 flex min-h-[72px] flex-wrap items-center justify-between gap-3 rounded-[20px] bg-sun/35 px-5 py-3 text-[17px]`}>
+          <span role="status">{playing ?? (cloudNext ? (snap?.cloud_applied ? "The cloud has come. The button plays it once more." : `A cloud is on its way: it comes at ${spoken(CLOUD.at)}.`) : dark ? nightfall : dawn)}</span>
+          {!playing && (cloudNext
+            ? <button data-aim="cloud" onClick={() => act(() => bringCloud(snap))} className="min-h-12 rounded-full bg-ink px-6 text-[17px] font-medium text-paper">Go to the cloud</button>
+            : !dark ? <Btn tone="sun" onClick={() => void start()}>Start the day</Btn>
+              : snap?.next_day ? <Btn tone="sun" onClick={() => act(() => onward(snap))}>Go on to the next morning</Btn>
+                : <span className="text-[16px] text-fog">This was the last of the {snap?.of_days} days.</span>)}
         </div>
       )}
       <CloudStory snap={snap} reload={reloadState} />
@@ -183,7 +210,7 @@ export default function TwinPage() {
             <div>
               <div className="flex items-center gap-2 text-[14px] text-mist">The fields around pump P1 <SourceTag kind="simulated" /></div>
               <div className="mt-1 h-lead">
-                {running && cur?.farmer ? <>Water is going to <span className="text-water-ink">{cur.farmer}</span>{snap?.edge?.run && <span className="num text-mist">, {snap.edge.run.m3.toFixed(0)} m³ so far</span>}</> : cur?.action === "mill" ? <>The sun is turning the <span className="text-sun-ink">flour mill</span></> : cur?.action === "battery" ? <>Leftover sun is <span className="text-sun-ink">charging battery packs</span></> : <>{village ? village.plots.features.length : "–"} plots, one pump</>}
+                {running && cur?.farmer ? <>Water is going to <span className="text-water-ink">{cur.farmer}</span>{snap?.edge?.run && <span className="num text-mist">, {snap.edge.run.m3.toFixed(0)} m³ so far</span>}</> : cur?.action === "mill" ? <>The sun is turning the <span className="text-sun-ink">flour mill</span></> : cur?.action === "battery" ? <>Leftover sun is <span className="text-sun-ink">charging battery packs</span></> : <>{village ? `${village.plots.features.length} fields, one pump` : "Loading the village…"}</>}
               </div>
             </div>
           </div>
@@ -193,7 +220,7 @@ export default function TwinPage() {
                 <PlotMosaic features={village.plots.features} pump={village.pumps[0]} sellers={village.sellers} activeFarmer={activeFarmerId}
                   selected={selected?.properties.plot_id} onSelect={setSelected} cloud={!!snap?.cloud_applied && snap.clock >= CLOUD.at && snap.clock < CLOUD.over} />
               ) : (
-                <div className="aspect-square animate-pulse rounded bg-night-3" />
+                <div className="grid aspect-square place-items-center rounded bg-night-3 text-[15px] text-mist motion-safe:animate-pulse">The map is on its way.</div>
               )}
             </div>
             <CropLegend features={village?.plots.features ?? []} />
@@ -206,7 +233,7 @@ export default function TwinPage() {
                   </div>
                   <dl className="num mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-[14px] sm:grid-cols-4">
                     {[
-                      ["Crop", `${card.properties.crop.replace("_", " ")}, ${card.properties.stage.replaceAll("_", " ")}`],
+                      ["Crop", `${cropName(card.properties.crop)}, ${stageName(card.properties.stage)}`],
                       ["Field", `${card.properties.area_ha.toFixed(2)} ha`],
                       ["Water it needs", `${card.properties.need_m3.toFixed(0)} m³`],
                       ["Today", card.properties.slot ?? card.properties.booking ?? "not booked"],
@@ -228,7 +255,7 @@ export default function TwinPage() {
           </div>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="text-[44px] leading-none text-sun-ink md:text-[56px]">{tel ? <Roll value={pv.toFixed(2)} /> : "–"}</span>
-            <span className="text-sm text-mist">{tel ? "kW of sun" : "no reading from the drive"}</span>
+            <span className="text-sm text-mist">{tel ? "kW of sun" : error ? "no reading from the drive" : "loading the reading"}</span>
           </div>
           <div className="my-auto py-4">
             <EnergyFlow pvKw={pv} pumpKw={tel?.power_kw ?? 0} flowM3h={tel?.flow_m3h_true ?? 0}
@@ -255,6 +282,8 @@ export default function TwinPage() {
             <div className="num mt-1 text-[14px] text-mist">{limit ? `${fmt.n(limit.used_m3, 0)} of ${fmt.n(limit.season_cap_m3, 0)} m³; the pump stops there` : "not loaded"}</div>
           </div>
         </section>
+
+        <OwnPhone scene className="min-w-0 rounded-[20px] border border-soil bg-night-2 p-5 md:p-7 xl:col-span-2" />
 
         {/* Log */}
         <details className="min-w-0 xl:col-span-2">

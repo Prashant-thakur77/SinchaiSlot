@@ -620,8 +620,8 @@ def test_a_drive_that_is_not_set_up_starts_nothing():
                 named.append((said["load"], said["setting"]))
                 b.model.set_by_hand(said["setting"], right[said["setting"]], None if said["setting"] in ("CHM", "CNF1", "CNF2") else config)
                 reset(b)
-        assert named == [("water", s) for s in ("CHM", "CNF1", "CNF2", "CHCF", "FR1", "RFC", "OPL", "ETF", "ADC", "ACC", "DEC", "LSP", "ULT")] + [
-            ("mill", s) for s in ("CHCF", "FR1", "RFC", "OPL", "ETF", "ADC", "CTT")]
+        assert named == [("water", s) for s in ("CHM", "CNF1", "CNF2", "CHCF", "FR1", "RFC", "OPL", "ETF", "LET", "ADC", "ACC", "DEC", "LSP", "ULT")] + [
+            ("mill", s) for s in ("CHCF", "FR1", "RFC", "OPL", "ETF", "LET", "ADC", "CTT")]
         assert not b.crashes()
         py = PythonEdge(plan(slots=[slot(paid=True)]), contactors=True)
         py.ec.drive.model.set_by_hand("CHCF", 2)

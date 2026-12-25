@@ -8,7 +8,7 @@ import json
 import logging
 import math
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -28,6 +28,7 @@ IST = ZoneInfo("Asia/Kolkata")  # an edge writes its own local time
 MOST_KWH = 60.0  # more than one of these pumps can use in a day
 WAIT_S = 0.5  # before trying again when the database is busy
 _client: Any = None
+HEARS_S = 600  # a controller that was heard so lately writes its own receipts
 _stored: dict[str, float] = {}  # pump -> when its telemetry was last stored
 _version = 0
 
@@ -59,6 +60,9 @@ def _subscribe(client: Any, _userdata: Any, _flags: Any, reason: Any, _propertie
         client.subscribe(TOPICS)
 
 
+LATE_DAYS = 7  # so old may the receipt of a booking be that was carried from day to day
+
+
 def stop() -> None:
     global _client
     if _client is not None:
@@ -74,6 +78,11 @@ def publish_plan(pump_id: str, plan: dict) -> None:
         _version = max(int(time.time()), _version + 1)
         signed = sign_plan(settings().edge_secret.encode(), {**plan, "version": _version})
         _client.publish(f"sinchai/{pump_id}/plan", json.dumps(signed), qos=1, retain=True)
+
+
+def hears(pump_id: str) -> bool:
+    """Does this pump's own controller report to this server? Visitors' villages never hear one."""
+    return db.VILLAGE.get() is None and time.monotonic() - _stored.get(pump_id, -math.inf) < HEARS_S
 
 
 def send_command(pump_id: str, kind: str) -> None:
@@ -160,9 +169,10 @@ def _amount(v: Any, most: float) -> float:
     return float(v)
 
 
-def _span(ev: dict, day: str) -> tuple[datetime, datetime]:
+def _span(ev: dict, day: str, before: int = 0) -> tuple[datetime, datetime]:
+    """`before`: how many days earlier the run may have been. A booking goes on overnight, and its receipt may come a day late."""
     start, end = (datetime.fromisoformat(ev[k]).replace(tzinfo=None) for k in ("start", "ts"))
-    if not start <= end or {start.date().isoformat(), end.date().isoformat()} != {day}:
+    if not start <= end or start.date() != end.date() or not 0 <= (date.fromisoformat(day) - start.date()).days <= before:
         raise Odd(f"{start} to {end} is not a time on {day}")
     return start, end
 
@@ -172,7 +182,7 @@ def _water(s, pump: str, ev: dict) -> dict | None:
     if b is None or b.pump_id != pump:
         raise Odd("no such booking on this pump")
     m3, kwh = _amount(ev["m3"], b.m3_requested * 1.1 + 1), _amount(ev.get("kwh", 0.0), MOST_KWH)
-    start, end = _span(ev, b.day)
+    start, end = _span(ev, b.day, before=LATE_DAYS)
     if m3 > b.m3_delivered:  # totals only grow; a smaller one is an old message, or the demo day played again
         b.m3_delivered = m3
         if m3 >= b.m3_requested - 0.3 and b.status in ("confirmed", "paid", "running"):

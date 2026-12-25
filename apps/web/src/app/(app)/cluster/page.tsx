@@ -9,6 +9,7 @@ import { fmt, getJSON, OPERATOR_TOKEN, postJSON, useApi } from "@/lib/api";
 import { longDate, shortDate } from "@/lib/day";
 import { faultInWords } from "@/lib/faults";
 import { min } from "@/lib/plan";
+import { oneName } from "@/lib/words";
 
 type Health = { pump_id: string; status: "live" | "late" | "silent" | "stalled" | "never"; last_seen: string | null; minutes_since: number | null; reason_en: string; reason_hi: string; alert: boolean; source: string };
 type Quality = { borewell: string; ec_dsm: number; tds_mg_l: number; restriction: "none" | "slight_moderate" | "severe"; label_en: string; label_hi: string; crops_ok: string[]; crops_at_risk: string[]; source: string };
@@ -148,13 +149,13 @@ export default function ClusterPage() {
               <Stat label="Pumps reporting" value={`${data?.transmitting ?? "–"} of ${data?.pumps.length ?? "–"}`} tone={data && data.transmitting < data.pumps.length ? "sun" : "default"} />
               <Stat label="Fields booked today" value={data ? data.pumps.reduce((a, p) => a + p.bookings_today, 0) : "–"} />
               <Stat label="Planned today" value={fmt.n(totals.water)} unit="m³" tone="water" />
-              <Stat label="Asked for" value={fmt.n(totals.req)} unit="m³" />
+              <Stat label="Booked" value={fmt.n(totals.req)} unit="m³" />
             </div>
             {data?.context && <p className="mt-3 text-[14px] text-mist">Why we watch for silence: on one state&apos;s portal only {fmt.pct(data.context.value)} of the pumps that ever reported were still doing so. {data.context.note}</p>}
           </Panel>
 
           {data?.pumps.map((p) => (
-            <Panel key={p.pump_id} title={<span className="flex items-center gap-2"><span className="inline-block h-3 w-3 rounded-full border border-ink/40" style={{ background: PUMP_COLOR[p.pump_id] }} />{p.name.replace(" (simulated)", "")}</span>}
+            <Panel key={p.pump_id} title={<span className="flex items-center gap-2"><span className="inline-block h-3 w-3 rounded-full border border-ink/40" style={{ background: PUMP_COLOR[p.pump_id] }} />{oneName(p.name)}</span>}
               right={<Link href={`/passport/${p.pump_id}`} className="py-1 text-[15px] underline underline-offset-4">Pump Passport</Link>}>
               <div className="grid gap-4 md:grid-cols-3">
                 <div className="flex flex-col gap-0.5">
@@ -165,7 +166,7 @@ export default function ClusterPage() {
                 </div>
                 <div className="flex flex-col gap-0.5">
                   <div className="text-[14px] text-mist">Water planned today</div>
-                  <div className="num text-lg text-water-ink">{fmt.n(p.water_m3_p50)} <span className="text-[14px] text-mist">of {fmt.n(p.requested_m3)} m³ asked for</span></div>
+                  <div className="num text-lg text-water-ink">{fmt.n(p.water_m3_p50)} <span className="text-[14px] text-mist">of {fmt.n(p.requested_m3)} m³ booked</span></div>
                   <div className="text-[14px] text-mist">{p.bookings_today} booking{p.bookings_today === 1 ? "" : "s"}, {p.plots} plots</div>
                   {p.fault && <div className="text-[14px] text-fault">Stopped: {faultInWords(p.fault) ?? "a fault"} ({p.fault})</div>}
                   {p.full_later.length > 0 && <div className="text-[14px] text-mist">{p.full_later.length} get{p.full_later.length === 1 ? "s" : ""} the rest tomorrow or later, in time for the crop</div>}
