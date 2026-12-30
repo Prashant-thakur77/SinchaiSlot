@@ -22,6 +22,7 @@ export const NAV: Item[] = [
   { href: "/rollout", label: "Will it pay here?", motif: "pot", what: "Put in your own prices and see who earns what.", icon: "M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11zM12 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" },
   { href: "/ledger", label: "Receipts", motif: "fish", what: "Every litre has a receipt. Change one and see it caught.", icon: "M6 3h12v18l-3-2-3 2-3-2-3 2z" },
   { href: "/drive", main: true, label: "Altivar drive", motif: "wheel", what: "It runs the pump, the mill and the cutter. Cause a fault and watch what it does.", icon: "M4 5h16v14H4zM8 9h8M8 13h4" },
+  { href: "/bench", label: "Real pump on the table", motif: "pump", what: "A small real pump that runs a booking and stops by itself.", icon: "M4 20h16M7 20v-7h6v7M13 15h3v-5a3 3 0 00-6 0M18 5v.5M16 7.5v.5M20 7.5v.5" },
   { href: "/lab", main: true, label: "Proof", motif: "tree", what: "How every number was tested, including what did not help.", icon: "M9 3v6L4 19h16L15 9V3" },
   { href: "/trace", label: "Step by step", motif: "vine", what: "Every step the assistants took, and what waited for a yes.", icon: "M5 5h4v4H5zM15 15h4v4h-4zM9 7h6v10" },
 ];

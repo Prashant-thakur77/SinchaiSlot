@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Motif } from "@/components/Art";
+import { type News, PhoneCall } from "@/components/PhoneCall";
 import { Mark } from "@/components/Shell";
 import { ApiError, postJSON, useApi, useEvents } from "@/lib/api";
+import { wake } from "@/lib/callSound";
 import { cropName, type Lang } from "@/lib/crops";
 import { longDate, plain, spoken } from "@/lib/day";
 import { JOIN, put, type Words } from "@/lib/joinWords";
@@ -38,6 +40,8 @@ export function Join({ katthaPerHa }: { katthaPerHa: number }) {
   const { data: snap, reload: reloadDay } = useApi<Snapshot>("/api/state", 2000);
   const { data: all, reload } = useApi<Booking[]>("/api/bookings", 2000);
   const { data: ledger } = useApi<{ rows: LedgerRow[] }>("/api/ledger?limit=60&kind=water", 4000);
+  const { data: voice } = useApi<{ on: boolean }>("/api/voice"); // with a voice the call rings and talks; without one it is read
+  const [line, setLine] = useState<{ news?: News } | null>(null); // the phone is in use
   const playing = usePlaying(snap?.clock);
   const touring = useTour() !== null;
   const t = JOIN[lang];
@@ -73,8 +77,12 @@ export function Join({ katthaPerHa }: { katthaPerHa: number }) {
   const news = calls.at(-1);
   const ring = news ? `${news.at} ${news.text}` : "";
   useEffect(() => {
-    if (ring) navigator.vibrate?.([350, 200, 350, 200, 350]);
-  }, [ring]);
+    if (!ring || !voice || sessionStorage.getItem("rang") === ring) return; // a page that is opened again does not ring again
+    sessionStorage.setItem("rang", ring);
+    if (!voice.on || !news) return void navigator.vibrate?.([350, 200, 350, 200, 350]);
+    const t = setTimeout(() => setLine((l) => l ?? { news }), 0); // a farmer who is on the phone already reads it below
+    return () => clearTimeout(t);
+  }, [ring, voice, news]);
   const { canSpeak, speak, hush } = useVoice(news?.language ?? lang);
   useEffect(() => hush, [hush]);
 
@@ -97,12 +105,18 @@ export function Join({ katthaPerHa }: { katthaPerHa: number }) {
     }
   };
   const heard = (r: CallReply, id: string) => setCall({ id, line: r.reply, en: r.transcript?.at(-1)?.en ?? r.reply, ask: !!r.pending });
-  const missedCall = () =>
-    act(async () => {
+  const missedCall = () => {
+    if (voice?.on) {
+      wake();
+      setFresh(false);
+      return setLine({});
+    }
+    void act(async () => {
       setFresh(false);
       const r = await postJSON<CallReply>("/api/channels/ivr/missed_call", { farmer_id: me?.farmer_id });
       heard(r, r.session_id);
     });
+  };
   const press = (dtmf: string) =>
     act(async () => {
       const id = call?.id ?? "";
@@ -132,6 +146,7 @@ export function Join({ katthaPerHa }: { katthaPerHa: number }) {
   const keys = call?.ask ? keysOf(call.en) : [];
   return (
     <Frame snap={snap} t={t} lang={lang} touring={touring}>
+      {line && <PhoneCall farmerId={me.farmer_id} lang={lang} news={line.news} onTurn={() => { reload(); }} onEnd={() => { setLine(null); reload(); reloadDay(); }} />}
       <div className="flex items-start gap-3">
         <Motif name="parrot" size={64} />
         <div>
@@ -159,7 +174,7 @@ export function Join({ katthaPerHa }: { katthaPerHa: number }) {
             <p className="flex items-center gap-3 text-[20px] font-semibold"><span className="ringing inline-block" aria-hidden><Handset /></span>{done ? t.called : t.calls}</p>
             <p className="deva mt-2 text-[19px] leading-relaxed" lang={news.language}>{said(news)}</p>
             {lang !== "en" && news.text_en && <p className="mt-1.5 text-[14px] text-fog" lang="en">{plain(news.text_en)}</p>}
-            {canSpeak && <button onClick={() => speak(news.text)} className="mt-3 min-h-11 rounded-full border border-ink/40 px-5 text-[16px]">{t.hear}</button>}
+            {(voice?.on || canSpeak) && <button onClick={() => { if (!voice?.on) return speak(news.text); wake(); setLine({ news }); }} className="mt-3 min-h-11 rounded-full border border-ink/40 px-5 text-[16px]">{t.hear}</button>}
             {calls.length > 1 && <p className="mt-3 border-t border-ink/20 pt-2 text-[15px] text-fog">{t.earlier}, {spoken(calls.at(-2)!.at)}: <span className="deva" lang={calls.at(-2)!.language}>{said(calls.at(-2)!)}</span></p>}
           </div>
         )}

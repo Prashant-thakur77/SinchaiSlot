@@ -3,7 +3,7 @@ SHELL := /bin/bash
 UV := env -u VIRTUAL_ENV uv run
 COMPOSE := docker compose
 
-.PHONY: firmware firmware-evidence help dev up down seed demo soak proof proof-quick pilot publish tuning sky week saved ingest test test-py test-web evals lint fmt web mcp drive-sim api
+.PHONY: bench bench-usb bench-replay bench-check bench-sim bench-build bench-flash-a bench-flash-b bench-setup bench-monitor call voice-check phone firmware firmware-evidence help dev up down seed demo soak proof proof-quick pilot publish tuning sky week saved ingest test test-py test-web evals lint fmt web mcp drive-sim api
 
 help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -82,8 +82,48 @@ fmt:
 api: ## Run the API locally on :8000 (another port: make api API_PORT=8001)
 	$(UV) uvicorn sinchai_api.main:app --port $(or $(API_PORT),8000) --reload
 
-web: ## Run the web app locally on :3000
-	cd apps/web && pnpm dev
+web: ## Run the web app locally on :3000 (another port: make web WEB_PORT=3100 API_PORT=8100)
+	cd apps/web && API_INTERNAL_URL=http://localhost:$(or $(API_PORT),8000) pnpm dev --port $(or $(WEB_PORT),3000)
+
+call: ## The missed call with a real voice, on this computer and on phones (other ports: make call API_PORT=8100 WEB_PORT=3100)
+	API_PORT=$(or $(API_PORT),8000) WEB_PORT=$(or $(WEB_PORT),3000) infra/demo/call.sh
+
+bench-usb: ## The call and the real small pump with Harsh's sketches: listens to ESP32 A on USB (PORT=/dev/cu... when both boards are plugged in)
+	$(UV) python infra/demo/table.py --port $(or $(PORT),auto) --api $(or $(API_PORT),8000) --web $(or $(WEB_PORT),3000)
+
+bench-replay: ## Rehearse bench-usb without boards; everything is marked REPLAY
+	$(UV) python infra/demo/table.py --replay --api $(or $(API_PORT),8000) --web $(or $(WEB_PORT),3000)
+
+bench: ## The call and the pump with our own firmware on both boards, over Wi-Fi (docs/bench.md)
+	BENCH=1 API_PORT=$(or $(API_PORT),8000) WEB_PORT=$(or $(WEB_PORT),3000) infra/demo/call.sh
+
+bench-sim: ## The same with both boards simulated, to rehearse without hardware; codes are typed in this window
+	BENCH=sim API_PORT=$(or $(API_PORT),8000) WEB_PORT=$(or $(WEB_PORT),3000) infra/demo/call.sh
+
+bench-check: ## Both boards in the ESP32 emulator, joined by their cable, driven by the app (ESP32_QEMU=<qemu-system-xtensa>)
+	cd services/edge/bench && uvx --from platformio pio run -e controller_emulated -e drive_emulated
+	$(UV) pytest -q tests/test_bench.py tests/test_bench_setup.py tests/test_bench_firmware.py
+
+bench-build: ## Build the firmware of both bench boards
+	cd services/edge/bench && uvx --from platformio pio run
+
+bench-flash-a: ## Load ESP32 A, the controller (plug in only A, or PORT=/dev/cu...)
+	cd services/edge/bench && uvx --from platformio pio run -e controller -t upload $(if $(PORT),--upload-port $(PORT))
+
+bench-flash-b: ## Load ESP32 B, the stand-in for the Altivar (plug in only B, or PORT=/dev/cu...)
+	cd services/edge/bench && uvx --from platformio pio run -e drive -t upload $(if $(PORT),--upload-port $(PORT))
+
+bench-setup: ## Tell ESP32 A the Wi-Fi and where this laptop is, over USB
+	. infra/demo/bench-env.sh && $(UV) python -m sinchai_api.bench_setup $(if $(PORT),--port $(PORT))
+
+bench-monitor: ## Talk to a board over USB: `status` on A, `help` on B
+	cd services/edge/bench && uvx --from platformio pio device monitor -b 115200 --echo $(if $(PORT),-p $(PORT))
+
+voice-check: ## Try the Sarvam key in .env: Saathi speaks and hears a yes in four languages
+	$(UV) python -W ignore -m sinchai_api.voice_check
+
+phone: ## https for phones on the same Wi-Fi, so that they can use the microphone (the web app must be running)
+	WEB_PORT=$(or $(WEB_PORT),3000) node apps/web/scripts/phone-https.mjs
 
 firmware: ## Build the ESP32 firmware (a real board and the emulated one)
 	cd services/edge/firmware && uvx --from platformio pio run -e esp32dev -e emulated

@@ -249,7 +249,37 @@ def _ask_again(sess: runtime.Session, p: Parsed, lang: str, who: i18n.Line, run:
         return passed + " " + _still_open(pend, lang)
     if pend.tool != "book_slot" or not pend.summary:
         return _still_open(pend, lang)
+    if not p.other_day and (hour := _taken(p, pend, lang)):
+        return i18n.say("hour_taken", lang, hour=hour) + " " + _still_open(pend, lang)
     return (i18n.say("today_only", lang) + " " if p.other_day else "") + i18n.say("no_clear_yes", lang) + " " + _still_open(pend, lang)
+
+
+def _taken(p: Parsed, pend: runtime.Pending, lang: str) -> i18n.Line | None:
+    """The hour the farmer asked for, when the pump is somebody else's then. Whose, is nobody's business."""
+    h, o = questions.hour_named(p), pend.summary
+    if h is None or not o.get("window_start") or o["window_start"] <= f"{h:02d}:00" < (o.get("window_end") or "24:00"):
+        return None
+    at, plot = f"{h:02d}:00", pend.args.get("plot_id")
+    with db.session() as s:
+        field = s.get(db.Plot, plot) if plot else None
+        q = s.query(db.Booking).filter(db.Booking.day == get_state().day, db.Booking.status.in_(db.OPEN), db.Booking.slot_start <= at, db.Booking.slot_end > at,
+                                       db.Booking.farmer_id != pend.args.get("farmer_id"), db.Booking.pump_id == (field.pump_id if field else get_state().pump_id))
+        return i18n.clock(at, lang) if q.first() else None
+
+
+def _was_it_watered(run: runtime.Run, ctx: ToolContext, farmer_id: str, lang: str, who: i18n.Line, only_a_run: bool = False) -> i18n.Line | None:
+    """What became of the farmer's last booking, from the record: a run of the pump on the table that was linked to it, or the village's receipts."""
+    all_ = [b for b in run.call("my_bookings", {"farmer_id": farmer_id}, ctx)["bookings"] if b["status"] != "cancelled"]
+    b = next((b for b in reversed(all_) if b.get("run")), None)
+    if b is None:
+        if only_a_run or not all_:
+            return None
+        b = all_[-1]
+        if b["status"] == "completed":
+            return i18n.say("run_done", lang, booking_id=b["booking_id"])
+        return i18n.say("run_not_yet", lang, booking_id=b["booking_id"], when=i18n.when(b, get_state().day, lang))
+    return i18n.say(f"run_{b['run']['outcome']}", lang, booking_id=b["booking_id"], seconds=max(b["run"]["seconds"], 1),
+                    when=i18n.when(b, get_state().day, lang), operator=who)
 
 
 def _pass_on(p: Parsed, offered: bool, lang: str, who: i18n.Line, run: runtime.Run, ctx: ToolContext) -> i18n.Line | None:
@@ -337,6 +367,8 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
         wrong = None  # a question about the water to come has its own answer
     if p.intent == "no" and not plain_no(p.text):
         p.intent = "unknown"
+    if asked is None and wrong is None and not opening and questions.asks_if_watered(p):
+        asked, p.intent = "watered", "status"
     if asked in (None, "cash") and wrong is None and trouble.asks_after_payment(p):
         asked = None
         p.intent = "balance"
@@ -473,6 +505,10 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
     if use_llm or asked is None and p.intent in ("book", "when", "cancel", "harvest"):
         sess.pending = waiting = None  # a new request replaces the unconfirmed one; a complaint does not
 
+    if asked == "watered":  # from the record, in fixed words, whoever else answers the rest
+        sess.misses = 0
+        return done(_was_it_watered(run, ctx, farmer_id, lang, who) or i18n.say("no_bookings", lang))
+
     # ---- Optional LLM path (never for flagged input) ----
     if use_llm and not opening:
         system = (
@@ -602,6 +638,8 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
         kind = "no_water" if any(k in p.text for k in ("नहीं आ", "नै आबि", "not coming", "no water")) else "other"
         r = run.call("report_issue", {"farmer_id": farmer_id, "kind": kind, "note": p.text}, ctx)
         return done(i18n.say("issue", lang, issue_id=r["issue_id"], operator=who))
+    if intent == "why" and (stopped := _was_it_watered(run, ctx, farmer_id, lang, who, only_a_run=True)):
+        return done(stopped)
     if intent == "why":
         r = run.call("explain_plan_change", {"farmer_id": farmer_id}, ctx)
         c = r.get("change")
@@ -618,7 +656,8 @@ def handle(session_id: str, farmer_id: str, text: str, channel: str = "ivr", ope
         for b in r["bookings"][-3:]:
             listed += (", " if listed else "") + i18n.say("status_one", lang, booking_id=b["booking_id"], when=i18n.when(b, today, lang),
                                                             state=i18n.status(b["status"], lang))
-        return done(i18n.say("status", lang, list=listed))
+        became = _was_it_watered(run, ctx, farmer_id, lang, who, only_a_run=True)
+        return done(i18n.say("status", lang, list=listed) + (" " + became if became else ""))
     if intent == "diesel":
         r = run.call("list_sellers", {}, ctx)
         near = i18n.Line("", "")

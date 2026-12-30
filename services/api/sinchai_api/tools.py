@@ -22,6 +22,7 @@ from sinchai_rasid.reports import claim_pack, summarise
 from sinchai_schemas import constants as C
 
 from . import db, ledger_service, promise_live
+from .bench_usb import USB
 from .guard import plain
 from .morning import OTHER_WATER
 from .settings import settings
@@ -428,7 +429,12 @@ class FarmerRef(BaseModel):
 def my_bookings(ctx: ToolContext, inp: FarmerRef) -> dict:
     with db.session() as s:
         bs = s.query(db.Booking).filter(db.Booking.farmer_id == inp.farmer_id).order_by(db.Booking.created_at).all()
-        return {"bookings": [_booking_view(s, b) for b in bs]}
+        seen = [(_booking_view(s, b), b.created_at.isoformat()) for b in bs]
+    out = []
+    for view, booked_at in seen:  # what became of it at the pump on the table, when a run was linked to it
+        run = USB.of(view["booking_id"], booked_at)
+        out.append(view | ({"run": {"outcome": run["outcome"], "seconds": run["seconds"]}} if run else {}))
+    return {"bookings": out}
 
 
 @tool("get_balance", "Money due, credit and water still owed to a farmer.", ("farmer", "operator", "system"))

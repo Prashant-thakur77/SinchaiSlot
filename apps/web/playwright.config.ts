@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const baseURL = process.env.BASE_URL ?? "http://localhost:3000";
-const village = "e2evillage";
+const village = process.env.E2E_VILLAGE ?? "e2evillage"; // another one for each part when the suite runs in parts
 
 // Expects the API on :8000 and the web app on BASE_URL (default http://localhost:3000).
 export default defineConfig({

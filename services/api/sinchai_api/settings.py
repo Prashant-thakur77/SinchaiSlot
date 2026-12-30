@@ -33,8 +33,13 @@ class Settings(BaseSettings):
     llm_provider: str = "rules"
     anthropic_model: str = "claude-opus-5-5"
 
-    # Speech: "text" (offline passthrough) or "http" (a hosted Indic ASR/TTS endpoint)
-    speech_provider: str = "text"
+    # Speech: "auto" (calls with a real voice through Sarvam AI when there is a SARVAM_API_KEY, else "text"), "sarvam",
+    # "text" (offline passthrough) or "http" (a hosted Indic ASR/TTS endpoint)
+    speech_provider: str = "auto"
+    sarvam_api_key: str | None = None
+    sarvam_base_url: str = "https://api.sarvam.ai"  # another one only for tests/fake_sarvam.py
+    sarvam_voice: str = "shubh_hi_customer"  # reads Hindi, and Maithili and Bhojpuri too
+    sarvam_voice_en: str = "dev_en_conversational"
     speech_asr_url: str | None = None
     speech_tts_url: str | None = None
     speech_api_key: str | None = None
@@ -58,10 +63,17 @@ class Settings(BaseSettings):
     max_villages: int = 40  # private demo villages kept open at once (about 15 MB of disk each)
     live_sky: bool = True  # fetch today's real forecast for the site once an hour; off in the tests
     pump_id: str = "P1"
+    bench_usb: str = ""  # Harsh's boards, only listened to: "auto", the port of ESP32 A, or "replay" to rehearse (bench_usb.py)
+    bench: bool = False  # a real small pump on two ESP32 boards plays pump P1 (docs/bench.md); needs MQTT_HOST
 
     def ledger_secret(self) -> bytes:
         """The key that seals receipts. Whoever holds it can check and also write them; see sinchai_rasid.integrity."""
         return (self.ledger_key or "").encode() or hmac.digest(self.edge_secret.encode(), b"rasid ledger", hashlib.sha256)
+
+    @property
+    def sarvam_key(self) -> str | None:
+        """The key when calls are to have a real voice, else None."""
+        return (self.sarvam_api_key or "").strip() or None if self.speech_provider in ("auto", "sarvam") else None
 
     @property
     def public_ledger_key(self) -> bool:

@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-const SCREENS = ["/", "/twin", "/planner", "/phone", "/drive", "/ledger", "/lab", "/trace", "/hisaab", "/mitra", "/cluster", "/passport/P2", "/rollout", "/judge", "/board"];
+const SCREENS = ["/", "/twin", "/planner", "/phone", "/drive", "/ledger", "/lab", "/trace", "/hisaab", "/mitra", "/cluster", "/passport/P2", "/rollout", "/judge", "/board", "/bench"];
 
 test.beforeAll(async ({ request }) => {
   await request.post("/api/demo/reset");
@@ -13,7 +13,8 @@ for (const path of SCREENS) {
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     await page.goto(path);
-    await page.waitForLoadState("networkidle");
+    if (path === "/bench") await page.waitForTimeout(3000); // it asks for news of the pump all the time, so its network is never idle
+    else await page.waitForLoadState("networkidle");
     await page.waitForTimeout(800);
     expect(errors, errors.join("\n")).toEqual([]);
     const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
@@ -452,7 +453,7 @@ test("the phone menu opens, closes with Esc and leads to every page @mobile", as
   await page.goto("/lab");
   const menu = page.getByRole("dialog", { name: "Menu" });
   await page.getByRole("button", { name: "Menu" }).click();
-  await expect(menu.getByRole("navigation").getByRole("link")).toHaveCount(13);
+  await expect(menu.getByRole("navigation").getByRole("link")).toHaveCount(14);
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await page.getByRole("button", { name: "Menu" }).click();
@@ -747,7 +748,7 @@ test("a second phone joins, books and pays, and rings with its new time when the
   for (const lang of ["हिन्दी", "English"]) {
     const other = await browser.newContext({ storageState: { cookies: [], origins: [] }, extraHTTPHeaders: {}, viewport: { width: 390, height: 844 } });
     const phone = await other.newPage();
-    await phone.goto(`${new URL(page.url()).origin}/join?village=e2evillage`);
+    await phone.goto(`${new URL(page.url()).origin}/join?village=${process.env.E2E_VILLAGE ?? "e2evillage"}`);
     await phone.getByRole("button", { name: lang }).click();
     await expect(phone.getByTestId("field")).toContainText(lang === "English" ? /\d+ kattha of (wheat|maize|potatoes|vegetables)/ : /\d+ कट्ठा (गेहूँ|मक्का|आलू|सब्ज़ी)/);
     await expect(phone.locator("body")).not.toContainText(/m²|_/);

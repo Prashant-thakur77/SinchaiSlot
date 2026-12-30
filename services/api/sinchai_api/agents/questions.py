@@ -6,13 +6,15 @@ The words in Maithili and Bhojpuri must be reviewed by native speakers before fi
 
 from __future__ import annotations
 
+import re
+
 from sinchai_schemas import constants as C
 
 from .. import db, promise_live
 from ..state import get_state
 from ..tools import ToolContext
 from . import i18n, runtime
-from .nlu import Parsed, has_any
+from .nlu import DEVA, DEVANAGARI_DIGITS, Parsed, has_any
 
 # Every topic is a list of ways to ask it. One way is heard when each of its groups has a word in the sentence. The words are
 # stems: endings that grow onto them ("रातिमे", "अलगसँ") are heard as well.
@@ -210,6 +212,42 @@ def later(p: Parsed) -> bool:
 def call_me_later(p: Parsed) -> bool:
     """ "Phone me when there is place": no to the other pump, and exactly what we do anyway."""
     return not is_question(p) and all(has_any(p.text, g) for g in CALL_ME)
+
+
+_WATER = r"(?:सिंचाई|सिचाई|पटवन|पटौनी|पानी|पानि|खेत|पंप|पम्प|sinchai|sinchaai|sichai|patwan|patvan|paani|pani|khet|pump|irrigation|field|water)"
+_CAME = (r"(?:हुई|हुआ|हो गई|हो गयी|हो गया|हो गइल|भेल|भऽ गेल|भ गेल|भइल|भ गइल|चला|चली|चलल|पटा|पटल|पटि गेल|पट गया|लगा|लागल|"
+         r"hui|hua|ho gayi|ho gai|ho gaya|bhel|bhail|bha gel|chala|chalal|pata|patal|laga)")
+_OR_NOT = r"(?:या|कि|की|आ कि|ya|ki)\s+(?:नहीं|नही|नहि|नै|नइँ|नञि|ना|न|nahi|nahin|nai|na)"
+_TO_COME = re.compile(r"(?:एगा|एगी|ेगा|ेगी|होगा|होगी|सकत|चाहि|चाही|चाहीं|chahi|\bhoga|\bhogi|ega\b|egi\b)")
+_IT_CAME_OR_NOT = re.compile(rf"{_WATER}.*{_CAME}\s+{_OR_NOT}(?![{DEVA}a-z])")
+_HAS_IT_COME = re.compile(rf"^(?:क्या|की|का|kya)\s(?!हुआ|भेल|भइल).*{_WATER}.*{_CAME}(?:\s+(?:है|अछि|बा|hai))?\s*[?।]?$")
+_DID_IT = re.compile(r"^(?:did|was|has|is|have)\b.*\b(?:irrigation|irrigated|field|pump|watered)\b.*(?:happen|run|ran|done|watered|irrigated|finished|over)?\s*\??$")
+_EN_DONE = re.compile(r"\b(?:happen|run|ran|done|watered|irrigated|finished)\b")
+
+
+def asks_if_watered(p: Parsed) -> bool:
+    """"Did my irrigation happen or not?": about the water of a booking, never about water to come."""
+    t = " ".join(p.text.lower().split())
+    if _TO_COME.search(t):
+        return False
+    return bool(_IT_CAME_OR_NOT.search(t) or _HAS_IT_COME.search(t) or _DID_IT.search(t) and _EN_DONE.search(t))
+
+
+_HOURS = {1: "एक ek one", 2: "दो दू do du two", 3: "तीन teen tin three", 4: "चार chaar char four", 5: "पाँच पांच paanch panch five", 6: "छह छः छौ छव छे chhah chah six",
+          7: "सात saat sat seven", 8: "आठ aath ath eight", 9: "नौ नव nau nine", 10: "दस das ten", 11: "ग्यारह एगारह इगारह gyarah egarah eleven", 12: "बारह barah twelve"}
+_HOUR_OF = {w: h for h, words in _HOURS.items() for w in words.split()} | {str(h): h for h in _HOURS}
+_AT = re.compile(rf"(?<![{DEVA}a-z0-9:])({'|'.join(sorted(_HOUR_OF, key=len, reverse=True))})\s*(?:बजे|बजेक|baje|o'?\s?clock|am\b|pm\b)")
+_AFTERNOON = ("शाम", "साँझ", "सांझ", "दोपहर", "दुपहर", "बेरिया", "shaam", "sham", "dopahar", "evening", "afternoon", "pm")
+
+
+def hour_named(p: Parsed) -> int | None:
+    """The one hour of the day a farmer asks for, 6 to 17; None when there is none or more than one."""
+    said = {_HOUR_OF[m] for m in _AT.findall(p.text.lower().translate(DEVANAGARI_DIGITS))}
+    if len(said) != 1 or has_any(p.text, ("साढ़े", "साढे", "सवा", "पौने", "sadhe", "saadhe", "sawa", "sava", "paune", "half past")):
+        return None
+    h = said.pop()
+    h = h + 12 if h < 6 or h < 12 and has_any(p.text, _AFTERNOON) else h
+    return h if 6 <= h < 18 else None
 
 
 def is_question(p: Parsed) -> bool:

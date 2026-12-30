@@ -19,7 +19,7 @@ from .guard import BUSY
 from .settings import settings
 
 log = logging.getLogger("sinchai.bridge")
-TOPICS = [("sinchai/+/telemetry", 0), ("sinchai/+/event", 1)]
+TOPICS = [("sinchai/+/telemetry", 0), ("sinchai/+/event", 1), ("sinchai/+/bench", 0)]
 MAX_BYTES = 20_000
 STORE_EVERY_S = 5.0  # of the telemetry, which on a demo day comes twice a second
 KEEP_TELEMETRY = timedelta(hours=6)
@@ -80,6 +80,16 @@ def publish_plan(pump_id: str, plan: dict) -> None:
         _client.publish(f"sinchai/{pump_id}/plan", json.dumps(signed), qos=1, retain=True)
 
 
+def connected() -> bool:
+    return _client is not None and _client.is_connected()
+
+
+def send(pump_id: str, kind: str, msg: dict) -> None:
+    """One message as it is, for the bench: its plans are for the real clock and do not wait at the broker."""
+    if _client is not None:
+        _client.publish(f"sinchai/{pump_id}/{kind}", json.dumps(msg), qos=1)
+
+
 def hears(pump_id: str) -> bool:
     """Does this pump's own controller report to this server? Visitors' villages never hear one."""
     return db.VILLAGE.get() is None and time.monotonic() - _stored.get(pump_id, -math.inf) < HEARS_S
@@ -126,6 +136,12 @@ def _handle(topic: str, raw: bytes) -> None:
     msg = json.loads(raw)
     if not isinstance(msg, dict) or msg.get("pump_id", pump) != pump:
         raise Odd("not a message of this pump")
+    if settings().bench and pump == settings().pump_id:  # the small pump on the table; it writes nothing into the shared village
+        from .bench import BENCH
+
+        return BENCH.heard(kind, msg)
+    if kind == "bench":
+        raise Odd("bench mode is off")
     stored = kind == "telemetry" and msg.get("stored") is True
     if kind == "telemetry" and not stored and time.monotonic() - _stored.get(pump, -math.inf) < STORE_EVERY_S:
         return

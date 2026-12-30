@@ -40,7 +40,7 @@ STRONG = _words(
 WEAK = _words("जी ठीक ठिक बेस हा ओके", "ठीके नीक", "ji jee ha theek thik theeke thike thek teek tik bes nik neek", "ok okay okey fine alright good")
 # "Do it": a command is a yes when it answers "shall I book it?".
 DO = _words(
-    "करो करू करूं करीं करिए करिये कीजिए कीजिये करदो करदीजिए दो दीजिए दीजिये दीं दिअ दियौ दिऔ द कर कs क कय दीहीं लिख लो लिअ दिहीं दी लिखि लीजिए लिजिए करि देल जाउ जाए चलिए",
+    "करो करू करूं करीं करिए करिये कीजिए कीजिये करदो करदीजिए दो दीजिए दीजिये दीं दें दिअ दियौ दिऔ द कर कs क कय दीहीं लिख लो लिअ दिहीं दी लिखि लीजिए लिजिए करि देल जाउ जाए चलिए",
     "karo karu karoo karin kariye kijiye keejiye kardo kardijiye do dijiye dijie deejiye din dia diya diyau diau di da kar kr "
     "ka kay likh likho lo lijiye lijie kari dihin deehin dihi chaliye kariyau",
     "go proceed गो",
@@ -57,7 +57,7 @@ THEM = _words("उन्हें उनको उनका उनसे हु�
 # key, or "ask them".
 ASK = _words("पूछ पूछो पूछिए पूछू पुछि पुछू पूछीं पूछि पुछियौन पुछियनु बोल बोलो बोलिए बोलू कह कहि कहिए कहियौ कहियनु बता भेज भेजो भेजिए बुला बुलाइए बुलाउ",
              "puch pucho puchh puchho puchhiye puchiye puchhu poochh poocho bol bolo boliye kah kahi kahiye kahiyau bata bhej bhejo bhejiye bula bulaiye bulao", "ask tell call send")
-FOR_ME = _words("दो दीजिए दीजिये दीजिएगा दीं दिअ दियौ दिऔ दs दऽ द दिहीं दीहीं दियनि दियनु दियौन लीजिए लो लिअ लीं ली कर करो करू करीं", "do dijiye dijie deejiye din dia diya diyau diyani diyanu da lijiye lo li kar karo karu karin", "please")
+FOR_ME = _words("दो दीजिए दीजिये दीजिएगा दीं दें दिअ दियौ दिऔ दs दऽ द दिहीं दीहीं दियनि दियनु दियौन लीजिए लो लिअ लीं ली कर करो करू करीं", "do dijiye dijie deejiye din dia diya diyau diyani diyanu da lijiye lo li kar karo karu karin", "please")
 THAT_PUMP = re.compile("(?<![\\w\u0900-\u097f])(" + _fold("दूसरे|दूसरा|दोसर|दूसर|dusre|dusra|doosre|dosar|dusar|the other|other|another") + ") (" + _fold("पंप|पम्प|pump") + ")(?![\\w\u0900-\u097f])")
 THERE = _words("डीजल डीज़ल डीजले डीजलो", "diesel deejal dizal")
 AROUND_ASK = _words("के का को कें केँ कs से सं सा ही वाला वाले वला बला पंप पम्प आप हमार हमर मेरे मेरा तैयार", "ke ka ko ken se sa san hi wala wale bala pump aap hamar hamra mera mere taiyar", "go ahead then to the kindly you can and his pump")
@@ -67,7 +67,7 @@ AROUND_ASK = _words("के का को कें केँ कs से सं
 # What makes it no yes is listed instead: a doubt, a condition, a question, another day, another price, solar water, somebody else.
 REQUEST = _words("पूछ पुछ पूछि पुछि बोल बोलि बोला बुला बजा कह कहि कs बता भेज भेजि भेजवा भिजवा भेजबा पठा पठबा करवा करबा करा करि कर लगवा लगबा लगा मंगवा मंगबा मंगा बुलवा चलवा चलबा दिलवा दिला पटवा पटबा पटा बुक पक्का फाइनल तय बात गप खबर इत्तला फोन लिखि लिख",
                  "puch puchh pooch poochh puchi puchhi bol bula baja kah kahi bata bhej bhejwa bhijwa patha karwa karba kara kar kari lagwa lagba laga mangwa manga bulwa chalwa dilwa dila patwa patba pata book pakka final baat bat gap khabar phone")
-_PLEASE = _words("दो दीजिए दीजिये दीजिएगा दिजिए दीं दिहीं दीहीं दिअ दिऔ दियौ दियनि दियनु दियौन दs द लो लीजिए लीजिये लिजिए लीं लिअ लिहीं करो करिए कीजिए करू करीं करिऔ करियौ",
+_PLEASE = _words("दो दीजिए दीजिये दीजिएगा दिजिए दीं दें दिहीं दीहीं दिअ दिऔ दियौ दियनि दियनु दियौन दs द लो लीजिए लीजिये लिजिए लीं लिअ लिहीं करो करिए कीजिए करू करीं करिऔ करियौ",
                  "do dijiye dijie dijiyega deejiye di din dihin dia diya diau diyau diyani diyanu da lo li lijiye lijie lin lihin lia karo kariye kijiye karu karin kariyau")
 _BETWEEN = _words("कर कs क के कें कय", "kar ka ke kay")
 _ASKED = _words("पूछियौ पुछियौ पूछिहऽ लगाइए लगाउ लगाईं लगाओ पूछो पूछिए पूछिये पूछू पुछू पूछीं पुछियौन पुछियनु बोलो बोलिए बोलू बोलीं कहो कहिए कहियौ कहियनु कहीं भेजो भेजिए भेजू भेजीं बुलाओ बुलाइए बुलाउ बुलाईं बजाउ मंगवाइए मंगवाईं करवाइए करवाउ करवाईं कराउ लगवाइए लगवाईं पठाउ",

@@ -123,6 +123,10 @@ make evals                   # conversations, the yes test, the optimiser
 make firmware-evidence       # the controller rules on the emulated ESP32
 make publish                 # README, deck and numbers from the files above
 ```
+**The missed call with a real voice:** put a [Sarvam AI](https://www.sarvam.ai) key into `.env` as `SARVAM_API_KEY`, then `make voice-check` and `make call`. [How the call works, and on a phone](docs/voice-call.md).
+
+**A real small pump that runs the booking:** two ESP32 boards on the table, `make bench-usb`; `make bench-replay` rehearses it without them. [How to build, load and show it](docs/bench.md).
+
 The first start builds everything, then the API takes about a minute to fill the demo. No key or account is needed. If a port is taken: `WEB_PORT=3100 API_PORT=8100 docker compose up`. Without Docker: `uv sync -p 3.12`, `make api`, and in `apps/web`: `pnpm install && pnpm dev`. Two settings matter then: `DATABASE_URL` (a local SQLite file by default) and `API_INTERNAL_URL`, where the web looks for the API (`http://localhost:8000` by default). [.env.example](.env.example) explains the others.
 
 ## Where things are

@@ -103,6 +103,9 @@ export async function postJSON<T>(path: string, body: unknown = {}, token?: stri
   return (await call(path, { method: "POST", headers, body: JSON.stringify(body) }, 60_000)).json() as Promise<T>;
 }
 
+/** A sound from the server, such as one line of Saathi's on a call. */
+export const getSound = async (path: string): Promise<ArrayBuffer> => (await call(path, {}, 30_000)).arrayBuffer();
+
 /** Whether the server itself answers now, without the saved copies. The notice on every page follows. */
 export async function answers(): Promise<boolean> {
   try {

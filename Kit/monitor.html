@@ -1,0 +1,19 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>SinchaiSlot | P1</title>
+<style>body{background:#092e32;color:#f5f8ea;font:18px system-ui;max-width:900px;margin:7vh auto;padding:16px}header,footer{color:#a3dfcf}h1{font-size:clamp(28px,6vw,60px);margin:12px 0}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}div{background:#104247;border-radius:12px;padding:20px}b{display:block;font-size:28px;margin-top:6px}footer{margin-top:24px}strong{color:#ffda83}</style>
+<header>SinchaiSlot &nbsp; / &nbsp; P1 &nbsp; / &nbsp; Bench monitor</header>
+<p><strong id="tag">Waiting</strong></p><h1 id="status">—</h1><main></main>
+<footer>Local operator control · Booking reference entered manually · Flow uncalibrated</footer>
+<script>
+async function poll(){
+let t=document.querySelector('#tag'),s=document.querySelector('#status'),m=document.querySelector('main');
+try{
+let d=await (await fetch('/latest')).json(),r=d.sample;
+t.textContent=d.source+'   /   '+(r?.booking_ref||'Waiting')+'   /   '+(r?.received_at||'');
+if(d.stale){s.textContent='STALE · No current data';m.replaceChildren();return}
+s.textContent=r.state.replaceAll('_',' ');
+let items={'Float input':r.float_raw?'F1 · Dry':'F0 · Wet','Indoor knob':r.knob_pct+'%','Motor rail':(r.bus_mV/1000).toFixed(3)+' V','Sampled current':r.current_mA+' mA','PWM command':r.pwm_pct+'%','Pulses since boot':r.pulses_total};
+m.replaceChildren(...Object.entries(items).map(([label,value])=>{let el=document.createElement('div'),b=document.createElement('b');el.textContent=label;b.textContent=value;el.append(b);return el}))
+}catch(e){s.textContent='Observer offline';m.replaceChildren()}
+finally{setTimeout(poll,200)}}
+poll()
+</script>

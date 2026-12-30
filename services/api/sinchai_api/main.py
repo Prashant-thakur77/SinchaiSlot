@@ -6,6 +6,8 @@ Run: uv run uvicorn sinchai_api.main:app --port 8000
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import hmac
 import json
 import logging
@@ -27,11 +29,14 @@ from sinchai_channels.whatsapp import SimulatedWhatsApp
 from sinchai_rasid.reports import to_csv, write_pdf
 from sinchai_schemas import constants as C
 from sinchai_speech.adapters import make_asr, make_tts
+from sinchai_speech.sarvam import MAX_AUDIO, Sarvam, SpeechError
 from sqlalchemy.exc import DatabaseError
 
 from . import db, guard, ledger_service, morning, resume, sky, state, tools, villages
 from .agents import hisaab as hisaab_agent
 from .agents import operator, saathi
+from .bench import BENCH, Refused
+from .bench_usb import USB
 from .guard import Id, Number, Text, TimeOfDay
 from .promise_live import in_kattha, m3_per_kattha
 from .settings import DEMO_TOKEN, ROOT, settings
@@ -40,6 +45,9 @@ log = logging.getLogger("sinchai.api")
 S = settings()
 ASR = make_asr(S.speech_provider, S.speech_asr_url, S.speech_api_key)
 TTS = make_tts(S.speech_provider, S.speech_tts_url, S.speech_api_key)
+# The real voice on the calls, when there is a key for it. Without one everything works in writing and with the keys 1 and 2.
+VOICE = Sarvam(S.sarvam_key, keep_in=ROOT / "data_cache" / "voice", base_url=S.sarvam_base_url, voice=S.sarvam_voice,
+               voice_en=S.sarvam_voice_en) if S.sarvam_key else None
 
 
 def _turn(farmer_id: str, session_id: str, text: str, opening: bool) -> dict:
@@ -182,12 +190,14 @@ async def lifespan(app: FastAPI):
         villages.shutdown()
     if day is not None:
         await asyncio.to_thread(_go_on, day)
+    USB.start()
     bridge.start()  # only now: messages that waited at the broker need a village to go to
     await asyncio.to_thread(cluster.send_plans)  # P2's plan goes to its edge
     task = asyncio.create_task(_ticker())
     yield
     task.cancel()
     bridge.stop()
+    USB.stop()
     villages.shutdown()
 
 
@@ -283,7 +293,7 @@ def at_the_pump(role: str = Depends(role_from)) -> None:
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "llm": S.llm_provider, "speech": S.speech_provider, "db": db.engine().dialect.name}
+    return {"ok": True, "llm": S.llm_provider, "speech": "sarvam" if VOICE else "text" if S.speech_provider in ("auto", "sarvam") else S.speech_provider, "db": db.engine().dialect.name}
 
 
 @app.get("/api/proof")
@@ -613,6 +623,73 @@ def ivr_say(inp: SayIn) -> dict:
     return ivr.farmer_says(inp.session_id, inp.text, inp.dtmf)
 
 
+class HearIn(BaseModel):
+    session_id: Id
+    audio_b64: Annotated[str, Field(min_length=1, max_length=MAX_AUDIO * 4 // 3 + 4)]
+    mime: Annotated[str, Field(pattern=r"^audio/[a-z0-9.+-]{2,20}(;.{0,60})?$")] = "audio/wav"
+
+
+def _voice() -> Sarvam:
+    if VOICE is None:
+        raise HTTPException(503, "Calls have no voice here: SARVAM_API_KEY is not set.")
+    return VOICE
+
+
+@app.exception_handler(SpeechError)
+async def _speech_error(_: Request, e: Exception) -> Response:
+    return JSONResponse({"detail": str(e)}, 503)
+
+
+@app.get("/api/voice")
+def voice_status() -> dict:
+    """Whether a call can be spoken, and what is wrong when it cannot."""
+    return {"on": VOICE is not None, "engine": "Sarvam AI" if VOICE else None, "trouble": VOICE.trouble if VOICE else None}
+
+
+@app.post("/api/channels/ivr/hear")
+def ivr_hear(inp: HearIn) -> dict:
+    """The farmer answers by voice: the recording becomes text and goes the same way as a typed answer. Silence is no answer
+    and no turn of the call; `heard` is then empty."""
+    ivr = phones().ivr
+    cs = ivr.calls.get(inp.session_id)
+    if cs is None:
+        raise HTTPException(404, "This call has ended, because the demo day began again. Give a missed call once more.")
+    if not cs.open:  # nothing to hear, and nothing to pay for
+        return {**ivr.farmer_says(inp.session_id), "heard": ""}
+    try:
+        audio = base64.b64decode(inp.audio_b64, validate=True)
+    except binascii.Error as e:
+        raise HTTPException(400, "the recording is not valid base64") from e
+    spoken_in = next((t["language"] for t in reversed(cs.transcript.turns) if t.get("language")), "hi")
+    heard = _voice().hear(audio, inp.mime, spoken_in)[:500]
+    if not any(ch.isalnum() for ch in heard):
+        return {"session_id": inp.session_id, "heard": "", "reply": "", "closed": False, "transcript": cs.transcript.turns}
+    return {**ivr.farmer_says(inp.session_id, heard), "heard": heard}
+
+
+def _sound(text: str, language: str) -> Response:
+    return Response(_voice().speak(text, language), media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.get("/api/channels/ivr/{session_id}/voice/{turn}")
+def ivr_voice(session_id: Id, turn: int) -> Response:
+    """A line of Saathi's as sound. Only what was said on a call is ever spoken, so nobody can spend the credits on other texts."""
+    cs = phones().ivr.calls.get(session_id)
+    turns = cs.transcript.turns if cs else []
+    if not 0 <= turn < len(turns) or turns[turn]["who"] != "saathi" or not turns[turn]["text"]:
+        raise HTTPException(404, "no such line on this call")
+    return _sound(turns[turn]["text"], turns[turn].get("language") or "hi")
+
+
+@app.get("/api/channels/callbacks/voice")
+def callback_voice(farmer_id: Id, at: TimeOfDay) -> Response:
+    """The call Saathi makes when a time moves, as sound."""
+    c = next((c for c in reversed(state.get_state().callbacks) if c["farmer_id"] == farmer_id and c["at"] == at), None)
+    if c is None:
+        raise HTTPException(404, "no such call")
+    return _sound(c["text"], c["language"])
+
+
 @app.post("/api/channels/whatsapp")
 def wa(inp: WaIn) -> dict:
     return phones().wa.receive(_known_farmer(inp.farmer_id), inp.text, inp.voice_note)
@@ -834,6 +911,94 @@ def drive_reset() -> dict:
     """The cause is fixed: clear the fault or the stop and plan the rest of the day again."""
     state.get_state().start_again()
     return drive()
+
+
+# ---------------------------------------------------------------------------
+# The bench: a real small pump that plays pump P1 (docs/bench.md). There is one table for all villages, so a visitor
+# is not its operator, not even in a village of their own. Anybody may press stop.
+# ---------------------------------------------------------------------------
+
+class BenchIn(BaseModel):
+    booking_id: Id | None = None  # None = a test run without a booking
+    wait_min: int = Field(1, ge=1, le=30)
+    minutes: int = Field(2, ge=1, le=30)
+    ask_code: bool = False  # the pump stays off until the farmer's code is typed on its keypad
+
+
+@app.exception_handler(Refused)
+async def _bench_refused(_: Request, e: Exception) -> Response:
+    return JSONResponse({"detail": str(e)}, 409)
+
+
+@app.get("/api/bench")
+def bench_status() -> dict:
+    return BENCH.status()
+
+
+@app.post("/api/bench/send", dependencies=[Depends(require_operator)])
+def bench_send(inp: BenchIn) -> dict:
+    return BENCH.send(inp.booking_id, inp.wait_min, inp.minutes, inp.ask_code)
+
+
+@app.post("/api/bench/cancel", dependencies=[Depends(require_operator)])
+def bench_cancel() -> dict:
+    return BENCH.cancel()
+
+
+@app.post("/api/bench/stop")
+def bench_stop() -> dict:
+    """Stopping is always allowed."""
+    return BENCH.stop()
+
+
+@app.post("/api/bench/reset", dependencies=[Depends(require_operator)])
+def bench_reset() -> dict:
+    return BENCH.reset()
+
+
+# The same table with Harsh's own sketches on it: a person starts the pump at the keypad, the app listens and keeps the evidence.
+class UsbLinkIn(BaseModel):
+    booking_id: Id
+
+
+class UsbCloseIn(BaseModel):
+    water_seen: bool
+    b_log: str = Field("", max_length=20_000)  # what board B printed, copied from its own monitor
+    note: str = Field("", max_length=500)
+
+
+class UsbBringIn(BaseModel):
+    booking_id: Id
+    text: str = Field(..., max_length=6_000_000)  # the .jsonl file of Kit/bridge.py
+
+
+class UsbDryIn(BaseModel):
+    dry: bool
+
+
+@app.get("/api/bench/usb")
+def usb_status() -> dict:
+    return USB.status()
+
+
+@app.post("/api/bench/usb/link", dependencies=[Depends(require_operator)])
+def usb_link(inp: UsbLinkIn) -> dict:
+    return USB.link(inp.booking_id)
+
+
+@app.post("/api/bench/usb/close", dependencies=[Depends(require_operator)])
+def usb_close(inp: UsbCloseIn) -> dict:
+    return USB.close(inp.water_seen, inp.b_log, inp.note)
+
+
+@app.post("/api/bench/usb/bring", dependencies=[Depends(require_operator)])
+def usb_bring(inp: UsbBringIn) -> dict:
+    return USB.bring(inp.booking_id, inp.text)
+
+
+@app.post("/api/bench/usb/dry", dependencies=[Depends(require_operator)])
+def usb_dry(inp: UsbDryIn) -> dict:
+    return USB.dry(inp.dry)
 
 
 class ChangeoverIn(BaseModel):

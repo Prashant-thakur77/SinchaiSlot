@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PhoneCall } from "@/components/PhoneCall";
 import { Shell } from "@/components/Shell";
 import { Btn, ErrorNote, Panel } from "@/components/ui";
 import { answers, ApiError, postJSON, type ServerEvent, useApi, useEvents, useNet, useNumbers } from "@/lib/api";
 import { ToolList } from "@/components/ToolList";
 import { TypeOut } from "@/components/TypeOut";
+import { wake } from "@/lib/callSound";
+import type { Lang } from "@/lib/crops";
 import { plain, RAMESH } from "@/lib/day";
 import { keysOf } from "@/lib/keys";
 import { type Timed, toldLine } from "@/lib/told";
@@ -63,6 +66,8 @@ export default function PhonePage() {
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [callbacks, setCallbacks] = useState<Ring[]>([]);
   const [ringing, setRinging] = useState(false);
+  const { data: voice } = useApi<{ on: boolean }>("/api/voice");
+  const [spoken, setSpoken] = useState(false); // a call with a real voice fills the screen
   const [failed, setFailed] = useState<string | null>(null);
   const beside = useMedia("(min-width: 1024px)"); // room for the English next to the phone
   const away = useNet() !== "ok";
@@ -227,6 +232,18 @@ export default function PhonePage() {
 
   return (
     <Shell title="Farmer phone">
+      {spoken && (
+        <PhoneCall farmerId={fid} lang={(lang in LANG ? lang : "hi") as Lang} onEnd={() => { setSpoken(false); reloadBookings(); }}
+          onTurn={(r) => { setCall({ session: r.session_id, turns: r.transcript, closed: !!r.closed }); setLast(r); reloadBookings(); }} />
+      )}
+      {voice?.on && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <button onClick={() => { wake(); hush(); setCall(null); setLast(null); setSpoken(true); }} disabled={busy || away} className="min-h-12 rounded-full bg-sun px-6 text-[17px] font-semibold text-ink disabled:opacity-60">
+            Call the pump with your voice
+          </button>
+          <span className="max-w-[52ch] text-[15px] text-fog">Your phone rings back and {first} talks with Saathi in {LANG[lang] ?? "Hindi"}. Voice by Sarvam AI; what you say is sent there to be written down.</span>
+        </div>
+      )}
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-[15px]">
         <label className="flex min-w-0 max-w-full items-center gap-2">
           Farmer

@@ -506,6 +506,47 @@ T: dict[str, dict[str, str]] = {
         "bho": "प्रणाम {name} जी। बादर आ गइल बा। आज करीब {today} कट्ठा भरी, बाकिर बाकी {rest} कट्ठा सोलर से समय पर भरल पक्का नइखे। ओकरा खातिर डीजल पंप देख लीं, ओतना पइसा लौटा देब।",
         "en": "Hello {name}. Cloud has come. About {today} kattha get water today, but we cannot be sure of the other {rest} in time. Please find a diesel pump for them; you get that money back.",
     },
+    "hour_taken": {
+        "hi": "{hour} बजे पंप किसी और के नाम बुक है। आपके लिए यह समय खाली है:", "mai": "{hour} बजे पंप किनको आर के नाम बुक अछि। अहाँ लेल ई समय खाली अछि:",
+        "bho": "{hour} बजे पंप केहू अउर के नाम बुक बा। रउरा खातिर ई समय खाली बा:", "en": "At {hour} the pump is booked by somebody else. This time is free for you:",
+    },
+    # What became of a booking. Said from the record of the run, never from the plan.
+    "run_ran": {
+        "hi": "हाँ, सिंचाई हुई। बुकिंग {booking_id} पर पंप {seconds} सेकंड चला, और पानी पहुँचता देखा गया।",
+        "mai": "हँ, पटवन भेल। बुकिंग {booking_id} पर पंप {seconds} सेकंड चलल, आ पानि पहुँचैत देखल गेल।",
+        "bho": "हाँ, पटवन भइल। बुकिंग {booking_id} पर पंप {seconds} सेकंड चलल, आ पानी पहुँचत देखल गइल।",
+        "en": "Yes. The pump ran for {seconds} seconds on booking {booking_id}, and the water was seen to arrive.",
+    },
+    "run_dry": {
+        "hi": "पानी कम होने के कारण सिंचाई रुक गई। आपकी बुकिंग {booking_id} बनी हुई है, {when}।",
+        "mai": "पानि कम रहबाक कारण पटवन रुकि गेल। अहाँक बुकिंग {booking_id} बनल अछि, {when}।",
+        "bho": "पानी कम होखे के चलते पटवन रुक गइल। राउर बुकिंग {booking_id} बनल बा, {when}।",
+        "en": "The irrigation stopped because the water is low. Your booking {booking_id} still stands, {when}.",
+    },
+    "run_stopped": {
+        "hi": "सिंचाई पूरी नहीं हुई, पंप बीच में रुक गया। आपकी बुकिंग {booking_id} बनी हुई है, {when}।",
+        "mai": "पटवन पूरा नै भेल, पंप बीचे मे रुकि गेल। अहाँक बुकिंग {booking_id} बनल अछि, {when}।",
+        "bho": "पटवन पूरा ना भइल, पंप बीचे में रुक गइल। राउर बुकिंग {booking_id} बनल बा, {when}।",
+        "en": "The irrigation was not completed, the pump stopped on the way. Your booking {booking_id} still stands, {when}.",
+    },
+    "run_review": {
+        "hi": "बुकिंग {booking_id} पर पंप चला था, पर पानी पूरा पहुँचा या नहीं, यह अभी जाँचना बाकी है। {operator} से पूछ लीजिए।",
+        "mai": "बुकिंग {booking_id} पर पंप चलल छल, मुदा पानि पूरा पहुँचल कि नै, ई एखन जाँचब बाँकी अछि। {operator} सँ पूछि लिअ।",
+        "bho": "बुकिंग {booking_id} पर पंप चलल रहे, बाकिर पानी पूरा पहुँचल कि ना, ई अभी जाँचल बाकी बा। {operator} से पूछ लीं।",
+        "en": "The pump ran on booking {booking_id}, but whether all the water arrived still has to be checked. Please ask {operator}.",
+    },
+    "run_running": {
+        "hi": "पंप अभी आपकी बुकिंग {booking_id} पर चल रहा है।", "mai": "पंप एखन अहाँक बुकिंग {booking_id} पर चलि रहल अछि।",
+        "bho": "पंप अभी राउर बुकिंग {booking_id} पर चल रहल बा।", "en": "The pump is running on your booking {booking_id} right now.",
+    },
+    "run_not_yet": {
+        "hi": "अभी नहीं हुई। आपकी बुकिंग {booking_id} है, {when}।", "mai": "एखन नै भेल अछि। अहाँक बुकिंग {booking_id} अछि, {when}।",
+        "bho": "अभी नइखे भइल। राउर बुकिंग {booking_id} बा, {when}।", "en": "Not yet. You have booking {booking_id}, {when}.",
+    },
+    "run_done": {
+        "hi": "हाँ, बुकिंग {booking_id} की सिंचाई हो गई है।", "mai": "हँ, बुकिंग {booking_id} के पटवन भऽ गेल अछि।",
+        "bho": "हाँ, बुकिंग {booking_id} के पटवन हो गइल बा।", "en": "Yes, the irrigation of booking {booking_id} is done.",
+    },
     "status_one": {
         "hi": "{booking_id} {when}, {state}", "mai": "{booking_id} {when}, {state}", "bho": "{booking_id} {when}, {state}",
         "en": "{booking_id} {when}, {state}",
